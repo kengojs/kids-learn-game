@@ -1,0 +1,405 @@
+// Builds the game's content JSON from the designer-edited sources and checks every cross-reference.
+//   assets/content-src/common.xlsx        → public/content/common.json
+//   assets/content-src/knowledge.xlsx (+ assets/content-src/knowledge/*.xlsx, extra word banks by band) → public/content/knowledge.json
+//   assets/content-src/regions/<id>/      → public/content/regions/<id>.json   (region.xlsx + story.ink)
+//   + public/content/manifest.json (region list) and public/content/speech.json (lines for tools/gen_audio.py)
+// A new region is a new folder under assets/content-src/regions — no code changes.
+// Column conventions: "name[]" = list split on |, "name{}" = JSON, anything else = text or number.
+import ExcelJS from 'exceljs';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { Compiler } from 'inkjs/compiler/Compiler';
+import { Story } from 'inkjs';
+
+const errors = [];
+const fail = m => errors.push(m);
+const OUT = 'public/content';
+mkdirSync(OUT + '/regions', { recursive: true });
+
+function cellValue(v) {
+  if (v && typeof v === 'object') {
+    if ('result' in v) return v.result;            // formula
+    if ('richText' in v) return v.richText.map(t => t.text).join('');
+    if ('text' in v) return v.text;               // hyperlink
+  }
+  return v;
+}
+async function readBook(path) {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(path);
+  const out = {};
+  wb.eachSheet(ws => {
+    const head = [];
+    ws.getRow(1).eachCell((c, i) => { head[i] = String(cellValue(c.value)).trim(); });
+    const rows = [];
+    ws.eachRow((row, n) => {
+      if (n === 1) return;
+      const o = {}; let any = false;
+      head.forEach((h, i) => {
+        if (!h) return;
+        let v = cellValue(row.getCell(i).value);
+        if (v === null || v === undefined) v = '';
+        if (v !== '') any = true;
+        const key = h.replace(/(\[\]|\{\})$/, '');
+        if (h.endsWith('[]')) v = String(v).split('|').map(s => s.trim()).filter(Boolean);
+        else if (h.endsWith('{}')) {
+          if (v === '') v = null;
+          else try { v = JSON.parse(String(v)); } catch { fail(`${path} › ${ws.name} row ${n}: column ${h} is not valid JSON`); v = null; }
+        } else if (typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v)) && !/^0x/i.test(v)) v = Number(v);
+        o[key] = v;
+      });
+      if (any) rows.push(o);
+    });
+    out[ws.name] = rows;
+  });
+  return out;
+}
+/** key/value sheet → object; "a.b" keys nest; JSON-looking values are parsed */
+/** a region's first recommended level (equipment level default) */
+const recLevelOf = rb => { const r = (rb.region ?? []).find(x => x.key === 'recLevel')?.value; try { return JSON.parse(r)[0] ?? 1; } catch { return 1; } };
+/** one equipment row: level defaults to the region's first recommended level; weapons swing ±15% unless `spread` says otherwise */
+const equipRow = (e, lv) => ({ ...e, stats: e.stats ?? {}, level: Number(e.level ?? lv), spread: e.spread === '' || e.spread == null ? (e.slot === 'weapon' ? 0.15 : 0) : Number(e.spread), special: e.special ?? {}, lore: e.lore ?? '' });
+function kv(rows) {
+  const o = {};
+  for (const { key, value } of rows) {
+    let v = value;
+    if (typeof v === 'string' && /^[[{]/.test(v.trim())) try { v = JSON.parse(v); } catch { fail(`bad JSON for ${key}`); }
+    const parts = String(key).split('.');
+    let t = o;
+    parts.slice(0, -1).forEach(p => { t = t[p] ??= {}; });
+    t[parts[parts.length - 1]] = v;
+  }
+  return o;
+}
+const hex = v => (typeof v === 'number' ? v : parseInt(String(v).replace(/^0x|^#/i, ''), 16));
+const byId = (rows, what) => {
+  const m = {};
+  for (const r of rows) { if (!r.id) { fail(`${what}: a row has no id`); continue; } if (m[r.id]) fail(`${what}: duplicate id ${r.id}`); m[r.id] = r; }
+  return m;
+};
+const bool = v => v === 1 || v === true || v === '1' || v === 'true' || v === 'TRUE';
+
+/* ================= common ================= */
+const cb = await readBook('assets/content-src/common.xlsx');
+const config = kv(cb.config);
+const common = {
+  config,
+  attributes: cb.attributes.map(a => ({ ...a, score: Number(a.score ?? 0), card: a.card ?? '' })),
+  elements: cb.elements.map(e => ({ ...e, beats: e.beats ?? [] })),
+  ranks: cb.ranks,
+  reviewSchedule: {},
+  levelStats: Object.fromEntries(cb.level_stats.map(r => [r.stat, { base: r.base, perLevel: r.perLevel }])),
+  levelRewards: cb.level_rewards,
+  skills: byId(cb.skills.map(s => ({ ...s, effects: s.effects ?? [] })), 'skills'),
+  items: byId(cb.items.map(i => ({ ...i, value: i.value ?? {} })), 'items'),
+  equipment: byId(cb.equipment.map(e => equipRow(e, 1)), 'equipment'),
+  qualities: cb.qualities.map(q => ({ ...q, color: hex(q.color) })),
+  affixes: cb.affixes,
+  forgeRates: [],
+  synthRates: Object.fromEntries(cb.synth.map(r => [r.quality, r.rate])),
+  gems: cb.items.filter(i => i.kind === 'gem').map(i => ({ id: i.id, protectTo: i.value?.protectTo ?? 0 })),
+  pets: byId(cb.pets.map(p => ({ ...p, stats: p.stats ?? {}, growth: p.growth ?? {}, passive: p.passive ?? {}, require: p.require ?? null })), 'pets'),
+  avatars: cb.avatars,
+  plans: cb.plans,
+  spines: byId((cb.spines ?? []).map(s => ({ ...s, scale: s.scale || 1, skin: s.skin ?? '', anims: s.anims ?? {}, use: s.use ?? [] })), 'spines'),
+};
+for (const r of cb.review_schedule) (common.reviewSchedule[r.kind] ??= [])[r.node - 1] = r.gapDays;
+for (const r of cb.forge_rates) common.forgeRates[r.level] = r.rate;
+common.forgeRates[0] = 1;
+const attrIds = new Set(common.attributes.map(a => a.id));
+const elIds = new Set(common.elements.map(e => e.id));
+const rankIds = new Set(common.ranks.map(r => r.id));
+const qIds = common.qualities.map(q => q.id);
+for (const k of ['word', 'sentence', 'grammar']) if (!common.reviewSchedule[k]?.length) fail(`review_schedule: no nodes for ${k}`);
+const checkStats = (s, where) => Object.keys(s ?? {}).forEach(k => attrIds.has(k) || fail(`${where}: unknown attribute ${k}`));
+
+/* ================= knowledge ================= */
+/* The word bank is graded by band (小学低 → 雅思), never by region: the child picks a grade, a short test finds the
+   start, and battles / trials ask from there. Sentences are linked to the words in them automatically, so a
+   sentence waits until its words are known and can be taken apart word by word (gloss). */
+const kb = await readBook('assets/content-src/knowledge.xlsx');
+// extra banks (bulk imports per band) live in assets/content-src/knowledge/*.xlsx with the same words / sentences / gloss sheets
+if (existsSync('assets/content-src/knowledge')) for (const f of readdirSync('assets/content-src/knowledge').filter(f => f.endsWith('.xlsx')).sort()) {
+  const extra = await readBook('assets/content-src/knowledge/' + f);
+  for (const k of ['words', 'sentences', 'gloss', 'forms']) if (extra[k]) kb[k] = [...(kb[k] ?? []), ...extra[k]];
+}
+const bands = (kb.bands ?? []).sort((x, y) => x.order - y.order).map(b => ({ id: b.id, name: b.name, grades: b.grades, desc: b.desc }));
+const bandIdx = new Map(bands.map((b, i) => [b.id, i]));
+const POS = new Set(['n', 'v', 'adj', 'adv', 'num', 'int', 'prep', 'pron', 'func']);
+const knowledge = {
+  bands,
+  words: kb.words.map(w => ({ id: w.id, kind: 'word', en: String(w.en), zh: w.zh, emoji: w.emoji ?? '', tags: w.tags, order: w.order,
+    band: w.band || 'p1', pos: w.pos || 'n',
+    // core words take the full ladder + 30-day review; the rest a short ladder + one next-day check (GDD §4.7)
+    core: w.core === '' || w.core === undefined ? String(w.band || 'p1').startsWith('p') : !!Number(w.core),
+    example: { en: w.exEn, zh: w.exZh, chunks: String(w.exEn).split(/\s+/).filter(Boolean) }, ctx: [] })),
+  sentences: kb.sentences.map(s => ({ id: s.id, kind: 'sentence', en: s.en, zh: s.zh, chunks: String(s.en).split(/\s+/).filter(Boolean), blank: s.blank,
+    requires: s.requires ?? [], order: s.order, band: s.band || 'p1', core: true, gloss: [] })),
+  grammar: kb.grammar.map(g => ({ id: g.id, kind: 'grammar', title: g.title, explain: g.explain, examples: g.examples, wrongs: g.wrongs, choices: g.choices ?? [], make: g.make ?? [], requires: g.requires, order: g.order, band: g.band || 'p1', core: true })),
+};
+const kIds = new Set();
+for (const k of [...knowledge.words, ...knowledge.sentences, ...knowledge.grammar]) { if (kIds.has(k.id)) fail(`knowledge: duplicate id ${k.id}`); kIds.add(k.id); }
+for (const k of [...knowledge.words, ...knowledge.sentences, ...knowledge.grammar]) if (!bandIdx.has(k.band)) fail(`${k.id}: unknown band ${k.band}`);
+for (const w of knowledge.words) {
+  if (!w.id.startsWith('w:')) fail(`word ${w.id}: id must start with w:`);
+  if (!/^[a-z]+$/i.test(w.en)) fail(`word ${w.id}: letter tiles need a single word of letters`);
+  if (w.example.chunks.length < 2) fail(`word ${w.id}: example sentence is too short`);
+  if (!POS.has(w.pos)) fail(`word ${w.id}: unknown part of speech ${w.pos}`);
+}
+// token → word (by simple English endings) and → gloss
+const wordByEn = new Map(knowledge.words.map(w => [w.en.toLowerCase(), w]));
+const glossMap = new Map((kb.gloss ?? []).map(g => [String(g.en).toLowerCase(), g.zh]));
+const bare = tok => tok.toLowerCase().replace(/^[^a-z0-9']+|[^a-z0-9']+$/g, '');
+// irregular forms (brought → bring) come from the bulk import's forms sheet
+const irregular = new Map((kb.forms ?? []).map(f => [String(f.form).toLowerCase(), String(f.lemma).toLowerCase()]));
+function forms(t) {
+  const c = [t];
+  if (irregular.has(t)) c.push(irregular.get(t));
+  if (t.endsWith("'s")) c.push(t.slice(0, -2));
+  if (t.endsWith('ies') || t.endsWith('ied')) c.push(t.slice(0, -3) + 'y');
+  if (t.endsWith('es')) c.push(t.slice(0, -2));
+  if (t.endsWith('s')) c.push(t.slice(0, -1));
+  if (t.endsWith('ed')) { c.push(t.slice(0, -2), t.slice(0, -1)); if (/(.)\1ed$/.test(t)) c.push(t.slice(0, -3)); }
+  if (t.endsWith('ing')) { c.push(t.slice(0, -3), t.slice(0, -3) + 'e'); if (/(.)\1ing$/.test(t)) c.push(t.slice(0, -4)); }
+  return c;
+}
+function lookup(tok) {
+  const t = bare(tok), c = forms(t);
+  const w = c.map(x => wordByEn.get(x)).find(Boolean);
+  const zh = glossMap.get(t) ?? w?.zh ?? c.map(x => glossMap.get(x)).find(Boolean) ?? '';
+  return { w, zh };
+}
+const noGloss = new Set();
+for (const s of knowledge.sentences) {
+  if (s.blank < 0 || s.blank >= s.chunks.length) fail(`sentence ${s.id}: blank ${s.blank} is outside the sentence`);
+  s.requires.forEach(r => kIds.has(r) || fail(`sentence ${s.id}: requires unknown ${r}`));
+  const need = new Set(s.requires);
+  s.gloss = s.chunks.map(ch => {
+    const { w, zh } = lookup(ch);
+    if (!zh && /[a-z]/i.test(ch)) noGloss.add(bare(ch));
+    // a sentence waits for its words of the same band or below (a harder word is only glossed)
+    if (w && bandIdx.get(w.band) <= bandIdx.get(s.band)) need.add(w.id);
+    if (w && !w.ctx.includes(s.id) && w.ctx.length < 4) w.ctx.push(s.id);
+    return { en: ch, zh, word: w?.id ?? '' };
+  });
+  s.requires = [...need];
+}
+if (noGloss.size) console.warn(`gloss missing (add to the gloss sheet): ${[...noGloss].join(', ')}`);
+for (const g of knowledge.grammar) {
+  g.requires.forEach(r => kIds.has(r) || fail(`grammar ${g.id}: requires unknown ${r}`));
+  if (g.examples.length < 1 || g.wrongs.length < 2) fail(`grammar ${g.id}: needs ≥1 example and ≥2 wrong sentences`);
+  g.choices.forEach((c, i) => c.options.includes(c.answer) || fail(`grammar ${g.id}: choice ${i + 1} answer is not an option`));
+  if (!g.make.length) fail(`grammar ${g.id}: needs at least one make (造句) row`);
+}
+
+/* ================= regions ================= */
+const regions = [];
+const speechVoices = {};
+const storySpeech = []; // [english, voice] from bilingual story lines "English ｜ 中文"
+for (const dir of readdirSync('assets/content-src/regions')) {
+  const base = `assets/content-src/regions/${dir}`;
+  if (!statSync(base).isDirectory()) continue;
+  if (!existsSync(`${base}/region.xlsx`)) { fail(`${base}: missing region.xlsx`); continue; }
+  const rb = await readBook(`${base}/region.xlsx`);
+  const meta = kv(rb.region);
+  if (meta.id !== dir) fail(`${base}: region id "${meta.id}" must match the folder name`);
+  const inkSrc = existsSync(`${base}/story.ink`) ? readFileSync(`${base}/story.ink`, 'utf8') : '';
+  let ink = null;
+  try {
+    const comp = new Compiler(inkSrc);
+    ink = JSON.parse(comp.Compile().ToJson());
+    comp.errors.forEach(e => fail(`${dir}/story.ink: ${e}`));
+    new Story(ink); // make sure it loads
+  } catch (e) { fail(`${dir}/story.ink: ${e.message}`); }
+  // knot bodies for tag checks
+  const knots = {};
+  inkSrc.split(/^===\s*/m).slice(1).forEach(part => {
+    const name = part.match(/^(\w+)/)?.[1];
+    if (name) knots[name] = part;
+  });
+  const tagsOf = knot => [...(knots[knot] ?? '').matchAll(/#\s*(\w+)\s*:?\s*([^\n#]*)/g)].map(m => ({ tag: m[1], arg: m[2].trim() }));
+  const voices = {};
+  Object.entries(meta.voice ?? {}).forEach(([k, v]) => { voices[k] = v; });
+  Object.assign(speechVoices, voices);
+  for (const raw of inkSrc.split(/\r?\n/)) {
+    const line = raw.trim().replace(/^[-*]\s*\[?/, '').replace(/\]\s*$/, '');
+    const m = line.match(/^(?:@(\w+)\s+)?(.+?)\s*｜/);
+    if (!m || line.startsWith('//') || m[2].includes('{')) continue; // lines with the hero's name are spoken by the device voice
+    const en = m[2].replace(/^.*[\u4e00-\u9fff：]\s*/, '').trim(); // a Chinese lead-in before the English is not spoken
+    if (en) storySpeech.push([en, voices[m[1] ?? 'narrator'] ?? voices.narrator ?? 'af_heart']);
+  }
+
+  const region = {
+    id: meta.id, name: meta.name, emoji: meta.emoji, order: meta.order, desc: meta.desc,
+    recLevel: meta.recLevel, unlockAfter: meta.unlockAfter || '', themeTags: String(meta.themeTags ?? '').split('|').filter(Boolean),
+    bg: (meta.bg ?? ['0xbfe6ff', '0xcdeccf']).map(hex), finalBattle: meta.finalBattle, storyPet: meta.storyPet || '',
+    chapters: rb.chapters.map(c => {
+      const tags = tagsOf(c.knot);
+      return { knot: c.knot, title: c.title, recLevel: c.recLevel, battle: tags.find(t => t.tag === 'battle')?.arg ?? '', explore: tags.find(t => t.tag === 'explore')?.arg ?? '', tags: tags.map(t => t.tag) };
+    }),
+    monsters: byId(rb.monsters.map(m => ({ ...m, res: m.res ?? {}, intents: m.intents ?? [], drops: m.drops ?? [], boss: bool(m.boss), phase2At: m.phase2At || 0 })), `${dir} monsters`),
+    battles: byId(rb.battles.map(b => ({ ...b, firstReward: b.firstReward ?? {}, reward: b.reward ?? {}, repeatable: bool(b.repeatable), field: bool(b.field) })), `${dir} battles`),
+    npcs: byId(rb.npcs.map(n => ({ ...n, shop: n.shop ?? [], companion: bool(n.companion) })), `${dir} npcs`),
+    quests: byId(rb.quests.map(q => ({ ...q, reward: q.reward ?? {}, bond: q.bond ?? {}, requires: q.requires || '' })), `${dir} quests`),
+    commissions: rb.commissions ?? [],
+    // level = adventure level needed to wear it; left empty → the region's first recommended level
+    equipment: byId((rb.equipment ?? []).map(e => equipRow(e, recLevelOf(rb))), `${dir} equipment`),
+    items: byId((rb.items ?? []).map(i => ({ ...i, value: i.value ?? {} })), `${dir} items`),
+    ink, voices,
+    inkVars: [...inkSrc.matchAll(/^VAR\s+(\w+)/gm)].map(m => m[1]).filter(v => v !== 'hero'),
+    explores: existsSync(`${base}/explore.json`) ? JSON.parse(readFileSync(`${base}/explore.json`, 'utf8')) : {},
+  };
+  for (const [id, e] of Object.entries(region.explores)) {
+    e.id = id;
+    const lines = [...e.intro, ...e.outro, ...e.steps.map(s => s.say), ...e.steps.flatMap(s => s.kind === 'choose' ? s.options.map(o => o.en) : [])];
+    for (const l of lines) {
+      const m = String(l).match(/^(?:@(\w+)\s+)?(.+?)\s*｜/);
+      if (m && !m[2].includes('{')) storySpeech.push([m[2].trim(), voices[m[1] ?? 'narrator'] ?? voices.narrator ?? 'af_heart']);
+    }
+    for (const o of e.objects) storySpeech.push([o.en, voices.narrator ?? 'af_heart']);
+  }
+  // merge region-local tables into the global ones (for reference checks; the game merges them at load too)
+  Object.assign(common.equipment, region.equipment);
+  Object.assign(common.items, region.items);
+  regions.push({ region, knots, tagsOf, base });
+}
+
+/* ================= cross-reference checks ================= */
+const skillIds = new Set(Object.keys(common.skills));
+const itemOk = id => !!common.items[id];
+const equipOk = id => !!common.equipment[id];
+const checkReward = (r, where) => {
+  Object.keys(r?.items ?? {}).forEach(i => itemOk(i) || fail(`${where}: reward item ${i} unknown`));
+  (r?.equip ?? []).forEach(e => equipOk(e) || fail(`${where}: reward equipment ${e} unknown`));
+  (r?.skill ?? []).forEach(s => skillIds.has(s) || fail(`${where}: reward skill ${s} unknown`));
+  if (r?.pet && !common.pets[r.pet]) fail(`${where}: reward pet ${r.pet} unknown`);
+};
+const shopRef = (s, where) => (s.startsWith('equip:') ? equipOk(s.slice(6)) : itemOk(s)) || fail(`${where}: ${s} unknown`);
+
+for (const s of Object.values(common.skills)) {
+  if (!elIds.has(s.element)) fail(`skill ${s.id}: unknown element ${s.element}`);
+  if (!['single', 'all', 'self', 'ally'].includes(s.target)) fail(`skill ${s.id}: target must be single/all/self/ally`);
+  if (!rankIds.has(s.unlockRank)) fail(`skill ${s.id}: unknown rank ${s.unlockRank}`);
+}
+common.levelRewards.forEach(r => skillIds.has(r.skill) || fail(`level_rewards ${r.level}: unknown skill ${r.skill}`));
+Object.values(common.items).forEach(i => {
+  if (i.kind === 'book' && !skillIds.has(i.value.skill)) fail(`item ${i.id}: book teaches unknown skill`);
+  if (i.kind === 'egg' && !common.pets[i.value.pet]) fail(`item ${i.id}: egg hatches unknown pet`);
+});
+Object.values(common.equipment).forEach(e => { checkStats(e.stats, `equipment ${e.id}`); if (!(e.level >= 1)) fail(`equipment ${e.id}: level must be ≥ 1`); checkStats(e.special, `equipment ${e.id} special`); if (Object.keys(e.special).length && !e.lore) fail(`equipment ${e.id}: a special needs its lore text`); if (!qIds.includes(e.quality)) fail(`equipment ${e.id}: unknown quality`); });
+common.qualities.forEach(q => rankIds.has(q.rank) || fail(`quality ${q.id}: unknown rank`));
+common.affixes.forEach(a => attrIds.has(a.attr) || fail(`affix ${a.id}: unknown attribute ${a.attr}`));
+Object.values(common.pets).forEach(p => {
+  if (!skillIds.has(p.skill)) fail(`pet ${p.id}: unknown skill ${p.skill}`);
+  if (p.evolvesTo && !common.pets[p.evolvesTo]) fail(`pet ${p.id}: evolves to unknown ${p.evolvesTo}`);
+  checkStats(p.passive, `pet ${p.id} passive`);
+});
+Object.values(common.levelStats).length || fail('level_stats is empty');
+
+const allMonsters = Object.assign({}, ...regions.map(r => r.region.monsters));
+const regionIds = new Set(regions.map(r => r.region.id));
+for (const { region: r, knots, tagsOf } of regions) {
+  const w = r.id;
+  if (r.unlockAfter && !regionIds.has(r.unlockAfter)) fail(`${w}: unlockAfter ${r.unlockAfter} is not a region`);
+  if (!r.battles[r.finalBattle]) fail(`${w}: finalBattle ${r.finalBattle} unknown`);
+  if (r.storyPet && !common.pets[r.storyPet]) fail(`${w}: storyPet ${r.storyPet} is not a pet`);
+  for (const m of Object.values(r.monsters)) {
+    if (!elIds.has(m.element)) fail(`${w} monster ${m.id}: unknown element`);
+    checkStats(m.res, `${w} monster ${m.id} res`);
+    if (!m.intents.length) fail(`${w} monster ${m.id}: needs at least one intent`);
+    m.intents.forEach(i => { if (i.kind === 'summon' && !allMonsters[i.summon]) fail(`${w} monster ${m.id}: summons unknown ${i.summon}`); });
+    m.drops.forEach(d => d.item === 'gold' || shopRef(d.item, `${w} monster ${m.id} drop`));
+  }
+  for (const b of Object.values(r.battles)) {
+    if (!Array.isArray(b.waves) || !b.waves.length) fail(`${w} battle ${b.id}: waves must be [[monster,...],...]`);
+    else b.waves.flat().forEach(m => allMonsters[m] || fail(`${w} battle ${b.id}: unknown monster ${m}`));
+    checkReward(b.firstReward, `${w} battle ${b.id}`); checkReward(b.reward, `${w} battle ${b.id}`);
+  }
+  // a wrong turn in the story: "# fail: why" (shown to the child) ends the run; there must be a reason
+  for (const [name, body] of Object.entries(knots)) for (const m of body.matchAll(/#\s*fail\b\s*:?\s*([^\n#]*)/g)) if (!m[1].trim()) fail(`${w}: knot ${name} has a "# fail" without a reason`);
+  for (const c of r.chapters) {
+    if (c.explore && !r.explores[c.explore]) fail(`${w}: chapter ${c.knot} explore ${c.explore} not in explore.json`);
+    if (!knots[c.knot]) fail(`${w}: chapter knot ${c.knot} not in story.ink`);
+    if (c.battle && !r.battles[c.battle]) fail(`${w}: chapter ${c.knot} battle ${c.battle} unknown`);
+  }
+  for (const n of Object.values(r.npcs)) {
+    if (n.knot && !knots[n.knot]) fail(`${w} npc ${n.id}: knot ${n.knot} not in story.ink`);
+    n.shop.forEach(s => shopRef(s, `${w} npc ${n.id} shop`));
+  }
+  for (const q of Object.values(r.quests)) {
+    if (!r.npcs[q.giver]) fail(`${w} quest ${q.id}: giver ${q.giver} unknown`);
+    if (q.goal.kind === 'kill' && !allMonsters[q.goal.target]) fail(`${w} quest ${q.id}: unknown monster ${q.goal.target}`);
+    if (q.goal.kind === 'collect' && !itemOk(q.goal.target)) fail(`${w} quest ${q.id}: unknown item ${q.goal.target}`);
+    if (q.requires && !q.requires.startsWith('chapter:') && !r.quests[q.requires]) fail(`${w} quest ${q.id}: requires unknown ${q.requires}`);
+    Object.keys(q.bond).forEach(b => r.npcs[b] || fail(`${w} quest ${q.id}: bond with unknown npc ${b}`));
+    checkReward(q.reward, `${w} quest ${q.id}`);
+  }
+  r.commissions.forEach(c => { allMonsters[c.target] || fail(`${w} commission ${c.id}: unknown monster`); checkReward(c.reward, `${w} commission ${c.id}`); });
+  // exploration scenes
+  const wordIds = new Set([...knowledge.words, ...knowledge.sentences, ...knowledge.grammar].map(k => k.id));
+  for (const e of Object.values(r.explores)) {
+    const ew = `${w} explore ${e.id}`, objs = new Set(e.objects.map(o => o.id));
+    if (!['meadow', 'forest', 'indoor'].includes(e.look)) fail(`${ew}: look must be meadow/forest/indoor`);
+    if (!e.steps?.length) fail(`${ew}: needs at least one step`);
+    for (const o of e.objects) if (o.word && !wordIds.has(o.word)) fail(`${ew} object ${o.id}: unknown word ${o.word}`);
+    e.steps.forEach((st, i) => {
+      if (st.word && !wordIds.has(st.word)) fail(`${ew} step ${i + 1}: unknown word ${st.word}`);
+      if (!String(st.say).includes('｜')) fail(`${ew} step ${i + 1}: say must be "English ｜ 中文"`);
+      if (st.kind === 'find') { st.answer.forEach(a => objs.has(a) || fail(`${ew} step ${i + 1}: answer ${a} is not an object`)); if ((st.need ?? st.answer.length) > st.answer.length) fail(`${ew} step ${i + 1}: need > answers`); }
+      else if (st.kind === 'choose') { if (!(st.answer >= 0 && st.answer < st.options.length)) fail(`${ew} step ${i + 1}: answer out of range`); }
+      else if (st.kind === 'spell') { if (!/^[a-z]+$/.test(st.spell)) fail(`${ew} step ${i + 1}: spell must be lower-case letters`); }
+      else fail(`${ew} step ${i + 1}: unknown kind ${st.kind}`);
+    });
+    checkReward(e.reward, ew);
+  }
+  // ink tags
+  for (const k of Object.keys(knots)) for (const { tag, arg } of tagsOf(k)) {
+    const a = arg.split(/\s+/)[0];
+    if (tag === 'battle' && !r.battles[a]) fail(`${w} ink ${k}: # battle ${a} unknown`);
+    if (tag === 'explore' && !r.explores[a]) fail(`${w} ink ${k}: # explore ${a} unknown`);
+    if (tag === 'skill' && !skillIds.has(a)) fail(`${w} ink ${k}: # skill ${a} unknown`);
+    if (tag === 'pet' && !common.pets[a]) fail(`${w} ink ${k}: # pet ${a} unknown`);
+    if (tag === 'give' && !itemOk(a)) fail(`${w} ink ${k}: # give ${a} unknown`);
+    if (tag === 'equip' && !equipOk(a)) fail(`${w} ink ${k}: # equip ${a} unknown`);
+  }
+  // speakers
+  for (const k of Object.keys(knots)) for (const m of knots[k].matchAll(/^\s*[*+-]?\s*(?:\[[^\]]*\])?\s*@(\w+)/gm))
+    if (m[1] !== 'hero' && !r.npcs[m[1]]) fail(`${w} ink ${k}: speaker @${m[1]} is not an npc`);
+}
+
+// spines: files present, and every user exists
+{
+  const users = new Set([...Object.keys(common.pets), ...common.avatars.map(a => a.id), ...Object.keys(allMonsters)]);
+  const seen = new Map();
+  for (const s of Object.values(common.spines)) {
+    for (const f of [s.skeleton, s.atlas]) if (!existsSync(`public/assets/spine/${s.id}/${f}`)) fail(`spine ${s.id}: missing public/assets/spine/${s.id}/${f}`);
+    for (const u of s.use) { if (!users.has(u)) fail(`spine ${s.id}: use "${u}" is not a monster, pet or avatar`); if (seen.has(u)) fail(`spine: ${u} used by both ${seen.get(u)} and ${s.id}`); seen.set(u, s.id); }
+  }
+  for (const s of Object.values(common.skills)) if (!s.fx) fail(`skill ${s.id}: no fx`);
+}
+
+if (errors.length) {
+  console.error(`content has ${errors.length} problem(s):\n  ` + errors.join('\n  '));
+  process.exit(1);
+}
+
+/* ================= write ================= */
+const write = (f, o) => { const s = JSON.stringify(o); writeFileSync(`${OUT}/${f}`, s); return s.length; };
+// region-local tables stay in their region file; the global file carries only common.xlsx rows
+const commonOut = { ...common, equipment: Object.fromEntries(Object.entries(common.equipment).filter(([, e]) => !regions.some(r => r.region.equipment[e.id]))),
+  items: Object.fromEntries(Object.entries(common.items).filter(([, i]) => !regions.some(r => r.region.items[i.id]))) };
+write('common.json', commonOut);
+write('knowledge.json', knowledge);
+const manifest = { version: new Date().toISOString(), knowledgeVersion: String(kIds.size), regions: [] };
+for (const { region } of regions) {
+  const size = write(`regions/${region.id}.json`, region);
+  manifest.regions.push({ id: region.id, version: '1', url: `regions/${region.id}.json`, size });
+}
+write('manifest.json', manifest);
+const speech = new Map();
+const say = t => { t = String(t).trim(); if (t && !speech.has(t)) speech.set(t, 'narrator'); };
+knowledge.words.forEach(w => { say(w.en); say(w.example.en); });
+knowledge.sentences.forEach(s => say(s.en));
+for (const [t, v] of storySpeech) if (!speech.has(t)) speech.set(t, v);
+knowledge.grammar.forEach(g => { g.examples.forEach(say); g.make.forEach(m => say(m.chunks.join(' '))); });
+write('speech.json', { id: 'knowledge', voices: { narrator: 'af_heart', ...speechVoices }, speech: [...speech].map(([text, voice]) => ({ text, voice })) });
+console.log(`content ok: ${knowledge.words.length} words, ${knowledge.sentences.length} sentences, ${knowledge.grammar.length} grammar, ${regions.length} regions (${regions.map(r => r.region.id).join(', ')}), ${speech.size} spoken lines`);

@@ -6,7 +6,7 @@ with Kokoro, and writes audio/<unit>/<slug>.mp3 plus audio/<unit>/manifest.json
 so re-running after adding a level only renders the new lines.
 
 Usage (from the project root):
-  ~/.venvs/milo-tts/Scripts/python tools/gen_audio.py app/public/content/unit1-farm.json [--force]
+  ~/.venvs/milo-tts/Scripts/python tools/gen_audio.py prototypes/milo-farm/app/public/content/unit1-farm.json [--force]
   (the old prototype file content/unit1-farm.json still works too)
 (The environment lives at a short path because Windows refuses to load some
  DLLs from deeply nested folders.)
@@ -30,7 +30,7 @@ SPEED_SENTENCE = 0.9
 def collect_lines(unit):
     """Return {text: voice_role} for every line the app will speak."""
     lines = {}
-    if "speech" in unit:  # built by app/tools/build-content.mjs: every spoken line with its voice
+    if "speech" in unit:  # built by prototypes/milo-farm/app/tools/build-content.mjs: every spoken line with its voice
         for item in unit["speech"]:
             lines.setdefault(item["text"].strip(), item["voice"])
         return lines

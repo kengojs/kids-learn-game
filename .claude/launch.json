@@ -14,7 +14,7 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": [
         "--prefix",
-        "app",
+        "prototypes/milo-farm/app",
         "run",
         "dev"
       ],
@@ -24,8 +24,6 @@
       "name": "game",
       "runtimeExecutable": "npm",
       "runtimeArgs": [
-        "--prefix",
-        "game",
         "run",
         "dev"
       ],

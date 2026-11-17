@@ -1,0 +1,33 @@
+{
+  "name": "yuling-hero",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "seed": "node tools/content/seed-content.mjs",
+    "content": "node tools/content/build-content.mjs",
+    "dev": "npm run content && vite",
+    "build": "npm run content && tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run",
+    "cap:sync": "npm run build && cap sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.0",
+    "@capacitor/core": "8.6.0",
+    "@esotericsoftware/spine-phaser-v4": "4.3.13",
+    "@fontsource/baloo-2": "5.3.0",
+    "@fontsource/nunito": "5.3.0",
+    "inkjs": "2.4.0",
+    "phaser": "4.2.1",
+    "ts-fsrs": "6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.0",
+    "exceljs": "4.4.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.5",
+    "vitest": "4.1.10"
+  }
+}
