@@ -1,0 +1,413 @@
+{
+  "id": "unit1-farm",
+  "title": "Farm Friends",
+  "subtitle": "帮小狐狸 Milo 认识农场的朋友，送迷路的小鸭子回家。",
+  "voices": {
+    "narrator": "af_heart",
+    "farmer": "am_michael"
+  },
+  "words": {
+    "cat": {
+      "art": "🐱",
+      "zh": "猫",
+      "sound": "Meow!",
+      "intro": "Meow! It's a cat."
+    },
+    "dog": {
+      "art": "🐶",
+      "zh": "狗",
+      "sound": "Woof, woof!",
+      "intro": "Woof, woof! It's a dog."
+    },
+    "duck": {
+      "art": "🦆",
+      "zh": "鸭子",
+      "sound": "Quack, quack!",
+      "intro": "Quack, quack! It's a duck."
+    },
+    "pig": {
+      "art": "🐷",
+      "zh": "猪",
+      "sound": "Oink, oink!",
+      "intro": "Oink, oink! It's a pig."
+    },
+    "cow": {
+      "art": "🐮",
+      "zh": "奶牛",
+      "sound": "Moo!",
+      "intro": "Moo! It's a cow."
+    }
+  },
+  "uiSpeech": [
+    "You did it!",
+    "Level clear!",
+    "Time to eat!",
+    "Yummy!",
+    "Hello, Mimi!",
+    "Wow! Super Mimi!",
+    "Wow! Star Mimi!",
+    "Hello, Pip!",
+    "Wow! Super Pip!",
+    "Wow! Star Pip!",
+    "Hello, Dot!",
+    "Wow! Super Dot!",
+    "Wow! Star Dot!",
+    "Hello, Bubu!",
+    "Wow! Super Bubu!",
+    "Wow! Star Bubu!",
+    "Hello, Moomoo!",
+    "Wow! Super Moomoo!",
+    "Wow! Star Moomoo!"
+  ],
+  "levels": [
+    {
+      "title": "Hello, farm!",
+      "zh": "来到农场",
+      "icon": "🚪",
+      "steps": [
+        {
+          "type": "story",
+          "art": "🦊🌾",
+          "en": "This is Milo. Milo is on a farm.",
+          "zh": "这是小狐狸 Milo，他来到了农场。"
+        },
+        {
+          "type": "doors",
+          "hidden": [
+            "cat",
+            "dog",
+            "duck"
+          ]
+        },
+        {
+          "type": "listen",
+          "answer": "cat",
+          "options": [
+            "dog",
+            "cat",
+            "duck"
+          ]
+        },
+        {
+          "type": "listen",
+          "answer": "duck",
+          "options": [
+            "duck",
+            "dog",
+            "cat"
+          ]
+        },
+        {
+          "type": "catch",
+          "rounds": [
+            "dog",
+            "cat",
+            "duck"
+          ],
+          "pool": [
+            "cat",
+            "dog",
+            "duck"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Oink and moo",
+      "zh": "谁在叫",
+      "icon": "🐷",
+      "steps": [
+        {
+          "type": "story",
+          "art": "🦊👂",
+          "en": "Listen! Who is in the barn?",
+          "zh": "听！谷仓里是谁在叫？"
+        },
+        {
+          "type": "doors",
+          "hidden": [
+            "pig",
+            "cow"
+          ]
+        },
+        {
+          "type": "listen",
+          "answer": "cow",
+          "options": [
+            "pig",
+            "cow",
+            "dog",
+            "duck"
+          ]
+        },
+        {
+          "type": "match",
+          "words": [
+            "cat",
+            "dog",
+            "duck",
+            "pig"
+          ]
+        },
+        {
+          "type": "catch",
+          "rounds": [
+            "pig",
+            "cow",
+            "duck",
+            "cat"
+          ],
+          "pool": [
+            "cat",
+            "dog",
+            "duck",
+            "pig",
+            "cow"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Wake up!",
+      "zh": "拼词叫醒",
+      "icon": "💤",
+      "steps": [
+        {
+          "type": "story",
+          "art": "😴🌙",
+          "en": "Shh! The animals are sleeping.",
+          "zh": "嘘！小动物们睡着了。拼出名字就能叫醒它们。"
+        },
+        {
+          "type": "spell",
+          "word": "dog",
+          "extra": "a"
+        },
+        {
+          "type": "spell",
+          "word": "cat",
+          "extra": "o"
+        },
+        {
+          "type": "spell",
+          "word": "pig",
+          "extra": "d"
+        },
+        {
+          "type": "catch",
+          "rounds": [
+            "cow",
+            "dog",
+            "pig"
+          ],
+          "pool": [
+            "cat",
+            "dog",
+            "duck",
+            "pig",
+            "cow"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Say it!",
+      "zh": "开口说",
+      "icon": "🎤",
+      "steps": [
+        {
+          "type": "story",
+          "art": "🦊👋",
+          "en": "Milo wants to tell his friends.",
+          "zh": "Milo 想把看到的告诉朋友们。"
+        },
+        {
+          "type": "order",
+          "art": "🦆",
+          "words": [
+            "It's",
+            "a",
+            "duck."
+          ],
+          "zh": "这是一只鸭子。"
+        },
+        {
+          "type": "speak",
+          "word": "dog",
+          "en": "It's a dog."
+        },
+        {
+          "type": "order",
+          "art": "🐮",
+          "words": [
+            "It's",
+            "a",
+            "cow."
+          ],
+          "zh": "这是一头奶牛。"
+        },
+        {
+          "type": "speak",
+          "word": "pig",
+          "en": "It's a pig."
+        }
+      ]
+    },
+    {
+      "title": "The lost duck",
+      "zh": "对话过关",
+      "icon": "👨‍🌾",
+      "steps": [
+        {
+          "type": "story",
+          "art": "👨‍🌾❓",
+          "en": "The farmer has a question for Milo.",
+          "zh": "农场主人有问题要问 Milo，你来帮他回答。"
+        },
+        {
+          "type": "dialog",
+          "who": "👨‍🌾",
+          "voice": "farmer",
+          "turns": [
+            {
+              "art": "🐷",
+              "ask": "What's this?",
+              "answer": "It's a pig.",
+              "options": [
+                "It's a cat.",
+                "It's a pig.",
+                "It's a duck."
+              ]
+            },
+            {
+              "art": "🐶",
+              "ask": "Is it a cow?",
+              "answer": "No, it's a dog.",
+              "options": [
+                "Yes, it's a cow.",
+                "No, it's a dog."
+              ]
+            },
+            {
+              "art": "🦆",
+              "ask": "What's this?",
+              "answer": "It's a duck.",
+              "options": [
+                "It's a duck.",
+                "It's a cow.",
+                "It's a dog."
+              ]
+            }
+          ]
+        },
+        {
+          "type": "speak",
+          "word": "duck",
+          "en": "It's a duck."
+        },
+        {
+          "type": "story",
+          "walk": [
+            "🦆",
+            "🏡"
+          ],
+          "en": "The duck is home. Thank you, Milo!",
+          "zh": "小鸭子回家了。谢谢你，Milo！"
+        }
+      ]
+    }
+  ],
+  "pets": [
+    {
+      "word": "cat",
+      "name": "Mimi",
+      "unlockLevel": 0
+    },
+    {
+      "word": "dog",
+      "name": "Pip",
+      "unlockLevel": 0
+    },
+    {
+      "word": "duck",
+      "name": "Dot",
+      "unlockLevel": 0
+    },
+    {
+      "word": "pig",
+      "name": "Bubu",
+      "unlockLevel": 1
+    },
+    {
+      "word": "cow",
+      "name": "Moomoo",
+      "unlockLevel": 1
+    }
+  ],
+  "petStages": [
+    {
+      "title": "宝宝",
+      "prefix": "",
+      "cost": 0,
+      "box": 0
+    },
+    {
+      "title": "超级",
+      "prefix": "Super ",
+      "cost": 30,
+      "box": 2
+    },
+    {
+      "title": "闪耀",
+      "prefix": "Star ",
+      "cost": 60,
+      "box": 4
+    }
+  ],
+  "review": {
+    "intervalsDays": [
+      0,
+      1,
+      2,
+      4,
+      7,
+      14
+    ],
+    "dustDue": 10,
+    "dustPractice": 2,
+    "maxWords": 3
+  },
+  "boss": {
+    "id": "grumbo",
+    "name": "Grumbo",
+    "zh": "坏脾气乌云",
+    "unlockLevel": 4,
+    "story": "坏脾气乌云 Grumbo 挡住了农场的太阳。用英语帮宠物们逗它开心吧！",
+    "smile": 150,
+    "suns": 3,
+    "teamSize": 3,
+    "phase2At": 75,
+    "power": [
+      12,
+      18,
+      26
+    ],
+    "homeBonus": 2,
+    "comboStep": 0.2,
+    "comboMax": 3,
+    "reward": {
+      "daily": 15,
+      "repeat": 3
+    },
+    "lines": {
+      "intro": "Oh no! Grumbo took the sun!",
+      "start": "Help Grumbo smile!",
+      "phase2": "Thunder! Be careful!",
+      "rain": "Oh no, rain!",
+      "home": "Super power!",
+      "win": "Grumbo is happy now!",
+      "lose": "Grumbo flew away. Try again!",
+      "thanks": "Thank you, friends!"
+    }
+  }
+}

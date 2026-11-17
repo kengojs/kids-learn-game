@@ -1,0 +1,108 @@
+{
+  "crossroads": {
+    "title": "森林岔路口",
+    "look": "forest",
+    "intro": [
+      "The dizzy sheep is calm now. It walks away. ｜ 迷糊羊安静下来，慢慢走开了。",
+      "@lulu Let's go to Grandma's house! ｜ 我们去外婆家吧！",
+      "@pipi Tweet… there are many paths here. ｜ 啾……这里有好多条路。",
+      "@lulu Let's look around first. ｜ 我们先四处看看吧。"
+    ],
+    "objects": [
+      { "id": "big_tree", "emoji": "🌳", "x": 640, "y": 330, "size": 200, "en": "tree", "zh": "树", "word": "w:tree" },
+      { "id": "bird", "emoji": "🐦", "x": 700, "y": 262, "size": 46, "en": "bird", "zh": "鸟", "word": "w:bird" },
+      { "id": "rabbit", "emoji": "🐰", "x": 190, "y": 470, "size": 70, "en": "rabbit", "zh": "兔子", "word": "w:rabbit", "hidden": "🌿" },
+      { "id": "mushroom", "emoji": "🍄", "x": 520, "y": 480, "size": 52, "en": "mushroom", "zh": "蘑菇" },
+      { "id": "sign", "emoji": "🪧", "x": 640, "y": 520, "size": 84, "en": "sign", "zh": "路牌" },
+      { "id": "f_y1", "emoji": "🌻", "x": 900, "y": 520, "size": 58, "en": "yellow flower", "zh": "黄色的花", "word": "w:yellow" },
+      { "id": "f_y2", "emoji": "🌻", "x": 1060, "y": 585, "size": 58, "en": "yellow flower", "zh": "黄色的花", "word": "w:yellow" },
+      { "id": "f_y3", "emoji": "🌻", "x": 400, "y": 565, "size": 58, "en": "yellow flower", "zh": "黄色的花", "word": "w:yellow" },
+      { "id": "f_r1", "emoji": "🌹", "x": 990, "y": 440, "size": 54, "en": "red flower", "zh": "红色的花", "word": "w:red" },
+      { "id": "f_p1", "emoji": "🌸", "x": 300, "y": 600, "size": 50, "en": "pink flower", "zh": "粉色的花", "word": "w:pink" },
+      { "id": "f_p2", "emoji": "🌸", "x": 1150, "y": 470, "size": 50, "en": "pink flower", "zh": "粉色的花", "word": "w:pink" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@lulu Look up! Find the bird in the tree. ｜ 抬头看！找到树上的小鸟。", "answer": ["bird"], "word": "w:bird", "hint": "小鸟停在大树上面。" },
+      { "kind": "find", "say": "@pipi Tweet! A rabbit is hiding. Find the rabbit! ｜ 啾！有只兔子藏起来了，找到它！", "answer": ["rabbit"], "word": "w:rabbit", "hint": "左边那丛会动的草后面藏着东西。" },
+      { "kind": "find", "say": "Three yellow flowers grow by the path. Find them! ｜ 小路边长着三朵黄色的花，把它们都找出来！", "answer": ["f_y1", "f_y2", "f_y3"], "word": "w:yellow", "hint": "yellow 是黄色。找黄色的花 🌻，一共三朵。" },
+      { "kind": "choose", "say": "Mom said: Go past the big tree, then turn left. ｜ 妈妈说过：走过大树，然后向左转。", "options": [
+        { "en": "Turn left", "zh": "向左转", "emoji": "⬅️" },
+        { "en": "Turn right", "zh": "向右转", "emoji": "➡️" },
+        { "en": "Go back", "zh": "往回走", "emoji": "⬇️" }
+      ], "answer": 0, "hint": "left 是左边，就是 ⬅️。" }
+    ],
+    "outro": [
+      "@lulu This is the right path! ｜ 就是这条路！",
+      "@pipi Tweet! Into the forest we go! ｜ 啾！我们进森林啦！"
+    ],
+    "reward": { "gold": 30, "items": { "potion_s": 1 } }
+  },
+
+  "grandma_door": {
+    "title": "外婆家门口",
+    "look": "meadow",
+    "intro": [
+      "The thunder bull is calm. Its horns shine gold again. ｜ 雷角牛安静了，它的角又闪起了金光。",
+      "At last, you see Grandma's little house. ｜ 终于，你们看到了外婆的小房子。",
+      "@pipi Tweet! Something is wrong… ｜ 啾！好像有点不对劲……"
+    ],
+    "objects": [
+      { "id": "tree", "emoji": "🌳", "x": 150, "y": 360, "size": 160, "en": "tree", "zh": "树", "word": "w:tree" },
+      { "id": "house", "emoji": "🏠", "x": 960, "y": 330, "size": 230, "en": "house", "zh": "房子", "word": "w:house" },
+      { "id": "lock", "emoji": "🔒", "x": 960, "y": 402, "size": 46, "en": "lock", "zh": "锁" },
+      { "id": "fp1", "emoji": "🐾", "x": 260, "y": 590, "size": 46, "en": "footprint", "zh": "脚印", "clue": true },
+      { "id": "fp2", "emoji": "🐾", "x": 480, "y": 530, "size": 46, "en": "footprint", "zh": "脚印" },
+      { "id": "fp3", "emoji": "🐾", "x": 700, "y": 470, "size": 46, "en": "footprint", "zh": "脚印" },
+      { "id": "glasses", "emoji": "👓", "x": 1160, "y": 560, "size": 52, "en": "glasses", "zh": "眼镜", "hidden": "🌿", "clue": true },
+      { "id": "flower", "emoji": "🌼", "x": 1180, "y": 430, "size": 46, "en": "flower", "zh": "花", "word": "w:flower" },
+      { "id": "apple", "emoji": "🍎", "x": 120, "y": 300, "size": 40, "en": "apple", "zh": "苹果", "word": "w:apple" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "There are big footprints on the path. Tap all three! ｜ 小路上有大大的脚印，三个都点一下！", "answer": ["fp1", "fp2", "fp3"], "word": "w:three", "hint": "🐾 就是脚印，顺着小路一个一个找。" },
+      { "kind": "find", "say": "@lulu Oh! Grandma's glasses are in the grass. Find them! ｜ 哎呀！外婆的眼镜掉在草丛里了，快找到它！", "answer": ["glasses"], "hint": "房子右下角的草丛动了一下。" },
+      { "kind": "spell", "say": "The door is locked. The lock asks: Who lives here? ｜ 门锁住了。门锁问：谁住在这里？", "spell": "grandma", "extra": "oe", "word": "w:grandma", "hint": "外婆的英文是 grandma，按顺序点字母。" }
+    ],
+    "outro": [
+      "Click! The door opens… ｜ 咔哒！门打开了……",
+      "@lulu The wolf was here. Be careful! ｜ 大灰狼来过这里，大家小心！"
+    ],
+    "reward": { "gold": 40, "items": { "ether": 1 } }
+  },
+
+  "grandma_room": {
+    "title": "外婆的房间",
+    "look": "indoor",
+    "intro": [
+      "The wolf falls down. The grey goes away like fog. ｜ 大灰狼倒下了，身上的灰色像雾一样散开。",
+      "@hero Wolf, please be a good wolf! ｜ 狼，请做一只好狼吧！",
+      "@wolf I am sorry. I will not be bad again. ｜ 对不起，我再也不做坏事了。",
+      "The wolf runs back into the forest. ｜ 狼跑回了森林。",
+      "@lulu Now let's find Grandma! ｜ 现在我们去找外婆吧！"
+    ],
+    "objects": [
+      { "id": "clock", "emoji": "🕰️", "x": 110, "y": 230, "size": 64, "en": "clock", "zh": "钟" },
+      { "id": "window", "emoji": "🪟", "x": 500, "y": 230, "size": 96, "en": "window", "zh": "窗户" },
+      { "id": "bed", "emoji": "🛏️", "x": 290, "y": 450, "size": 170, "en": "bed", "zh": "床" },
+      { "id": "hat", "emoji": "👒", "x": 262, "y": 418, "size": 48, "en": "hat", "zh": "帽子", "word": "w:hat", "clue": true },
+      { "id": "key", "emoji": "🔑", "x": 540, "y": 560, "size": 44, "en": "key", "zh": "钥匙", "hidden": "🧸", "clue": true },
+      { "id": "c_red", "emoji": "🚪", "x": 760, "y": 390, "size": 60, "box": [140, 250, "0xd9513d"], "en": "red closet", "zh": "红色的衣柜", "word": "w:red" },
+      { "id": "c_blue", "emoji": "🚪", "x": 930, "y": 390, "size": 60, "box": [140, 250, "0x3d7fe0"], "en": "blue closet", "zh": "蓝色的衣柜", "word": "w:blue" },
+      { "id": "c_green", "emoji": "🚪", "x": 1100, "y": 390, "size": 60, "box": [140, 250, "0x23945b"], "en": "green closet", "zh": "绿色的衣柜", "word": "w:green" },
+      { "id": "cake", "emoji": "🍰", "x": 90, "y": 560, "size": 48, "en": "cake", "zh": "蛋糕", "word": "w:cake" },
+      { "id": "milk", "emoji": "🥛", "x": 160, "y": 575, "size": 44, "en": "milk", "zh": "牛奶", "word": "w:milk" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "The wolf hid the closet key. Find the key! ｜ 大灰狼把衣柜的钥匙藏起来了，找到钥匙！", "answer": ["key"], "hint": "看看地上的小熊 🧸 下面。" },
+      { "kind": "find", "say": "@lulu Grandma's closet is blue. Which one is it? ｜ 外婆的衣柜是蓝色的，是哪一个？", "answer": ["c_blue"], "word": "w:blue", "hint": "blue 是蓝色。" },
+      { "kind": "choose", "say": "Grandma is inside! What do you say? ｜ 外婆就在里面！你该说什么？", "options": [
+        { "en": "Hello, Grandma!", "zh": "你好，外婆！", "emoji": "👋" },
+        { "en": "Goodbye, Grandma!", "zh": "再见，外婆！", "emoji": "🙋" },
+        { "en": "I am a wolf!", "zh": "我是一只狼！", "emoji": "🐺" }
+      ], "answer": 0, "word": "w:hello", "hint": "见到人打招呼，说 Hello！" }
+    ],
+    "outro": [
+      "The closet opens, and Grandma steps out! ｜ 衣柜打开了，外婆走了出来！"
+    ],
+    "reward": { "gold": 50, "items": { "potion_s": 2 } }
+  }
+}

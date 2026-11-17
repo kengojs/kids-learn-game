@@ -1,0 +1,125 @@
+/* The equipment card (GDD §7.1): what a piece is and how good it is, in sections a child can scan.
+   - header: picture, name in its quality colour, quality · slot, the level it needs;
+   - 威力 (one big number: every stat × its weight in the attributes table) and how it compares with what is worn there;
+   - weapons: the damage range of a plain hit on a monster of this area (the weapon's spread widens the hit's swing);
+   - 主属性 (base stats, with this piece's own roll), 附加属性 / 技能属性 (random affixes, split by the attribute's `card`),
+     传说特效 (a legendary's fixed effect and its story);
+   - footer: enhance level, the roll's grade, the sell price.
+   Used in the bag panel and as a pop-up (shop rows, rewards). */
+import Phaser from 'phaser';
+import { G, cfg } from '../core/data/content';
+import type { SaveData, EquipInstance } from '../core/progress/save';
+import { heroStats, equipScore, wornSlotFor, enhanceMul, fmt, attr } from '../core/stats/stats';
+import { expectedDamage } from '../core/battle/battle';
+import { equipLevel } from '../core/progress/adventure';
+import { C, W, H, Button, text, cardShape } from './kit';
+import { refMonster, monsterCombatant, rollGrade } from './info';
+import { qualityColor, qualityName } from '../scenes/common';
+import { sfx } from '../core/audio';
+import { equipArt } from './actor';
+
+const SLOT: Record<string, string> = { weapon: '武器', head: '头', body: '身体', hands: '手', feet: '脚', acc: '饰品' };
+const sign = (id: string, v: number) => `${v < 0 ? '−' : '+'}${fmt(id, Math.abs(v))}`;
+
+/** the card's content, drawn top-down from y = 0 into a container `w` wide; returns the container and its height */
+export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance, w: number, opts: { price?: number } = {}) {
+  const def = G().common.equipment[e.base], q = G().common.qualities.find(x => x.id === e.quality)!;
+  const box = scene.add.container(0, 0), L = -w / 2 + 22, R = w / 2 - 22;
+  let y = 0;
+  const qc = e.quality === 'white' ? C.ink : qualityColor(e.quality);
+
+  // header
+  box.add(cardShape(scene, 86, 86, 18, C.surface, qc, { strokeW: 3, shadow: 0 }).setPosition(L + 43, y + 45));
+  box.add(equipArt(scene, L + 43, y + 45, e.base, 58));
+  const name = text(scene, L + 100, y + 18, `${def.name}${e.enhance ? ` +${e.enhance}` : ''}`, 24, { display: true, color: qc, align: 'left', wrap: w - 140 }).setOrigin(0, 0.5);
+  box.add(name);
+  box.add(text(scene, L + 100, y + 50, `${qualityName(e.quality)}色${def.special && Object.keys(def.special).length ? ' · 传说' : ''} · ${SLOT[def.slot]}`, 15, { color: C.muted, align: 'left' }).setOrigin(0, 0.5));
+  const need = equipLevel(e.base), ok = save.adventure.level >= need;
+  box.add(text(scene, L + 100, y + 76, ok ? `Lv${need} 可穿 ✓` : `要 Lv${need} 才能穿（你 Lv${save.adventure.level}）`, 15, { color: ok ? C.leaf : C.coral, weight: 800, align: 'left' }).setOrigin(0, 0.5));
+  y += 104;
+  const rule = () => { const g = scene.add.graphics(); g.fillStyle(C.line, 1).fillRect(L, y, R - L, 2); box.add(g); y += 12; };
+  rule();
+
+  // 威力 and the comparison with what is worn in that slot
+  const score = equipScore(e);
+  box.add(text(scene, L, y + 12, '威力', 15, { color: C.muted, weight: 800, align: 'left' }).setOrigin(0, 0.5));
+  box.add(text(scene, L, y + 46, String(score), 40, { display: true, align: 'left' }).setOrigin(0, 0.5));
+  const slot = wornSlotFor(save, e), wornUid = save.inventory.equipped[slot];
+  const worn = wornUid && wornUid !== e.uid ? save.inventory.equipment.find(x => x.uid === wornUid) : undefined;
+  let cmp = '', cmpColor = C.muted;
+  if (wornUid === e.uid) cmp = '正穿在身上';
+  else if (worn) { const d = score - equipScore(worn); cmp = d > 0 ? `比身上的强 +${d}` : d < 0 ? `比身上的弱 −${-d}` : '和身上的一样'; cmpColor = d > 0 ? C.leaf : d < 0 ? C.coral : C.muted; }
+  else cmp = '这个位置还空着';
+  box.add(text(scene, R, y + 46, cmp, 17, { color: cmpColor, weight: 800, align: 'right' }).setOrigin(1, 0.5));
+  y += 74;
+
+  // weapons: what a plain hit does here, with this weapon in hand
+  const m = refMonster(save);
+  if (def.slot === 'weapon' && m) {
+    const d = expectedDamage({ stats: heroStats(save, e), element: 'none' }, monsterCombatant(m), 1, 'none');
+    box.add(text(scene, L, y + 10, `伤害 ${d.lo}–${d.hi}`, 22, { display: true, align: 'left' }).setOrigin(0, 0.5));
+    box.add(text(scene, R, y + 10, `打${m.emoji}${m.name} 普通一击`, 14, { color: C.muted, align: 'right' }).setOrigin(1, 0.5));
+    y += 34;
+  }
+  rule();
+
+  const section = (title: string, color: number, lines: { s: string; color?: number; small?: string }[]) => {
+    if (!lines.length) return;
+    box.add(text(scene, L, y + 10, title, 17, { display: true, color, align: 'left' }).setOrigin(0, 0.5)); y += 26;
+    for (const l of lines) {
+      const t = text(scene, L + 14, y + 10, `· ${l.s}`, 16, { color: l.color ?? C.ink, align: 'left', wrap: w - 60 }).setOrigin(0, 0.5);
+      box.add(t);
+      if (l.small) box.add(text(scene, R, y + 10, l.small, 13, { color: C.muted, align: 'right' }).setOrigin(1, 0.5));
+      y += Math.max(24, t.height + 4);
+    }
+    y += 6;
+  };
+  // 主属性: base × quality × enhance × this piece's roll
+  const mul = q.statMul * enhanceMul(e.enhance);
+  section('主属性', C.ink, Object.entries(def.stats).map(([k, v]) => {
+    const r = e.roll?.[k] ?? 1, pct = Math.round((r - 1) * 100);
+    return { s: `${sign(k, v * r * mul)} ${attr(k)?.name ?? k}`, small: pct ? `品相 ${pct > 0 ? '+' : ''}${pct}%` : '' };
+  }));
+  const aff = (card: string) => e.affixes.filter(a => (attr(a.attr)?.card || 'bonus') === card)
+    .map(a => ({ s: `${sign(a.attr, a.value)} ${attr(a.attr)?.name ?? a.attr}${a.locked ? ' 🔒' : ''}`, color: C.blue }));
+  section('附加属性', C.blue, [...aff('main'), ...aff('bonus')]);
+  section('技能属性', C.dust, aff('skill'));
+  if (def.special && Object.keys(def.special).length) {
+    section('传说特效', qualityColor('orange'), [
+      ...Object.entries(def.special).map(([k, v]) => ({ s: `${sign(k, v)} ${attr(k)?.name ?? k}`, color: qualityColor('orange') })),
+      { s: def.lore, color: C.muted },
+    ]);
+  }
+  if (!e.affixes.length && e.quality === 'white') { box.add(text(scene, L, y + 8, '白色装备没有附加属性；绿色以上才有', 13, { color: C.muted, align: 'left' }).setOrigin(0, 0.5)); y += 24; }
+  rule();
+
+  // footer
+  const grade = rollGrade(Object.keys(def.stats).map(k => e.roll?.[k] ?? 1));
+  const [lo, hi] = cfg().equipRoll;
+  // (the sell price is on the 卖 button next to the card, so it is only written here when asked for)
+  const foot = [`品相：${e.roll ? grade : '标准'}（基础属性 ${Math.round(lo * 100)}–${Math.round(hi * 100)}% 浮动）`, e.enhance ? `强化 +${e.enhance}` : '', opts.price ? `卖 🪙${opts.price}` : ''].filter(Boolean).join('　');
+  const ft = text(scene, L, y + 4, foot, 14, { color: C.muted, align: 'left', wrap: w - 44 }).setOrigin(0, 0);
+  box.add(ft);
+  y += ft.height + 10;
+  return { box, h: y };
+}
+
+/** the card as a pop-up with a 知道了 button */
+export function showEquipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance, note = '') {
+  return new Promise<void>(resolve => {
+    const w = 560;
+    const shade = scene.add.rectangle(W / 2, H / 2, W, H, 0x17323a, 0).setInteractive().setDepth(1500);
+    scene.tweens.add({ targets: shade, fillAlpha: 0.4, duration: 180 });
+    const { box: card, h: ch } = equipCard(scene, save, e, w);
+    const noteT = note ? text(scene, 0, 0, note, 14, { color: C.muted, wrap: w - 60 }) : null;
+    const h = ch + 60 + (noteT ? noteT.height + 12 : 0) + 80;
+    const box = scene.add.container(W / 2, H / 2).setDepth(1501);
+    box.add(cardShape(scene, w, h, 30, C.surface, C.line, { shadow: 14, wood: true }));
+    card.setY(-h / 2 + 30); box.add(card);
+    if (noteT) { noteT.setPosition(0, -h / 2 + 30 + ch + 10 + noteT.height / 2); box.add(noteT); }
+    box.add(new Button(scene, 0, h / 2 - 50, { label: '知道了', kind: 'go', w: 200, h: 58, size: 22, onClick: () => { shade.destroy(); box.destroy(); resolve(); } }));
+    const fit = Math.min(1, (H - 40) / h); // very long cards shrink to fit the screen
+    box.setScale(0.8 * fit); scene.tweens.add({ targets: box, scale: fit, duration: 200, ease: 'Back.out' });
+    sfx.open();
+  });
+}

@@ -1,0 +1,18 @@
+# dependencies and build output
+node_modules/
+dist/
+android/
+*.log
+
+# large downloads, re-fetchable (see docs/ASSETS.md)
+data-raw/*.csv
+data-raw/*.tsv
+data-raw/*.bz2
+vendor/ninja-adventure/
+
+# generated content (npm run content)
+game/public/content/
+
+# local-only settings
+.claude/settings.local.json
+project.local.yaml

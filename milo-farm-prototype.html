@@ -1,0 +1,1229 @@
+<title>Milo 农场英语</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@500;700;800&display=swap">
+<style>
+/* Layout: one-screen tablet game set in a drawn farm scene (sky, sun, clouds, hills). Top bar, a stage card, and Milo with a speech bubble at the bottom. */
+:root {
+  --bg: #e4f4ec; --surface: #ffffff; --ink: #17323a; --muted: #55737a; --line: #bfdccf;
+  --sun: #ffc533; --sun-shade: #d79a00; --sun-ink: #3d2c00;
+  --leaf: #23945b; --leaf-soft: #d5f2e2; --coral: #d9513d; --coral-soft: #fde1dc; --blue: #2f7fc6;
+  --sky-top: #bfe6ff; --sky-bot: #e9f8ee; --hill1: #9ad9a4; --hill2: #7cc98c; --orb: #ffd84d; --cloud: #ffffff;
+  --barn: #c9503c; --barn-shade: #8e2f20;
+  --dust: #8a5cf6; --dust-soft: #ece4ff; --silver: #9fb2cc; --silver-soft: #e9eef6; --gold: #f2b400; --gold-soft: #fff3c4;
+  --storm: #6f7d96; --storm-soft: #dde3ee; --storm-ink: #2b3446; --rain: #3d8fe0;
+  --display: "Baloo 2", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --body: "Nunito", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #10242a; --surface: #193840; --ink: #eaf6f1; --muted: #9dbcc0; --line: #2f5760;
+  --sun: #ffc533; --sun-shade: #a87900; --sun-ink: #3d2c00;
+  --leaf: #4fcf8c; --leaf-soft: #1d4a3a; --coral: #ff8370; --coral-soft: #4d2a26; --blue: #4a94d8;
+  --sky-top: #0c1b2e; --sky-bot: #14303a; --hill1: #1f4a3c; --hill2: #183c31; --orb: #f3efd2; --cloud: #2a4756;
+  --barn: #8f3a2c; --barn-shade: #4f1c13;
+  --dust: #b79bff; --dust-soft: #33295a; --silver: #b8c7dd; --silver-soft: #2c3a4e; --gold: #ffd25a; --gold-soft: #4a3d12;
+  --storm: #8d9ab4; --storm-soft: #2a3346; --storm-ink: #e3e9f4; --rain: #6fb2ff;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #10242a; --surface: #193840; --ink: #eaf6f1; --muted: #9dbcc0; --line: #2f5760;
+  --sun: #ffc533; --sun-shade: #a87900; --sun-ink: #3d2c00;
+  --leaf: #4fcf8c; --leaf-soft: #1d4a3a; --coral: #ff8370; --coral-soft: #4d2a26; --blue: #4a94d8;
+  --sky-top: #0c1b2e; --sky-bot: #14303a; --hill1: #1f4a3c; --hill2: #183c31; --orb: #f3efd2; --cloud: #2a4756;
+  --barn: #8f3a2c; --barn-shade: #4f1c13;
+  --dust: #b79bff; --dust-soft: #33295a; --silver: #b8c7dd; --silver-soft: #2c3a4e; --gold: #ffd25a; --gold-soft: #4a3d12;
+  --storm: #8d9ab4; --storm-soft: #2a3346; --storm-ink: #e3e9f4; --rain: #6fb2ff;
+  color-scheme: dark }
+
+html, body { height: 100%; }
+body { background: linear-gradient(var(--sky-top), var(--sky-bot)) fixed; background-color: var(--sky-bot); color: var(--ink);
+  font-family: var(--body); font-size: 18px; display: flex; flex-direction: column;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 12px; box-sizing: border-box; }
+* { box-sizing: border-box; }
+button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+
+/* Scene */
+.scene { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.orb { position: absolute; top: 7%; right: 9%; width: 84px; height: 84px; border-radius: 50%; background: var(--orb); box-shadow: 0 0 0 14px color-mix(in srgb, var(--orb) 25%, transparent); }
+.cloud { position: absolute; left: -200px; width: 120px; height: 38px; border-radius: 40px; background: var(--cloud); opacity: .9; animation: drift 70s linear infinite; }
+.cloud::before, .cloud::after { content: ""; position: absolute; background: var(--cloud); border-radius: 50%; }
+.cloud::before { width: 54px; height: 54px; left: 16px; top: -26px; } .cloud::after { width: 40px; height: 40px; left: 60px; top: -16px; }
+.cloud.c1 { top: 12%; } .cloud.c2 { top: 26%; animation-duration: 95s; animation-delay: -40s; transform: scale(.7); } .cloud.c3 { top: 6%; animation-duration: 120s; animation-delay: -80s; transform: scale(1.2); }
+.hill { position: absolute; border-radius: 50%; }
+.hill.h1 { background: var(--hill1); left: -15%; bottom: -24vh; width: 80%; height: 46vh; }
+.hill.h2 { background: var(--hill2); right: -20%; bottom: -28vh; width: 90%; height: 48vh; }
+header, main { position: relative; z-index: 1; }
+
+.bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.brand { font-family: var(--display); font-weight: 800; font-size: 1.5rem; line-height: 1; margin: 0; }
+.brand small { display: block; font-family: var(--body); font-weight: 700; font-size: .8rem; color: var(--muted); margin-top: 4px; }
+.spacer { flex: 1; }
+.pill { background: var(--surface); border: 2px solid var(--line); border-radius: 999px; padding: 6px 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ghost { background: var(--surface); border: 2px solid var(--line); border-radius: 999px; padding: 6px 14px; font-weight: 700; color: var(--muted); min-height: 40px; }
+
+/* centred with auto margins, not justify-content: when a screen is taller than the window its top (and the back button) must stay reachable */
+main { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 20px; padding-block: 16px; }
+.screen { margin-block: auto; width: 100%; max-width: 920px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+
+/* Map */
+.map-title { font-family: var(--display); font-weight: 800; font-size: 2.2rem; margin: 0; text-align: center; text-wrap: balance; }
+.map-sub { color: var(--muted); margin: 0; text-align: center; font-weight: 700; }
+.path { display: flex; flex-wrap: wrap; justify-content: center; gap: 28px 22px; padding: 28px 0 12px; }
+.node { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 132px; background: none; border: 0; padding: 0; }
+.node:nth-child(even) { transform: translateY(26px); }
+.node .dot { width: 104px; height: 104px; border-radius: 50%; display: grid; place-items: center; font-size: 3rem;
+  background: var(--sun); box-shadow: 0 7px 0 var(--sun-shade); transition: transform .12s; }
+.node:active .dot { transform: translateY(4px); }
+.node.done .dot { background: var(--leaf-soft); box-shadow: 0 7px 0 var(--leaf); }
+.node.locked { cursor: not-allowed; }
+.node.locked .dot { background: var(--surface); box-shadow: 0 7px 0 var(--line); filter: grayscale(1); opacity: .6; }
+.node.here .dot { animation: bob 1.2s ease-in-out infinite; }
+.node .milo { position: absolute; top: -30px; right: 6px; font-size: 2.4rem; animation: hop .7s ease-in-out infinite; z-index: 2; }
+.node b { font-family: var(--display); font-size: 1.05rem; line-height: 1.1; text-align: center; }
+.node span.zh { font-size: .85rem; color: var(--muted); text-align: center; font-weight: 700; }
+.node .stars { letter-spacing: 2px; color: var(--sun-shade); font-size: 1rem; min-height: 1.2em; }
+.shelf { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; background: var(--surface); border: 2px solid var(--line); border-radius: 22px; padding: 10px 18px; margin-top: 18px; }
+.shelf b { font-family: var(--display); margin-right: 4px; }
+.sticker { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; font-size: 2rem; background: var(--leaf-soft); transform: rotate(-4deg); }
+.sticker:nth-child(odd) { transform: rotate(5deg); }
+.sticker.empty { background: none; border: 2px dashed var(--line); color: var(--muted); font-size: 1.2rem; font-weight: 800; }
+
+/* Play */
+.progress { flex: 1; min-width: 120px; height: 18px; background: var(--surface); border: 2px solid var(--line); border-radius: 999px; overflow: hidden; }
+.progress i { display: block; height: 100%; width: 0; background: var(--leaf); border-radius: 999px; transition: width .4s; }
+.stage { width: 100%; background: var(--surface); border: 2px solid var(--line); border-radius: 28px; padding: 16px 20px;
+  display: flex; flex-direction: column; align-items: center; gap: 14px; min-height: 340px; justify-content: center; }
+.hint { margin: 0; font-weight: 800; color: var(--muted); text-align: center; }
+.art { font-size: 6rem; line-height: 1; animation: bob 2.2s ease-in-out infinite; }
+.art.sleepy { filter: grayscale(1); opacity: .45; animation: none; }
+.art.pop { animation: pop .5s; }
+.en { font-family: var(--display); font-weight: 800; font-size: 2.1rem; line-height: 1.2; text-align: center; margin: 0; text-wrap: balance; }
+.zh { margin: 0; color: var(--muted); text-align: center; }
+.round { width: 84px; height: 84px; border-radius: 50%; border: 0; font-size: 2.2rem; background: var(--blue); color: #fff; box-shadow: 0 6px 0 rgba(0,0,0,.25); }
+.round:active { transform: translateY(3px); }
+.round.sm { width: 64px; height: 64px; font-size: 1.7rem; }
+.round.mic { background: var(--coral); width: 104px; height: 104px; font-size: 2.8rem; }
+.round.mic.on { animation: pulse 1s infinite; }
+.row { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; width: 100%; }
+.card { min-width: 120px; min-height: 120px; padding: 12px 18px; border-radius: 22px; border: 3px solid var(--line); background: var(--bg);
+  font-size: 4rem; line-height: 1; display: grid; place-items: center; box-shadow: 0 5px 0 var(--line); animation: pop .35s backwards; }
+.card:nth-child(2) { animation-delay: .07s; } .card:nth-child(3) { animation-delay: .14s; } .card:nth-child(4) { animation-delay: .21s; }
+.card:nth-child(5) { animation-delay: .28s; } .card:nth-child(n+6) { animation-delay: .35s; }
+.card:active { transform: translateY(3px); }
+.card.word { font-family: var(--display); font-weight: 800; font-size: 1.8rem; min-height: 76px; }
+.card.line { font-family: var(--display); font-weight: 800; font-size: 1.4rem; min-height: 72px; width: 100%; max-width: 420px; }
+.card.tile { min-width: 72px; min-height: 72px; font-family: var(--display); font-weight: 800; font-size: 2rem; padding: 8px 16px; }
+.card.sel { border-color: var(--blue); box-shadow: 0 5px 0 var(--blue); }
+.card.ok { border-color: var(--leaf); background: var(--leaf-soft); box-shadow: 0 5px 0 var(--leaf); }
+.card.used { visibility: hidden; }
+.card.bad { border-color: var(--coral); background: var(--coral-soft); }
+.bad { animation: shake .35s !important; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 28px; width: 100%; max-width: 480px; }
+.cols .card { min-width: 0; min-height: 84px; font-size: 3rem; }
+.cols .card.word { font-size: 1.7rem; }
+.slots { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; min-height: 72px; }
+.slot { min-width: 64px; height: 72px; padding: 0 14px; border-bottom: 5px solid var(--line); display: grid; place-items: center;
+  font-family: var(--display); font-weight: 800; font-size: 2rem; }
+.slot.filled { border-color: var(--leaf); animation: pop .3s; }
+.chat { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 12px; }
+.bubble { max-width: 85%; padding: 12px 18px; border-radius: 22px; font-family: var(--display); font-weight: 600; font-size: 1.4rem; line-height: 1.25; background: var(--bg); border: 2px solid var(--line); align-self: flex-start; animation: pop .3s; }
+.bubble.me { align-self: flex-end; background: var(--leaf-soft); border-color: var(--leaf); }
+.bubble em { font-style: normal; font-size: 2.4rem; vertical-align: middle; margin-left: 8px; }
+.note { font-size: .8rem; color: var(--muted); margin: 0; text-align: center; }
+
+/* Barn doors */
+.door { position: relative; width: 132px; height: 172px; border: 0; padding: 0; border-radius: 66px 66px 12px 12px; background: var(--barn-shade); overflow: hidden; box-shadow: 0 6px 0 rgba(0,0,0,.22); }
+.door .who { position: absolute; inset: 0; display: grid; place-items: center; font-size: 4.2rem; }
+.door .leaf { position: absolute; inset: 6px; z-index: 1; border-radius: 60px 60px 8px 8px; background: var(--barn); background-image: repeating-linear-gradient(90deg, transparent 0 28px, rgba(0,0,0,.14) 28px 31px);
+  display: grid; place-items: center; font-size: 2.6rem; transform-origin: left center; transition: transform .55s; }
+.door:not(.open) .leaf { animation: knock 2.4s ease-in-out infinite; }
+.door:nth-child(2):not(.open) .leaf { animation-delay: .5s; } .door:nth-child(3):not(.open) .leaf { animation-delay: 1s; }
+.door.open .leaf { transform: perspective(600px) rotateY(-105deg); }
+.door.open .who { animation: pop .5s .2s backwards; }
+
+/* Catch game */
+.meadow { position: relative; flex-shrink: 0; width: 100%; height: 320px; border-radius: 24px; overflow: hidden; background: linear-gradient(var(--hill1), var(--hill2)); }
+.runner { position: absolute; left: 2%; width: 84px; height: 64px; padding: 0; border: 0; background: none; font-size: 3.2rem; line-height: 1; animation: roam 7s linear infinite alternate; }
+.runner span { display: inline-block; animation: hop .5s ease-in-out infinite; }
+.runner.caught { animation-play-state: paused; }
+.runner.caught span { animation: pop .5s; }
+
+/* Speak wave */
+.wave { display: flex; gap: 6px; align-items: center; height: 36px; visibility: hidden; }
+.wave.on { visibility: visible; }
+.wave i { width: 8px; height: 100%; border-radius: 4px; background: var(--coral); animation: wave .6s ease-in-out infinite; transform-origin: center; }
+.wave i:nth-child(2) { animation-delay: .1s; } .wave i:nth-child(3) { animation-delay: .2s; } .wave i:nth-child(4) { animation-delay: .3s; } .wave i:nth-child(5) { animation-delay: .4s; }
+
+/* Walk home */
+.track { position: relative; width: 100%; max-width: 440px; height: 100px; font-size: 4.5rem; line-height: 1; border-bottom: 6px dotted var(--line); }
+.walker { position: absolute; left: 0; bottom: 4px; animation: walk 3.6s ease-in-out forwards, hop .4s ease-in-out infinite; }
+.walker span { display: inline-block; transform: scaleX(-1); }
+.track .home { position: absolute; right: 0; bottom: 4px; }
+
+/* Milo + bubble + action */
+.actions { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 72px; flex-wrap: wrap; }
+.guide { font-size: 3.4rem; line-height: 1; }
+.guide.hop { animation: jump .6s; } .guide.wobble { animation: wobble .5s; }
+.saybox { flex: 1; min-width: 0; position: relative; background: var(--surface); border: 2px solid var(--line); border-radius: 20px; padding: 10px 16px; }
+.feedback { font-family: var(--display); font-weight: 800; font-size: 1.3rem; margin: 0; line-height: 1.2; }
+.feedback.good { color: var(--leaf); } .feedback.retry { color: var(--coral); }
+.go { border: 0; border-radius: 20px; padding: 14px 36px; min-height: 60px; font-family: var(--display); font-weight: 800; font-size: 1.4rem;
+  background: var(--sun); color: var(--sun-ink); box-shadow: 0 6px 0 var(--sun-shade); }
+.go:active { transform: translateY(3px); }
+.go:not(:disabled) { animation: pulse 1.2s ease-in-out infinite; }
+.go:disabled { background: var(--line); color: var(--muted); box-shadow: none; cursor: not-allowed; }
+.go.alt { background: var(--surface); color: var(--ink); border: 2px solid var(--line); box-shadow: 0 6px 0 var(--line); animation: none; }
+
+.big-stars { font-size: 4rem; letter-spacing: 8px; color: var(--sun-shade); }
+.big-stars span { display: inline-block; }
+.big-stars .off { opacity: .22; }
+.big-stars .lit { animation: pop .45s; }
+.prize { display: flex; align-items: center; gap: 12px; font-weight: 800; color: var(--muted); }
+.prize .sticker { width: 76px; height: 76px; font-size: 2.8rem; animation: pop .6s .9s backwards; }
+
+.spark { position: fixed; z-index: 50; pointer-events: none; font-size: 1.5rem; animation: spark .7s ease-out forwards; }
+.conf { position: fixed; top: -20px; z-index: 40; width: 12px; height: 18px; border-radius: 3px; pointer-events: none; animation: fall 2.4s linear forwards; }
+
+/* Fluent Emoji 3D images replace emoji glyphs; sized in em so every existing font-size still scales them */
+.emo { display: inline-block; height: 1.15em; width: auto; vertical-align: -0.2em; user-select: none; pointer-events: none; -webkit-user-drag: none; }
+.art .emo, .card .emo, .door .who .emo, .runner .emo, .walker .emo, .track .home .emo { filter: drop-shadow(0 6px 6px rgba(0,0,0,.18)); }
+.guide { font-size: 4rem; }
+.guide .emo { transform-origin: 50% 100%; animation: breathe 2.6s ease-in-out infinite; }
+.guide .pose { height: 1.45em; filter: drop-shadow(0 6px 6px rgba(0,0,0,.18)); }
+/* drawn art has a 6% margin baked in, so it renders a little larger than emoji to look the same size */
+.emo.drawn { height: 1.45em; vertical-align: -0.35em; }
+.card .emo.drawn, .runner .emo.drawn { height: 1.75em; }
+.cols .card .emo.drawn { height: 1.45em; }
+.node .milo .emo { filter: drop-shadow(0 4px 4px rgba(0,0,0,.2)); }
+.credit { font-size: .75rem; color: var(--muted); margin: 0; text-align: center; }
+@keyframes breathe { 0%, 100% { transform: scale(1, 1) } 50% { transform: scale(1.05, .95) } }
+
+/* Pet farm: map entry, farm grid, pet cards, evolution station */
+.farm-entry { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 18px;
+  background: var(--surface); border: 2px solid var(--line); border-radius: 22px; padding: 10px 18px; min-height: 64px; box-shadow: 0 5px 0 var(--line); }
+.farm-entry b { font-family: var(--display); font-size: 1.15rem; }
+.farm-entry .mini { font-size: 2.2rem; line-height: 1; }
+.chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 3px 10px; font-size: .8rem; font-weight: 800; white-space: nowrap; }
+.chip.hungry { background: var(--coral-soft); color: var(--coral); }
+.chip.full { background: var(--leaf-soft); color: var(--leaf); }
+.chip.ready { background: var(--dust-soft); color: var(--dust); }
+.chip.wait { background: var(--bg); color: var(--muted); }
+.farm-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; }
+.pets { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; width: 100%; }
+.pet { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 10px 12px; border-radius: 24px; min-width: 0;
+  background: var(--surface); border: 2px solid var(--line); box-shadow: 0 5px 0 var(--line); text-align: center; }
+button.pet:active { transform: translateY(3px); }
+.pet.locked { box-shadow: none; border-style: dashed; color: var(--muted); }
+.pet.locked .aura .emo { filter: brightness(0); opacity: .18; }
+.pet b { font-family: var(--display); font-size: 1.15rem; line-height: 1.1; }
+.zh-s { font-size: .8rem; color: var(--muted); font-weight: 700; }
+.aura { width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center; font-size: 3.4rem; line-height: 1; background: var(--leaf-soft); position: relative; }
+.aura .emo { animation: bob 2.4s ease-in-out infinite; }
+.aura.big { width: 200px; height: 200px; font-size: 6rem; }
+.aura.s1 { background: radial-gradient(circle, var(--silver-soft) 55%, var(--silver)); box-shadow: 0 0 0 4px var(--silver), 0 0 22px var(--silver); }
+.aura.s1 .emo { transform: scale(1.08); }
+.aura.s2 { background: radial-gradient(circle, var(--gold-soft) 50%, var(--gold)); box-shadow: 0 0 0 5px var(--gold), 0 0 32px var(--gold); animation: shimmer 2.4s ease-in-out infinite; }
+.aura.s2 .emo { transform: scale(1.15); }
+.aura .badge { position: absolute; right: -2px; top: -4px; font-size: .9rem; background: var(--surface); border: 2px solid var(--line); border-radius: 999px; padding: 2px 7px; font-weight: 800; color: var(--sun-shade); }
+.meter { width: 100%; max-width: 150px; height: 12px; border-radius: 999px; background: var(--bg); border: 2px solid var(--line); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--dust); border-radius: 999px; transition: width .5s; }
+.meter-label { font-size: .78rem; font-weight: 800; color: var(--dust); font-variant-numeric: tabular-nums; }
+.dots { display: flex; gap: 4px; } .dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); } .dots i.on { background: var(--leaf); }
+.reqs { display: grid; gap: 10px; width: 100%; max-width: 420px; }
+.req { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px; background: var(--bg); border: 2px solid var(--line); font-weight: 700; }
+.req.ok { border-color: var(--leaf); background: var(--leaf-soft); }
+.req .grow { flex: 1; min-width: 0; } .req small { display: block; color: var(--muted); font-weight: 700; }
+.stages { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.stages span { padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: .85rem; background: var(--bg); color: var(--muted); border: 2px solid var(--line); }
+.stages span.now { background: var(--sun); color: var(--sun-ink); border-color: var(--sun-shade); }
+.evolving .emo { animation: evolve 1.3s ease-in-out !important; }
+.fed { display: grid; gap: 10px; width: 100%; max-width: 460px; }
+.fed-row { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 18px; background: var(--bg); border: 2px solid var(--line); }
+.fed-row .art-s { font-size: 2.6rem; line-height: 1; }
+.fed-row .grow { flex: 1; min-width: 0; font-weight: 700; } .fed-row .grow small { display: block; color: var(--muted); }
+.gain { font-family: var(--display); font-weight: 800; color: var(--dust); font-size: 1.3rem; animation: pop .5s backwards; font-variant-numeric: tabular-nums; }
+.demo { font-size: .8rem; }
+@keyframes shimmer { 50% { box-shadow: 0 0 0 5px var(--gold), 0 0 44px var(--gold); } }
+@keyframes evolve { 0% { transform: scale(1) rotate(0) } 30% { transform: scale(.7) rotate(-20deg); filter: brightness(3) } 60% { transform: scale(1.35) rotate(15deg); filter: brightness(2.5) } 100% { transform: scale(1.15) rotate(0); filter: none } }
+
+/* Boss battle: team on the left, Grumbo the grumpy cloud on the right, a smile meter that fills instead of an HP bar */
+.node.boss .dot { background: var(--storm-soft); box-shadow: 0 7px 0 var(--storm); }
+.node.boss.done .dot { background: var(--sun); box-shadow: 0 7px 0 var(--sun-shade); }
+.node.boss .dot svg { width: 78px; height: auto; }
+.smile { flex: 1; min-width: 160px; display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: .85rem; color: var(--muted); }
+.smile .progress i { background: var(--sun); }
+.suns { display: flex; gap: 4px; } .suns i { width: 22px; height: 22px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sun) 35%, transparent); transition: all .3s; }
+.suns i.off { background: var(--line); box-shadow: none; transform: scale(.75); }
+.arena { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; position: relative; min-height: 170px; }
+.team { display: flex; gap: 10px; align-items: flex-end; position: relative; }
+.team .drop { top: -60px; }
+.team .aura { width: 84px; height: 84px; font-size: 2.6rem; transition: transform .2s; }
+.team .aura.dash { animation: dash .55s ease-in-out; z-index: 3; }
+.team .aura.wet { animation: wobble .5s; }
+.team .who { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.team .who small { font-weight: 800; font-size: .75rem; color: var(--muted); }
+.boss-wrap { position: relative; width: 210px; display: grid; place-items: center; }
+.grumbo { width: 200px; height: auto; animation: bob 2.6s ease-in-out infinite; }
+.grumbo.hit { animation: wobble .45s; }
+.grumbo .happy, .grumbo.glad .grumpy, .grumbo.glad .meh, .grumbo .meh { display: none; }
+.grumbo.mid .grumpy { display: none; } .grumbo.mid .meh { display: inline; }
+.grumbo.glad .happy { display: inline; }
+.grumbo .body { fill: var(--storm); transition: fill .8s; } .grumbo.glad .body { fill: var(--cloud); }
+.grumbo .face { fill: none; stroke: var(--storm-ink); stroke-width: 6; stroke-linecap: round; }
+.grumbo .eye { fill: var(--storm-ink); } .grumbo .blush { fill: var(--coral); opacity: .45; }
+.rainbow { position: absolute; inset: -10px -20px auto; height: 120px; opacity: 0; transition: opacity 1s; pointer-events: none; }
+.glad-on .rainbow { opacity: 1; }
+.float { position: absolute; font-family: var(--display); font-weight: 800; font-size: 1.6rem; color: var(--sun-shade); pointer-events: none; animation: floatup 1s ease-out forwards; white-space: nowrap; }
+.drop { position: absolute; top: 0; width: 8px; height: 14px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: var(--rain); pointer-events: none; animation: rain .8s linear forwards; }
+.bolt { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 30; animation: flash .5s; }
+.quiz { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.quiz .ask { display: flex; align-items: center; gap: 12px; min-height: 64px; }
+.quiz .read { font-family: var(--display); font-weight: 800; font-size: 2.4rem; padding: 2px 22px; border-radius: 18px; background: var(--bg); border: 2px dashed var(--line); }
+.quiz .row .card { min-width: 104px; min-height: 104px; font-size: 3.4rem; }
+.pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; width: 100%; }
+.pick .pet { position: relative; }
+.pick .pet.on { border-color: var(--sun-shade); box-shadow: 0 5px 0 var(--sun-shade); background: var(--gold-soft); }
+.pick .pet .aura { width: 88px; height: 88px; font-size: 2.6rem; }
+.pick .pet .tick { position: absolute; top: 8px; left: 10px; font-weight: 800; color: var(--sun-shade); }
+.pow { font-weight: 800; font-size: .8rem; color: var(--coral); }
+@keyframes dash { 45% { transform: translateX(var(--reach, 160px)) scale(1.15) } }
+@keyframes floatup { from { transform: translateY(0); opacity: 1 } to { transform: translateY(-60px); opacity: 0 } }
+@keyframes rain { to { transform: translateY(150px); opacity: .2 } }
+@keyframes flash { 20% { opacity: .7 } }
+
+@keyframes shake { 25% { transform: translateX(-8px) } 75% { transform: translateX(8px) } }
+@keyframes pulse { 50% { transform: scale(1.06) } }
+@keyframes bob { 50% { transform: translateY(-7px) } }
+@keyframes hop { 50% { transform: translateY(-9px) } }
+@keyframes jump { 30% { transform: translateY(-26px) rotate(-8deg) } 60% { transform: translateY(0) } 80% { transform: translateY(-10px) } }
+@keyframes wobble { 25% { transform: rotate(-14deg) } 75% { transform: rotate(14deg) } }
+@keyframes pop { 0% { transform: scale(.3); opacity: 0 } 70% { transform: scale(1.15); opacity: 1 } 100% { transform: scale(1) } }
+@keyframes knock { 0%, 86%, 100% { transform: rotate(0) } 90% { transform: rotate(-3deg) } 95% { transform: rotate(3deg) } }
+@keyframes roam { from { left: 2% } to { left: calc(98% - 84px) } }
+@keyframes wave { 50% { transform: scaleY(.25) } }
+@keyframes walk { to { left: calc(100% - 2.2em) } }
+@keyframes drift { to { transform: translateX(calc(100vw + 400px)) } }
+@keyframes spark { to { transform: translate(var(--dx), var(--dy)) scale(.3); opacity: 0 } }
+@keyframes fall { to { transform: translateY(110vh) rotate(540deg) } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (max-width: 520px) {
+  body { font-size: 16px; } .en { font-size: 1.6rem; } .art { font-size: 4.5rem; }
+  .card { min-width: 92px; min-height: 92px; font-size: 3rem; } .node:nth-child(even) { transform: none; }
+  .node { width: 116px; } .node .dot { width: 88px; height: 88px; font-size: 2.4rem; }
+  .arena { flex-wrap: wrap; justify-content: center; } .team .aura { width: 64px; height: 64px; font-size: 2rem; } .grumbo { width: 130px; } .boss-wrap { width: 140px; }
+  .door { width: 96px; height: 132px; } .door .who { font-size: 3rem; } .guide { font-size: 2.6rem; }
+}
+</style>
+
+<div class="scene" aria-hidden="true">
+  <div class="orb"></div>
+  <div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>
+  <div class="hill h1"></div><div class="hill h2"></div>
+</div>
+
+<header class="bar">
+  <h1 class="brand">Milo 农场英语<small>原型 · 单元 1 · Farm Friends</small></h1>
+  <span class="spacer"></span>
+  <span class="pill" id="total" aria-label="星星总数">⭐ 0 / 15</span>
+  <button class="ghost" id="mute" type="button" aria-pressed="false">🔔 音效开</button>
+  <button class="ghost" id="reset" type="button">重置进度</button>
+</header>
+
+<main id="main"></main>
+
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.js"></script>
+<script>
+/* ---------- 内容：关卡数据在 content/unit1-farm.json，音频清单在 audio/<unit>/manifest.json ---------- */
+let UNIT = null, WORDS = {}, LEVELS = [];
+const POSE = { idle: 'art/cutout/milo-idle.png', happy: 'art/cutout/milo-happy.png', oops: 'art/cutout/milo-oops.png',
+  wave: 'art/cutout/milo-wave.png', point: 'art/cutout/milo-point.png' };
+const PRAISE = ['Great! 太棒了！', 'Awesome! 真厉害！', 'Yay! 答对啦！', 'Super! 好极了！'];
+
+/* ---------- 工具 ---------- */
+const main = document.getElementById('main');
+const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const k in (props || {})) {
+    if (k === 'class') el.className = props[k];
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), props[k]);
+    else el.setAttribute(k, props[k]);
+  }
+  kids.flat().forEach(c => { if (c != null) el.append(c); });
+  return el;
+}
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+/* 语音：优先播放 Kokoro 预生成的 mp3（清单里有的句子），没有的退回设备朗读。
+   say('a', 'b') 会按顺序连播；新的 say() 会打断上一段。 */
+let MANIFEST = {}, voiceSrc = null, voiceToken = 0;
+const clips = {};
+function audioCtx() {
+  ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function loadClip(text) {
+  const url = MANIFEST[text];
+  if (!url) return Promise.resolve(null);
+  if (!clips[text]) clips[text] = fetch(url)
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(b => new Promise((res, rej) => audioCtx().decodeAudioData(b, res, rej)))
+    .catch(() => null);
+  return clips[text];
+}
+function stopVoice() {
+  voiceToken++;
+  try { if (voiceSrc) voiceSrc.stop(); } catch (e) {}
+  voiceSrc = null;
+  try { speechSynthesis.cancel(); } catch (e) {}
+}
+function deviceSpeak(text, done) {
+  let finished = false;
+  const end = () => { if (!finished) { finished = true; done(); } };
+  setTimeout(end, 1200 + text.length * 70); // 有些设备不触发 onend，兜底
+  try {
+    if (!('speechSynthesis' in window)) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US'; u.rate = 0.85; u.pitch = 1.15; u.onend = end; u.onerror = end;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function playOne(text, token) {
+  return new Promise(done => {
+    loadClip(text).then(buf => {
+      if (token !== voiceToken) return done();
+      if (buf) {
+        try {
+          const src = audioCtx().createBufferSource();
+          src.buffer = buf; src.connect(ac.destination); src.onended = done;
+          voiceSrc = src; src.start(); return;
+        } catch (e) {}
+      }
+      deviceSpeak(text, done);
+    });
+  });
+}
+async function say(...texts) {
+  stopVoice();
+  const token = voiceToken;
+  for (const t of texts.flat()) {
+    if (!t || token !== voiceToken) return;
+    await playOne(t, token);
+  }
+}
+document.addEventListener('pointerdown', () => { try { audioCtx(); } catch (e) {} });
+function replay(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+
+/* 素材替换：页面里出现的表情字符自动换成 Fluent Emoji 3D 图片（img/ 目录）。
+   关卡数据仍然写表情字符，换素材只改这张表。 */
+const EMO = {
+  /* 角色和动物用 ChatGPT 出图、经 tools/process_art.py 处理后的 art/cutout/；其余仍是 Fluent Emoji */
+  '👨‍🌾': 'art/cutout/farmer.png', '🦊': 'art/cutout/milo-idle.png', '🐱': 'art/cutout/cat.png', '🐶': 'art/cutout/dog.png',
+  '🦆': 'art/cutout/duck.png', '🐷': 'art/cutout/pig.png', '🐮': 'art/cutout/cow.png', '🌾': 'rice',
+  '🚪': 'door', '👂': 'ear', '😴': 'sleep', '🌙': 'moon', '💤': 'zzz', '🎤': 'mic', '👋': 'wave', '❓': 'question',
+  '🏡': 'house', '🔒': 'lock', '🔊': 'speaker', '✨': 'sparkles', '⭐': 'star', '🔥': 'fire', '🎉': 'party',
+  '🔔': 'bell', '🔕': 'bellmute'
+};
+const EMO_RE = new RegExp(Object.keys(EMO).sort((a, b) => b.length - a.length).join('|'), 'gu');
+function emojify(root) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: n => (n.parentNode && /^(SCRIPT|STYLE|TITLE)$/.test(n.parentNode.nodeName)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+  });
+  const hits = [];
+  while (walker.nextNode()) { EMO_RE.lastIndex = 0; if (EMO_RE.test(walker.currentNode.nodeValue)) hits.push(walker.currentNode); }
+  hits.forEach(node => {
+    const frag = document.createDocumentFragment(), text = node.nodeValue;
+    let last = 0;
+    text.replace(EMO_RE, (m, at) => {
+      if (at > last) frag.append(text.slice(last, at));
+      const img = document.createElement('img');
+      const drawn = EMO[m].includes('/');
+      img.className = drawn ? 'emo drawn' : 'emo'; img.src = drawn ? EMO[m] : 'img/' + EMO[m] + '.png'; img.alt = m; img.draggable = false;
+      frag.append(img); last = at + m.length; return m;
+    });
+    if (last < text.length) frag.append(text.slice(last));
+    node.replaceWith(frag);
+  });
+}
+new MutationObserver(() => emojify(document.body)).observe(document.body, { childList: true, subtree: true, characterData: true });
+emojify(document.body);
+
+const FX_COLORS = ['#ffc533', '#23945b', '#ff8370', '#2f7fc6', '#ffffff'];
+function fxBurst(el, n) {
+  if (reduce || !window.confetti || !el || !el.getBoundingClientRect) return;
+  const r = el.getBoundingClientRect();
+  try {
+    confetti({ particleCount: n || 28, spread: 70, startVelocity: 26, scalar: .8, ticks: 120, colors: FX_COLORS, zIndex: 60,
+      origin: { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight } });
+  } catch (e) {}
+}
+
+/* 音效：用 WebAudio 合成，不依赖音频文件 */
+let ac = null, muted = false;
+function tone(f, at, dur, type, vol, f2) {
+  if (muted) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(vol || 0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+const sfx = {
+  tap() { tone(520, 0, 0.06, 'triangle', 0.08); },
+  pop() { tone(380, 0, 0.14, 'sine', 0.14, 900); },
+  good() { tone(660, 0, 0.12); tone(880, 0.1, 0.12); tone(1320, 0.2, 0.22); },
+  bad() { tone(230, 0, 0.16, 'square', 0.05); tone(180, 0.13, 0.2, 'square', 0.05); },
+  star(i) { tone(784 + i * 196, 0, 0.3, 'triangle', 0.14); },
+  win() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.11, 0.28, 'triangle', 0.12)); }
+};
+function burst(el) {
+  if (reduce || !el || !el.getBoundingClientRect) return;
+  fxBurst(el);
+  const r = el.getBoundingClientRect();
+  for (let i = 0; i < 8; i++) {
+    const p = h('span', { class: 'spark' }, i % 2 ? '✨' : '⭐'), a = Math.PI * 2 * i / 8;
+    p.style.left = (r.left + r.width / 2 - 12) + 'px'; p.style.top = (r.top + r.height / 2 - 12) + 'px';
+    p.style.setProperty('--dx', Math.cos(a) * 95 + 'px'); p.style.setProperty('--dy', Math.sin(a) * 95 + 'px');
+    document.body.append(p); setTimeout(() => p.remove(), 720);
+  }
+}
+/* 过关庆祝：优先用 canvas-confetti，两侧礼炮加一阵星星雨；库没加载到时退回自绘彩纸 */
+function celebrate() {
+  if (reduce) return;
+  if (window.confetti) {
+    try {
+      const base = { particleCount: 80, spread: 70, startVelocity: 55, colors: FX_COLORS, zIndex: 60 };
+      confetti(Object.assign({}, base, { angle: 60, origin: { x: 0, y: .85 } }));
+      confetti(Object.assign({}, base, { angle: 120, origin: { x: 1, y: .85 } }));
+      const star = confetti.shapeFromText ? confetti.shapeFromText({ text: '⭐', scalar: 2.4 }) : null;
+      if (star) setTimeout(() => confetti({ shapes: [star], scalar: 2.4, particleCount: 26, spread: 160, startVelocity: 30, gravity: .6, ticks: 220, origin: { x: .5, y: .25 }, zIndex: 60 }), 450);
+      return;
+    } catch (e) {}
+  }
+  const colors = ['var(--sun)', 'var(--leaf)', 'var(--coral)', 'var(--blue)'];
+  for (let i = 0; i < 40; i++) {
+    const c = h('i', { class: 'conf' });
+    c.style.left = Math.random() * 100 + 'vw'; c.style.background = colors[i % 4];
+    c.style.animationDuration = (1.6 + Math.random() * 1.6) + 's'; c.style.animationDelay = Math.random() * 0.5 + 's';
+    document.body.append(c); setTimeout(() => c.remove(), 3800);
+  }
+}
+
+const KEY = 'milo-farm-progress';
+let progress = {};
+try { progress = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { progress = {}; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(progress)); } catch (e) {} }
+function starText(n) { return '★'.repeat(n) + '☆'.repeat(3 - n); }
+function updateTotal() {
+  const sum = LEVELS.reduce((s, _, i) => s + (progress[i] || 0), 0);
+  document.getElementById('total').textContent = '⭐ ' + sum + ' / ' + LEVELS.length * 3;
+}
+
+/* ---------- 宠物、记忆和星尘 ----------
+   每个动物单词对应一只宠物。学完引入它的那一关，宠物加入农场，单词进入复习计划。
+   记忆等级 box 按间隔复习走：按时复习答对升一级（下次间隔更长），答错退回 1 级。
+   按时复习答对给这只宠物星尘；没到时间的自由练习只给少量星尘，也不升记忆等级。
+   进化同时需要星尘和记忆等级，所以只刷题不能让宠物变强，必须隔天回来复习。 */
+const DAY = 86400000;
+function now() { return Date.now() + (progress.dayOffset || 0) * DAY; } // dayOffset：原型里的"过一天"演示按钮
+function mem(w) { progress.mem = progress.mem || {}; return progress.mem[w] || (progress.mem[w] = { box: 0, due: 0 }); }
+function petState(w) { progress.pets = progress.pets || {}; return progress.pets[w] || null; }
+function petOf(w) { return UNIT.pets.find(p => p.word === w); }
+function ownedPets() { return UNIT.pets.filter(p => petState(p.word)); }
+function petName(w) { const st = petState(w); return UNIT.petStages[st ? st.stage : 0].prefix + petOf(w).name; }
+function isDue(w) { const m = mem(w); return m.box > 0 && m.due <= now(); }
+function dueWords() { return ownedPets().map(p => p.word).filter(isDue); }
+function nextStage(w) { return UNIT.petStages[petState(w).stage + 1] || null; }
+function canEvolve(w) { const st = petState(w), nx = nextStage(w); return !!nx && st.dust >= nx.cost && mem(w).box >= nx.box; }
+function levelWords(lv) {
+  const s = new Set();
+  lv.steps.forEach(st => {
+    ['answer', 'word'].forEach(k => { if (WORDS[st[k]]) s.add(st[k]); });
+    ['rounds', 'words', 'hidden'].forEach(k => (st[k] || []).forEach(w => { if (WORDS[w]) s.add(w); }));
+  });
+  return [...s];
+}
+function schedule(w, correct) {
+  const m = mem(w), iv = UNIT.review.intervalsDays;
+  if (correct) { m.box = Math.min(iv.length - 1, m.box + 1); m.due = now() + iv[m.box] * DAY; }
+  else { m.box = 1; m.due = now() + 10 * 60000; } // 答错：10 分钟后就可以再练
+}
+function whenText(t) {
+  const d = Math.ceil((t - now()) / DAY);
+  return d <= 0 ? '现在' : d === 1 ? '明天' : d + ' 天后';
+}
+/* 过关奖励：引入的单词进入复习计划，对应的宠物加入农场。可重复调用（老存档迁移也用它）。 */
+function grantLevel(i) {
+  const words = levelWords(LEVELS[i]);
+  words.forEach(w => { const m = mem(w); if (m.box === 0) { m.box = 1; m.due = now() + UNIT.review.intervalsDays[1] * DAY; } });
+  const fresh = UNIT.pets.filter(p => p.unlockLevel === i && !petState(p.word)).map(p => p.word);
+  fresh.forEach(w => { progress.pets[w] = { stage: 0, dust: 0 }; });
+  return { words, fresh };
+}
+function auraFor(w, big) {
+  const st = petState(w), stage = st ? st.stage : 0;
+  return h('span', { class: 'aura s' + stage + (big ? ' big' : '') }, WORDS[w].art,
+    stage ? h('span', { class: 'badge' }, '★'.repeat(stage + 1)) : null);
+}
+function dustMeter(w) {
+  const st = petState(w), nx = nextStage(w);
+  if (!nx) return h('span', { class: 'meter-label' }, '已满级');
+  const bar = h('i'); bar.style.width = Math.min(100, st.dust / nx.cost * 100) + '%';
+  return h('span', { style: 'display:grid;gap:3px;justify-items:center;width:100%' },
+    h('span', { class: 'meter' }, bar), h('span', { class: 'meter-label' }, '✨ ' + st.dust + ' / ' + nx.cost));
+}
+function memDots(w) {
+  const box = mem(w).box, max = UNIT.review.intervalsDays.length - 1;
+  return h('span', { class: 'dots', 'aria-label': '记忆等级 ' + box + ' / ' + max }, Array.from({ length: max }, (_, i) => h('i', { class: i < box ? 'on' : '' })));
+}
+function statusChip(w) {
+  if (canEvolve(w)) return h('span', { class: 'chip ready' }, '可以合成！');
+  if (isDue(w)) return h('span', { class: 'chip hungry' }, '饿了，快来复习');
+  return h('span', { class: 'chip full' }, '吃饱了 · ' + whenText(mem(w).due) + '再喂');
+}
+
+/* ---------- 宠物农场 ---------- */
+function showFarm(note) {
+  renderId++; stopVoice();
+  const owned = ownedPets(), due = dueWords();
+  const cards = UNIT.pets.map(p => {
+    const w = p.word;
+    if (!petState(w)) return h('div', { class: 'pet locked' }, auraFor(w), h('b', null, '???'),
+      h('span', { class: 'zh-s' }, '学完第 ' + (p.unlockLevel + 1) + ' 关领养'));
+    return h('button', { class: 'pet', type: 'button', 'aria-label': petName(w) + '，' + WORDS[w].zh, onclick: () => { sfx.tap(); showPet(w); } },
+      auraFor(w), h('b', null, petName(w)), h('span', { class: 'zh-s' }, w + ' · ' + WORDS[w].zh + ' · ' + UNIT.petStages[petState(w).stage].title),
+      dustMeter(w), memDots(w), statusChip(w));
+  });
+  const feed = h('button', { class: 'go', type: 'button', onclick: () => { sfx.tap(); startReview(false); } }, '喂食复习（' + due.length + '）');
+  feed.disabled = !due.length;
+  const practice = owned.length ? h('button', { class: 'go alt', type: 'button', onclick: () => { sfx.tap(); startReview(true); } }, '自由练习') : null;
+  const skip = h('button', { class: 'ghost demo', type: 'button', onclick: () => {
+    progress.dayOffset = (progress.dayOffset || 0) + 1; save(); sfx.pop(); showFarm('已快进到第 ' + (progress.dayOffset + 1) + ' 天');
+  } }, '⏩ 演示：过一天');
+  const sub = !owned.length ? '先去地图闯关，学会的动物会住进农场。'
+    : due.length ? due.length + ' 只宠物饿了。复习它们的单词，就能喂它们星尘。'
+    : '大家都吃饱了。按时回来复习，宠物才能长大。自由练习也能得到少量星尘。';
+  main.replaceChildren(h('section', { class: 'screen' },
+    h('div', { class: 'bar', style: 'width:100%' }, h('button', { class: 'ghost', type: 'button', onclick: showMap }, '← 地图'),
+      h('span', { class: 'spacer' }), note ? h('span', { class: 'chip wait', 'aria-live': 'polite' }, note) : null, skip),
+    h('h2', { class: 'map-title' }, '宠物农场'),
+    h('p', { class: 'map-sub' }, sub),
+    h('div', { class: 'farm-actions' }, feed, practice),
+    h('div', { class: 'pets' }, cards),
+    h('p', { class: 'credit' }, '进化形态的插画还没出，暂时用光环和星标表示等级。“过一天”只是原型演示用。')));
+}
+
+/* ---------- 合成台：宠物详情和进化 ---------- */
+function showPet(w) {
+  renderId++; stopVoice();
+  const st = petState(w), nx = nextStage(w), m = mem(w), maxBox = UNIT.review.intervalsDays.length - 1;
+  const aura = auraFor(w, true);
+  const stages = h('div', { class: 'stages' }, UNIT.petStages.map((s, i) => h('span', { class: i === st.stage ? 'now' : '' }, s.title + ' ' + '★'.repeat(i + 1))));
+  let reqs = null, evolveBtn = null;
+  if (nx) {
+    const dustOk = st.dust >= nx.cost, boxOk = m.box >= nx.box;
+    reqs = h('div', { class: 'reqs' },
+      h('div', { class: 'req' + (dustOk ? ' ok' : '') }, h('span', null, dustOk ? '✅' : '✨'),
+        h('span', { class: 'grow' }, '星尘 ' + st.dust + ' / ' + nx.cost, h('small', null, '按时复习答对一题 +' + UNIT.review.dustDue + '，自由练习 +' + UNIT.review.dustPractice))),
+      h('div', { class: 'req' + (boxOk ? ' ok' : '') }, h('span', null, boxOk ? '✅' : '🔒'),
+        h('span', { class: 'grow' }, '记忆等级 ' + m.box + ' / ' + nx.box, h('small', null, boxOk ? '记得很牢' : '下次复习：' + whenText(m.due) + '。按时复习答对会升级'))));
+    evolveBtn = h('button', { class: 'go', type: 'button', onclick: () => evolve(w, aura, evolveBtn) }, '合成进化 → ' + nx.prefix + petOf(w).name);
+    evolveBtn.disabled = !canEvolve(w);
+  }
+  main.replaceChildren(h('section', { class: 'screen' },
+    h('div', { class: 'bar', style: 'width:100%' }, h('button', { class: 'ghost', type: 'button', onclick: () => showFarm() }, '← 农场')),
+    h('div', { class: 'stage' },
+      aura,
+      h('p', { class: 'en' }, petName(w)),
+      h('div', { class: 'row', style: 'align-items:center' }, h('span', { class: 'zh' }, w + ' · ' + WORDS[w].zh), speaker(WORDS[w].intro, true)),
+      stages, memDots(w),
+      nx ? reqs : h('p', { class: 'zh' }, '已经是最高等级啦！继续按时复习，让它一直记得你。'),
+      evolveBtn)));
+}
+function evolve(w, aura, btn) {
+  if (!canEvolve(w)) return;
+  btn.disabled = true;
+  const nx = nextStage(w), st = petState(w);
+  st.dust -= nx.cost; st.stage++; save();
+  aura.classList.add('evolving'); sfx.pop();
+  setTimeout(() => {
+    sfx.win(); celebrate(); say('Wow! ' + petName(w) + '!');
+    showPet(w);
+  }, 1300);
+}
+
+/* ---------- 复习关：喂宠物 ----------
+   到期的单词每个出两题（听音选图 + 拼写），顺序打乱。自由练习从所有已有宠物里抽。 */
+function startReview(practice) {
+  const pool = practice ? ownedPets().map(p => p.word) : dueWords();
+  const words = shuffle(pool).slice(0, UNIT.review.maxWords);
+  if (!words.length) return showFarm();
+  const steps = [];
+  words.forEach(w => {
+    const others = shuffle(Object.keys(WORDS).filter(x => x !== w)).slice(0, 2);
+    steps.push({ type: 'listen', answer: w, options: shuffle([w, ...others]), review: w });
+    const extra = shuffle('abcdefghijklmnopqrstuvwxyz'.split('').filter(ch => !w.includes(ch)))[0];
+    steps.push({ type: 'spell', word: w, extra, review: w, feed: true });
+  });
+  const results = {};
+  words.forEach(w => { results[w] = { right: 0, wrong: 0 }; });
+  cur = { review: true, practice, steps: shuffle(steps), step: 0, mistakes: 0, streak: 0, results,
+    onAnswer(step, right) { if (step.review) results[step.review][right ? 'right' : 'wrong']++; } };
+  say('Time to eat!');
+  setTimeout(renderStep, 900);
+}
+function finishReview() {
+  const id = ++renderId, rv = UNIT.review;
+  const rows = Object.entries(cur.results).map(([w, r]) => {
+    const gain = r.right * (cur.practice ? rv.dustPractice : rv.dustDue);
+    if (!cur.practice) schedule(w, r.wrong === 0);
+    petState(w).dust += gain;
+    const note = cur.practice ? '自由练习' : r.wrong === 0 ? '记忆升级！下次：' + whenText(mem(w).due) : '有一题答错了，' + whenText(mem(w).due) + '再练一次';
+    return h('div', { class: 'fed-row' }, h('span', { class: 'art-s' }, WORDS[w].art),
+      h('span', { class: 'grow' }, petName(w), h('small', null, note)),
+      canEvolve(w) ? h('span', { class: 'chip ready' }, '可以合成！') : null,
+      h('span', { class: 'gain' }, '+' + gain + ' ✨'));
+  });
+  save();
+  main.replaceChildren(h('section', { class: 'screen' },
+    backBar('← 农场', () => showFarm()), h('div', { class: 'stage' },
+      h('div', { class: 'art' }, h('img', { class: 'emo drawn', src: POSE.happy, alt: '' }), '✨'),
+      h('p', { class: 'en' }, 'Yummy!'),
+      h('div', { class: 'fed' }, rows)),
+    h('div', { class: 'actions', style: 'justify-content:center' },
+      h('button', { class: 'go', type: 'button', onclick: () => { sfx.tap(); showFarm(); } }, '回农场'))));
+  sfx.win(); celebrate();
+  setTimeout(() => { if (id === renderId) say('Yummy!'); }, 400);
+}
+
+/* ---------- Boss 战：坏脾气乌云 Grumbo ----------
+   不是打倒，而是逗它开心：答对一题，宠物冲过去让 Grumbo 的笑容值上涨；答错它会下雨，浇掉一个阳光。
+   题目抽已学会的单词，记忆等级越低越常出现。题目正是某只出战宠物的名字时，它放本命大招（×2）。
+   奖励每天只有第一次胜利是满额，避免刷关。 */
+function grumboSvg(glad) {
+  const box = document.createElement('div');
+  box.innerHTML = '<svg class="grumbo' + (glad ? ' glad' : '') + '" viewBox="0 0 200 140" role="img" aria-label="Grumbo">' +
+    '<g class="body"><circle cx="60" cy="80" r="38"/><circle cx="100" cy="58" r="46"/><circle cx="146" cy="80" r="36"/><rect x="38" y="78" width="128" height="44" rx="22"/></g>' +
+    '<g class="grumpy"><path class="face" d="M64 62 L88 72 M136 62 L112 72"/><circle class="eye" cx="82" cy="84" r="6"/><circle class="eye" cx="118" cy="84" r="6"/><path class="face" d="M84 110 Q100 98 116 110"/></g>' +
+    '<g class="meh"><circle class="eye" cx="82" cy="80" r="6"/><circle class="eye" cx="118" cy="80" r="6"/><path class="face" d="M88 104 L112 104"/></g>' +
+    '<g class="happy"><path class="face" d="M72 80 Q81 70 90 80 M110 80 Q119 70 128 80"/><path class="face" d="M82 98 Q100 116 118 98"/><circle class="blush" cx="68" cy="98" r="9"/><circle class="blush" cx="132" cy="98" r="9"/></g></svg>';
+  return box.firstElementChild;
+}
+function rainbowSvg() {
+  const box = document.createElement('div');
+  box.innerHTML = '<svg class="rainbow" viewBox="0 0 240 120" aria-hidden="true" fill="none" stroke-width="10">' +
+    ['var(--coral)', 'var(--sun)', 'var(--leaf)', 'var(--blue)'].map((c, i) => '<path d="M' + (20 + i * 12) + ' 120 A' + (100 - i * 12) + ' ' + (100 - i * 12) + ' 0 0 1 ' + (220 - i * 12) + ' 120" stroke="' + c + '"/>').join('') + '</svg>';
+  return box.firstElementChild;
+}
+function bossOpen() { return !!UNIT.boss && progress[UNIT.boss.unlockLevel] > 0; }
+function bossState() { return progress.boss || (progress.boss = { wins: 0, lastDay: -1 }); }
+function today() { return Math.floor(now() / DAY); }
+function petPower(w) { return UNIT.boss.power[petState(w).stage]; }
+
+function showTeam() {
+  renderId++; stopVoice();
+  const B = UNIT.boss, owned = ownedPets().map(p => p.word);
+  const picked = new Set(owned.slice().sort((a, b) => petPower(b) - petPower(a)).slice(0, B.teamSize));
+  const go = h('button', { class: 'go', type: 'button', onclick: () => { sfx.tap(); startBattle(owned.filter(w => picked.has(w))); } }, '出发！');
+  const count = h('span', { class: 'chip wait' });
+  const refresh = () => { count.textContent = '已选 ' + picked.size + ' / ' + B.teamSize; go.disabled = !picked.size; };
+  const cards = owned.map(w => {
+    const tick = h('span', { class: 'tick' }, picked.has(w) ? '✓' : '');
+    const b = h('button', { class: 'pet' + (picked.has(w) ? ' on' : ''), type: 'button', 'aria-pressed': String(picked.has(w)), onclick: () => {
+      if (picked.has(w)) picked.delete(w); else if (picked.size < B.teamSize) picked.add(w); else { sfx.bad(); return; }
+      sfx.tap(); b.classList.toggle('on', picked.has(w)); b.setAttribute('aria-pressed', String(picked.has(w))); tick.textContent = picked.has(w) ? '✓' : ''; refresh();
+    } }, tick, auraFor(w), h('b', null, petName(w)), h('span', { class: 'pow' }, '逗乐力 ' + petPower(w)), h('span', { class: 'zh-s' }, '本命单词：' + w));
+    return b;
+  });
+  refresh();
+  const st = bossState();
+  main.replaceChildren(h('section', { class: 'screen' },
+    h('div', { class: 'bar', style: 'width:100%' }, h('button', { class: 'ghost', type: 'button', onclick: showMap }, '← 地图'), h('span', { class: 'spacer' }), count),
+    h('div', { class: 'row', style: 'align-items:center;gap:20px' }, h('div', { class: 'boss-wrap' }, grumboSvg()),
+      h('div', { style: 'max-width:460px' }, h('h2', { class: 'map-title', style: 'text-align:left' }, B.name + ' · ' + B.zh),
+        h('p', { class: 'map-sub', style: 'text-align:left' }, B.story))),
+    h('p', { class: 'hint' }, '选最多 ' + B.teamSize + ' 只宠物出战。进化过的宠物逗乐力更高；题目是谁的名字，谁就放本命大招 ×' + B.homeBonus + '。'),
+    h('div', { class: 'pick' }, cards),
+    h('div', { class: 'farm-actions' }, go,
+      h('span', { class: 'chip ' + (st.lastDay === today() ? 'wait' : 'ready') }, st.lastDay === today()
+        ? '今天已经赢过，再赢每只 +' + B.reward.repeat + ' ✨' : '今天首胜：每只出战宠物 +' + B.reward.daily + ' ✨'))));
+}
+
+let battle = null;
+function startBattle(team) {
+  const B = UNIT.boss;
+  battle = { team, smile: 0, suns: B.suns, streak: 0, turn: 0, rot: 0, last: null, right: 0, wrong: 0, phase2: false };
+  const id = ++renderId, bt = battle;
+  stopVoice();
+  const bar = h('i');
+  const meter = h('div', { class: 'progress', role: 'progressbar', 'aria-label': '笑容值', 'aria-valuemin': 0, 'aria-valuemax': B.smile, 'aria-valuenow': 0 }, bar);
+  const sunsEl = h('span', { class: 'suns', 'aria-label': '阳光 ' + B.suns }, Array.from({ length: B.suns }, () => h('i')));
+  const grumbo = grumboSvg();
+  const bossWrap = h('div', { class: 'boss-wrap' }, rainbowSvg(), grumbo);
+  const mates = team.map(w => { const a = auraFor(w); return { w, a, el: h('div', { class: 'who' }, a, h('small', null, petName(w))) }; });
+  const teamEl = h('div', { class: 'team' }, mates.map(m => m.el));
+  const quiz = h('div', { class: 'quiz' });
+  const pose = h('img', { class: 'emo pose', alt: '', draggable: 'false', src: POSE.point });
+  const guide = h('span', { class: 'guide', 'aria-hidden': 'true' }, pose);
+  const feedback = h('p', { class: 'feedback', 'aria-live': 'polite' }, 'Help Grumbo smile! 帮 Grumbo 开心起来！');
+  main.replaceChildren(h('section', { class: 'screen' },
+    h('div', { class: 'bar', style: 'width:100%' }, h('button', { class: 'ghost', type: 'button', onclick: showMap }, '← 地图'),
+      h('div', { class: 'smile' }, h('span', null, '笑容'), meter), sunsEl),
+    h('div', { class: 'stage', style: 'gap:10px;min-height:0' }, h('div', { class: 'arena' }, teamEl, bossWrap), quiz),
+    h('div', { class: 'actions' }, guide, h('div', { class: 'saybox' }, feedback))));
+  Object.assign(bt, { id, bar, meter, sunsEl, grumbo, bossWrap, mates, teamEl, quiz, pose, guide, feedback });
+  say(B.lines.intro, B.lines.start);
+  setTimeout(() => { if (id === renderId) ask(); }, 2600);
+}
+function pickWord() {
+  const pool = Object.keys(WORDS).filter(w => mem(w).box > 0), top = UNIT.review.intervalsDays.length;
+  let ws = pool.filter(w => w !== battle.last); if (!ws.length) ws = pool;
+  const weights = ws.map(w => top + 1 - mem(w).box);
+  let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < ws.length; i++) { r -= weights[i]; if (r <= 0) return ws[i]; }
+  return ws[ws.length - 1];
+}
+function ask() {
+  const bt = battle;
+  const w = pickWord(); bt.last = w; bt.turn++;
+  const kinds = bt.phase2 ? ['read', 'listen', 'sound', 'read'] : ['listen', 'sound', 'read'];
+  const kind = kinds[bt.turn % kinds.length];
+  const n = bt.phase2 ? 4 : 3;
+  const options = shuffle([w, ...shuffle(Object.keys(WORDS).filter(x => x !== w)).slice(0, n - 1)]);
+  const prompt = kind === 'listen' ? w : kind === 'sound' ? WORDS[w].sound : null;
+  const hint = { listen: '听一听，是谁？', sound: '听叫声，是谁？', read: '读一读，是谁？' }[kind];
+  let answered = false;
+  const cards = options.map(o => h('button', { class: 'card', type: 'button', 'aria-label': WORDS[o].zh, onclick: e => {
+    if (answered) return; answered = true;
+    if (o === w) { e.currentTarget.classList.add('ok'); hit(w); }
+    else { e.currentTarget.classList.add('bad'); cards[options.indexOf(w)].classList.add('ok'); rain(w); }
+  } }, WORDS[o].art));
+  bt.kind = kind; bt.answer = w;
+  bt.pose.src = POSE.point;
+  bt.quiz.replaceChildren(h('p', { class: 'hint' }, hint),
+    h('div', { class: 'ask' }, prompt ? speaker(prompt) : h('span', { class: 'read', lang: 'en' }, w)),
+    h('div', { class: 'row' }, cards));
+  if (prompt) say(prompt);
+}
+function floatText(text) {
+  const f = h('span', { class: 'float', style: 'top:10%;left:36%' }, text);
+  battle.bossWrap.append(f); setTimeout(() => f.remove(), 1100);
+}
+function hit(w) {
+  const bt = battle, B = UNIT.boss, id = bt.id;
+  bt.right++; bt.streak++;
+  const home = bt.team.includes(w);
+  const who = home ? w : bt.team[bt.rot++ % bt.team.length];
+  const combo = Math.min(bt.streak - 1, B.comboMax);
+  const gain = Math.round(petPower(who) * (home ? B.homeBonus : 1) * (1 + B.comboStep * combo));
+  const m = bt.mates.find(x => x.w === who);
+  const r1 = m.a.getBoundingClientRect(), r2 = bt.grumbo.getBoundingClientRect();
+  m.a.style.setProperty('--reach', Math.max(30, r2.left - r1.right + 30) + 'px');
+  replay(m.a, 'dash'); sfx.good();
+  bt.pose.src = POSE.happy; replay(bt.guide, 'hop');
+  bt.feedback.className = 'feedback good';
+  bt.feedback.textContent = (home ? '本命大招！' : '') + petName(who) + ' 逗乐了 Grumbo' + (combo ? '  🔥 连对 ' + bt.streak : '');
+  say(w, home ? B.lines.home : 'Go, ' + petOf(who).name + '!');
+  setTimeout(() => {
+    if (id !== renderId) return;
+    replay(bt.grumbo, 'hit'); burst(bt.grumbo); floatText('+' + gain);
+    bt.smile = Math.min(B.smile, bt.smile + gain);
+    bt.bar.style.width = (bt.smile / B.smile * 100) + '%'; bt.meter.setAttribute('aria-valuenow', bt.smile);
+    bt.grumbo.classList.toggle('mid', bt.smile >= B.phase2At);
+    if (bt.smile >= B.smile) { setTimeout(() => { if (id === renderId) winBattle(); }, 900); return; }
+    if (!bt.phase2 && bt.smile >= B.phase2At) {
+      bt.phase2 = true;
+      setTimeout(() => {
+        if (id !== renderId) return;
+        const bolt = h('div', { class: 'bolt' }); document.body.append(bolt); setTimeout(() => bolt.remove(), 600);
+        sfx.bad(); say(B.lines.phase2);
+        bt.feedback.className = 'feedback retry'; bt.feedback.textContent = '打雷了！Grumbo 不服气，题目变成 4 选 1';
+        setTimeout(() => { if (id === renderId) ask(); }, 2200);
+      }, 1500);
+      return;
+    }
+    setTimeout(() => { if (id === renderId) ask(); }, 1600);
+  }, 300);
+}
+function rain(w) {
+  const bt = battle, B = UNIT.boss, id = bt.id;
+  bt.wrong++; bt.streak = 0; bt.suns--;
+  sfx.bad(); bt.pose.src = POSE.oops; replay(bt.guide, 'wobble');
+  bt.feedback.className = 'feedback retry';
+  bt.feedback.textContent = 'Oops! 是 ' + w + '（' + WORDS[w].zh + '）。Grumbo 下雨啦！';
+  say(B.lines.rain, w);
+  for (let i = 0; i < 16; i++) {
+    const d = h('span', { class: 'drop' }); d.style.left = (Math.random() * 95) + '%'; d.style.animationDelay = (Math.random() * .6) + 's';
+    bt.teamEl.append(d); setTimeout(() => d.remove(), 1500);
+  }
+  bt.mates.forEach(m => replay(m.a, 'wet'));
+  [...bt.sunsEl.children].forEach((s, i) => s.classList.toggle('off', i >= bt.suns));
+  bt.sunsEl.setAttribute('aria-label', '阳光 ' + bt.suns);
+  setTimeout(() => { if (id === renderId) (bt.suns <= 0 ? loseBattle : ask)(); }, 2600);
+}
+function winBattle() {
+  const bt = battle, B = UNIT.boss, st = bossState();
+  const first = st.lastDay !== today(), gain = first ? B.reward.daily : B.reward.repeat;
+  st.wins++; st.lastDay = today();
+  bt.team.forEach(w => { petState(w).dust += gain; });
+  save();
+  bt.grumbo.classList.remove('mid'); bt.grumbo.classList.add('glad'); bt.bossWrap.classList.add('glad-on');
+  bt.quiz.replaceChildren();
+  bt.feedback.className = 'feedback good'; bt.feedback.textContent = 'Grumbo 笑啦！太阳回来了！';
+  sfx.win(); celebrate(); say(B.lines.win, B.lines.thanks);
+  const id = bt.id;
+  setTimeout(() => {
+    if (id !== renderId) return;
+    renderId++;
+    const rows = bt.team.map(w => h('div', { class: 'fed-row' }, h('span', { class: 'art-s' }, WORDS[w].art),
+      h('span', { class: 'grow' }, petName(w), h('small', null, first ? '今天首胜奖励' : '今天已经领过首胜奖励')),
+      canEvolve(w) ? h('span', { class: 'chip ready' }, '可以合成！') : null,
+      h('span', { class: 'gain' }, '+' + gain + ' ✨')));
+    main.replaceChildren(h('section', { class: 'screen' },
+      backBar('← 地图', showMap), h('div', { class: 'stage' },
+        h('div', { class: 'boss-wrap glad-on' }, rainbowSvg(), grumboSvg(true)),
+        h('p', { class: 'en' }, B.lines.win),
+        h('p', { class: 'zh' }, '答对 ' + bt.right + ' 题' + (bt.wrong ? '，答错 ' + bt.wrong + ' 题。' : '，一题没错！') + '太阳回来了。'),
+        h('div', { class: 'fed' }, rows)),
+      h('div', { class: 'actions', style: 'justify-content:center' },
+        h('button', { class: 'go alt', type: 'button', onclick: showMap }, '回地图'),
+        h('button', { class: 'go alt', type: 'button', onclick: () => { sfx.tap(); showTeam(); } }, '再玩一次'),
+        h('button', { class: 'go', type: 'button', onclick: () => { sfx.tap(); showFarm(); } }, '去农场'))));
+  }, 3400);
+}
+function loseBattle() {
+  const bt = battle, B = UNIT.boss;
+  renderId++;
+  main.replaceChildren(h('section', { class: 'screen' },
+    backBar('← 地图', showMap), h('div', { class: 'stage' },
+      h('div', { class: 'boss-wrap' }, grumboSvg()),
+      h('p', { class: 'en' }, B.lines.lose),
+      h('p', { class: 'zh' }, '阳光用完了，Grumbo 飘走了。没关系，宠物们都好好的。这次答对了 ' + bt.right + ' 题，复习一下再来！')),
+    h('div', { class: 'actions', style: 'justify-content:center' },
+      h('button', { class: 'go alt', type: 'button', onclick: () => { sfx.tap(); showFarm(); } }, '去农场复习'),
+      h('button', { class: 'go', type: 'button', onclick: () => { sfx.tap(); showTeam(); } }, '再试一次'))));
+  say(B.lines.lose);
+}
+
+/* ---------- 地图 ---------- */
+let renderId = 0;
+function showMap() {
+  renderId++;
+  stopVoice();
+  updateTotal();
+  const here = LEVELS.findIndex((_, i) => !(progress[i] > 0));
+  const nodes = LEVELS.map((lv, i) => {
+    const done = progress[i] > 0, open = i === 0 || progress[i - 1] > 0;
+    const btn = h('button', { class: 'node' + (done ? ' done' : '') + (open ? '' : ' locked') + (i === here ? ' here' : ''), type: 'button',
+      'aria-label': '第 ' + (i + 1) + ' 关 ' + lv.zh + (open ? '' : '（未解锁）'), onclick: () => { if (open) { sfx.tap(); startLevel(i); } else sfx.bad(); } },
+      i === here ? h('span', { class: 'milo' }, '🦊') : null,
+      h('span', { class: 'dot' }, open ? lv.icon : '🔒'),
+      h('b', null, lv.title), h('span', { class: 'zh' }, lv.zh),
+      h('span', { class: 'stars' }, done ? starText(progress[i]) : ''));
+    if (!open) btn.setAttribute('aria-disabled', 'true');
+    return btn;
+  });
+  const B = UNIT.boss;
+  if (B) {
+    const open = bossOpen(), wins = bossState().wins;
+    const bn = h('button', { class: 'node boss' + (wins ? ' done' : '') + (open ? '' : ' locked') + (open && !wins ? ' here' : ''), type: 'button',
+      'aria-label': 'Boss 战 ' + B.zh + (open ? '' : '（学完第 ' + (B.unlockLevel + 1) + ' 关解锁）'), onclick: () => { if (open) { sfx.tap(); showTeam(); } else sfx.bad(); } },
+      open && !wins ? h('span', { class: 'milo' }, '🦊') : null,
+      h('span', { class: 'dot' }, open ? grumboSvg(wins > 0) : '🔒'),
+      h('b', null, 'Boss: ' + B.name), h('span', { class: 'zh' }, B.zh),
+      h('span', { class: 'stars' }, wins ? '胜 ' + wins + ' 次' : ''));
+    if (!open) bn.setAttribute('aria-disabled', 'true');
+    nodes.push(bn);
+  }
+  const owned = ownedPets(), due = dueWords().length;
+  const shelf = h('button', { class: 'farm-entry', type: 'button', onclick: () => { sfx.tap(); showFarm(); } },
+    h('b', null, '宠物农场'),
+    owned.length ? owned.map(p => h('span', { class: 'mini' }, WORDS[p.word].art)) : h('span', { class: 'zh-s' }, '过第 1 关领养第一批宠物'),
+    due ? h('span', { class: 'chip hungry' }, due + ' 只饿了') : owned.length ? h('span', { class: 'chip full' }, '都吃饱了') : null);
+  main.replaceChildren(h('section', { class: 'screen' },
+    h('h2', { class: 'map-title' }, UNIT.title),
+    h('p', { class: 'map-sub' }, UNIT.subtitle),
+    h('div', { class: 'path' }, nodes), shelf,
+    h('p', { class: 'credit' }, '角色与动物插画：AI 生成（ChatGPT）· 图标：Microsoft Fluent Emoji（MIT 许可）· 特效：canvas-confetti')));
+}
+
+/* ---------- 关卡引擎 ---------- */
+let cur = null;
+function startLevel(i) { cur = { level: i, steps: LEVELS[i].steps, step: 0, mistakes: 0, streak: 0 }; renderStep(); }
+
+function renderStep() {
+  const id = ++renderId;
+  const lv = { steps: cur.steps }, step = cur.steps[cur.step];
+  let missed = false;
+  const bar = h('i'); bar.style.width = (cur.step / lv.steps.length * 100) + '%';
+  const stage = h('div', { class: 'stage' });
+  /* Milo 的姿势：关卡开头挥手，故事页待机，做题时指向题目，答对跳，答错挠头 */
+  const poseImg = h('img', { class: 'emo pose', alt: '', draggable: 'false',
+    src: POSE[step.type === 'story' ? (cur.step === 0 ? 'wave' : 'idle') : 'point'] });
+  const guide = h('span', { class: 'guide', 'aria-hidden': 'true' }, poseImg);
+  let poseTimer = null;
+  const setPose = (p, back) => {
+    poseImg.src = POSE[p]; clearTimeout(poseTimer);
+    if (back) poseTimer = setTimeout(() => { if (id === renderId) poseImg.src = POSE[back]; }, 1400);
+  };
+  const feedback = h('p', { class: 'feedback', 'aria-live': 'polite' }, step.type === 'story' ? '听一听，然后点“继续”' : "Let's go! 你可以的！");
+  const go = h('button', { class: 'go', type: 'button', onclick: () => { sfx.tap(); next(); } }, '继续');
+  go.disabled = step.type !== 'story';
+  const ctx = {
+    stage,
+    alive: () => id === renderId,
+    cheer(el) { sfx.pop(); burst(el); setPose('happy', 'point'); replay(guide, 'hop'); guide.classList.remove('wobble'); },
+    done(msg, el) {
+      if (id !== renderId) return;
+      if (cur.onAnswer) cur.onAnswer(step, !missed);
+      if (!missed) cur.streak++;
+      let text = msg || PRAISE[Math.floor(Math.random() * PRAISE.length)];
+      if (cur.streak >= 3) text += '  🔥 连对 ' + cur.streak + ' 题';
+      feedback.className = 'feedback good'; feedback.textContent = text;
+      sfx.good(); burst(el || stage.querySelector('.art') || stage);
+      setPose('happy'); guide.classList.remove('wobble'); replay(guide, 'hop');
+      go.disabled = false; go.focus();
+    },
+    miss(el) {
+      cur.mistakes++; missed = true; cur.streak = 0;
+      feedback.className = 'feedback retry'; feedback.textContent = 'Oops! 再试一次';
+      sfx.bad(); setPose('oops', 'point'); guide.classList.remove('hop'); replay(guide, 'wobble');
+      if (el) { replay(el, 'bad'); setTimeout(() => el.classList.remove('bad'), 450); }
+    }
+  };
+  main.replaceChildren(h('section', { class: 'screen' },
+    h('div', { class: 'bar', style: 'width:100%' },
+      h('button', { class: 'ghost', type: 'button', onclick: () => cur.review ? showFarm() : showMap() }, cur.review ? '← 农场' : '← 地图'),
+      h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': lv.steps.length, 'aria-valuenow': cur.step }, bar)),
+    stage,
+    h('div', { class: 'actions' }, guide, h('div', { class: 'saybox' }, feedback), go)));
+  STEP[step.type](step, ctx);
+}
+
+function next() {
+  cur.step++;
+  if (cur.step < cur.steps.length) return renderStep();
+  if (cur.review) return finishReview();
+  const stars = cur.mistakes === 0 ? 3 : cur.mistakes <= 2 ? 2 : 1;
+  progress[cur.level] = Math.max(progress[cur.level] || 0, stars);
+  const reward = grantLevel(cur.level);
+  save(); updateTotal();
+  showResult(stars, reward);
+}
+
+function showResult(stars, reward) {
+  const id = ++renderId;
+  const last = cur.level === LEVELS.length - 1, fresh = reward.fresh;
+  const spans = [0, 1, 2].map(() => h('span', { class: 'off' }, '★'));
+  const nextBtn = last ? (UNIT.boss ? h('button', { class: 'go', type: 'button', onclick: () => { sfx.tap(); showTeam(); } }, '挑战 Boss') : null) : h('button', { class: 'go', type: 'button', onclick: () => { sfx.tap(); startLevel(cur.level + 1); } }, '下一关');
+  const farmBtn = fresh.length || last ? h('button', { class: 'go alt', type: 'button', onclick: () => { sfx.tap(); showFarm(); } }, '去农场') : null;
+  const prize = fresh.length
+    ? h('div', { class: 'prize' }, '新伙伴', fresh.map(w => h('span', { class: 'sticker' }, WORDS[w].art)))
+    : h('div', { class: 'prize' }, '复习计划', h('span', { class: 'chip wait' }, reward.words.join(' · ') || '—'));
+  const line = fresh.length ? fresh.map(w => petOf(w).name).join('、') + ' 住进了宠物农场！明天回来复习，就能喂它们星尘。'
+    : last ? '单元完成！小鸭子安全回家了。' : '过关！这些单词明天会来找你复习。';
+  main.replaceChildren(h('section', { class: 'screen' },
+    backBar('← 地图', showMap), h('div', { class: 'stage' },
+      h('div', { class: 'art' }, h('img', { class: 'emo drawn', src: POSE.happy, alt: '' }), last ? '🦆🏡' : '🎉'),
+      h('p', { class: 'en' }, last ? 'You did it!' : 'Level clear!'),
+      h('div', { class: 'big-stars', 'aria-label': stars + ' 颗星' }, spans),
+      prize,
+      h('p', { class: 'zh' }, line)),
+    h('div', { class: 'actions', style: 'justify-content:center' },
+      h('button', { class: 'go alt', type: 'button', onclick: showMap }, '回地图'), farmBtn, nextBtn)));
+  sfx.win(); celebrate();
+  for (let i = 0; i < stars; i++) setTimeout(() => { if (id !== renderId) return; spans[i].className = 'lit'; sfx.star(i); }, 700 + i * 380);
+  setTimeout(() => { if (id === renderId) say(last ? 'You did it!' : 'Level clear!', fresh.map(w => 'Hello, ' + petOf(w).name + '!')); }, 400);
+}
+
+/* ---------- 题型 ---------- */
+function backBar(label, fn) {
+  return h('div', { class: 'bar', style: 'width:100%' }, h('button', { class: 'ghost', type: 'button', onclick: () => { sfx.tap(); fn(); } }, label));
+}
+function speaker(text, small) {
+  return h('button', { class: 'round' + (small ? ' sm' : ''), type: 'button', 'aria-label': '再听一遍', onclick: () => say(text) }, '🔊');
+}
+const STEP = {
+  story(s, c) {
+    const pic = s.walk
+      ? h('div', { class: 'track' }, h('span', { class: 'walker' }, h('span', null, s.walk[0])), h('span', { class: 'home' }, s.walk[1]))
+      : h('div', { class: 'art' }, s.art);
+    c.stage.append(pic, h('p', { class: 'en' }, s.en), h('p', { class: 'zh' }, s.zh), speaker(s.en));
+    say(s.en);
+  },
+  /* 敲门找朋友：探索式引入新词，没有对错 */
+  doors(s, c) {
+    let left = s.hidden.length;
+    const cap = h('p', { class: 'en' }, 'Knock, knock!');
+    const doors = shuffle(s.hidden).map(w => {
+      const line = WORDS[w].intro;
+      const d = h('button', { class: 'door', type: 'button', 'aria-label': '敲门', onclick: () => {
+        cap.textContent = line; say(line);
+        if (d.classList.contains('open')) return;
+        d.classList.add('open'); d.setAttribute('aria-label', WORDS[w].zh); c.cheer(d);
+        if (--left === 0) setTimeout(() => c.done('You found them all! 都找到了！', cap), 1100);
+      } }, h('span', { class: 'who' }, WORDS[w].art), h('span', { class: 'leaf' }, '❓'));
+      return d;
+    });
+    c.stage.append(h('p', { class: 'hint' }, '敲敲门，看看谁藏在谷仓里'), h('div', { class: 'row' }, doors), cap);
+  },
+  listen(s, c) {
+    let solved = false;
+    const cards = s.options.map(w => h('button', { class: 'card', type: 'button', 'aria-label': WORDS[w].zh, onclick: e => {
+      if (solved) return;
+      if (w === s.answer) { solved = true; e.currentTarget.classList.add('ok'); c.done(null, e.currentTarget); setTimeout(() => { if (c.alive()) say(WORDS[w].sound); }, 500); }
+      else c.miss(e.currentTarget);
+    } }, WORDS[w].art));
+    c.stage.append(h('p', { class: 'hint' }, '听一听，选出对的图'), speaker(s.answer), h('div', { class: 'row' }, cards));
+    say(s.answer);
+  },
+  /* 草地抓动物：动物在草地上跑，听到谁就点谁 */
+  catch(s, c) {
+    let r = 0;
+    const count = h('p', { class: 'hint' });
+    const field = h('div', { class: 'meadow' });
+    const ask = () => { if (!c.alive()) return; count.textContent = '听一听，抓住它！ ' + (r + 1) + ' / ' + s.rounds.length; say(s.rounds[r]); };
+    shuffle(s.pool).forEach((w, i) => {
+      const b = h('button', { class: 'runner', type: 'button', 'aria-label': WORDS[w].zh, onclick: () => {
+        if (r >= s.rounds.length) return;
+        if (w !== s.rounds[r]) return c.miss(b.firstChild);
+        r++;
+        if (r < s.rounds.length) { c.cheer(b); setTimeout(ask, 800); }
+        else { field.querySelectorAll('.runner').forEach(x => x.classList.add('caught')); c.done('All caught! 全抓到了！', b); }
+      } }, h('span', null, WORDS[w].art));
+      const f = s.pool.length > 1 ? i / (s.pool.length - 1) : 0;
+      b.style.top = 'calc(' + (f * 100) + '% - ' + Math.round(f * 76) + 'px + ' + Math.round(6 - f * 12) + 'px)';
+      b.style.animationDuration = (6.5 + (i * 37 % 5)) + 's'; b.style.animationDelay = (-i * 2.7) + 's';
+      field.append(b);
+    });
+    c.stage.append(h('div', { class: 'row', style: 'align-items:center' }, count,
+      h('button', { class: 'round sm', type: 'button', 'aria-label': '再听一遍', onclick: () => { if (r < s.rounds.length) say(s.rounds[r]); } }, '🔊')), field);
+    ask();
+  },
+  match(s, c) {
+    let pick = null, left = s.words.length;
+    function tap(el, w, side) {
+      if (el.classList.contains('ok')) return;
+      if (side === 'word') say(w); else sfx.tap();
+      if (!pick || pick.side === side) { if (pick) pick.el.classList.remove('sel'); pick = { el, w, side }; el.classList.add('sel'); return; }
+      pick.el.classList.remove('sel');
+      if (pick.w === w) { el.classList.add('ok'); pick.el.classList.add('ok'); say(w); if (--left === 0) c.done(null, el); else c.cheer(el); }
+      else c.miss(el);
+      pick = null;
+    }
+    const pics = shuffle(s.words), names = shuffle(s.words), cells = [];
+    pics.forEach((p, i) => {
+      const n = names[i];
+      cells.push(h('button', { class: 'card', type: 'button', 'aria-label': WORDS[p].zh, onclick: e => tap(e.currentTarget, p, 'pic') }, WORDS[p].art),
+        h('button', { class: 'card word', type: 'button', onclick: e => tap(e.currentTarget, n, 'word') }, n));
+    });
+    c.stage.append(h('p', { class: 'hint' }, '把图片和单词连起来'), h('div', { class: 'cols' }, cells));
+  },
+  spell(s, c) {
+    sequence(c, { target: s.word.split(''), pool: shuffle((s.word + (s.extra || '')).split('')), art: WORDS[s.word].art, audio: s.word,
+      hint: s.feed ? '✨ 拼对它的名字，喂它星尘' : '💤 它睡着了！拼出名字叫醒它', kind: 'tile', sleepy: !s.feed,
+      after: WORDS[s.word].sound, msg: s.feed ? 'Yummy! 好吃！' : 'Wake up! 它醒啦！' });
+  },
+  order(s, c) {
+    sequence(c, { target: s.words, pool: shuffle(s.words), art: s.art, audio: s.words.join(' '), hint: '按顺序点出句子：' + s.zh, kind: 'word' });
+  },
+  speak(s, c) {
+    let busy = false;
+    const art = h('div', { class: 'art' }, WORDS[s.word].art);
+    const wave = h('div', { class: 'wave' }, [0, 1, 2, 3, 4].map(() => h('i')));
+    const tip = h('p', { class: 'hint' }, '先听，再按红色话筒大声读出来');
+    const mic = h('button', { class: 'round mic', type: 'button', 'aria-label': '按下跟读', onclick: () => {
+      if (busy) return; busy = true; sfx.tap(); mic.classList.add('on'); wave.classList.add('on'); tip.textContent = '正在听…';
+      setTimeout(() => {
+        if (!c.alive()) return;
+        mic.classList.remove('on'); wave.classList.remove('on'); tip.textContent = WORDS[s.word].sound;
+        replay(art, 'pop'); c.done('Well done! 说得真好！', art);
+        setTimeout(() => { if (c.alive()) say(WORDS[s.word].sound); }, 500);
+      }, 2200);
+    } }, '🎤');
+    c.stage.append(art, h('p', { class: 'en' }, s.en),
+      h('div', { class: 'row', style: 'align-items:center' }, speaker(s.en), mic), wave, tip,
+      h('p', { class: 'note' }, '原型演示：这里没有接入真实语音评测，按下话筒 2 秒后自动通过。'));
+    say(s.en);
+  },
+  dialog(s, c) {
+    const chat = h('div', { class: 'chat' }), opts = h('div', { class: 'row' });
+    let t = 0;
+    function turn() {
+      if (!c.alive()) return;
+      const q = s.turns[t];
+      chat.append(h('div', { class: 'bubble' }, s.who + ' ' + q.ask, h('em', null, q.art)));
+      sfx.pop(); say(q.ask);
+      opts.replaceChildren(...q.options.map(o => h('button', { class: 'card line', type: 'button', onclick: e => {
+        if (o !== q.answer) return c.miss(e.currentTarget);
+        const mine = h('div', { class: 'bubble me' }, o + ' 🦊');
+        chat.append(mine); say(o); opts.replaceChildren(); t++;
+        if (t < s.turns.length) { c.cheer(mine); setTimeout(turn, 1500); } else c.done('Great talk! 对话完成！', mine);
+      } }, o)));
+    }
+    c.stage.append(h('p', { class: 'hint' }, '替 Milo 选出正确的回答'), chat, opts);
+    turn();
+  }
+};
+
+/* 拼词和排句共用：按正确顺序点选，点错只提示重试 */
+function sequence(c, o) {
+  let pos = 0;
+  const art = h('div', { class: 'art' + (o.sleepy ? ' sleepy' : '') }, o.art);
+  const slots = o.target.map(() => h('span', { class: 'slot' }, ''));
+  const tiles = o.pool.map(x => h('button', { class: 'card ' + (o.kind === 'tile' ? 'tile' : 'word'), type: 'button', onclick: e => {
+    if (pos >= o.target.length) return;
+    if (x !== o.target[pos]) return c.miss(e.currentTarget);
+    sfx.pop();
+    slots[pos].textContent = x; slots[pos].classList.add('filled');
+    e.currentTarget.classList.add('used'); e.currentTarget.disabled = true; pos++;
+    if (pos === o.target.length) {
+      art.classList.remove('sleepy'); replay(art, 'pop');
+      say(o.audio, o.after); c.done(o.msg, art);
+    }
+  } }, x));
+  c.stage.append(h('p', { class: 'hint' }, o.hint),
+    h('div', { class: 'row', style: 'align-items:center' }, art, speaker(o.audio, true)),
+    h('div', { class: 'slots' }, slots), h('div', { class: 'row' }, tiles));
+  say(o.audio);
+}
+
+/* 顶栏按钮 */
+const muteBtn = document.getElementById('mute');
+muteBtn.addEventListener('click', () => {
+  muted = !muted; muteBtn.textContent = muted ? '🔕 音效关' : '🔔 音效开'; muteBtn.setAttribute('aria-pressed', String(muted));
+  if (!muted) sfx.tap();
+});
+const resetBtn = document.getElementById('reset');
+let armed = false;
+resetBtn.addEventListener('click', () => {
+  if (!armed) { armed = true; resetBtn.textContent = '再点一次确认'; setTimeout(() => { armed = false; resetBtn.textContent = '重置进度'; }, 3000); return; }
+  armed = false; resetBtn.textContent = '重置进度'; progress = {}; save(); showMap();
+});
+
+async function boot() {
+  main.replaceChildren(h('p', { class: 'map-sub' }, '正在加载…'));
+  try {
+    const r = await fetch('content/unit1-farm.json');
+    if (!r.ok) throw new Error(r.status);
+    UNIT = await r.json();
+  } catch (e) {
+    main.replaceChildren(h('p', { class: 'map-sub' }, '关卡内容没有加载成功，请刷新页面重试。'));
+    return;
+  }
+  WORDS = UNIT.words; LEVELS = UNIT.levels;
+  LEVELS.forEach((_, i) => { if (progress[i] > 0) grantLevel(i); }); // 老存档：已过的关补发宠物和复习计划
+  save();
+  try {
+    const r = await fetch('audio/' + UNIT.id + '/manifest.json');
+    MANIFEST = r.ok ? await r.json() : {};
+  } catch (e) { MANIFEST = {}; }
+  Object.keys(MANIFEST).forEach(loadClip); // 预加载，点到时立即出声
+  Object.values(POSE).forEach(src => { const i = new Image(); i.src = src; }); // 换姿势时不闪
+  showMap();
+}
+boot();
+</script>

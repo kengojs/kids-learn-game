@@ -1,0 +1,97 @@
+/* Equipment detail and the new attributes (GDD §7.1, §5): rating, damage range, all-resist, splash, answer streak,
+   round shield, exp / gold bonus, legendaries. */
+import { describe, it, expect, beforeAll } from 'vitest';
+import { loadTestContent, freshSave } from './helpers';
+import { createBattle, beginRound, runRound, heroOf, partyOf, living, expectedDamage, streakMul } from '../src/core/battle/battle';
+import { newEquip, battleRewards } from '../src/core/progress/adventure';
+import { equipScore, heroStats, equipStats } from '../src/core/stats/stats';
+import { makeRng } from '../src/core/rng';
+import { G, cfg, region } from '../src/core/data/content';
+
+beforeAll(loadTestContent);
+const wear = (s: ReturnType<typeof freshSave>, base: string, q = 'white' as const) => {
+  const e = newEquip(s, base, q, makeRng(5)); s.inventory.equipment.push(e);
+  const slot = G().common.equipment[base].slot; s.inventory.equipped[slot === 'acc' ? 'acc1' : slot] = e.uid; return e;
+};
+
+describe('equipment detail', () => {
+  it('威力 grows with quality and enhance; a legendary counts its special', () => {
+    const s = freshSave();
+    const w = newEquip(s, 'grass_wand', 'white', makeRng(1)), p = { ...w, quality: 'purple' as const }, up = { ...w, enhance: 5 };
+    expect(equipScore(p)).toBeGreaterThan(equipScore(w));
+    expect(equipScore(up)).toBeGreaterThan(equipScore(w));
+    const t = newEquip(s, 'brick_trowel', 'orange', makeRng(2));
+    expect(equipStats(t).turn_shield).toBeCloseTo(0.05);   // the special is never scaled by quality
+    expect(G().common.equipment.brick_trowel.lore).toBeTruthy();
+  });
+  it('a weapon widens the hit range, and trying it on changes the hero stats', () => {
+    const s = freshSave(); s.adventure.level = 4;
+    const m = region('xinxin_meadow').monsters.mud_pig, vs = { stats: { ...m.stats, ...m.res }, element: m.element };
+    const bare = expectedDamage({ stats: heroStats(s), element: 'none' }, vs, 1, 'none');
+    const wand = newEquip(s, 'grass_wand', 'white', makeRng(3)); s.inventory.equipment.push(wand);
+    const st = heroStats(s, wand);
+    expect(st.dmg_spread).toBeCloseTo(0.15);
+    expect(st.atk).toBeGreaterThan(heroStats(s).atk);
+    const armed = expectedDamage({ stats: st, element: 'none' }, vs, 1, 'none');
+    expect((armed.hi - armed.lo) / armed.hi).toBeGreaterThan((bare.hi - bare.lo) / bare.hi);
+  });
+});
+
+describe('new attributes in battle', () => {
+  it('全抗性 lowers element damage taken', () => {
+    const s = freshSave(), b = createBattle(s, 'f_grass', makeRng(1));
+    const h = heroOf(b), e = living(b)[0];
+    const before = expectedDamage(e, h, 1, 'fire').hi;
+    h.stats.res_all = 0.2;
+    expect(expectedDamage(e, h, 1, 'fire').hi).toBeLessThan(before);
+  });
+  it('答对连击 builds with right answers and resets on a wrong one', () => {
+    const s = freshSave(); s.adventure.level = 5; s.skills.owned.strike = 1; s.skills.loadout = ['strike'];
+    const rng = makeRng(3), b = createBattle(s, 'f_den', rng), h = heroOf(b);
+    h.stats.streak_dmg = 0.04; h.maxHp = h.hp = 99999;
+    for (const e of b.enemies) { e.maxHp = e.hp = 99999; e.stats.counter_rate = 0; }
+    const cmd = () => ({ [h.key]: { kind: 'skill' as const, skill: 'strike', target: living(b)[0].key } });
+    for (let i = 0; i < 3; i++) { beginRound(b, rng); runRound(b, cmd(), { me: true }, rng); }
+    expect(partyOf(b).streak).toBe(3);
+    expect(streakMul(b, h)).toBeCloseTo(1.12);
+    beginRound(b, rng); runRound(b, cmd(), { me: false }, rng);
+    expect(partyOf(b).streak).toBe(0);
+    expect(streakMul(b, h)).toBe(1);
+    for (let i = 0; i < 9; i++) partyOf(b).streak++;
+    expect(streakMul(b, h)).toBeCloseTo(1 + 0.04 * cfg().streakMax); // capped
+  });
+  it('溅射 hurts the other enemies; 每回合护盾 shields at round start', () => {
+    const s = freshSave(); s.adventure.level = 5; s.skills.owned.strike = 1; s.skills.loadout = ['strike'];
+    const rng = makeRng(4), b = createBattle(s, 'f_den', rng), h = heroOf(b);
+    h.stats.splash_rate = 1; h.stats.turn_shield = 0.1;
+    for (const e of b.enemies) { e.maxHp = e.hp = 99999; e.stats.counter_rate = 0; }
+    const ev0 = beginRound(b, rng);
+    expect(ev0.some(e => e.k === 'shield' && e.to === h.key)).toBe(true);
+    const [a, other] = living(b);
+    const ev = runRound(b, { [h.key]: { kind: 'skill', skill: 'strike', target: a.key } }, { me: true }, rng);
+    expect(ev.some(e => e.k === 'hit' && e.skill === 'splash_hit' && e.to === other.key)).toBe(true);
+  });
+  it('打怪经验 / 金币收获 raise what a won battle gives', () => {
+    const run = (bonus: boolean) => {
+      const s = freshSave(); s.adventure.level = 3;
+      if (bonus) { const e = wear(s, 'fox_ring'); e.affixes = [{ attr: 'exp_bonus', value: 0.5, locked: false }, { attr: 'gold_bonus', value: 0.5, locked: false }]; }
+      const rng = makeRng(9), b = createBattle(s, 'f_grass', rng); b.kills = { angry_bunny: 2 }; b.result = 'win';
+      const r = region('xinxin_meadow');
+      r.battles.f_grass.reward; // repeat reward path
+      return battleRewards(s, b, rng);
+    };
+    const plain = run(false), more = run(true);
+    expect(more.gold).toBeGreaterThan(plain.gold);
+    expect(more.expFull).toBe(plain.expFull);
+    expect(more.exp).toBeGreaterThan(plain.exp);
+  });
+  it('a boss drops its legendary as orange', () => {
+    const s = freshSave(); s.adventure.level = 6;
+    let found = null;
+    for (let seed = 1; seed < 400 && !found; seed++) {
+      const rng = makeRng(seed), b = createBattle(s, 'b_boss', rng); b.kills = { faded_wolf: 1 }; b.result = 'win';
+      found = battleRewards(s, b, rng).equip.find(e => e.base === 'red_basket') ?? null;
+    }
+    expect(found?.quality).toBe('orange');
+  });
+});

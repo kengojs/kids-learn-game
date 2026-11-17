@@ -1,0 +1,171 @@
+/* Ink runtime for region stories. Lines starting "@id " are spoken by that NPC (or "@hero"); others are
+   narration. Tags give rewards (# pet / # skill / # give / # equip / # gold), mark the region cleared
+   (# clear) or gate the chapter on a battle (# battle: id). Chapter progress lives in the save. */
+import { Story } from 'inkjs';
+import { G, region } from '../core/data/content';
+import type { ChapterDef } from '../core/data/types';
+import { regionState, type SaveData } from '../core/progress/save';
+import { grant, givePet, type Gains } from '../core/progress/adventure';
+import type { Rng } from '../core/rng';
+
+/** the reason of a wrong turn on this beat, or null */
+export const failOf = (b: Beat) => b.tags.find(t => t.tag === 'fail')?.arg ?? null;
+
+export type Beat =
+  | { kind: 'line'; speaker: string | null; text: string; tags: Tag[] }
+  | { kind: 'choice'; options: string[]; tags: Tag[] };
+export interface Tag { tag: string; arg: string }
+
+const parseTags = (raw: string[]): Tag[] => raw.map(t => {
+  const m = t.trim().match(/^(\w+)\s*:?\s*(.*)$/);
+  return m ? { tag: m[1], arg: m[2].trim() } : { tag: t.trim(), arg: '' };
+});
+
+/* Branching stories (GDD §10.5): a line tagged "# fail: why" is a wrong turn — the scene stops and offers to redo the part
+   from the last "# checkpoint" (or the chapter from its start). Ink VARs are kept between chapters (regionState.vars),
+   so a choice in one chapter can change a later one. */
+export class StoryRun {
+  private story: Story;
+  private startState: string;
+  private checkpointState: string;
+  private lastChoice: { state: string; index: number } | null = null;
+  constructor(private regionId: string, knot: string, heroName: string) {
+    this.story = new Story(region(regionId).ink as never);
+    try { this.story.variablesState.$('hero', heroName); } catch { /* story has no hero variable */ }
+    for (const [k, v] of Object.entries(regionState(regionId).vars ?? {})) {
+      if (this.story.variablesState.GlobalVariableExistsWithName(k)) this.story.variablesState.$(k, v);
+    }
+    this.story.ChoosePathString(knot);
+    this.startState = this.checkpointState = this.story.state.ToJson();
+  }
+  /** back to the last checkpoint ('checkpoint') or the knot's first line ('start') */
+  restore(to: 'checkpoint' | 'start') { this.story.state.LoadJson(to === 'start' ? this.startState : this.checkpointState); this.lastChoice = null; }
+  /** after a wrong turn while skipping: take the last choice again with its next option (false = none left) */
+  retryNextOption(): boolean {
+    const c = this.lastChoice;
+    if (!c) return false;
+    this.story.state.LoadJson(c.state);
+    if (c.index + 1 >= this.story.currentChoices.length) return false;
+    this.choose(c.index + 1);
+    return true;
+  }
+  /** keep the story's variables for the next chapters (called when a chapter is finished the right way) */
+  saveVars() {
+    const out: Record<string, string | number | boolean> = {};
+    for (const k of region(this.regionId).inkVars ?? []) {
+      const v = this.story.variablesState.$(k);
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') out[k] = v;
+    }
+    regionState(this.regionId).vars = out;
+  }
+  /** next beat, or null when the knot ends */
+  next(): Beat | null {
+    const s = this.story;
+    while (s.canContinue) {
+      const before = s.state.ToJson(); // kept for a "# checkpoint" on this line
+      const text = s.Continue()!.trim();
+      const tags = parseTags(s.currentTags ?? []);
+      if (!text && !tags.length) continue;
+      if (tags.some(t => t.tag === 'checkpoint')) this.checkpointState = before; // a redo starts again from this line
+      if (!text) { // a tag-only line: attach to an empty beat so effects still apply
+        return { kind: 'line', speaker: null, text: '', tags };
+      }
+      const m = text.match(/^@(\w+)\s+([\s\S]*)$/);
+      return { kind: 'line', speaker: m ? m[1] : null, text: m ? m[2] : text, tags };
+    }
+    if (s.currentChoices.length) return { kind: 'choice', options: s.currentChoices.map(c => c.text.replace(/^@\w+\s+/, '')), tags: [] };
+    return null;
+  }
+  choose(i: number) { this.lastChoice = { state: this.story.state.ToJson(), index: i }; this.story.ChooseChoiceIndex(i); }
+}
+
+export function speakerInfo(regionId: string, id: string | null, save: SaveData) {
+  if (!id) return null;
+  if (id === 'hero') {
+    const a = G().common.avatars.find(x => x.id === save.profile?.avatar);
+    return { id: save.profile?.avatar ?? '', name: save.profile?.heroName ?? '勇者', emoji: a?.emoji ?? '🧒' };
+  }
+  const n = region(regionId).npcs[id];
+  return n ? { id, name: n.name, emoji: n.emoji } : { id, name: id, emoji: '❔' };
+}
+
+/** apply a beat's reward tags; returns what was given (for the toast) */
+export function applyTags(save: SaveData, regionId: string, tags: Tag[], rng: Rng): Gains | null {
+  let g: Gains | null = null;
+  const rs = regionState(regionId);
+  for (const { tag, arg } of tags) {
+    const [a, b] = arg.split(/\s+/);
+    const flag = `tag:${tag}:${arg}`;
+    if (['pet', 'skill', 'give', 'equip', 'gold'].includes(tag)) {
+      if (rs.flags[flag]) continue; // story rewards are given once, even if the knot is replayed
+      rs.flags[flag] = true;
+    }
+    if (tag === 'pet') g = grant(save, { pet: a }, rng, g ?? undefined);
+    if (tag === 'skill') g = grant(save, { skill: [a] }, rng, g ?? undefined);
+    if (tag === 'give') g = grant(save, { items: { [a]: Number(b ?? 1) } }, rng, g ?? undefined);
+    if (tag === 'equip') g = grant(save, { equip: [a] }, rng, g ?? undefined);
+    if (tag === 'gold') g = grant(save, { gold: Number(a) }, rng, g ?? undefined);
+    if (tag === 'clear') rs.cleared = true;
+    if (tag === 'flag') rs.flags[a] = true;
+  }
+  return g;
+}
+
+/* ---- chapters ---- */
+export function currentChapter(regionId: string): ChapterDef | null {
+  return region(regionId).chapters[regionState(regionId).chapter] ?? null;
+}
+/** 'explore' = the chapter's exploration scene comes first; 'read' = its story still has to be read;
+   'battle' = read, its battle is next; 'done' = region story finished. A chapter already read never asks
+   for its exploration (saves from before explorations existed). */
+export type ChapterStep = 'explore' | 'read' | 'battle' | 'done';
+export function chapterStep(regionId: string): ChapterStep {
+  const c = currentChapter(regionId);
+  if (!c) return 'done';
+  const flags = regionState(regionId).flags;
+  if (flags['read:' + c.knot]) return 'battle';
+  return c.explore && !flags['explored:' + c.explore] ? 'explore' : 'read';
+}
+/** the story review: for each chapter, whether its story and its exploration can be replayed */
+export function reviewable(regionId: string) {
+  const r = region(regionId), rs = regionState(regionId);
+  return r.chapters.map((c, i) => {
+    const passed = rs.cleared || i < rs.chapter, read = passed || !!rs.flags['read:' + c.knot];
+    return { chapter: c, index: i, story: read, explore: !!c.explore && (read || !!rs.flags['explored:' + c.explore]) };
+  });
+}
+/** the scene (and its data) that carries on the main story from here */
+export function chapterScene(regionId: string): { key: string; data?: object } {
+  const step = chapterStep(regionId), c = currentChapter(regionId);
+  if (step === 'explore') return { key: 'Explore', data: { id: c!.explore } };
+  if (step === 'read') return { key: 'Story' };
+  if (step === 'battle') return { key: 'Battle', data: { battle: c!.battle } };
+  return { key: 'Hub' };
+}
+export function finishReading(regionId: string) {
+  const c = currentChapter(regionId);
+  if (!c) return;
+  const rs = regionState(regionId);
+  rs.flags['read:' + c.knot] = true;
+  if (!c.battle) rs.chapter++;
+  if (rs.chapter >= region(regionId).chapters.length) rs.cleared = true; // safety net next to the # clear tag
+}
+/** a won battle: moves the chapter on if it was this chapter's gate */
+export function storyBattleWon(regionId: string, battleId: string) {
+  const r = region(regionId), rs = regionState(regionId), c = currentChapter(regionId);
+  let advanced = false;
+  if (c && c.battle === battleId && rs.flags['read:' + c.knot]) { rs.chapter++; advanced = true; }
+  if (battleId === r.finalBattle && !r.chapters.slice(rs.chapter).length) rs.cleared = true;
+  return advanced;
+}
+
+/** A finished fairy tale gives its own pet (the region's storyPet), once. Asked every time the village opens, so a
+   save that finished the tale before story pets existed gets it too. The pet comes one level under the hero, so it
+   can fight alongside right away. Returns the new pet, or null. */
+export function grantStoryPet(save: SaveData, regionId: string) {
+  const r = region(regionId);
+  if (!r.storyPet || !regionState(regionId).cleared) return null;
+  return givePet(save, r.storyPet, save.adventure.level - 1);
+}
+/** the region whose tale gives this pet, if it is a story pet */
+export const storyPetRegion = (petId: string) => G().regions.find(r => r.storyPet === petId) ?? null;

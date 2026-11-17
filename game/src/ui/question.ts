@@ -1,0 +1,270 @@
+/* Draws one learning-engine Question and waits for the answer. `choice` = tap one card; `arrange` =
+   tap tiles into the answer row (tap a placed tile to take it back); it checks itself when the row is
+   full. A wrong answer shows the correct one before continuing. No time limit.
+   「🤔 不认识」 in the header: the child doesn't know it — counts as wrong for learning and battle, but shows the
+   answer kindly (no buzz) so guessing is never needed.
+   Layout: in a low, wide area (the battle) the prompt goes on the left and the answers on the right, so the
+   question stays short and the fight above stays in view. Everything is laid out top-down and sized to fit, so
+   long sentences wrap instead of overlapping or shrinking to nothing:
+   - the prompt (title, picture, English, Chinese) steps its fonts down until it fits its column;
+   - long text options get one wide card per row, their font fitted to the card;
+   - word tiles keep a readable size and wrap onto several rows; placed words flow into an answer box the same
+     way. Letter tiles (spelling) keep one slot per letter.
+   - a sentence taken apart (gloss) shows each word as a little card with its meaning underneath;
+   - a focus word is drawn in colour with a line under it, so "what does X mean here" points at X. */
+import Phaser from 'phaser';
+import { C, W, Card, Button, art, text, txt, roundRect, cardShape } from './kit';
+import { say, sfx } from '../core/audio';
+import { checkArrange, type Question } from '../core/learn/questions';
+import { stageName as stageNameOf } from '../core/learn/engine';
+import { knowledgeItem } from '../core/data/content';
+import { burst } from './fx';
+
+/** unknown = the child tapped 不认识 (counts as a wrong answer, shown kindly) */
+export interface Answer { correct: boolean; ms: number; unknown?: boolean }
+const SOURCE: Record<string, [string, number]> = {
+  new: ['新咒语', C.sun], check: ['老朋友？', C.leaf], learning: ['学习中', C.blue], review: ['复习节点', C.dust], longterm: ['长期复习', C.dust], practice: ['练习', C.muted], extra: ['加练', C.muted],
+};
+
+/** width of a string in a body-font size, without keeping the text object */
+function measure(scene: Phaser.Scene, s: string, size: number, display = true) {
+  const t = scene.make.text({ text: s, style: txt(size, { display }) }, false);
+  const w = t.width; t.destroy();
+  return w;
+}
+
+/** lay widths out in rows no wider than maxW; returns each item's row and x centre (rows centred on 0) */
+function flow(widths: number[], maxW: number, gap: number) {
+  const rows: number[][] = [[]];
+  let used = 0;
+  widths.forEach((w, i) => {
+    const cur = rows[rows.length - 1];
+    if (cur.length && used + gap + w > maxW) { rows.push([i]); used = w; } else { cur.push(i); used += (cur.length > 1 ? gap : 0) + w; }
+  });
+  const pos: { row: number; x: number }[] = [];
+  rows.forEach((r, ri) => {
+    const total = r.reduce((s, i) => s + widths[i], 0) + gap * (r.length - 1);
+    let x = -total / 2;
+    r.forEach(i => { pos[i] = { row: ri, x: x + widths[i] / 2 }; x += widths[i] + gap; });
+  });
+  return { pos, rows: rows.length };
+}
+
+export function askQuestion(scene: Phaser.Scene, q: Question, area = { cx: W / 2, top: 345, w: 1200, h: 445 }): Promise<Answer> {
+  // dev-only test hook: window.__auto = true / false answers every question right / wrong at once
+  const auto = import.meta.env.DEV ? (window as unknown as { __auto?: boolean }).__auto : undefined;
+  if (auto !== undefined) return new Promise(r => scene.time.delayedCall(150, () => r({ correct: auto, ms: 1000 })));
+  return new Promise(resolve => {
+    const t0 = Date.now();
+    const layer = scene.add.container(0, 0).setDepth(500);
+    const { cx, top, w, h } = area;
+    const side = h < 400 && w >= 1000;
+    const left = cx - w / 2, bottom = top + h - 18;
+    const L = side ? { cx: left + 245, w: 450 } : { cx, w };
+    const R = side ? { cx: left + 490 + (w - 510) / 2, w: w - 510 } : { cx, w };
+    layer.add(cardShape(scene, w, h, 30, C.surface, C.line, { strokeW: 3, wood: true }).setPosition(cx, top + h / 2));
+    if (side) { const d = scene.add.graphics(); for (let yy = top + 30; yy < top + h - 30; yy += 16) d.fillStyle(C.line, 1).fillRect(left + 486, yy, 4, 8); layer.add(d); }
+
+    // header: where the question comes from, and the speaker
+    const [srcName, srcColor] = q.type === 'place' ? ['小测', C.blue] : SOURCE[q.source] ?? ['', C.muted];
+    const item = knowledgeItem(q.itemId), stageName = item ? stageNameOf(item, q.stage) : '';
+    layer.add(text(scene, left + 40, top + 38, q.type === 'place' ? srcName : `${srcName} · ${stageName}`, 16, { color: srcColor, weight: 800, align: 'left' }).setOrigin(0, 0.5));
+    const p = q.prompt;
+    if (p.speak) {
+      layer.add(new Button(scene, side ? L.cx + L.w / 2 - 40 : cx + w / 2 - 60, top + 44, { kind: 'round', emoji: '🔊', w: side ? 54 : 64, size: side ? 26 : 30, onClick: () => say(p.speak!) }));
+      scene.time.delayedCall(250, () => say(p.speak!));
+    }
+
+    // the prompt, top-down; step the sizes down until it fits (the left column in the battle, else the upper part)
+    const promptBottom = side ? bottom : top + h * 0.5;
+    const pw = side ? L.w - 40 : w - 160;
+    const wordBig = q.kind === 'word' && q.stage <= 2;
+    const LEVELS = [
+      { title: side ? 22 : 24, en: wordBig ? 44 : 30, zh: side ? 20 : 24, ex: side ? 16 : 18, pic: 1 },
+      { title: 20, en: wordBig ? 38 : 26, zh: 18, ex: 15, pic: 0.85 },
+      { title: 19, en: wordBig ? 32 : 22, zh: 17, ex: 14, pic: 0.7 },
+      { title: 18, en: wordBig ? 28 : 20, zh: 16, ex: 13, pic: 0.6 },
+    ];
+    let promptObjs: Phaser.GameObjects.GameObject[] = [], y = 0, glossFx: Phaser.GameObjects.GameObject[][] = [];
+    /** the sentence as word cards with their meanings; returns the bottom */
+    const glossRow = (gl: { en: string; zh: string }[], size: number, y0: number, out: Phaser.GameObjects.GameObject[]) => {
+      const zhSize = Math.max(12, Math.round(size * 0.55)), pad = 14;
+      const widths = gl.map(g => Math.max(measure(scene, g.en, size), measure(scene, g.zh.split('；')[0], zhSize, false)) + pad * 2);
+      const { pos, rows } = flow(widths, pw, 8), rowH = size + zhSize + 26;
+      gl.forEach((g, i) => {
+        const x = L.cx + pos[i].x, yy = y0 + pos[i].row * (rowH + 8) + rowH / 2;
+        const card = roundRect(scene, widths[i], rowH, 12, C.surface, C.line, 2).setPosition(x, yy);
+        const en = text(scene, x, yy - zhSize / 2 - 2, g.en, size, { display: true });
+        const zh = text(scene, x, yy + size / 2 + 2, g.zh.split('；')[0] || ' ', zhSize, { color: C.muted, weight: 800 });
+        out.push(card, en, zh);
+        // the cards pop in one after another, so the sentence reads as built from its words
+        glossFx.push([card, en, zh]);
+      });
+      return y0 + rows * (rowH + 8);
+    };
+    /** an English line with one word in colour and underlined; returns the bottom */
+    const focusLine = (en: string, focus: string, size: number, y0: number, out: Phaser.GameObjects.GameObject[]) => {
+      const toks = en.split(/\s+/), key = focus.toLowerCase();
+      const widths = toks.map(t => measure(scene, t, size));
+      const { pos, rows } = flow(widths, pw, size * 0.32), rowH = size * 1.35;
+      toks.forEach((t, i) => {
+        const hot = t.toLowerCase().replace(/[^a-z']/g, '').replace(/'s$/, '') === key;
+        const x = L.cx + pos[i].x, yy = y0 + pos[i].row * rowH + rowH / 2;
+        out.push(text(scene, x, yy, t, size, { display: true, color: hot ? C.coral : C.ink }));
+        if (hot) out.push(scene.add.rectangle(x, yy + size * 0.58, widths[i], 4, C.coral));
+      });
+      return y0 + rows * rowH;
+    };
+    for (let li = 0; li < LEVELS.length; li++) {
+      const lv = LEVELS[li];
+      promptObjs.forEach(o => o.destroy()); promptObjs = []; glossFx = [];
+      y = side ? top + 62 : top + 60;
+      const put = (o: Phaser.GameObjects.Text, gap: number) => { o.setOrigin(0.5, 0).setY(y); promptObjs.push(o); y += o.height + gap; };
+      put(text(scene, L.cx - (side && p.speak ? 24 : 0), 0, q.title, lv.title, { display: true, wrap: side ? pw - (p.speak ? 60 : 0) : w - 200 }), 8);
+      if (p.explain) put(text(scene, L.cx, 0, p.explain, lv.ex, { color: C.muted, wrap: pw }), 8);
+      if (p.emoji || (p.listen && !p.emoji)) {
+        const sz = Math.round((side && !p.en ? 84 : q.mode === 'choice' ? 64 : 48) * lv.pic);
+        promptObjs.push(art(scene, L.cx, y + sz / 2, p.emoji ?? '👂', sz)); y += sz + 8;
+      }
+      if (p.gloss?.length) y = glossRow(p.gloss, lv.en * 0.72, y, promptObjs) + 8;
+      if (p.en && p.focus) y = focusLine(p.en, p.focus, lv.en, y, promptObjs) + 6;
+      else if (p.en) put(text(scene, L.cx, 0, p.en, lv.en, { display: true, wrap: pw }), 6);
+      if (p.zh) put(text(scene, L.cx, 0, p.zh, lv.zh, { color: C.muted, wrap: pw }), 4);
+      if (y <= promptBottom) break;
+    }
+    promptObjs.forEach(o => layer.add(o));
+    glossFx.forEach((objs, i) => objs.forEach(o => { (o as unknown as Phaser.GameObjects.Components.Alpha).setAlpha(0); scene.tweens.add({ targets: o, alpha: 1, duration: 200, delay: 120 + i * 90 }); }));
+    const answerTop = side ? top + 26 : Math.min(y + 10, promptBottom);
+    // 不认识: next to the 🔊 in the header row (not on a brand-new word: its meaning is already on screen)
+    if (q.source !== 'new') {
+    const idkX = side ? L.cx + L.w / 2 - (p.speak ? 130 : 70) : cx + w / 2 - (p.speak ? 180 : 90);
+    layer.add(new Button(scene, idkX, top + 40, { label: '不认识', emoji: '🤔', kind: 'ghost', w: 120, h: 42, size: 16, onClick: () => {
+      if (done) return;
+      unknown = true; showAnswer(); finish(false);
+    } }));
+    }
+
+    let done = false;
+    let unknown = false;
+    let showAnswer = () => {};
+    const finish = (correct: boolean, at?: { x: number; y: number }) => {
+      if (done) return; done = true;
+      const ms = Date.now() - t0;
+      if (correct) {
+        sfx.good(); if (at) burst(scene, at.x, at.y, 12);
+        if (q.say) say(q.say);
+        scene.time.delayedCall(700, () => { layer.destroy(); resolve({ correct, ms }); });
+      } else {
+        if (unknown) sfx.tap(); else sfx.bad();
+        const box = scene.add.container(cx, top + h - 52).setDepth(501);
+        const msg = text(scene, -w / 2 + 50, 0, `${unknown ? '没关系，记住它：' : '正确答案：'}${q.reveal}`, 22, { weight: 800, wrap: w - 330, color: C.ink, align: 'left' }).setOrigin(0, 0.5);
+        if (msg.height > 64) msg.setFontSize(18);
+        box.add([roundRect(scene, w - 50, 80, 20, C.coralSoft, C.coral, 3), msg]);
+        box.add(new Button(scene, w / 2 - 125, 0, { label: '知道了', w: 160, h: 56, size: 24, onClick: () => { box.destroy(); layer.destroy(); resolve({ correct, ms, unknown }); } }));
+        layer.add(box);
+        if (q.say) say(q.say);
+      }
+    };
+
+    if (q.mode === 'choice') {
+      const opts = q.options!;
+      const emoji = !!q.optionsAreEmoji;
+      const gap = side ? 20 : 26, rgap = side ? 14 : 20;
+      const fs = side ? 24 : 28;
+      const tws = emoji ? [] : opts.map(o => measure(scene, o, fs));
+      const cw = emoji ? (side ? 150 : 170) : Math.min(R.w - 40, Math.max(150, ...tws) + 56);
+      const perRow = Math.max(1, Math.min(opts.length, Math.floor((R.w - 40 + gap) / (cw + gap))));
+      const rows = Math.ceil(opts.length / perRow);
+      const room = bottom - answerTop - 10;
+      const ch = emoji ? (side ? 124 : 140) : Math.max(52, Math.min(side ? 80 : 90, room / rows - rgap));
+      const y0 = (answerTop + bottom) / 2 + 4 - ((rows - 1) * (ch + rgap)) / 2;
+      const cards: Card[] = [];
+      opts.forEach((o, i) => {
+        const r = Math.floor(i / perRow), c = i % perRow, n = Math.min(perRow, opts.length - r * perRow);
+        const x = R.cx + (c - (n - 1) / 2) * (cw + gap);
+        const size = emoji ? (side ? 72 : 80) : Math.max(15, Math.min(fs, Math.floor(fs * (cw - 36) / tws[i])));
+        const card = new Card(scene, x, y0 + r * (ch + rgap), cw, ch, emoji ? { emoji: o, size } : { label: o, size }, k => {
+          if (done) return;
+          const ok = o === q.answer;
+          k.setState(ok ? 'ok' : 'bad');
+          if (!ok) { k.shake(); cards[opts.indexOf(q.answer)]?.setState('ok'); }
+          finish(ok, { x: k.x, y: k.y });
+        });
+        cards.push(card); layer.add(card);
+      });
+      showAnswer = () => cards[opts.indexOf(q.answer)]?.setState('ok');
+      return;
+    }
+
+    const tiles = q.tiles!, need = q.need ?? tiles.length;
+    const placed: { i: number; card: Card }[] = [];
+    const home: { x: number; y: number }[] = [];
+    const hint = text(scene, R.cx, side ? top + 40 : answerTop + 4, '', 15, { color: C.muted });
+    layer.add(hint);
+    let reflow = () => {};
+    let check = { x: R.cx, y: top + h / 2 };
+    const tap = (i: number, card: Card, back: () => void) => {
+      if (done) return;
+      const at = placed.findIndex(pp => pp.i === i);
+      if (at >= 0) { placed.splice(at, 1); back(); reflow(); sfx.tap(); return; }
+      if (placed.length >= need) return;
+      placed.push({ i, card }); sfx.tap(); reflow();
+      if (placed.length === need) {
+        const ok = checkArrange(q, placed.map(pp => tiles[pp.i]));
+        scene.time.delayedCall(220, () => { placed.forEach(pp => pp.card.setState(ok ? 'ok' : 'bad')); finish(ok, check); });
+      }
+    };
+    const areaTop = (side ? top + 58 : answerTop + 22), areaH = bottom - areaTop;
+
+    if (q.joiner === '') {
+      // letters: one slot per letter above a single tray row
+      hint.setText('点字母放进格子；点格子里的字母拿回来');
+      // slots and tray as one block, centred in the answer column
+      const th = 76, mid = (areaTop + bottom) / 2 + 6, slotY = mid - (th + 22) / 2, trayY = mid + (th + 22) / 2;
+      const slotW = Math.min((R.w - 60) / need, 84);
+      const slotX = (k: number) => R.cx + (k - (need - 1) / 2) * slotW;
+      const slots = scene.add.graphics(); layer.add(slots);
+      for (let k = 0; k < need; k++) slots.lineStyle(3, C.line, 1).strokeRoundedRect(slotX(k) - slotW / 2 + 4, slotY - th / 2, slotW - 8, th, 14);
+      const total = tiles.length * 72 + (tiles.length - 1) * 14, scale = Math.min(1, (R.w - 50) / total);
+      check = { x: R.cx, y: slotY };
+      reflow = () => placed.forEach((pp, k) => scene.tweens.add({ targets: pp.card, x: slotX(k), y: slotY, scale: Math.min(1, (slotW - 10) / pp.card.cw), duration: 160 }));
+      let x = R.cx - (total * scale) / 2;
+      tiles.forEach((t, i) => {
+        const hx = x + (72 * scale) / 2; x += (72 + 14) * scale;
+        home[i] = { x: hx, y: trayY };
+        const card: Card = new Card(scene, hx, trayY, 72, th, { label: t, size: 40 }, () => tap(i, card, () => scene.tweens.add({ targets: card, x: home[i].x, y: home[i].y, scale, duration: 160 })));
+        if (scale < 1) { scene.tweens.killTweensOf(card); card.setScale(scale).setAlpha(1); }
+        layer.add(card);
+      });
+      return;
+    }
+
+    // words: readable tiles that wrap; the answer box above holds as many rows as the tray
+    hint.setText(`点词块放进框里，排成句子（${need} 块）；点框里的词块拿回来`);
+    let k = 1, th = 0, fs = 0, gap = 0, widths: number[] = [], tray = flow([], 1, 1), boxRows = 1;
+    for (; k >= 0.55; k -= 0.05) {
+      th = Math.round((side ? 52 : 62) * k); fs = Math.round((side ? 24 : 26) * k); gap = Math.round(10 * k);
+      widths = tiles.map(t => Math.max(Math.round(54 * k), measure(scene, t, fs) + Math.round(28 * k)));
+      tray = flow(widths, R.w - 40, gap);
+      const need_ = [...widths].sort((a, b) => b - a).slice(0, need); // the answer can never take more rows than this
+      boxRows = Math.max(1, flow(need_, R.w - 70, gap).rows);
+      if ((tray.rows + boxRows) * (th + gap) + 34 <= areaH) break;
+    }
+    const trayTop = bottom - tray.rows * (th + gap) + gap;
+    const boxTop = areaTop, boxBot = trayTop - 16, boxH = boxBot - boxTop;
+    const box = scene.add.graphics(); layer.add(box);
+    box.fillStyle(0xffffff, 0.35).fillRoundedRect(R.cx - (R.w - 40) / 2, boxTop, R.w - 40, boxH, 14);
+    for (let xx = R.cx - (R.w - 40) / 2 + 12; xx < R.cx + (R.w - 40) / 2 - 12; xx += 18) { box.fillStyle(C.line, 1).fillRect(xx, boxTop, 9, 3).fillRect(xx, boxBot - 3, 9, 3); }
+    const rowY0 = boxTop + boxH / 2 - ((boxRows - 1) * (th + gap)) / 2;
+    check = { x: R.cx, y: boxTop + boxH / 2 };
+    reflow = () => {
+      const f = flow(placed.map(pp => widths[pp.i]), R.w - 70, gap);
+      placed.forEach((pp, j) => scene.tweens.add({ targets: pp.card, x: R.cx + f.pos[j].x, y: rowY0 + Math.min(f.pos[j].row, boxRows - 1) * (th + gap), duration: 160 }));
+    };
+    tiles.forEach((t, i) => {
+      home[i] = { x: R.cx + tray.pos[i].x, y: trayTop + th / 2 + tray.pos[i].row * (th + gap) };
+      const card: Card = new Card(scene, home[i].x, home[i].y, widths[i], th, { label: t, size: fs }, () => tap(i, card, () => scene.tweens.add({ targets: card, x: home[i].x, y: home[i].y, duration: 160 })));
+      layer.add(card);
+    });
+  });
+}

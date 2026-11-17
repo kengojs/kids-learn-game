@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>48×48 样图</title>
+<style>
+  body { margin: 0; padding: 20px; background: #fff1d2; font: 15px/1.5 system-ui, sans-serif; color: #3e1f0e; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; }
+  .pair { background: #8fd18a; border: 3px solid #7f4220; border-radius: 10px; padding: 8px 10px; text-align: center; }
+  .pair.icon { background: #f2d49c; }
+  .imgs { display: flex; gap: 10px; align-items: flex-end; }
+  canvas { image-rendering: pixelated; display: block; }
+  .cap { font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<h1>64×64 侧身样图（参考 renwu.png 的画法）：左 48 格主角，右 64 格主角，都放大 4 倍；下面一行是战斗里的大小（2 倍）</h1>
+<div id="h64" class="row"></div>
+<h1>128×128 正面：放大 3 倍，和战斗里的 1 倍大小</h1>
+<div id="h128" class="row"></div>
+<h1>左：现在 32×32（×3） · 右：新 48×48（×2）</h1>
+<div id="chars" class="row"></div>
+<h1>装备图标（×2）</h1>
+<div id="icons" class="row"></div>
+<h1>建筑</h1>
+<div id="build" class="row"></div>
+<script type="module">
+  import { PX48, px48Canvas } from '/src/ui/px48.ts';
+  import { spriteCanvas32 } from '/src/ui/pixel.ts';
+  import * as I from '/src/ui/px48-icons.ts';
+  const scaled = (src, k) => { const c = document.createElement('canvas'); c.width = src.width * k; c.height = src.height * k; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 0, c.width, c.height); return c; };
+  const cell = (parent, list, cap, cls = '') => {
+    const box = document.createElement('div'); box.className = 'pair ' + cls;
+    const imgs = document.createElement('div'); imgs.className = 'imgs';
+    for (const [c, k] of list) if (c) imgs.append(scaled(c, k));
+    const t = document.createElement('div'); t.className = 'cap'; t.textContent = cap;
+    box.append(imgs, t); parent.append(box);
+  };
+  for (const id of Object.keys(PX48)) cell(chars, [[spriteCanvas32(id), 3], [px48Canvas(id), 2]], id);
+  const { hero64, hero128 } = await import('/src/ui/px64.ts');
+  const h = hero64().canvas();
+  cell(h64, [[px48Canvas('hero'), 4], [h, 4]], '主角：48 格 → 64 格', 'icon');
+  cell(h64, [[px48Canvas('hero'), 2], [h, 2]], '战斗大小', '');
+  const h2 = hero128().canvas();
+  cell(h128, [[h2, 3]], '主角 128 格（×3）', 'icon');
+  cell(h128, [[px48Canvas('hero'), 2], [h, 2], [h2, 1]], '战斗大小：48 格 ×2 · 64 格 ×2 · 128 格 ×1', '');
+  for (const id of Object.keys(I.ICON48 ?? {})) cell(icons, [[I.icon48Canvas(id), 2]], id, 'icon');
+  for (const [id, f] of Object.entries(I.BUILD ?? {})) cell(build, [[f().canvas(), 3]], id, 'icon');
+  document.title = '48×48 样图（好了）';
+</script>
+</body>
+</html>

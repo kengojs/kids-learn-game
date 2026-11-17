@@ -1,0 +1,99 @@
+/* Attribute registry and stat totals. Code never hard-codes the list of attributes: it reads the
+   `attributes` table, so adding one is a new row there plus a use in whichever formula needs it.
+   Hero stacking: level base → rebirth bonus → equipment (base × quality × enhance, then affixes).
+   Pet: base + growth × (level − 1) + its own passive (反击 / 连击 / 吸血 …); the pet fights beside the hero. */
+import { G, cfg } from '../data/content';
+import type { Element, EquipSlot, Stats } from '../data/types';
+import type { EquipInstance, PetInstance, SaveData } from '../progress/save';
+
+export const ELEMENTS: Element[] = ['fire', 'water', 'thunder', 'wind', 'earth', 'light', 'dark'];
+export const attr = (id: string) => G().common.attributes.find(a => a.id === id);
+
+export function clampStats(s: Stats): Stats {
+  for (const a of G().common.attributes) {
+    if (s[a.id] === undefined) s[a.id] = Math.max(0, a.min); // unset = 0 (or the floor, e.g. crit_dmg 1)
+    s[a.id] = Math.max(a.min, Math.min(a.cap, s[a.id]));
+  }
+  return s;
+}
+export function add(into: Stats, from: Stats, mul = 1) {
+  for (const [k, v] of Object.entries(from)) into[k] = (into[k] ?? 0) + v * mul;
+  return into;
+}
+
+export function levelStats(level: number): Stats {
+  const s: Stats = {};
+  for (const [k, v] of Object.entries(G().common.levelStats)) s[k] = v.base + v.perLevel * (level - 1);
+  return s;
+}
+
+export const enhanceMul = (lv: number) => 1 + 0.08 * lv + 0.004 * lv * lv;
+export function equipStats(e: EquipInstance): Stats {
+  const base = G().common.equipment[e.base], q = G().common.qualities.find(x => x.id === e.quality)!;
+  const s: Stats = {};
+  const m = q.statMul * enhanceMul(e.enhance);
+  for (const [k, v] of Object.entries(base.stats)) s[k] = (s[k] ?? 0) + v * (e.roll?.[k] ?? 1) * m;
+  for (const a of e.affixes) s[a.attr] = (s[a.attr] ?? 0) + a.value;
+  for (const [k, v] of Object.entries(base.special ?? {})) s[k] = (s[k] ?? 0) + v; // a legendary's own effect, never scaled
+  return s;
+}
+/** 威力: one number for how good a piece is — every stat it gives × that attribute's `score` weight (attributes table) */
+export function equipScore(e: EquipInstance) {
+  let v = 0;
+  for (const [k, x] of Object.entries(equipStats(e))) v += x * (attr(k)?.score ?? 0);
+  return Math.round(v);
+}
+/** the slot a piece goes to (or would replace): where it is worn, else the first free one of its kind, else the first */
+export function wornSlotFor(save: SaveData, e: EquipInstance): EquipSlot {
+  const kind = G().common.equipment[e.base].slot;
+  const slots = SLOTS.filter(x => baseSlot(x) === kind);
+  return slots.find(x => save.inventory.equipped[x] === e.uid) ?? slots.find(x => !save.inventory.equipped[x]) ?? slots[0];
+}
+export const SLOTS: EquipSlot[] = ['weapon', 'head', 'body', 'hands', 'feet', 'acc1', 'acc2'];
+export const baseSlot = (s: EquipSlot) => (s === 'acc1' || s === 'acc2' ? 'acc' : s);
+
+/** one pet's battle stats */
+export function petInstStats(p: PetInstance) {
+  const def = G().common.pets[p.base];
+  const st = p.apt?.stats, gr = p.apt?.growth, s: Stats = {};
+  for (const [k, v] of Object.entries(def.stats)) s[k] = v * (st?.[k] ?? 1);
+  for (const [k, v] of Object.entries(def.growth)) s[k] = (s[k] ?? 0) + v * (gr?.[k] ?? 1) * (p.level - 1);
+  add(s, def.passive);
+  s.hp = Math.round(s.hp ?? 1); s.atk = Math.round(s.atk ?? 1); s.def = Math.round(s.def ?? 0); s.spd = Math.round(s.spd ?? 1);
+  return { def, inst: p, stats: clampStats(s) };
+}
+/** the pet that goes into battle first */
+export function petStats(save: SaveData) {
+  const p = save.pets.find(x => x.uid === save.activePet);
+  return p ? petInstStats(p) : null;
+}
+
+/** the hero's total stats outside battle; `tryOn` = as if this piece were worn instead of what is in its slot */
+export function heroStats(save: SaveData, tryOn?: EquipInstance): Stats {
+  const s = levelStats(save.adventure.level);
+  add(s, save.adventure.bonus);
+  const trySlot = tryOn ? wornSlotFor(save, tryOn) : null;
+  for (const slot of SLOTS) {
+    const uid = save.inventory.equipped[slot];
+    const e = slot === trySlot ? tryOn : uid && uid !== tryOn?.uid ? save.inventory.equipment.find(x => x.uid === uid) : undefined;
+    if (e) { add(s, equipStats(e)); if (slot === 'weapon') s.dmg_spread = G().common.equipment[e.base].spread ?? 0; }
+  }
+  s.hp = Math.round(s.hp); s.mp = Math.round(s.mp); s.atk = Math.round(s.atk); s.def = Math.round(s.def);
+  return clampStats(s);
+}
+
+/** element multiplier: counter ×1.5, countered ×0.75, otherwise 1 */
+export function counter(att: Element, def: Element) {
+  if (att === 'none' || def === 'none') return 1;
+  const els = G().common.elements;
+  if (els.find(e => e.id === att)?.beats.includes(def)) return cfg().counterMul;
+  if (els.find(e => e.id === def)?.beats.includes(att) && !(att === 'light' || att === 'dark')) return cfg().resistedMul;
+  return 1;
+}
+export const weakTo = (el: Element) => G().common.elements.filter(e => e.beats.includes(el)).map(e => e.id);
+
+/** human-readable value for an attribute */
+export function fmt(id: string, v: number) {
+  const a = attr(id);
+  return a?.kind === 'percent' ? `${Math.round(v * 1000) / 10}%` : String(Math.round(v));
+}

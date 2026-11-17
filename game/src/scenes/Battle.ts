@@ -1,0 +1,463 @@
+/* Battle screen over core/battle. Each round:
+   ① the acting order for the round is shown (speed decides, with a little luck);
+   ② the child commands the hero (skill / potion / summon) — tap an enemy to change the target;
+   ③ then the pet (attack / pet skill / defend / swap in another pet);
+   ④ a hero skill asks the learning question: right = everyone acts as told; wrong = hero and pet only defend;
+   ⑤ everyone acts in order, enemies on the intents (and targets) shown above their heads.
+   Bodies are Spine skeletons where the spines table has one (else emoji); every move plays its skill effect. */
+import Phaser from 'phaser';
+import { C, W, Button, Bar, text, groundShadow, roundRect, cardShape, chip } from '../ui/kit';
+import { floatText, flash, burst, impact } from '../ui/fx';
+import { landHit } from '../ui/hitfeel';
+import { actorBody, act, charArt } from '../ui/actor';
+import { playFx } from '../ui/skillfx';
+import { askQuestion } from '../ui/question';
+import { enter, go, toast, dialog } from './common';
+import {
+  createBattle, expectedDamage, streakMul, beginRound, runRound, canUse, petSkillReady, intentText, intentEmoji, intentAims, unit, heroOf, petOf, partyOf, bench,
+  canSummon, summonsLeft, needsQuestion, living, livingAllies, type Battle, type BEvent, type Unit, type Command, type Commands,
+} from '../core/battle/battle';
+import { nextQuestion } from '../core/learn/engine';
+import { G, cfg, findMonster } from '../core/data/content';
+import type { SkillDef } from '../core/data/types';
+import { S, commit } from '../core/progress/save';
+import { battleRewards } from '../core/progress/adventure';
+import { afterBattle } from '../core/progress/vitals';
+import { recordAnswer } from './learning';
+import { recordBattle } from '../core/progress/quests';
+import { storyBattleWon } from '../story/story';
+import { day, now, rng } from '../app';
+import { music, sfx } from '../core/audio';
+import { weakTo } from '../core/stats/stats';
+import { PIXEL } from '../ui/pixel';
+import { lookOf } from '../ui/scenery';
+import { region } from '../core/data/content';
+import { tileFieldTexture, battleKind, TILE_K } from '../ui/tilemap';
+
+const TUTORIAL: Record<string, string> = {
+  answer: '新手教学：选一个技能，然后回答古语题。答对 = 咒语放出来；答错 = 这回合放不出来。',
+  element: '新手教学：属性克制！火克风。迷糊羊是风属性的，用 🔥 火球术，伤害 ×1.5。宠物也会一起战斗哦！',
+  intent: '新手教学：看敌人头上的图标和箭头。它「蓄力」打谁，谁就要小心——打你就用 🛡️ 岩石护盾，打宠物就让宠物防御！',
+};
+const EL = (id: string) => G().common.elements.find(e => e.id === id);
+/* the fight fills the top ~460 px; the command panel and the question sit low and short underneath */
+const HERO_POS = { x: 190, y: 262 }, PET_POS = { x: 420, y: 302 };
+const PANEL = { top: 522, h: 274 }, QUESTION = { cx: W / 2, top: 470, w: 1240, h: 326 };
+
+interface View { c: Phaser.GameObjects.Container; body: Phaser.GameObjects.Container; hp: Bar; hpText: Phaser.GameObjects.Text; ring: Phaser.GameObjects.Graphics; mp?: Bar; status?: Phaser.GameObjects.Text }
+
+export class BattleScene extends Phaser.Scene {
+  constructor() { super('Battle'); }
+  private b!: Battle;
+  private target = '';
+  private views: Record<string, View> = {};
+  private panel!: Phaser.GameObjects.Container;
+  private enemyLayer!: Phaser.GameObjects.Container;
+  private allyLayer!: Phaser.GameObjects.Container;
+  private orderLayer!: Phaser.GameObjects.Container;
+  private roundTxt!: Phaser.GameObjects.Text;
+  private lastItem?: string;
+  private busy = false;
+  private cmds: Commands = {};
+  private step: 'hero' | 'pet' | 'wait' = 'wait';
+
+  create(d: { battle: string }) {
+    const field = PIXEL ? tileFieldTexture(this, battleKind(d.battle, lookOf(region(S().currentRegion).themeTags)), 'battle') : '';
+    enter(this, field ? { backdrop: false } : { stage: true });
+    if (field) this.add.image(0, 0, field).setOrigin(0, 0).setScale(TILE_K).setDepth(-8);
+    this.views = {}; this.busy = false; this.lastItem = undefined; this.cmds = {}; this.step = 'wait';
+    this.b = createBattle(S(), d.battle, rng);
+    music.play(this.b.def.waves.flat().some(id => findMonster(id)?.boss) ? 'boss' : 'battle');
+    text(this, W / 2, 28, this.b.def.name, 28, { display: true }).setStroke('#ffffff', 6);
+    this.roundTxt = text(this, W / 2, 60, '', 17, { color: C.muted }).setStroke('#ffffff', 4);
+    new Button(this, 90, 36, { label: '撤退', kind: 'ghost', w: 130, h: 46, onClick: () => this.flee() });
+    this.orderLayer = this.add.container(0, 0);
+    this.allyLayer = this.add.container(0, 0);
+    this.enemyLayer = this.add.container(0, 0);
+    this.panel = this.add.container(0, 0);
+    this.drawAllies();
+    this.drawEnemies();
+    this.refresh();
+    this.time.delayedCall(300, () => this.round());
+  }
+
+  /* ---- views ---- */
+  private bar(c: Phaser.GameObjects.Container, y: number, w: number) {
+    const hp = new Bar(this, 0, y, w, 20, C.hp), hpText = text(this, 0, y, '', 13, { weight: 800 });
+    c.add([hp, hpText]);
+    return { hp, hpText };
+  }
+  private drawAllies() {
+    for (const k of Object.keys(this.views)) if (unit(this.b, k)?.side === 'ally' || !unit(this.b, k)) { this.views[k].c.destroy(); delete this.views[k]; }
+    this.allyLayer.removeAll(true);
+    const h = heroOf(this.b), pet = petOf(this.b);
+    {
+      const c = this.add.container(HERO_POS.x, HERO_POS.y), ring = this.add.graphics();
+      const body = actorBody(this, S().profile?.avatar ?? '', h.emoji, 120);
+      c.add([groundShadow(this, 0, 64, 130, 26), ring, body, text(this, 0, -96, `${h.name}  Lv ${h.level}`, 19, { weight: 800 }).setStroke('#ffffff', 5)]);
+      const { hp, hpText } = this.bar(c, 84, 220);
+      const mp = new Bar(this, 0, 106, 220, 14, C.mp); c.add(mp);
+      const status = text(this, 0, -124, '', 15, { color: C.blue, weight: 800 }); c.add(status);
+      this.allyLayer.add(c);
+      this.views[h.key] = { c, body, hp, hpText, ring, mp, status };
+      this.hitArea(c, h, 170, 240);
+    }
+    if (pet && pet.alive) {
+      const c = this.add.container(PET_POS.x, PET_POS.y), ring = this.add.graphics();
+      const body = actorBody(this, pet.id, pet.emoji, 84);
+      const bob = this.add.container(0, 0, [body]);
+      const el = EL(pet.element);
+      c.add([groundShadow(this, 0, 48, 96, 20), ring, bob, text(this, 0, -72, `${pet.name}  Lv ${pet.level}`, 16, { weight: 800 }).setStroke('#ffffff', 5), text(this, 0, 106, `${el?.emoji ?? ''} 宠物`, 13, { color: C.muted })]);
+      const { hp, hpText } = this.bar(c, 66, 170);
+      const mp = new Bar(this, 0, 86, 170, 11, C.mp); c.add(mp);
+      const status = text(this, 0, -98, '', 14, { color: C.blue, weight: 800 }); c.add(status);
+      this.allyLayer.add(c);
+      this.views[pet.key] = { c, body, hp, hpText, ring, mp, status };
+      this.tweens.add({ targets: bob, y: -8, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      this.hitArea(c, pet, 150, 200);
+    }
+  }
+  private hitArea(c: Phaser.GameObjects.Container, u: Unit, w: number, h: number) {
+    c.setSize(w, h).setInteractive({ useHandCursor: true }).on('pointerup', () => toast(this, this.describe(u)));
+  }
+  private describe(u: Unit) {
+    const s = u.stats, bits = [`❤️ ${u.hp}/${u.maxHp}`, `攻 ${Math.round(s.atk)}`, `防 ${Math.round(s.def)}`, `速 ${Math.round(s.spd)}`];
+    if (s.counter_rate) bits.push(`反击 ${Math.round(s.counter_rate * 100)}%`);
+    if (s.combo_rate) bits.push(`连击 ${Math.round(s.combo_rate * 100)}%`);
+    if (s.lifesteal) bits.push(`吸血 ${Math.round(s.lifesteal * 100)}%`);
+    return `${u.name}：${bits.join(' · ')}`;
+  }
+  private drawEnemies() {
+    for (const k of Object.keys(this.views)) if (!this.b.allies.some(a => a.key === k)) { this.views[k].c.destroy(); delete this.views[k]; }
+    this.enemyLayer.removeAll(true);
+    const list = living(this.b);
+    if (!list.find(e => e.key === this.target)) this.target = [...list].sort((a, b) => b.maxHp - a.maxHp)[0]?.key ?? '';
+    list.forEach((e, i) => {
+      const x = 1170 - (list.length - 1 - i) * 215 - (list.length === 1 ? 180 : 0), y = 262;
+      const c = this.add.container(x, y);
+      const ring = this.add.graphics();
+      const size = e.monster?.boss ? 160 : 104;
+      const body = actorBody(this, e.id, e.emoji, size, { flip: true });
+      const bob = this.add.container(0, 0, [body]);
+      const el = EL(e.element);
+      c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, bob, text(this, 0, -112, `${e.name}  Lv ${e.level}`, 17, { weight: 800 }).setStroke('#ffffff', 5),
+        chip(this, 0, 116, `${el?.emoji ?? ''}${el?.name ?? ''} · 怕 ${weakTo(e.element).map(w => EL(w)?.emoji).join('')}`, 'wait')]);
+      const { hp, hpText } = this.bar(c, 86, 180);
+      c.setSize(190, 250).setInteractive({ useHandCursor: true }).on('pointerup', () => {
+        if (!e.alive) return;
+        this.target = e.key; sfx.tap(); this.refresh();
+        if (this.step === 'hero') this.heroPanel(); else if (this.step === 'pet') this.petPanel();
+      });
+      this.enemyLayer.add(c);
+      this.views[e.key] = { c, body, hp, hpText, ring };
+      this.tweens.add({ targets: bob, y: -6, duration: 900 + i * 120, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    });
+  }
+  private drawOrder(acting?: string) {
+    this.orderLayer.removeAll(true);
+    const keys = this.b.order.filter(k => unit(this.b, k)?.alive);
+    if (!keys.length) return;
+    const step = 54, x0 = W / 2 - ((keys.length - 1) * step) / 2;
+    this.orderLayer.add(text(this, x0 - 40, 96, '出手', 14, { color: C.muted, weight: 800 }).setOrigin(1, 0.5));
+    keys.forEach((k, i) => {
+      const u = unit(this.b, k)!, x = x0 + i * step, on = k === acting;
+      this.orderLayer.add(roundRect(this, 46, 40, 14, u.side === 'ally' ? C.leafSoft : C.coralSoft, on ? C.sunShade : u.side === 'ally' ? C.leaf : C.coral, on ? 4 : 2).setPosition(x, 96));
+      this.orderLayer.add(charArt(this, x, 96, u.role === 'hero' ? S().profile?.avatar ?? '' : u.id, u.emoji, 28));
+      if (i < keys.length - 1) this.orderLayer.add(text(this, x + step / 2, 96, '›', 16, { color: C.muted }));
+    });
+  }
+  /** HP shown on the bars while a round plays out, by unit key; empty = show the real HP */
+  private shown: Record<string, number> = {};
+  private refresh() {
+    const b = this.b, h = heroOf(b);
+    this.roundTxt.setText(`第 ${b.round} 回合` + (b.def.waves.length > 1 ? ` · 第 ${b.wave + 1}/${b.def.waves.length} 波` : '') + `　🔷 魔力 ${h.mp}/${h.maxMp}`);
+    for (const u of [...b.allies, ...b.enemies]) {
+      const v = this.views[u.key];
+      if (!v) continue;
+      const hp = Math.max(0, Math.min(u.maxHp, this.shown[u.key] ?? u.hp));
+      v.hp.set(hp / u.maxHp); v.hpText.setText(`${hp}/${u.maxHp}`);
+      if (v.mp) v.mp.set(u.maxMp ? u.mp / u.maxMp : 0);
+      v.ring.clear();
+      if (u.side === 'enemy' && u.key === this.target && u.alive) v.ring.lineStyle(5, C.sun, 1).strokeCircle(0, 0, u.monster?.boss ? 96 : 68);
+      if (u.side === 'ally' && v.status) {
+        const st: string[] = [];
+        if (u.shield > 0) st.push(`🛡️${u.shield}`);
+        if (u.guard) st.push('防御中');
+        if (u.atkDown > 0) st.push('🌀攻↓');
+        if (u.stun > 0) st.push('💫');
+        if (u.burnTurns > 0) st.push('🔥');
+        v.status.setText(st.join(' '));
+      }
+      if (u.side === 'enemy') {
+        v.c.list.filter(o => o.name === 'intent').forEach(o => o.destroy());
+        if (u.alive) {
+          const aim = intentAims(u.intent) ? unit(b, u.aim) : undefined;
+          const it = u.stun > 0 ? '💫 眩晕中' : `${intentEmoji(u.intent)} ${intentText(u.intent)}${aim?.alive ? ` → ${aim.emoji}` : ''}`;
+          const extra = u.defUp ? '  🛡️防御中' : '';
+          const danger = u.intent?.skill === 'heavy' || u.intent?.kind === 'charge' || u.intent?.kind === 'howl';
+          const t = text(this, 0, -148, it + extra, 16, { weight: 800, color: danger ? C.coral : C.ink });
+          v.c.add(this.add.container(0, 0, [roundRect(this, t.width + 26, 38, 19, C.surface, danger ? C.coral : C.line, 2).setPosition(0, -148), t]).setName('intent'));
+        }
+      }
+    }
+  }
+
+  /* ---- turn flow ---- */
+  private async round() {
+    const ev = beginRound(this.b, rng);
+    await this.play(ev);
+    if (this.b.result) return this.end();
+    this.cmds = {};
+    this.drawOrder();
+    this.refresh();
+    const h = heroOf(this.b);
+    if (h.stun > 0) { toast(this, `${h.name} 晕住了，这回合动不了`, 'info'); this.toPet(); return; }
+    this.heroPanel();
+  }
+
+  private frame(title: string) {
+    this.panel.removeAll(true);
+    const P = this.panel;
+    P.add(cardShape(this, 1240, PANEL.h, 30, C.surface, C.line, { strokeW: 3, wood: true }).setPosition(W / 2, PANEL.top + PANEL.h / 2));
+    const tut = this.b.def.tutorial && TUTORIAL[this.b.def.tutorial];
+    if (tut && this.step === 'hero') P.add([cardShape(this, 1160, 40, 16, C.goldSoft, C.sunShade, { strokeW: 2 }).setPosition(W / 2, PANEL.top + 32), text(this, W / 2, PANEL.top + 32, tut, 16, { weight: 800, color: C.sunInk, wrap: 1140 })]);
+    else P.add(text(this, W / 2, PANEL.top + 32, title, 18, { weight: 800, color: C.ink }));
+    return P;
+  }
+  private grid(items: { label: string; sub: string; ok: boolean; hot?: boolean; on: () => void }[], y0 = PANEL.top + 74) {
+    const P = this.panel, cols = 4;
+    items.forEach((x, i) => {
+      const cx = W / 2 + ((i % cols) - (cols - 1) / 2) * 290, cy = y0 + Math.floor(i / cols) * 76;
+      const btn = new Button(this, cx, cy, { label: x.label, kind: x.ok ? (x.hot ? 'go' : 'alt') : 'ghost', w: 270, h: 58, size: 21, onClick: () => { if (x.ok && !this.busy) x.on(); else sfx.bad(); } });
+      if (!x.ok) btn.setEnabled(false);
+      P.add(btn);
+      P.add(text(this, cx, cy + 41, x.sub, 13, { color: x.hot ? C.coral : C.muted, weight: 800 }));
+    });
+  }
+
+  /** " · 约 30–33" for a hit on the chosen enemy, " · 护盾 80" / " · 回血 120" for support skills */
+  private numbers(from: Unit, s: SkillDef, tgt?: Unit) {
+    if (s.power > 0 && (s.target === 'single' || s.target === 'all') && tgt && tgt.side === 'enemy') {
+      const d = expectedDamage(from, tgt, s.power, s.element, s.effects.find(f => f.kind === 'pierce')?.value ?? 0);
+      return ` · 约 ${d.lo}–${d.hi}`;
+    }
+    const sh = s.effects.find(f => f.kind === 'shield'), he = s.effects.find(f => f.kind === 'heal');
+    if (sh) return ` · 护盾 ${Math.round(from.maxHp * sh.value)}`;
+    if (he) return ` · 回血 ${Math.round(from.maxHp * he.value * (1 + (from.stats.heal_bonus ?? 0)))}`;
+    return '';
+  }
+
+  /** ① the hero's command */
+  private heroPanel() {
+    this.step = 'hero';
+    const b = this.b, h = heroOf(b), party = partyOf(b), tgt = unit(b, this.target);
+    const P = this.frame(`① ${h.name} 做什么？（点敌人可以换目标）`);
+    const items = party.skills.map(s => {
+      const el = EL(s.element);
+      const hot = !!tgt && (s.target === 'single' || s.target === 'all') && !!el && el.beats.includes(tgt.element);
+      const who = s.target === 'ally' ? ' · 选队友' : s.target === 'all' ? ' · 全体' : '';
+      return { label: `${s.emoji} ${s.name}`, sub: `${s.mpCost ? '🔷' + s.mpCost : '不耗魔力'}${who}${this.numbers(h, s, tgt)}${hot ? ' · 克制！' : ''}`, ok: canUse(b, s), hot,
+        on: () => void this.pickHero(s.target === 'ally' ? 'ally' : 'enemy', t => ({ kind: 'skill', skill: s.id, target: t })) };
+    });
+    this.grid(items);
+    // bottom row: potions, summon
+    let x = 170;
+    for (const [id, n] of Object.entries(party.items).filter(([, n]) => n > 0)) {
+      const it = G().common.items[id];
+      const v = it.value as { heal?: number; mp?: number };
+      const plus = v.heal ? ` +${Math.round(h.maxHp * v.heal)}❤️` : v.mp ? ` +${v.mp}🔷` : '';
+      P.add(new Button(this, x, PANEL.top + PANEL.h - 56, { label: `${it.emoji} ${it.name}×${n}${plus}`, kind: 'alt', w: 220, h: 46, size: 16, onClick: () => { if (!this.busy) void this.pickHero('ally', t => ({ kind: 'item', item: id, target: t })); } }));
+      x += 235;
+    }
+    const pet = petOf(b);
+    if ((!pet || !pet.alive) && canSummon(b)) {
+      P.add(new Button(this, W - 190, PANEL.top + PANEL.h - 56, { label: `🐾 召唤宠物（剩 ${summonsLeft(b)} 次）`, kind: 'go', w: 300, h: 46, size: 17, onClick: () => { if (!this.busy) void this.pickSummon(k => { this.cmds[h.key] = k; this.toPet(); }); } }));
+    } else if (x === 170) P.add(text(this, 200, PANEL.top + PANEL.h - 56, '没有药水了', 16, { color: C.muted }));
+  }
+  private async pickHero(kind: 'ally' | 'enemy', make: (target?: string) => Command) {
+    let target: string | undefined = this.target;
+    if (kind === 'ally') {
+      const allies = livingAllies(this.b);
+      if (allies.length > 1) {
+        const i = await dialog(this, '给谁用？', [...allies.map(a => `${a.emoji} ${a.name}（${a.hp}/${a.maxHp}）`), '取消']);
+        if (i >= allies.length) return;
+        target = allies[i].key;
+      } else target = allies[0]?.key;
+    }
+    this.cmds[heroOf(this.b).key] = make(target);
+    sfx.tap();
+    this.toPet();
+  }
+  private async pickSummon(done: (c: Command) => void) {
+    const list = bench(this.b);
+    const i = await dialog(this, `换谁上场？（这场战斗还能召唤 ${summonsLeft(this.b)} 次）`, [...list.map(p => `${p.emoji} ${p.name} ${p.hp}/${p.maxHp}`), '取消'], { w: 960 });
+    if (i >= list.length) return;
+    done({ kind: 'summon', pet: list[i].uid! });
+  }
+
+  /** ② the pet's command (skipped when there is no pet that can act) */
+  private toPet() {
+    const pet = petOf(this.b);
+    if (!pet || !pet.alive || pet.stun > 0) { if (pet?.alive && pet.stun > 0) toast(this, `${pet.name} 晕住了`, 'info'); void this.go(); return; }
+    this.petPanel();
+  }
+  private petPanel() {
+    this.step = 'pet';
+    const b = this.b, pet = petOf(b)!, tgt = unit(b, this.target);
+    const P = this.frame(`② ${pet.emoji} ${pet.name} 做什么？（🔷 魔力 ${pet.mp}/${pet.maxMp}）`);
+    const sk = pet.skill!, el = EL(sk.element), ready = petSkillReady(pet);
+    const hot = !!tgt && (sk.target === 'single' || sk.target === 'all') && !!el && el.beats.includes(tgt.element);
+    const set = (c: Command) => { this.cmds[pet.key] = c; sfx.tap(); void this.go(); };
+    this.grid([
+      { label: '🐾 普通攻击', sub: `${EL(pet.element)?.emoji ?? ''} 打选中的敌人${tgt?.side === 'enemy' ? (() => { const d = expectedDamage(pet, tgt, cfg().petAttackPower, pet.element); return ` · 约 ${d.lo}–${d.hi}`; })() : ''}`, ok: true, on: () => set({ kind: 'attack', target: this.target }) },
+      { label: `${sk.emoji} ${sk.name}`, sub: `🔷${sk.mpCost}（剩 ${pet.mp}）` + (ready ? (sk.target === 'ally' ? ' · 选队友' : sk.target === 'all' ? ' · 全体' : '') + this.numbers(pet, sk, tgt) + (hot ? ' · 克制！' : '') : ' · 魔力不够'), ok: ready, hot,
+        on: async () => {
+          if (sk.target !== 'ally') return set({ kind: 'petSkill', target: this.target });
+          const allies = livingAllies(b);
+          const i = await dialog(this, '给谁用？', [...allies.map(a => `${a.emoji} ${a.name}`), '取消']);
+          if (i < allies.length) set({ kind: 'petSkill', target: allies[i].key });
+        } },
+      { label: '🛡️ 防御', sub: '这回合受到的伤害大减', ok: true, on: () => set({ kind: 'defend' }) },
+      { label: '🔄 换宠物', sub: canSummon(b) ? `还能换 ${summonsLeft(b)} 次` : bench(b).length ? '次数用完了' : '没有别的宠物', ok: canSummon(b), on: () => void this.pickSummon(set) },
+    ]);
+    P.add(new Button(this, 170, PANEL.top + PANEL.h - 56, { label: '← 重选勇者', kind: 'ghost', w: 200, h: 46, size: 17, onClick: () => { if (!this.busy) { delete this.cmds[heroOf(b).key]; this.heroPanel(); } } }));
+    const hc = this.cmds[heroOf(b).key];
+    if (hc) P.add(text(this, W / 2 + 60, PANEL.top + PANEL.h - 56, `勇者：${this.cmdText(hc)}`, 17, { color: C.muted, weight: 800 }));
+  }
+  private cmdText(c: Command) {
+    const b = this.b, t = 'target' in c && c.target ? unit(b, c.target) : undefined, on = t ? ` → ${t.emoji}` : '';
+    if (c.kind === 'skill') { const s = partyOf(b).skills.find(x => x.id === c.skill); return `${s?.emoji ?? ''} ${s?.name ?? ''}${on}`; }
+    if (c.kind === 'item') { const it = G().common.items[c.item]; return `${it.emoji} ${it.name}${on}`; }
+    if (c.kind === 'summon') { const p = partyOf(b).pets[c.pet]; return `召唤 ${p.emoji} ${p.name}`; }
+    return '';
+  }
+
+  /** ③ question (for a hero skill) → ④ everyone acts */
+  private async go() {
+    if (this.busy) return;
+    this.busy = true; this.step = 'wait';
+    this.panel.removeAll(true);
+    let correct = true;
+    if (needsQuestion(this.cmds[heroOf(this.b).key])) correct = await this.ask();
+    // the bars show each unit's HP as the events land (the engine has already applied the whole round)
+    this.shown = Object.fromEntries([...this.b.allies, ...this.b.enemies].map(u => [u.key, u.hp]));
+    const ev = runRound(this.b, this.cmds, { me: correct }, rng);
+    // 答对连击: gear with streak_dmg makes each right answer in a row hit harder — say so once it is worth it
+    const hero = heroOf(this.b), streak = partyOf(this.b).streak;
+    if (correct && (hero.stats.streak_dmg ?? 0) > 0 && streak >= 2) toast(this, `🔥 答对连击 ×${streak}：伤害 +${Math.round((streakMul(this.b, hero) - 1) * 100)}%`, 'ok');
+    await this.play(ev);
+    this.busy = false;
+    if (this.b.result) return this.end();
+    this.round();
+  }
+  private async ask(): Promise<boolean> {
+    const s = S();
+    const q = nextQuestion(s, day(), now(), rng, this.lastItem);
+    if (!q) return true;
+    const res = await askQuestion(this, q, QUESTION);
+    const correct = res.correct;
+    this.lastItem = q.itemId;
+    recordAnswer(this, q, correct, res.ms);
+    return correct;
+  }
+
+  /** animate a list of battle events one after another */
+  private async play(ev: BEvent[]) {
+    const wait = (ms: number) => new Promise(r => this.time.delayedCall(ms, r));
+    const posOf = (key: string) => { const v = this.views[key]; return v ? { x: v.c.x, y: v.c.y - 20 } : { x: W / 2, y: 252 }; };
+    const bodyOf = (key: string) => this.views[key]?.body;
+    for (const e of ev) {
+      let ms = 380;
+      switch (e.k) {
+        case 'turn': this.drawOrder(e.who); ms = 120; break;
+        case 'cast': {
+          const from = posOf(e.who), to = e.targets.map(posOf);
+          const melee = ['slash', 'pounce', 'claw', 'heavy', 'counter'].includes(e.fx);
+          act(this, bodyOf(e.who), melee ? 'attack' : 'cast', (to[0]?.x ?? from.x) >= from.x ? 1 : -1);
+          if (melee) { sfx.swing(); await wait(110); } // the lunge reaches the target
+          else sfx.cast(e.element);
+          await playFx(this, e.fx, from, to, e.element, { heavy: e.heavy });
+          ms = 0;
+          break;
+        }
+        case 'hit': {
+          if (e.to in this.shown) this.shown[e.to] -= e.amount;
+          const p = posOf(e.to), toAlly = unit(this.b, e.to)?.side === 'ally';
+          ms = 260;
+          const tag = (e.skill === 'counter' ? '反击 ' : e.skill === 'splash_hit' ? '溅射 ' : '') + (e.crit ? '暴击 ' : '') + (e.counter > 1 ? '克制 ' : e.counter < 1 ? '被克 ' : '') + (e.pierce ? '破防 ' : '') + (e.combo ? '连击 ' : '');
+          const strong = !!e.crit || e.counter > 1;
+          const dir = toAlly ? -1 : 1, tv = this.views[e.to];
+          if (strong) sfx.crit(); else if (toAlly) sfx.hurt(); else sfx.hit(); // three layers: low thump, mid crunch, high whoosh
+          impact(this, p.x, p.y, toAlly ? C.coral : strong ? C.sun : 0xffffff, strong);
+          act(this, bodyOf(e.to), 'hit', dir);
+          // white flash → hit-stop → knockback, shake, chips and the bouncing number (ui/hitfeel.ts)
+          await landHit(this, p.x, p.y, {
+            target: tv?.c, body: tv?.body, dir, strong, toAlly,
+            amount: `-${e.amount}` + (e.absorbed ? ` (挡 ${e.absorbed})` : ''), tag: tag.trim() || undefined,
+            color: toAlly ? C.coral : strong ? C.sunShade : C.ink, chip: toAlly ? C.coral : strong ? C.sun : 0xffffff,
+          });
+          break;
+        }
+        case 'fizzle': { const p = posOf(e.who); floatText(this, p.x, p.y - 50, e.item ? '答错了，药没喝成…' : '答错了，咒语失败…', C.muted); toast(this, e.item ? '答错了：药水留在包里，勇者和宠物这回合只能防御' : '答错了：勇者和宠物这回合只能防御', 'bad'); sfx.bad(); break; }
+        case 'shield': { const p = posOf(e.to); floatText(this, p.x, p.y - 50, `🛡️ 护盾 ${e.amount}`, C.blue); sfx.shield(); break; }
+        case 'heal': { if (e.to in this.shown) this.shown[e.to] += e.amount; const p = posOf(e.to); floatText(this, p.x, p.y, `${e.why === 'lifesteal' ? '吸血 ' : ''}+${e.amount}`, C.leaf); if (!e.why) sfx.heal(); ms = e.why ? 250 : 380; break; }
+        case 'mp': ms = 0; break;
+        case 'item': sfx.heal(); break;
+        case 'counter': { const p = posOf(e.who); floatText(this, p.x, p.y - 60, '↩️ 反击！', C.dust); ms = 200; break; }
+        case 'status': {
+          const p = posOf(e.to);
+          const label = { stun: '💫 眩晕', burn: '🔥 点燃', atkDown: '🌀 攻击降低', defend: '🛡️ 防御', charge: '⏫ 蓄力！', howl: '📣 嚎叫！' }[e.what];
+          floatText(this, p.x, p.y - 40, label, C.dust);
+          if (e.what === 'charge' || e.what === 'howl') sfx.charge(); else if (e.what === 'defend') sfx.shield(); else sfx.debuff();
+          break;
+        }
+        case 'stunned': { const p = posOf(e.who); floatText(this, p.x, p.y - 40, '💫 动不了', C.dust); break; }
+        case 'burn': { if (e.to in this.shown) this.shown[e.to] -= e.amount; const p = posOf(e.to); floatText(this, p.x, p.y, `🔥 -${e.amount}`, C.coral); break; }
+        case 'die': {
+          this.shown[e.who] = 0;
+          const v = this.views[e.who], u = unit(this.b, e.who);
+          sfx.ko();
+          if (v) { act(this, v.body, 'die', u?.side === 'ally' ? -1 : 1); burst(this, v.c.x, v.c.y, 16); this.tweens.add({ targets: v.c, alpha: u?.side === 'ally' ? 0.35 : 0, scale: 0.7, duration: 300 }); }
+          if (u?.role === 'pet') toast(this, `${u.name} 累倒了${canSummon(this.b, u.owner) ? '，勇者可以召唤别的宠物' : ''}`, 'info');
+          break;
+        }
+        case 'retreat': { const v = this.views[e.who]; if (v) this.tweens.add({ targets: v.c, x: v.c.x - 300, alpha: 0, duration: 300 }); await wait(300); break; }
+        case 'enter': { delete this.shown[e.who]; this.drawAllies(); const u = unit(this.b, e.who)!; const v = this.views[e.who]; if (v) { v.c.setScale(0.3); this.tweens.add({ targets: v.c, scale: 1, duration: 350, ease: 'Back.out' }); } toast(this, `${u.emoji} ${u.name} 上场！`, 'ok'); sfx.whoosh(); break; }
+        case 'summon': case 'wave': this.shown = Object.fromEntries(Object.entries(this.shown).filter(([k]) => unit(this.b, k)?.side === 'ally')); await wait(250); this.drawEnemies(); if (e.k === 'wave') toast(this, `第 ${e.n} 波敌人来了！`); else toast(this, '敌人召唤了帮手！'); break;
+        case 'phase': flash(this); sfx.charge(); toast(this, '它被激怒了！进入第二阶段', 'bad'); break;
+        case 'end': break;
+      }
+      this.refresh();
+      if (ms) await wait(ms);
+    }
+    this.shown = {};
+    this.drawOrder();
+    this.refresh();
+  }
+
+  private async flee() {
+    if (this.b.result) return;
+    const i = await dialog(this, '撤退不会损失金币和物品（体力和魔力保持现在的样子）。可以先去野外练练，或者复习一下古语再来。', ['撤退', '继续战斗']);
+    if (i === 0) { this.b.result = 'lose'; this.end(); }
+  }
+
+  private end() {
+    const s = S(), b = this.b;
+    // potions used in battle leave the bag
+    for (const [id, n] of Object.entries(partyOf(b).items)) { if (n > 0) s.inventory.items[id] = n; else delete s.inventory.items[id]; }
+    // HP/MP carry over to the next battle (blessing / gourd refills here; a level-up below fills too)
+    const vit = afterBattle(s, b);
+    if (b.result === 'win') {
+      const gains = battleRewards(s, b, rng);
+      recordBattle(s, b);
+      const advanced = storyBattleWon(b.regionId, b.def.id);
+      commit();
+      music.stop();
+      this.time.delayedCall(600, () => go(this, 'BattleEnd', { win: true, gains, vit, battle: b.def.id, advanced, answered: b.answered, correct: b.correct }));
+    } else {
+      commit();
+      music.stop();
+      this.time.delayedCall(400, () => go(this, 'BattleEnd', { win: false, vit, battle: b.def.id, answered: b.answered, correct: b.correct }));
+    }
+  }
+}

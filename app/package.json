@@ -1,0 +1,31 @@
+{
+  "name": "milo-farm",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "content": "node tools/build-content.mjs",
+    "dev": "npm run content && vite",
+    "build": "npm run content && tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "cap:sync": "npm run build && cap sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.0",
+    "@capacitor/core": "8.6.0",
+    "@esotericsoftware/spine-phaser-v4": "4.3.13",
+    "@fontsource/baloo-2": "5.3.0",
+    "@fontsource/nunito": "5.3.0",
+    "@rive-app/canvas": "2.49.0",
+    "lottie-web": "5.13.0",
+    "phaser": "4.2.1",
+    "ts-fsrs": "6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.0",
+    "exceljs": "4.4.0",
+    "inkjs": "2.4.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.5"
+  }
+}

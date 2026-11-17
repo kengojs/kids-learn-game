@@ -1,0 +1,123 @@
+/* The save file: one versioned JSON object. Migrations upgrade old saves step by step, so a save written
+   by any earlier build still loads. The rule layer mutates `S()` directly; callers persist with commit(). */
+import type { EquipSlot, Quality, Stats } from '../data/types';
+
+export const SAVE_VERSION = 1;
+
+export interface ReviewState { node: number; lastPassDay: number; dueDay: number }
+import type { StoredCard } from '../learn/fsrs';
+export interface ItemState {
+  /** passed by a one-question check because it sits below the child's start band (not counted for the rank) */
+  assumed?: boolean;
+  /** below the start band, missed in a check: learn it properly (no more checks) */
+  relearn?: boolean;
+  stage: number; stageCorrect: number; ladderDone: boolean; firstDay: number; lastSeen: number;
+  review: ReviewState | null; mastered: boolean; masteredDay: number | null; rusty: boolean;
+  today: { day: number; correct: number; wrong: number; nodeDone: boolean; retry: boolean };
+  fsrs: StoredCard | null; seen: number; right: number;
+}
+export interface EquipInstance { uid: string; base: string; quality: Quality; enhance: number; affixes: { attr: string; value: number; locked: boolean }[];
+  /** this piece's own multiplier on each base stat (cfg.equipRoll), set when it is made; missing = ×1 (older saves) */
+  roll?: Record<string, number> }
+/** apt = this pet's own multipliers on the species' starting stats and growth (cfg.petStatRoll / petGrowthRoll); story pets have none (×1) */
+export interface PetInstance { uid: string; base: string; level: number; exp: number; apt?: { stats: Record<string, number>; growth: Record<string, number> }; /** HP/MP left after the last battle; missing = full */ vit?: { hp: number; mp: number } }
+export interface RegionState { chapter: number; quests: Record<string, 'active' | 'ready' | 'done'>; questProgress: Record<string, number>; bond: Record<string, number>; cleared: boolean; flags: Record<string, boolean>; wins: Record<string, number>;
+  /** the story's own variables (Ink VARs: what the child chose), carried from one chapter to the next */
+  vars?: Record<string, string | number | boolean> }
+
+export interface SaveData {
+  version: number;
+  savedAt: number;
+  profile: { heroName: string; avatar: string; createdAt: number } | null;
+  adventure: { level: number; exp: number; rebirth: number; awakened: boolean; bonus: Stats; bestLevel: number;
+    /** hero HP/MP left after the last battle (null = full); pool = 回春葫芦 points stored for refills */
+    vit: { hp: number; mp: number } | null; pool: number };
+  currencies: { gold: number; points: number };
+  knowledge: Record<string, ItemState>;
+  /** where learning starts: the grade picked, the band the placement test found, today's checks of easier items */
+  learn: { grade: string; band: string; placed: boolean; checkDay: number; checks: number };
+  rank: number;
+  inventory: { items: Record<string, number>; equipment: EquipInstance[]; equipped: Partial<Record<EquipSlot, string>> };
+  skills: { owned: Record<string, number>; loadout: string[]; slots: number };
+  pets: PetInstance[];
+  activePet: string | null;
+  regions: Record<string, RegionState>;
+  currentRegion: string;
+  daily: { day: number; commissions: { id: string; target: string; n: number; done: number; claimed: boolean }[] };
+  checkin: { lastDay: number; count: number }; // daily sign-in: the last day signed in, and how many sign-ins in all
+  subscription: { status: 'trial' | 'active' | 'expired'; trialEndsAt: number; expiresAt: number | null; plan: string | null };
+  stats: { answered: number; correct: number; battlesWon: number; days: number[]; learnMs: number; events: { itemId: string; questionType: string; correct: boolean; ms: number; at: number }[] };
+  settings: { muted: boolean; clockOffsetDays: number; storyZh?: boolean; music?: boolean }; // music: background music on (default on) // storyZh: show the Chinese half of bilingual story lines (default on)
+  uidSeq: number;
+}
+
+export function newSave(now = Date.now()): SaveData {
+  return {
+    version: SAVE_VERSION, savedAt: now, profile: null,
+    adventure: { level: 1, exp: 0, rebirth: 0, awakened: false, bonus: {}, bestLevel: 1, vit: null, pool: 0 },
+    currencies: { gold: 50, points: 0 },
+    knowledge: {}, learn: { grade: '', band: 'p1', placed: false, checkDay: -1, checks: 0 }, rank: 0,
+    inventory: { items: {}, equipment: [], equipped: {} },
+    skills: { owned: { strike: 1 }, loadout: ['strike'], slots: 3 },
+    pets: [], activePet: null,
+    regions: {}, currentRegion: 'xinxin_meadow',
+    daily: { day: -1, commissions: [] },
+    checkin: { lastDay: -1, count: 0 },
+    subscription: { status: 'trial', trialEndsAt: 0, expiresAt: null, plan: null },
+    stats: { answered: 0, correct: 0, battlesWon: 0, days: [], learnMs: 0, events: [] },
+    settings: { muted: false, clockOffsetDays: 0 },
+    uidSeq: 1,
+  };
+}
+
+/** migrations[n] turns a version-n save into version n+1 */
+const migrations: Record<number, (d: Record<string, unknown>) => void> = {
+  0: d => { d.version = 1; }, // pre-release saves had no version field; nothing else changed
+};
+
+export function migrate(raw: unknown): SaveData {
+  if (!raw || typeof raw !== 'object') return newSave();
+  const d = raw as Record<string, unknown>;
+  let v = typeof d.version === 'number' ? d.version : 0;
+  if (v > SAVE_VERSION) throw new Error(`save version ${v} is newer than this build (${SAVE_VERSION})`);
+  while (v < SAVE_VERSION) {
+    const m = migrations[v];
+    if (!m) throw new Error('no migration from save version ' + v);
+    m(d); v++;
+    d.version = v;
+  }
+  // fill fields added since the save was written, so old saves never miss a key
+  return deepFill(d, newSave() as unknown as Record<string, unknown>) as unknown as SaveData;
+}
+function deepFill(target: Record<string, unknown>, defaults: Record<string, unknown>) {
+  for (const [k, v] of Object.entries(defaults)) {
+    if (!(k in target)) target[k] = v;
+    else if (v && typeof v === 'object' && !Array.isArray(v) && target[k] && typeof target[k] === 'object' && !Array.isArray(target[k]) && Object.keys(v).length)
+      deepFill(target[k] as Record<string, unknown>, v as Record<string, unknown>);
+  }
+  return target;
+}
+
+/* ---- the live save ---- */
+let data: SaveData = newSave();
+let listener: ((d: SaveData) => void) | null = null;
+export const S = () => data;
+export function setSave(d: SaveData) { data = d; }
+/** called after every change worth keeping; the app wires this to localStorage + the API */
+export function onCommit(f: (d: SaveData) => void) { listener = f; }
+export function commit() { data.savedAt = Date.now(); listener?.(data); }
+export function nextUid(prefix: string) { return `${prefix}_${(data.uidSeq++).toString(36)}`; }
+
+/* ---- time: one "day" is a local calendar day; the debug clock can shift it ---- */
+export function dayOf(ms: number) { return Math.floor((ms - new Date(ms).getTimezoneOffset() * 60000) / 86400000); }
+export const nowMs = () => Date.now() + data.settings.clockOffsetDays * 86400000;
+export const today = () => dayOf(nowMs());
+
+export function regionState(id: string): RegionState {
+  return (data.regions[id] ??= { chapter: 0, quests: {}, questProgress: {}, bond: {}, cleared: false, flags: {}, wins: {} });
+}
+export const itemCount = (id: string) => data.inventory.items[id] ?? 0;
+export function addItem(id: string, n = 1) {
+  const v = (data.inventory.items[id] ?? 0) + n;
+  if (v <= 0) delete data.inventory.items[id]; else data.inventory.items[id] = v;
+}

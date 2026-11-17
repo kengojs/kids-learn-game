@@ -1,0 +1,13 @@
+Use your image generation tool to create ONE image, then copy the generated file to ./out/hero_raw.png and reply with its path.
+
+Image to make: a game character sprite in high-quality 16-bit era pixel art, for a cosy kids' fantasy RPG.
+- Character: a young boy apprentice mage, the hero. Messy spiky chestnut-brown hair, big friendly eyes, a brave smile.
+  Blue mage robe with gold trim at the hem and cuffs, brown leather belt with a gold buckle, small gold shoulder guards,
+  a short red cape, brown boots. He holds a wooden staff topped with a glowing golden star in his right hand.
+- Pose: full body, standing, facing the viewer at a slight three-quarter angle, feet on the ground, whole figure visible with space around it.
+- Proportions: cute but not too chibi, about 3 heads tall.
+- Pixel art style: crisp square pixels on a strict grid (the figure about 120 pixels tall on a 256-pixel canvas, each pixel drawn as a clean square),
+  a dark 1-pixel outline around the figure, cel shading with 3-4 tones per colour, warm highlights and cool purple-blue shadows,
+  limited palette, no anti-aliasing, no blur, no gradients, no dithering noise, no text, no watermark, no ground shadow.
+- Background: one flat solid pure green colour (#00FF00) filling the whole image, nothing else in the background.
+- Original design; do not copy any existing game's character.

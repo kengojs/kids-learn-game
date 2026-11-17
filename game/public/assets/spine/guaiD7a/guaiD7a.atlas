@@ -1,0 +1,82 @@
+guaiD7a.png
+size: 256,128
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+guaiD7a/bi1
+  rotate: false
+  xy: 119, 8
+  size: 53, 48
+  orig: 53, 48
+  offset: 0, 0
+  index: -1
+guaiD7a/bi2
+  rotate: false
+  xy: 174, 2
+  size: 30, 44
+  orig: 30, 44
+  offset: 0, 0
+  index: -1
+guaiD7a/er1
+  rotate: true
+  xy: 227, 54
+  size: 18, 26
+  orig: 18, 26
+  offset: 0, 0
+  index: -1
+guaiD7a/er2
+  rotate: false
+  xy: 234, 30
+  size: 14, 22
+  orig: 14, 22
+  offset: 0, 0
+  index: -1
+guaiD7a/shenti
+  rotate: false
+  xy: 110, 58
+  size: 66, 68
+  orig: 66, 68
+  offset: 0, 0
+  index: -1
+guaiD7a/shou1
+  rotate: true
+  xy: 178, 74
+  size: 52, 73
+  orig: 52, 73
+  offset: 0, 0
+  index: -1
+guaiD7a/shou2
+  rotate: true
+  xy: 68, 11
+  size: 34, 49
+  orig: 34, 49
+  offset: 0, 0
+  index: -1
+guaiD7a/tou
+  rotate: false
+  xy: 2, 47
+  size: 106, 79
+  orig: 106, 79
+  offset: 0, 0
+  index: -1
+guaiD7a/tui1
+  rotate: true
+  xy: 178, 48
+  size: 24, 47
+  orig: 24, 47
+  offset: 0, 0
+  index: -1
+guaiD7a/tui2
+  rotate: false
+  xy: 206, 7
+  size: 26, 39
+  orig: 26, 39
+  offset: 0, 0
+  index: -1
+guaiD7a/weiba
+  rotate: false
+  xy: 2, 11
+  size: 64, 34
+  orig: 64, 34
+  offset: 0, 0
+  index: -1

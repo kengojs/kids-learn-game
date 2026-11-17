@@ -1,0 +1,3 @@
+Saved the image to `C:\Users\admin\Documents\ChatGPT\kids-game-learn\art-gen\out\hello.png`.
+
+The image generator originally saved it to `C:\Users\admin\.codex\generated_images\01a1e9fa-ba4e-7cc2-8e43-ec2095cd55a8\exec-9885cfaf-7195-4128-9fc4-0d20710b50dd.png`.

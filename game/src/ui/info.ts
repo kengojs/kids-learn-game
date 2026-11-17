@@ -1,0 +1,129 @@
+/* Detail popups with the real numbers: what a skill does (damage against a monster of your level, shield and
+   heal amounts, effects), what an item does (heal amount for your current max HP …), and an equipment piece's
+   stats broken down (base × quality × enhance, affixes) and compared with what you are wearing. */
+import Phaser from 'phaser';
+import { G, region } from '../core/data/content';
+import type { SkillDef, ItemDef, Stats, MonsterDef, Element } from '../core/data/types';
+import type { SaveData, EquipInstance } from '../core/progress/save';
+import { heroStats, equipStats, enhanceMul, fmt, attr } from '../core/stats/stats';
+import { expectedDamage, type Combatant } from '../core/battle/battle';
+import { skillPowerMul } from '../core/progress/shop';
+import { gateText } from '../core/learn/engine';
+import { dialog } from '../scenes/common';
+
+const EL = (id: string) => G().common.elements.find(e => e.id === id);
+const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
+const statLine = (s: Stats) => Object.entries(s).filter(([, v]) => v).map(([k, v]) => `${attr(k)?.name ?? k} ${v > 0 ? '+' : ''}${fmt(k, v)}`).join('　');
+
+export const showInfo = (scene: Phaser.Scene, title: string, body: string) => dialog(scene, body, ['知道了'], { title, w: 900 });
+
+/** a monster to measure skills against: the current region's ordinary monster closest to the hero's level */
+export function refMonster(save: SaveData): MonsterDef | undefined {
+  const lv = save.adventure.level;
+  const list = Object.values(region(save.currentRegion).monsters).filter(m => !m.boss);
+  return list.sort((a, b) => Math.abs(a.level - lv) - Math.abs(b.level - lv) || b.level - a.level)[0];
+}
+export const monsterCombatant = (m: MonsterDef): Combatant => ({ stats: { ...m.stats, ...m.res }, element: m.element });
+
+/** one line per fact: power, damage numbers, effects. `from` = the caster's stats, `vs` = who it is measured against */
+export function skillLines(s: SkillDef, level: number, from: Combatant & { maxHp: number }, vs?: { c: Combatant; name: string; emoji: string; level?: number }): string[] {
+  const el = EL(s.element), power = s.power * skillPowerMul(level);
+  const lines = [`${el?.emoji ?? ''}${el?.name ?? ''}属性 · ${s.target === 'all' ? '打全体敌人' : s.target === 'single' ? '打一个敌人' : s.target === 'ally' ? '给一个队友' : '给自己'} · ${s.mpCost ? `耗 ${s.mpCost} 魔力` : '不耗魔力'}${s.cooldown ? ` · 冷却 ${s.cooldown} 回合` : ''}`];
+  const pierce = s.effects.find(f => f.kind === 'pierce')?.value ?? 0;
+  if (s.power > 0 && (s.target === 'single' || s.target === 'all')) {
+    lines.push(`威力 ${Math.round(power * 100)}%（攻击力 ${Math.round(from.stats.atk)} 的 ${power.toFixed(2)} 倍，再看对方防御）${level > 1 ? `　Lv${level} 威力 +${Math.round((skillPowerMul(level) - 1) * 100)}%` : ''}`);
+    if (vs) {
+      const d = expectedDamage(from, vs.c, power, s.element, pierce);
+      const tag = d.ctr > 1 ? '　克制！伤害 ×' + d.ctr : d.ctr < 1 ? '　被抵抗 ×' + d.ctr : '';
+      lines.push(`打 ${vs.emoji}${vs.name}${vs.level ? `（Lv${vs.level}，防御 ${Math.round(vs.c.stats.def ?? 0)}）` : ''}：约 ${d.lo}–${d.hi}${s.target === 'all' ? '（每个敌人）' : ''}，暴击约 ${d.crit}${tag}`);
+    }
+  }
+  for (const f of s.effects) {
+    const chance = f.chance !== undefined && f.chance < 1 ? `${Math.round(f.chance * 100)}% 几率` : '';
+    if (f.kind === 'pierce') lines.push(`穿透：无视 ${pct(f.value)} 防御`);
+    if (f.kind === 'stun') lines.push(`${chance}晕住敌人 ${f.turns ?? 1} 回合`);
+    if (f.kind === 'burn') lines.push(`${chance}点燃 ${f.turns ?? 2} 回合，每回合掉 ${pct(f.value)} 最大体力${vs ? `（${vs.name}约 ${Math.max(1, Math.round((vs.c.stats.hp ?? 0) * f.value))}）` : ''}`);
+    if (f.kind === 'shield') lines.push(`护盾：最大体力的 ${pct(f.value)} ≈ ${Math.round(from.maxHp * f.value)} 点，挡 ${f.turns ?? 2} 回合`);
+    if (f.kind === 'heal') lines.push(`回复最大体力的 ${pct(f.value)} ≈ ${Math.round(from.maxHp * f.value * (1 + (from.stats.heal_bonus ?? 0)))} 点`);
+    if (f.kind === 'atkDown') lines.push(`${chance}降低敌人攻击 ${pct(f.value)}，${f.turns ?? 2} 回合`);
+    if (f.kind === 'defUp') lines.push(`防御提高 ${pct(f.value)}，${f.turns ?? 1} 回合`);
+    if (f.kind === 'mp') lines.push(`回复 ${f.value} 魔力`);
+  }
+  if (s.desc) lines.push(s.desc);
+  return lines;
+}
+
+/** the hero's skill against the reference monster, for the skills screen and skill books */
+export function heroSkillText(save: SaveData, s: SkillDef, level = save.skills.owned[s.id] ?? 1) {
+  const st = heroStats(save), m = refMonster(save);
+  const from = { stats: st, element: 'none' as Element, maxHp: st.hp };
+  const lines = skillLines(s, level, from, m ? { c: monsterCombatant(m), name: m.name, emoji: m.emoji, level: m.level } : undefined);
+  if (save.skills.owned[s.id]) lines.push(`下一级威力 ×${skillPowerMul(level + 1).toFixed(2)}`);
+  return lines.join('\n');
+}
+
+export function itemText(save: SaveData, it: ItemDef, count?: number) {
+  const st = heroStats(save), v = it.value as Record<string, number | string>, lines: string[] = [];
+  if (count !== undefined) lines.push(`拥有 ${count} 个`);
+  if (typeof v.heal === 'number') lines.push(`回复 ${pct(v.heal)} 体力 ≈ ${Math.round(st.hp * v.heal)} 点（按你现在的最大体力 ${Math.round(st.hp)}）`);
+  if (typeof v.mp === 'number') lines.push(`回复 ${v.mp} 魔力（你的最大魔力 ${Math.round(st.mp)}）`);
+  if (it.kind === 'potion') lines.push('战斗中使用，不用答题；可以给自己或宠物用');
+  if (typeof v.protectTo === 'number') lines.push(v.protectTo >= 9999 ? '强化任何等级失败时，装备都不会碎' : `强化到 +${v.protectTo} 以内失败时，装备不会碎`);
+  if (typeof v.skill === 'string') { const s = G().common.skills[v.skill]; if (s) lines.push(`学会技能「${s.emoji}${s.name}」：`, heroSkillText(save, s, 1)); }
+  if (typeof v.pet === 'string') { const p = G().common.pets[v.pet]; if (p) lines.push(`孵出宠物「${p.emoji}${p.name}」${p.require ? '：' + gateText(p.require) : ''}`); }
+  if (!lines.some(l => l.includes(it.desc))) lines.push(it.desc);
+  const price = [it.price ? `🪙${it.price}` : '', it.points ? `📖${it.points}` : ''].filter(Boolean).join(' 或 ');
+  if (price) lines.push(`商店价格：${price}`);
+  return lines.join('\n');
+}
+
+/** a word for a set of multipliers around 1 (equipment rolls, pet aptitude) */
+export function rollGrade(ms: number[]) {
+  const avg = ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : 1;
+  return avg >= 1.1 ? '极品' : avg >= 1.04 ? '优秀' : avg > 0.96 ? '普通' : '一般';
+}
+/** base × its own roll × quality × enhance, then affixes; and the change against what is worn in that slot */
+export function equipText(save: SaveData, e: EquipInstance) {
+  const def = G().common.equipment[e.base], q = G().common.qualities.find(x => x.id === e.quality)!;
+  const total = equipStats(e), lines: string[] = [];
+  const mul = q.statMul * enhanceMul(e.enhance);
+  const base: Stats = Object.fromEntries(Object.entries(def.stats).map(([k, v]) => [k, v * (e.roll?.[k] ?? 1) * mul]));
+  const lvOk = save.adventure.level >= def.level;
+  lines.push(`穿戴要求：冒险等级 ${def.level} 级${lvOk ? ' ✓' : `（你现在 ${save.adventure.level} 级，还穿不了）`}`);
+  lines.push(`${q.name}色（基础属性 ×${q.statMul}）${e.enhance ? `　强化 +${e.enhance}（×${enhanceMul(e.enhance).toFixed(2)}）` : ''}`);
+  lines.push(`基础：${statLine(base) || '无'}`);
+  // each piece rolls its own base stats (cfg.equipRoll): say how this one compares with the standard
+  const rolls = Object.keys(def.stats).filter(k => e.roll?.[k] !== undefined && e.roll[k] !== 1);
+  if (rolls.length) lines.push(`这件的品相：${rolls.map(k => { const pct = Math.round((e.roll![k] - 1) * 100); return `${attr(k)?.name ?? k} ${pct > 0 ? '+' : ''}${pct}%`; }).join('　')}（${rollGrade(Object.keys(def.stats).map(k => e.roll?.[k] ?? 1))}）`);
+  if (e.affixes.length) lines.push(`词条：${e.affixes.map(a => `${attr(a.attr)?.name ?? a.attr} +${fmt(a.attr, a.value)}${a.locked ? '🔒' : ''}`).join('　')}`);
+  lines.push(`合计：${statLine(total) || '无'}`);
+  const slot = def.slot === 'acc' ? 'acc1' : def.slot; // rings compare with the first ring slot
+  const wornUid = save.inventory.equipped[slot as keyof typeof save.inventory.equipped];
+  if (wornUid && wornUid !== e.uid) {
+    const worn = save.inventory.equipment.find(x => x.uid === wornUid);
+    if (worn) {
+      const ws = equipStats(worn), diff: Stats = {};
+      for (const k of new Set([...Object.keys(total), ...Object.keys(ws)])) { const d = (total[k] ?? 0) - (ws[k] ?? 0); if (Math.abs(d) > 1e-6) diff[k] = d; }
+      lines.push(`换掉身上的「${G().common.equipment[worn.base].name}${worn.enhance ? ' +' + worn.enhance : ''}」：${statLine(diff) || '属性一样'}`);
+    }
+  } else if (wornUid === e.uid) lines.push('正穿在身上');
+  return lines.join('\n');
+}
+
+/** one short line for a skill card: its damage against the reference monster, or its shield / heal amount */
+export function skillSummary(save: SaveData, s: SkillDef) {
+  const st = heroStats(save), m = refMonster(save), power = s.power * skillPowerMul(save.skills.owned[s.id] ?? 1);
+  const bits: string[] = [];
+  if (s.power > 0 && (s.target === 'single' || s.target === 'all') && m) {
+    const d = expectedDamage({ stats: st, element: 'none' }, monsterCombatant(m), power, s.element, s.effects.find(f => f.kind === 'pierce')?.value ?? 0);
+    bits.push(`打${m.name}约 ${d.lo}–${d.hi}${s.target === 'all' ? '（全体）' : ''}`);
+  }
+  for (const f of s.effects) {
+    if (f.kind === 'shield') bits.push(`护盾约 ${Math.round(st.hp * f.value)}`);
+    if (f.kind === 'heal') bits.push(`回血约 ${Math.round(st.hp * f.value * (1 + (st.heal_bonus ?? 0)))}`);
+    if (f.kind === 'stun') bits.push(`${f.chance !== undefined && f.chance < 1 ? Math.round(f.chance * 100) + '% ' : ''}晕 ${f.turns ?? 1} 回合`);
+    if (f.kind === 'burn') bits.push(`点燃 ${f.turns ?? 2} 回合`);
+    if (f.kind === 'pierce') bits.push(`无视 ${pct(f.value)} 防御`);
+  }
+  return bits.length ? bits.join(' · ') : s.desc;
+}

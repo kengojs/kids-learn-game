@@ -1,0 +1,20 @@
+语灵勇者 — credits and licences of third-party content
+
+Word bank
+  ECDICT — English–Chinese dictionary (words, Chinese meanings, exam tags, word-frequency ranks)
+  https://github.com/skywind3000/ECDICT — MIT License, Copyright (c) skywind3000
+  Used: selected words, short Chinese meanings, exam level and frequency (meanings shortened).
+
+Example sentences
+  Tatoeba — https://tatoeba.org
+  Sentences and translations are licensed under CC BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/)
+  by the Tatoeba contributors. Each imported sentence keeps its Tatoeba id in the game data (id "s:t<number>",
+  or the word card's example), so it can be found at https://tatoeba.org/sentences/show/<number>.
+  Used: selected English sentences with their Chinese translations; nothing in them was changed.
+
+Voices
+  Kokoro-82M by hexgrad — https://huggingface.co/hexgrad/Kokoro-82M — Apache License 2.0
+  All English audio clips are generated with this model.
+
+Pixel art
+  Ninja Adventure by Pixel-boy and AAA — CC0 1.0 (see assets/na/LICENSE.txt). Thank you!

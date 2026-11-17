@@ -1,0 +1,35 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "milo-prototype",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:/Users/admin/AppData/Local/Temp/claude/4c93892ea2286941/ee9c3924-807c-4372-b489-7bf43a970518/scratchpad/serve.js"
+      ],
+      "port": 4173
+    },
+    {
+      "name": "milo-app",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "app",
+        "run",
+        "dev"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "game",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "game",
+        "run",
+        "dev"
+      ],
+      "port": 5174
+    }
+  ]
+}
