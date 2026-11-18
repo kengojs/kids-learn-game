@@ -14,7 +14,7 @@ const QUALITY = {
 const head = ws => { const h = []; ws.getRow(1).eachCell((c, i) => { h[i] = String(c.value).trim(); }); return h; };
 const json = v => { try { return v ? JSON.parse(String(v)) : null; } catch { return null; } };
 
-for (const path of [`${SRC}/common.xlsx`, ...['xinxin_meadow', 'three_pigs', 'misty_forest'].map(id => `${SRC}/regions/${id}/region.xlsx`)]) {
+for (const path of [`${SRC}/common.xlsx`, ...['xinxin_meadow', 'three_pigs'].map(id => `${SRC}/regions/${id}/region.xlsx`)]) {
   const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(path);
   const ws = wb.getWorksheet('items');
   if (!ws) continue;

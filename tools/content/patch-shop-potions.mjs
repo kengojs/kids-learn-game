@@ -51,13 +51,11 @@ const SHOPS = {
     smith: ['equip:wood_wand', 'equip:straw_hat', 'equip:cloth_robe', 'equip:leaf_gloves', 'equip:grass_boots', 'equip:wood_sword', 'equip:thorn_dagger', 'equip:wood_mallet', 'equip:reed_bow'],
     grocer: ['potion_s', 'potion_m', 'ether', 'life_gourd'],
   },
+  // 迷雾森林 is retired (patch-remove-misty-forest.mjs): its potions and gear are sold here now
   three_pigs: {
-    farmer: ['potion_s', 'potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'life_gourd'],
-    mason: ['equip:twig_wand', 'equip:hay_vest', 'equip:brick_helm', 'equip:straw_bow', 'equip:brick_hammer'],
-  },
-  misty_forest: {
-    ranger: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'revive_bell', 'rainbow_potion', 'life_gourd'],
-    tinker: ['equip:moss_hood', 'equip:shell_boots', 'equip:moss_sword', 'equip:night_dagger'],
+    farmer: ['potion_s', 'potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'life_gourd', 'revive_bell', 'rainbow_potion'],
+    mason: ['equip:twig_wand', 'equip:hay_vest', 'equip:brick_helm', 'equip:straw_bow', 'equip:brick_hammer',
+      'equip:moss_hood', 'equip:shell_boots', 'equip:bat_cloak', 'equip:moss_sword', 'equip:night_dagger', 'equip:owl_staff'],
   },
 };
 for (const [region, shops] of Object.entries(SHOPS)) {

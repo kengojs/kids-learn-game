@@ -173,7 +173,7 @@ const pets = [
   P('bloom_bunny', '花冠兔', '🌸', 'earth', { hp: 150, atk: 14, def: 9, spd: 10 }, { hp: 28, atk: 3.6, def: 2.4, spd: 0.6 }, { counter_rate: 0.25, def: 6 }, 'bloom_burst', '', 0, null, '芽芽兔进化后的样子，头上开满花'),
   P('ember_kit', '火花狐', '🦊', 'fire', { hp: 80, atk: 12, def: 4, spd: 13 }, { hp: 20, atk: 3.2, def: 1.4, spd: 0.8 }, { combo_rate: 0.2, crit_rate: 0.05 }, 'ember', '', 0, { tag: 'animals', mastered: 5 }, '尾巴尖上有一团小火苗'),
   P('puddle_pal', '泡泡蛙', '🐸', 'water', { hp: 100, atk: 10, def: 6, spd: 8 }, { hp: 24, atk: 2.8, def: 2, spd: 0.5 }, { lifesteal: 0.2, res_fire: 0.1 }, 'bubble', '', 0, { kind: 'word', mastered: 10 }, '喜欢吐泡泡'),
-  P('mist_moth', '雾翅蛾', '🦋', 'wind', { hp: 85, atk: 11, def: 5, spd: 14 }, { hp: 20, atk: 3, def: 1.6, spd: 1 }, { spd: 4 }, 'mist_veil', '', 0, { kind: 'sentence', mastered: 3 }, '迷雾森林的小精灵，会给主人披上雾纱'),
+  P('mist_moth', '雾翅蛾', '🦋', 'wind', { hp: 85, atk: 11, def: 5, spd: 14 }, { hp: 20, atk: 3, def: 1.6, spd: 1 }, { spd: 4 }, 'mist_veil', '', 0, { kind: 'sentence', mastered: 3 }, '雾里的小精灵，会给主人披上雾纱'),
   // story pet: never on the "how to get" list's knowledge gates; the region's storyPet gives it when the tale is finished
   P('red_hood', '小红帽', '👧', 'light', { hp: 100, atk: 11, def: 6, spd: 12 }, { hp: 24, atk: 3, def: 2, spd: 0.8 }, { crit_rate: 0.1, res_dark: 0.15 }, 'grandma_cake', '', 0, null, '童话伙伴：讲完《小红帽》的故事后，她决定跟着你去冒险。篮子里永远有外婆的蛋糕'),
 ];
@@ -301,56 +301,6 @@ const meadow = {
   ],
 };
 
-const forest = {
-  meta: { id: 'misty_forest', name: '迷雾森林', emoji: '🌲', order: 2, desc: '森林被浓雾吞没，树精们把说过的话都忘了，森林里只剩回声。',
-    recLevel: [7, 14], unlockAfter: 'xinxin_meadow', themeTags: 'nature|food|actions|feelings', bg: ['0xc7d8e6', '0xb9d6b8'], finalBattle: 'm_boss',
-    'voice.narrator': 'af_heart', 'voice.momo': 'af_nicole' },
-  chapters: [
-    { knot: 'f1', title: '起雾了', recLevel: 8 }, { knot: 'f2', title: '会说话的蘑菇', recLevel: 9 },
-    { knot: 'f3', title: '回声之树', recLevel: 11 }, { knot: 'f4', title: '雾散', recLevel: 13 },
-  ],
-  monsters: [
-    M('mist_shroom', '雾蘑菇', '🍄', 'wind', 8, { hp: 260, atk: 36, def: 22, spd: 11 }, { res_wind: 0.3 }, [atk(1, 3), { kind: 'status', power: 0.7, weight: 1, value: 0.25 }], [{ item: 'forge_stone', rate: 0.4 }, { item: 'equip:moss_hood', rate: 0.05 }], 70, 20),
-    M('ember_bat', '火蝙蝠', '🦇', 'fire', 9, { hp: 220, atk: 42, def: 16, spd: 18 }, {}, [atk(1, 3), { kind: 'charge', power: 2, weight: 1 }], [{ item: 'equip:bat_cloak', rate: 0.05 }], 72, 22),
-    M('river_otter', '溪水獭', '🦦', 'water', 9, { hp: 280, atk: 38, def: 20, spd: 14 }, {}, [atk(1, 3), { kind: 'heal', power: 0.2, weight: 1 }], [{ item: 'ether', rate: 0.3 }], 76, 22),
-    M('stone_turtle', '石壳龟', '🐢', 'earth', 10, { hp: 420, atk: 34, def: 40, spd: 6 }, { res_earth: 0.3 }, [atk(1, 2), { kind: 'defend', power: 0, weight: 2, value: 1.2 }], [{ item: 'forge_stone', rate: 0.6 }, { item: 'equip:shell_boots', rate: 0.05 }], 95, 30),
-    M('storm_owl', '雷羽枭', '🦉', 'thunder', 11, { hp: 320, atk: 48, def: 22, spd: 16 }, {}, [atk(1, 2), { kind: 'charge', power: 2.2, weight: 2 }], [{ item: 'reroll_stone', rate: 0.2 }, { item: 'equip:owl_staff', rate: 0.04 }], 110, 34),
-    M('shadow_cub', '影子熊', '🐻', 'dark', 12, { hp: 360, atk: 46, def: 26, spd: 12 }, {}, [atk(1, 3), { kind: 'charge', power: 2, weight: 1 }], [{ item: 'equip:moss_hood', rate: 0.05 }], 115, 36),
-    M('echo_treant', '回声树精', '🌳', 'earth', 14, { hp: 3200, atk: 64, def: 36, spd: 9 }, { res_earth: 0.4, res_water: 0.2 }, [
-      atk(1, 3), { kind: 'defend', power: 0, weight: 1, value: 1.5 }, { kind: 'charge', power: 2.2, weight: 1 },
-      { kind: 'howl', power: 2.6, weight: 2, phase: 2 }, { kind: 'summon', power: 0, weight: 1, phase: 2, summon: 'mist_shroom' }, { kind: 'heal', power: 0.08, weight: 1, phase: 2 },
-    ], [{ item: 'gem_2', rate: 1, min: 1, max: 1 }, { item: 'equip:owl_staff', rate: 0.3 }], 900, 400, { boss: true, phase2At: 0.5, desc: '怕风（风克土）。二阶段会召唤雾蘑菇、回血、蓄力重击' }),
-  ],
-  battles: [
-    { id: 'm_b1', name: '雾里的蘑菇', waves: [['mist_shroom', 'mist_shroom']], recLevel: 8, recRank: 'r0', tutorial: '', firstReward: { exp: 300, gold: 150 }, reward: { exp: 40, gold: 15 }, repeatable: 1, field: 0 },
-    { id: 'm_b2', name: '石壳龟挡路', waves: [['stone_turtle']], recLevel: 10, recRank: 'r0', tutorial: '', firstReward: { exp: 450, gold: 200, items: { reroll_stone: 2 } }, reward: { exp: 50, gold: 20 }, repeatable: 1, field: 0 },
-    { id: 'm_b3', name: '影子熊', waves: [['shadow_cub', 'ember_bat']], recLevel: 11, recRank: 'r0', tutorial: '', firstReward: { exp: 600, gold: 260 }, reward: { exp: 60, gold: 24 }, repeatable: 1, field: 0 },
-    { id: 'm_boss', name: 'Boss：回声树精', waves: [['echo_treant']], recLevel: 13, recRank: 'r0', tutorial: '', firstReward: { exp: 1500, gold: 800, equip: ['owl_staff'] }, reward: { exp: 300, gold: 120 }, repeatable: 1, field: 0 },
-    { id: 'mf_path', name: '雾中小径', waves: [['mist_shroom', 'river_otter']], recLevel: 8, recRank: 'r0', tutorial: '', firstReward: {}, reward: { exp: 20, gold: 8 }, repeatable: 1, field: 1 },
-    { id: 'mf_cave', name: '蝙蝠洞', waves: [['ember_bat', 'ember_bat']], recLevel: 9, recRank: 'r0', tutorial: '', firstReward: {}, reward: { exp: 24, gold: 9 }, repeatable: 1, field: 1 },
-    { id: 'mf_creek', name: '石头溪', waves: [['stone_turtle', 'river_otter']], recLevel: 10, recRank: 'r0', tutorial: '', firstReward: {}, reward: { exp: 30, gold: 12 }, repeatable: 1, field: 1 },
-    { id: 'mf_peak', name: '雷羽崖', waves: [['storm_owl'], ['shadow_cub']], recLevel: 12, recRank: 'r0', tutorial: '', firstReward: {}, reward: { exp: 36, gold: 14 }, repeatable: 1, field: 1 },
-  ],
-  npcs: [
-    { id: 'momo', name: '蘑蘑', emoji: '🍄', role: '伙伴 · 会说话的蘑菇', shop: '', knot: 'npc_momo', companion: 1 },
-    { id: 'ranger', name: '护林员阿杉', emoji: '🧑‍🌾', role: '护林员', shop: ['potion_m', 'ether', 'reroll_stone', 'gem_2', 'gem_3'], knot: 'npc_ranger', companion: 0 },
-    { id: 'tinker', name: '木匠爷爷', emoji: '👴', role: '木匠', shop: ['equip:moss_hood', 'equip:shell_boots', 'forge_stone'], knot: 'npc_tinker', companion: 0 },
-  ],
-  quests: [
-    { id: 'q_momo_words', type: 'side', giver: 'momo', title: '找回声音', desc: '蘑蘑想听你打赢 5 场森林里的战斗。', goal: { kind: 'win', target: 'field', n: 5 }, reward: { exp: 400, points: 120 }, requires: 'chapter:1', bond: { momo: 30 } },
-    { id: 'q_ranger_turtle', type: 'side', giver: 'ranger', title: '搬开石壳龟', desc: '打退 3 只石壳龟，让小路通畅。', goal: { kind: 'kill', target: 'stone_turtle', n: 3 }, reward: { exp: 500, gold: 300, items: { forge_stone: 5 } }, requires: 'chapter:2', bond: {} },
-  ],
-  commissions: [
-    { id: 'c_shroom', target: 'mist_shroom', min: 3, max: 5, reward: { exp: 150, gold: 80 } },
-    { id: 'c_bat', target: 'ember_bat', min: 3, max: 5, reward: { exp: 160, gold: 90 } },
-    { id: 'c_turtle', target: 'stone_turtle', min: 2, max: 3, reward: { exp: 200, gold: 110, items: { forge_stone: 2 } } },
-  ],
-  equipment: [
-    E('owl_staff', '雷羽法杖', '🪶', 'weapon', { atk: 22, dmg_thunder: 0.08 }, 900, 'misty_forest'), E('moss_hood', '苔藓兜帽', '🧢', 'head', { def: 8, hp: 80 }, 400, 'misty_forest'),
-    E('bat_cloak', '蝙蝠斗篷', '🧥', 'body', { def: 12, hp: 120, res_fire: 0.05 }, 600, 'misty_forest'), E('shell_boots', '龟壳靴', '🥾', 'feet', { def: 6, spd: 2 }, 400, 'misty_forest'),
-  ],
-  items: [],
-};
+// 迷雾森林 (misty_forest) was retired on 2026-11-18 (story 001); its gear lives in three_pigs now.
 
 await book('assets/content-src/regions/xinxin_meadow/region.xlsx', regionSheets(meadow));
-await book('assets/content-src/regions/misty_forest/region.xlsx', regionSheets(forest));

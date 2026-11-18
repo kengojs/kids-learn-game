@@ -99,6 +99,8 @@
 | `tools/art-gen/out/` 的 `*-256.png`、`*-256@4x.png` 预览、`_test/`、`_sheet.png` | 3.5 MB | 出图时的中间预览；导出只读 `*_raw.png`（全部保留），需要时用 `pixelize.py` 重新生成 |
 | `public/assets/na/LICENSE.txt` | — | CC0 全文的副本，署名改写在 `public/CREDITS.txt` |
 
+**迷雾森林删除后暂时不用的图（2026-11-18，故事 001）**：区域删了，图先留着（以后的童话区域可以拿来用）：村民蘑蘑 `momo`、护林员阿杉 `ranger`、木匠爷爷 `tinker`（含 `@walk1/@walk2` 走路帧），怪物雾蘑菇 `mist_shroom`、火蝙蝠 `ember_bat`、溪水獭 `river_otter`、石壳龟 `stone_turtle`、雷羽枭 `storm_owl`、影子熊 `shadow_cub`、回声树精 `echo_treant`（都在 `public/assets/chars/`）。森林的 7 件装备图标仍在用（装备搬到了三只小猪）。
+
 ## 学习内容数据和配音（2026-11-17 下载）
 
 原始文件放在项目根目录的 `assets/raw-data/`（约 200MB，解压后），**不随游戏发布**。导入工具 `tools/content/import-bank.mjs` 只读取它们，把选中的词和句子写进 `assets/content-src/knowledge/bank-ecdict.xlsx`。署名写在 `public/CREDITS.txt`（随游戏发布）和学习页底部一行。

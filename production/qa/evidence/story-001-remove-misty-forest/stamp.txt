@@ -1,0 +1,10 @@
+Reviewed-Content-Hash: tools/content/patch-remove-misty-forest.mjs 6e1fd6efeb494dff49ae0dde9326b9a880b519be
+Reviewed-Content-Hash: tools/content/seed-content.mjs ceb30f3d7c31352427a992cb488ef6a7cea7494a
+Reviewed-Content-Hash: tools/content/patch-shop-potions.mjs ddb58b3be321fb36f94ba25486f630c5358452d1
+Reviewed-Content-Hash: tools/content/patch-five-systems.mjs d25dfe5ca91efc16b724b0511401295dce2687fb
+Reviewed-Content-Hash: tools/content/patch-evolve-sets.mjs fee59946edf459f8482589492b7989de2242f48f
+Reviewed-Content-Hash: tools/content/patch-item-quality.mjs d1f268f109d5b6a6195dfa07f790a1785c8b2dc8
+Reviewed-Content-Hash: src/core/progress/save.ts bdd23473f7b8b809a96647abca42ddc52ae0bf5a
+Reviewed-Content-Hash: tests/unit/retire-misty-forest.test.ts af0a4bf73579932ba7b9d148d896b68c509bb957
+Reviewed-Content-Hash: tests/unit/storypet.test.ts b584301d92d1b2efb0efc1ae323bf53713913b25
+Reviewed-Content-Hash: tests/unit/shop-potions.test.ts 6352626bf35253673fb5bc48259b47bed5d57704

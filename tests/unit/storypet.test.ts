@@ -38,8 +38,11 @@ describe('story pets', () => {
     expect(s.activePet).toBe(p.uid);
   });
   it('a region without a story pet gives nothing', () => {
-    const s = freshSave();
-    regionState('misty_forest').cleared = true;
-    expect(grantStoryPet(s, 'misty_forest')).toBeNull();
+    const s = freshSave(), r = region('three_pigs'), keep = r.storyPet;
+    r.storyPet = '';
+    try {
+      regionState('three_pigs').cleared = true;
+      expect(grantStoryPet(s, 'three_pigs')).toBeNull();
+    } finally { r.storyPet = keep; }
   });
 });

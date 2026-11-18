@@ -111,13 +111,7 @@ const REG = {
       { id: 'brick_hammer', name: '砖块锤', emoji: '🔨', slot: 'weapon', quality: 'white', 'stats{}': { atk: 26, pierce_rate: 0.05 }, price: 560, region: 'three_pigs', level: 9, spread: 0.25, wtype: 'hammer' },
     ],
   },
-  misty_forest: {
-    shop: { tinker: ['equip:moss_sword', 'equip:night_dagger'] }, wtype: { owl_staff: 'staff' },
-    equip: [
-      { id: 'moss_sword', name: '苔石剑', emoji: '🗡️', slot: 'weapon', quality: 'white', 'stats{}': { atk: 24, crit_rate: 0.04 }, price: 640, region: 'misty_forest', level: 10, wtype: 'sword' },
-      { id: 'night_dagger', name: '夜风短刀', emoji: '🔪', slot: 'weapon', quality: 'white', 'stats{}': { atk: 20, spd: 3, combo_rate: 0.06 }, price: 700, region: 'misty_forest', level: 11, spread: 0.1, wtype: 'blade' },
-    ],
-  },
+  // 迷雾森林 is retired: its weapons now live in three_pigs (patch-remove-misty-forest.mjs)
 };
 for (const [id, p] of Object.entries(REG)) {
   const path = `${SRC}/regions/${id}/region.xlsx`, wb = await open(path);

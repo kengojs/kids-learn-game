@@ -152,7 +152,7 @@ console.log('patched', cpath);
    bosses: both items for sure on the first clear (the boss battle's firstReward), then BOSS_RATE each later win;
    field monsters: FIELD_RATE */
 const BOSS_RATE = 0.2, FIELD_RATE = { evo_stone: 0.02, forget_glass: 0.015 };
-for (const id of ['xinxin_meadow', 'three_pigs', 'misty_forest']) {
+for (const id of ['xinxin_meadow', 'three_pigs']) {
   const path = `${SRC}/regions/${id}/region.xlsx`, wb = await open(path);
   const ms = wb.getWorksheet('monsters'), h = head(ms), di = h.indexOf('drops{}'), bi = h.indexOf('boss'), bosses = new Set();
   ms.eachRow((r, n) => {

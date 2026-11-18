@@ -3,7 +3,10 @@
 import type { EquipSlot, Quality, Stats } from '../data/types';
 import { cfg, G } from '../data/content';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
+
+/** 迷雾森林 (misty_forest) was retired in save version 3; its gear moved to three_pigs, so owned pieces stay valid */
+const RETIRED_REGION = 'misty_forest', RETIRED_COMMISSIONS = ['c_shroom', 'c_bat', 'c_turtle'];
 
 export interface ReviewState { node: number; lastPassDay: number; dueDay: number }
 import type { StoredCard } from '../learn/fsrs';
@@ -91,6 +94,14 @@ const migrations: Record<number, (d: Record<string, unknown>) => void> = {
       if (cur) cur.gold = (cur.gold ?? 0) + (refund[id] ?? 0) * inv!.items![id];
       delete inv!.items![id];
     }
+  },
+  // the retired region: its progress and today's commissions from it are dropped; the hero goes back to the first region
+  2: d => {
+    const regions = d.regions as Record<string, unknown> | undefined;
+    if (regions) delete regions[RETIRED_REGION];
+    if (d.currentRegion === RETIRED_REGION) d.currentRegion = 'xinxin_meadow';
+    const daily = d.daily as { commissions?: { id: string }[] } | undefined;
+    if (daily?.commissions) daily.commissions = daily.commissions.filter(c => !RETIRED_COMMISSIONS.includes(c.id));
   },
 };
 

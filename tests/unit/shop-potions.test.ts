@@ -11,7 +11,7 @@ import { buy, useItem } from '../../src/core/progress/shop';
 
 beforeAll(loadTestContent);
 
-const REGIONS = ['xinxin_meadow', 'three_pigs', 'misty_forest'];
+const REGIONS = ['xinxin_meadow', 'three_pigs'];
 const setup = (level = 12) => { const s = freshSave(); s.adventure.level = level; givePet(s, 'sprout_bunny', level); return s; };
 
 describe('shops', () => {
