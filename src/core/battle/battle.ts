@@ -18,9 +18,9 @@
    Damage: power × atk × atk / (atk + def × (1 − pierce)) × counter × (1 + dmg_el) × (1 − res_el) × crit × 0.95–1.05.
    Parties are keyed by owner, so friends can join later as extra parties without changing the rules. */
 import { cfg, G, findBattle, findMonster } from '../data/content';
-import type { BattleDef, Element, Intent, MonsterDef, SkillDef, Stats } from '../data/types';
-import { counter, heroStats, petInstStats } from '../stats/stats';
-import type { SaveData } from '../progress/save';
+import type { BattleDef, Element, Intent, MonsterDef, SkillDef, Stats, WeaponType } from '../data/types';
+import { counter, heroStats, petInstStats, weaponType } from '../stats/stats';
+import { heroAvatar, type SaveData } from '../progress/save';
 import { heroNow, petMaxMp, petNow } from '../progress/vitals';
 import type { Rng } from '../rng';
 
@@ -42,6 +42,8 @@ export interface Party {
   /** right answers in a row this battle (答对连击) */
   streak: number;
   skills: SkillDef[]; items: Record<string, number>;
+  /** the type of weapon the hero holds: weapon skills (剑技、锤技…) need the matching one */
+  weapon: WeaponType;
 }
 export type BEvent =
   | { k: 'hit'; from: string; to: string; amount: number; crit: boolean; combo: number; counter: number; pierce: boolean; absorbed: number; element: Element; skill: string }
@@ -86,7 +88,7 @@ function enemy(b: Battle, id: string): Unit {
 /** a player's party from their save; `owner` keys it (ME for this device, a friend's id later) */
 export function makeParty(save: SaveData, owner: string): { party: Party; hero: Unit; pet: Unit | null } {
   const hs = heroStats(save);
-  const avatar = G().common.avatars.find(a => a.id === save.profile?.avatar);
+  const avatar = G().common.avatars.find(a => a.id === heroAvatar(save));
   const hero: Unit = { ...blank(), key: `${owner}:hero`, id: 'hero', side: 'ally', role: 'hero', owner, name: save.profile?.heroName ?? '勇者', emoji: avatar?.emoji ?? '🧒',
     element: 'none', level: save.adventure.level, maxHp: hs.hp, hp: heroNow(save).hp, maxMp: hs.mp, mp: heroNow(save).mp, stats: hs };
   // the active pet first, then up to 3 more from the bag
@@ -100,8 +102,9 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
   const first = bag[0] ? pets[bag[0].uid] : null;
   const party: Party = {
     owner, hero: hero.key, pet: first?.key ?? null, pets, bag: bag.map(p => p.uid), entered: first ? [first.uid!] : [], summons: 0, streak: 0,
-    // a skill's level (raised with study points) adds 8% power per level
-    skills: save.skills.loadout.map(SK).filter(Boolean).map(s => ({ ...s, power: s.power * (1 + 0.08 * ((save.skills.owned[s.id] ?? 1) - 1)) })),
+    // a skill's level (raised with study points) adds cfg.skillLevelPower per level
+    skills: save.skills.loadout.map(SK).filter(Boolean).map(s => ({ ...s, power: s.power * (1 + C().skillLevelPower * ((save.skills.owned[s.id] ?? 1) - 1)) })),
+    weapon: weaponType(save),
     items: Object.fromEntries(Object.entries(save.inventory.items).filter(([id]) => G().common.items[id]?.kind === 'potion')),
   };
   return { party, hero, pet: first };
@@ -134,7 +137,9 @@ export const petOf = (b: Battle, owner = ME) => { const p = partyOf(b, owner); r
 export const bench = (b: Battle, owner = ME) => { const p = partyOf(b, owner); return p.bag.map(uid => p.pets[uid]).filter(u => u.alive && u.key !== p.pet); };
 export const summonsLeft = (b: Battle, owner = ME) => Math.max(0, C().summonMax - partyOf(b, owner).summons);
 export const canSummon = (b: Battle, owner = ME) => summonsLeft(b, owner) > 0 && bench(b, owner).length > 0;
-export function canUse(b: Battle, s: SkillDef, owner = ME) { return heroOf(b, owner).mp >= s.mpCost; }
+/** a weapon skill needs the matching weapon in hand; magic skills ('' weapon) work with any */
+export const weaponOk = (b: Battle, s: SkillDef, owner = ME) => !s.weapon || s.weapon === partyOf(b, owner).weapon;
+export function canUse(b: Battle, s: SkillDef, owner = ME) { return weaponOk(b, s, owner) && heroOf(b, owner).mp >= s.mpCost; }
 export const petSkillReady = (u?: Unit) => !!u && u.alive && !!u.skill && u.mp >= u.skill.mpCost;
 /** hero skills and potions ask the learning question */
 export const needsQuestion = (c?: Command) => c?.kind === 'skill' || c?.kind === 'item';

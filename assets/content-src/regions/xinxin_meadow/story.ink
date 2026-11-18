@@ -107,7 +107,7 @@ The pages light up: a red hood, green grass and a blue sky. ｜ 书页一点一�
 @lulu Thank you, {hero}! You are my best friend. ｜ 谢谢你，{hero}！你是我最好的朋友。
 勇者冒险日记 · 第一页：我帮小红帽讲完了她的故事。Stay on the path! ｜ 不要离开大路！
 # clear # explore: grandma_room
-# give: gem_1 1
+# give: forge_stone 2
 -> DONE
 
 === npc_chief ===

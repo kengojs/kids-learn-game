@@ -24,7 +24,7 @@ Each agent owns a specific domain, enforcing separation of concerns and quality.
 | Path | What |
 |---|---|
 | `src/` | the game (core rules without Phaser, `scenes/`, `ui/`, `story/`) |
-| `public/` | files served as-is: `assets/` (art, Spine, packs), `audio/` (voice), `content/` (generated, gitignored) |
+| `public/` | files served as-is: `assets/` (art, packs), `audio/` (voice), `content/` (generated, gitignored) |
 | `tests/unit/` | Vitest (`npm test`); reads `public/content/`, so run `npm run content` first |
 | `assets/content-src/` | the design tables (`common.xlsx`, `knowledge*.xlsx`, `regions/<id>/region.xlsx` + `story.ink`) |
 | `assets/vendor/`, `assets/raw-data/` | downloaded packs and word data (large parts gitignored; see `design/ASSETS.md`) |
@@ -42,6 +42,10 @@ Each agent owns a specific domain, enforcing separation of concerns and quality.
 - Never touch the user's own save or browser tab at http://localhost:5174 — test in a separate origin
   such as http://[::1]:5174/.
 - Keep `design/GDD.md` and `design/ASSETS.md` up to date with every feature or asset change.
+- **Hand over a running game after every finished task.** When a whole task is done, run `npm run content`
+  and `npm test`, then start the game with the Browser pane (`preview_start` name `game-5181`, served at
+  http://[::1]:5181/ — never the user's own 5174 save) and leave it running so the user can check it.
+  Tell the user what to look at and where; the task is not finished until they have verified it.
 
 ## Engine Version Reference
 

@@ -3,13 +3,13 @@
    - 威力 (one big number: every stat × its weight in the attributes table) and how it compares with what is worn there;
    - weapons: the damage range of a plain hit on a monster of this area (the weapon's spread widens the hit's swing);
    - 主属性 (base stats, with this piece's own roll), 附加属性 / 技能属性 (random affixes, split by the attribute's `card`),
-     传说特效 (a legendary's fixed effect and its story);
+     传说特效 (a legendary's fixed effect and its story), 套装 (the set it belongs to and its tiers);
    - footer: enhance level, the roll's grade, the sell price.
    Used in the bag panel and as a pop-up (shop rows, rewards). */
 import Phaser from 'phaser';
 import { G, cfg } from '../core/data/content';
 import type { SaveData, EquipInstance } from '../core/progress/save';
-import { heroStats, equipScore, wornSlotFor, enhanceMul, fmt, attr } from '../core/stats/stats';
+import { heroStats, equipScore, wornSlotFor, enhanceMul, fmt, attr, setOf, setProgress, wornBases } from '../core/stats/stats';
 import { expectedDamage } from '../core/battle/battle';
 import { equipLevel } from '../core/progress/adventure';
 import { C, W, H, Button, text, cardShape } from './kit';
@@ -19,6 +19,7 @@ import { sfx } from '../core/audio';
 import { equipArt } from './actor';
 
 const SLOT: Record<string, string> = { weapon: '武器', head: '头', body: '身体', hands: '手', feet: '脚', acc: '饰品' };
+const WTYPE_ZH: Record<string, string> = { staff: '法杖', sword: '剑', blade: '短刀', hammer: '锤子', bow: '弓' };
 const sign = (id: string, v: number) => `${v < 0 ? '−' : '+'}${fmt(id, Math.abs(v))}`;
 
 /** the card's content, drawn top-down from y = 0 into a container `w` wide; returns the container and its height */
@@ -33,7 +34,7 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   box.add(equipArt(scene, L + 43, y + 45, e.base, 58));
   const name = text(scene, L + 100, y + 18, `${def.name}${e.enhance ? ` +${e.enhance}` : ''}`, 24, { display: true, color: qc, align: 'left', wrap: w - 140 }).setOrigin(0, 0.5);
   box.add(name);
-  box.add(text(scene, L + 100, y + 50, `${qualityName(e.quality)}色${def.special && Object.keys(def.special).length ? ' · 传说' : ''} · ${SLOT[def.slot]}`, 15, { color: C.muted, align: 'left' }).setOrigin(0, 0.5));
+  box.add(text(scene, L + 100, y + 50, `${qualityName(e.quality)}色${def.special && Object.keys(def.special).length ? ' · 传说' : ''} · ${SLOT[def.slot]}${def.wtype ? `（${WTYPE_ZH[def.wtype]}）` : ''}`, 15, { color: C.muted, align: 'left' }).setOrigin(0, 0.5));
   const need = equipLevel(e.base), ok = save.adventure.level >= need;
   box.add(text(scene, L + 100, y + 76, ok ? `Lv${need} 可穿 ✓` : `要 Lv${need} 才能穿（你 Lv${save.adventure.level}）`, 15, { color: ok ? C.leaf : C.coral, weight: 800, align: 'left' }).setOrigin(0, 0.5));
   y += 104;
@@ -88,6 +89,16 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
     section('传说特效', qualityColor('orange'), [
       ...Object.entries(def.special).map(([k, v]) => ({ s: `${sign(k, v)} ${attr(k)?.name ?? k}`, color: qualityColor('orange') })),
       { s: def.lore, color: C.muted },
+    ]);
+  }
+  // 套装: the set this piece is in, how many different pieces are worn, and each tier (reached ones bright)
+  const set = setOf(e.base);
+  if (set) {
+    const worn = wornBases(save), have = setProgress(worn).find(p => p.set.id === set.id)?.have ?? 0;
+    const names = set.pieces.map(p => `${worn.includes(p) ? '✓' : '·'}${G().common.equipment[p]?.name ?? p}`).join('  ');
+    section(`套装：${set.emoji}${set.name}（已穿 ${have} / ${set.pieces.length}）`, C.leaf, [
+      { s: names, color: C.muted },
+      ...Object.entries(set.bonus).map(([n, st]) => ({ s: `${n} 件：${Object.entries(st).map(([k, v]) => `${attr(k)?.name ?? k} ${sign(k, v)}`).join('、')}`, color: have >= Number(n) ? C.leaf : C.line })),
     ]);
   }
   if (!e.affixes.length && e.quality === 'white') { box.add(text(scene, L, y + 8, '白色装备没有附加属性；绿色以上才有', 13, { color: C.muted, align: 'left' }).setOrigin(0, 0.5)); y += 24; }

@@ -77,11 +77,26 @@
 | 技能特效 24 套（元素特效：Explosion、Flam、Thunder、Water、Plant、PlantB、Rock；魔法特效：Aura、Spark、Spirit、Shield 蓝色和黄色、Circle 白色和橙色；攻击特效：SlashCurved、SlashDoubleCurved、Claw、ClawDouble、CutX、CircularSlash；烟雾 Smoke；投射物：Fireball、PlantSpike、Rock） | Ninja Adventure | CC0 | `public/assets/na/fx/*.png` | 战斗技能特效，见 `skillfx.ts` 的 `PFX`，按 3–5 倍整数放大 |
 | 地图块 6 张（TilesetFloor、TilesetNature、TilesetHouse、TilesetFloorDetail、TilesetWater、TilesetElement） | Ninja Adventure | CC0 | `public/assets/na/tiles/*.png` | 村子、战斗背景、探索场景和室内（`tilemap.ts`）：草地（浅色和深色）、泥土路、池塘、树、枯树、树桩、石堆、小屋、货箱、栅栏、花草、地板 |
 | 角色图 48 张（主角 6 个、村民、三只小猪、全部怪物和宠物） | 自己生成：本机 Codex（ChatGPT 账号）出图 + `tools/art-gen/pixelize.py` 像素化 | 自制，原创设计 | `public/assets/chars/*.png`，对照表 `src/ui/chars-hd.ts` | 村子、战斗、剧情、头像里的全部角色（替换 48×48 手绘，见 GDD「AI 出图的角色」） |
-| 许可文件和说明 | Ninja Adventure | CC0 | `public/assets/na/LICENSE.txt`、`README.md` | 随游戏一起发布，注明出处 |
+| 装备图标 26 张（原来 18 件装备 + 新武器 8 件：木剑、苔石剑、荆棘短刀、夜风短刀、木槌、砖块锤、芦苇弓、稻草弓），2026-11-18 | 自己生成：本机 Codex 出图（以主角图为画风参考）+ `pixelize.py` 切成 48×48、24 色；脚本 `tools/art-gen/gen_items.py` | 自制，原创设计 | `public/assets/equip/<装备 id>.png`，清单 `src/ui/equip-hd.ts` | 背包、身上格子、装备卡、商店、锻造（优先于 `px48-icons.ts` 的手绘图标） |
+| 主角拿武器 24 张（6 个形象 × 剑 / 短刀 / 锤 / 弓），2026-11-18 | 自己生成：同上，以每个形象自己的图为参考，只换手里的武器 | 自制，原创设计 | `public/assets/chars/<形象>@<类型>.png`，对照表 `src/ui/chars-hd.ts` | 战斗里按主角身上武器的类型显示 |
+| 宠物进化形态 11 张（森语兔、雷耳兔、炎尾狐、烈焰狐、日冕狐、浪花蛙、潮音蛙、雷鸣蛙、云翼蛾、风暴蛾、月光蛾），2026-11-18 | 自己生成：本机 Codex 出图（主角图为画风参考，`tools/art-gen/gen.py` 的 CHARS）+ `pixelize.py` + `export.py` 切成 128×128 | 自制，原创设计（先查过 ASSETS 里的 CC0 包，没有合适的宠物进化图） | `public/assets/chars/<宠物 id>.png`，对照表 `src/ui/chars-hd.ts`；对照总图 `production/qa/evidence/2026-11-18-pet-evolutions.png` | 宠物页、进化选择窗、战斗 |
+| 许可说明 | Ninja Adventure | CC0 | `public/CREDITS.txt` 里注明作者和 CC0 链接（包里的 `LICENSE.txt` 全文在 `assets/vendor/ninja-adventure/`；2026-11-18 起不再另外复制到 `public/assets/na/`） | 随游戏一起发布，注明出处 |
 
 **界面边框没有用素材包**：看过 `Ui/Theme/Theme Wood`（九宫格面板、按钮、分页标签、背包格），颜色是橙色配白色，和想要的羊皮纸木框差得远，所以面板、按钮、分页标签和背包格都由 `kit.ts`（`woodFrame`）、`common.ts`（菜单标签）和背包界面用代码画。
 
-**还在用自己画或自动生成的**：🔹 碎片、🧺 篮子、🧁 蛋糕、🐇（手绘）；💚💙💜🧡 保护宝石（会和「回血」意图的 💚 冲突，所以没换）、🌸 花开爆裂、🌱 种子、🥚 蛋。装备图标（18 件）和村子里的 4 栋小屋已改成自己画的 48×48 高清像素（角色现在用上表的 AI 出图，48×48 手绘作为后备）（`px48.ts`、`px48-icons.ts`，见 GDD「高清像素」），地图上的小屋不再用 TilesetHouse 的房子（货箱、篮子、栅栏仍用）。「花开爆裂」「泡泡」两个技能特效仍用原来的画法（已经像素化）。
+**还在用自己画或自动生成的**：🔹 碎片、⏳ 忘却沙漏、💎 进化石（2026-11-18 新增，emoji 自动转像素）、🧺 篮子、🧁 蛋糕、🐇（手绘）；（💚💙💜🧡 保护宝石已在 2026-11-18 删除）🌸 花开爆裂、🌱 种子、🥚 蛋。装备图标现在用上表的 AI 出图（26 件，手绘 48×48 留作后备）；村子里的 4 栋小屋已改成自己画的 48×48 高清像素（角色现在用上表的 AI 出图，48×48 手绘作为后备）（`px48.ts`、`px48-icons.ts`，见 GDD「高清像素」），地图上的小屋不再用 TilesetHouse 的房子（货箱、篮子、栅栏仍用）。「花开爆裂」「泡泡」两个技能特效仍用原来的画法（已经像素化）。
+
+## 清理掉的旧资产（2026-11-18）
+
+不影响当前版本，删掉了这些（在 git 里的可以从提交历史找回）：
+
+| 删了什么 | 大小 | 原因 |
+|---|---|---|
+| `public/assets/spine/` 20 个 Spine 骨骼（monsterspine819 占位素材，无授权），以及 `spines` 表、加载代码、`@esotericsoftware/spine-phaser-v4` 依赖、`tools/content/spine3to4.mjs`、`assets/content-src/spine/TEST-ONLY.md` | 1.1 MB | 这些角色都有 256 高清图并且总是优先，Spine 从不显示，但启动时全部加载 |
+| `assets/vendor/rive/`（rive.js、rive.wasm 等） | 2.8 MB | 代码里没有用到 |
+| `public/audio/knowledge/` 里 16 条不在 `manifest.json` 的配音 | 0.3 MB | 剧情台词改过后留下的旧录音 |
+| `tools/art-gen/out/` 的 `*-256.png`、`*-256@4x.png` 预览、`_test/`、`_sheet.png` | 3.5 MB | 出图时的中间预览；导出只读 `*_raw.png`（全部保留），需要时用 `pixelize.py` 重新生成 |
+| `public/assets/na/LICENSE.txt` | — | CC0 全文的副本，署名改写在 `public/CREDITS.txt` |
 
 ## 学习内容数据和配音（2026-11-17 下载）
 

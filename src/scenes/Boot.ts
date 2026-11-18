@@ -27,22 +27,8 @@ export class Boot extends Phaser.Scene {
     const msg = text(this, W / 2, H / 2, '正在打开冒险日记…', 26, { color: C.muted });
     this.start().catch(e => { console.error(e); msg.setText('加载失败：' + (e?.message ?? e)); });
   }
-  /** Spine characters from the spines table; one that fails to load is simply drawn as its emoji */
-  private loadSpines() {
-    const list = Object.values(G().common.spines ?? {});
-    if (!list.length) return Promise.resolve();
-    for (const s of list) {
-      const base = `assets/spine/${encodeURIComponent(s.id)}/`;
-      if (/.json$/i.test(s.skeleton)) this.load.spineJson('spine:' + s.id, base + encodeURIComponent(s.skeleton));
-      else this.load.spineBinary('spine:' + s.id, base + encodeURIComponent(s.skeleton));
-      this.load.spineAtlas('spine:' + s.id + ':atlas', base + encodeURIComponent(s.atlas));
-    }
-    this.load.on('loaderror', (f: { key: string }) => console.warn('[spine] failed to load', f.key));
-    return new Promise<void>(r => { this.load.once('complete', () => r()); this.load.start(); });
-  }
   private async start() {
     await loadContent();
-    await this.loadSpines();
     if (PIXEL) { await loadPackArt(this); await loadCharArt(this); }
     await initFsrs();
     let device = kv.getItem('yuling:device');

@@ -1,8 +1,9 @@
 /* The save file: one versioned JSON object. Migrations upgrade old saves step by step, so a save written
    by any earlier build still loads. The rule layer mutates `S()` directly; callers persist with commit(). */
 import type { EquipSlot, Quality, Stats } from '../data/types';
+import { cfg, G } from '../data/content';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface ReviewState { node: number; lastPassDay: number; dueDay: number }
 import type { StoredCard } from '../learn/fsrs';
@@ -20,7 +21,8 @@ export interface EquipInstance { uid: string; base: string; quality: Quality; en
   /** this piece's own multiplier on each base stat (cfg.equipRoll), set when it is made; missing = ×1 (older saves) */
   roll?: Record<string, number> }
 /** apt = this pet's own multipliers on the species' starting stats and growth (cfg.petStatRoll / petGrowthRoll); story pets have none (×1) */
-export interface PetInstance { uid: string; base: string; level: number; exp: number; apt?: { stats: Record<string, number>; growth: Record<string, number> }; /** HP/MP left after the last battle; missing = full */ vit?: { hp: number; mp: number } }
+export interface PetInstance { uid: string; base: string; level: number; exp: number; apt?: { stats: Record<string, number>; growth: Record<string, number> }; /** HP/MP left after the last battle; missing = full */ vit?: { hp: number; mp: number };
+  /** attribute points spent, by stat (cfg.pointStats); missing = none */ alloc?: Record<string, number> }
 export interface RegionState { chapter: number; quests: Record<string, 'active' | 'ready' | 'done'>; questProgress: Record<string, number>; bond: Record<string, number>; cleared: boolean; flags: Record<string, boolean>; wins: Record<string, number>;
   /** the story's own variables (Ink VARs: what the child chose), carried from one chapter to the next */
   vars?: Record<string, string | number | boolean> }
@@ -31,7 +33,9 @@ export interface SaveData {
   profile: { heroName: string; avatar: string; createdAt: number } | null;
   adventure: { level: number; exp: number; rebirth: number; awakened: boolean; bonus: Stats; bestLevel: number;
     /** hero HP/MP left after the last battle (null = full); pool = 回春葫芦 points stored for refills */
-    vit: { hp: number; mp: number } | null; pool: number };
+    vit: { hp: number; mp: number } | null; pool: number;
+    /** attribute points spent, by stat; kept = extra points carried over from rebirths (30% of each life's) */
+    alloc: Record<string, number>; kept: number };
   currencies: { gold: number; points: number };
   knowledge: Record<string, ItemState>;
   /** where learning starts: the grade picked, the band the placement test found, today's checks of easier items */
@@ -51,10 +55,13 @@ export interface SaveData {
   uidSeq: number;
 }
 
+/** the hero's character id for art: the one the child chose, or the first character before one is chosen (never the emoji fallback) */
+export const heroAvatar = (s: SaveData) => s.profile?.avatar || G().common.avatars[0]?.id || '';
+
 export function newSave(now = Date.now()): SaveData {
   return {
     version: SAVE_VERSION, savedAt: now, profile: null,
-    adventure: { level: 1, exp: 0, rebirth: 0, awakened: false, bonus: {}, bestLevel: 1, vit: null, pool: 0 },
+    adventure: { level: 1, exp: 0, rebirth: 0, awakened: false, bonus: {}, bestLevel: 1, vit: null, pool: 0, alloc: {}, kept: 0 },
     currencies: { gold: 50, points: 0 },
     knowledge: {}, learn: { grade: '', band: 'p1', placed: false, checkDay: -1, checks: 0 }, rank: 0,
     inventory: { items: {}, equipment: [], equipped: {} },
@@ -73,6 +80,16 @@ export function newSave(now = Date.now()): SaveData {
 /** migrations[n] turns a version-n save into version n+1 */
 const migrations: Record<number, (d: Record<string, unknown>) => void> = {
   0: d => { d.version = 1; }, // pre-release saves had no version field; nothing else changed
+  // guard gems are retired (enhance no longer breaks gear): each one in the bag is paid back in gold
+  1: d => {
+    const inv = d.inventory as { items?: Record<string, number> } | undefined, cur = d.currencies as { gold?: number } | undefined;
+    let refund: Record<string, number> = {};
+    try { refund = cfg().gemRefund ?? {}; } catch { /* no content loaded (tests of the save shape alone) */ }
+    for (const id of Object.keys(inv?.items ?? {})) if (/^gem_\d$/.test(id)) {
+      if (cur) cur.gold = (cur.gold ?? 0) + (refund[id] ?? 0) * inv!.items![id];
+      delete inv!.items![id];
+    }
+  },
 };
 
 export function migrate(raw: unknown): SaveData {

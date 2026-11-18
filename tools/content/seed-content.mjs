@@ -119,26 +119,6 @@ const skills = [
 const SKILL_FX = { strike: 'slash', fireball: 'fireball', stone_wall: 'shield', spark: 'lightning', break_spell: 'crack', splash: 'wave', wind_gust: 'gust',
   vine_bind: 'vines', heal_song: 'heal', light_beam: 'beam', leaf_blade: 'leaf', seed_shot: 'seeds', bloom_burst: 'petals', ember: 'ember', bubble: 'bubbles', mist_veil: 'mist', grandma_cake: 'heal' };
 skills.forEach(s => { s.fx = SKILL_FX[s.id] ?? 'slash'; });
-/* Spine characters in public/assets/spine/<id>/. use = the monster / pet / avatar ids drawn with it.
-   anims maps our moves to the skeleton's animation names (idle / attack / cast / hit / die); missing ones fall back to code motion. */
-/* Placeholders from the monsterspine819 pack (no licence: test only, replace before release). Converted from Spine 3.x
-   with: node tools/content/spine3to4.mjs D:/workspace/monsterspine819 public/assets/spine <folder> ...
-   The pack's animations: std = idle, atk = attack, skill = cast (not in every skeleton), jifei = knocked away. */
-const GUAI = { idle: 'std', attack: 'atk', cast: 'skill', die: 'jifei' };
-const guai = (id, use, scale = 1) => ({ id, skeleton: id + '.json', atlas: id + '.atlas', scale, skin: '', anims: GUAI, use, note: '占位素材（无授权，仅测试，上架前替换）' });
-const spines = [
-  // pets
-  guai('guaiA3a', ['sprout_bunny']), guai('guaiD4a', ['bloom_bunny']), guai('guaiD2a', ['ember_kit']),
-  guai('guaiB1a', ['puddle_pal']), guai('guaiD1a', ['mist_moth'], 0.8),
-  // 欣欣草原
-  guai('guaiB8a', ['angry_bunny']), guai('guaiS9a', ['dizzy_sheep']), guai('guaiS8a', ['firetail_fox']),
-  guai('guaiSS2a', ['puddle_frog']), guai('guaiC6a', ['mud_pig']), guai('guaiA9a', ['thunder_bull']),
-  guai('guaiA5a', ['little_wolf']), guai('guaiD7a', ['faded_wolf'], 1.1),
-  // 迷雾森林
-  guai('guaiC7a', ['mist_shroom']), guai('guaiA14a', ['ember_bat']), guai('guaiSS1a', ['river_otter']),
-  guai('guaiA1a', ['stone_turtle']), guai('guaiC8a', ['storm_owl']), guai('guaiB5a', ['shadow_cub']),
-  guai('guaiA11a', ['echo_treant'], 1.1),
-];
 const I = (id, name, emoji, kind, price, points, value, desc) => ({ id, name, emoji, kind, price, points, value, desc });
 const items = [
   I('potion_s', '小回复药', '🧪', 'potion', 20, 0, { heal: 0.4 }, '战斗中回复 40% 体力（不用答题）'),
@@ -223,7 +203,6 @@ await book('assets/content-src/common.xlsx', [
     'stats = 1 级战斗属性，growth = 每级成长；passive = 宠物自己的被动（反击/连击/吸血等）；skill = 宠物主动技能；require = 学识门槛，如 {"tag":"animals","mastered":5}'],
   ['avatars', ['id', 'emoji', 'name'], avatars, '主角形象（之后换成 AI 生图）'],
   ['plans', ['id', 'name', 'days', 'price'], plans, '订阅档位，价格待定'],
-  ['spines', ['id', 'skeleton', 'atlas', 'scale', 'skin', 'anims{}', 'use[]', 'note'], spines, 'Spine 角色：文件放 public/assets/spine/<id>/；use = 用它显示的怪物 / 宠物 / 形象 id；anims = idle/attack/cast/hit/die 对应的动画名'],
 ]);
 
 /* ================= knowledge.xlsx ================= */

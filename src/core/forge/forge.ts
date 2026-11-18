@@ -1,8 +1,10 @@
-/* Forge (GDD §7): enhance, reroll and synthesis. Probabilities come from the tables and the Rng is
-   injected, so tests can check the rates. Enhance has no ceiling and no pity: failure breaks the item
-   into shards unless a guard gem covers the target level. */
+/* Forge (GDD §7): enhance, reroll, salvage and synthesis. Probabilities and costs come from the tables and the Rng
+   is injected, so tests can check the rates. Enhance has no ceiling and no pity, and it never breaks a piece: a
+   failed try up to +enhanceSafeLevel changes nothing, above that the piece drops enhanceFailDrop levels.
+   Shards (for synthesis) come from salvaging pieces the child no longer wants. Monster drops come with a random +N
+   and extra affixes (dropEquip). */
 import { cfg, G } from '../data/content';
-import type { Quality, Slot } from '../data/types';
+import type { Quality, Slot, Stats } from '../data/types';
 import { addItem, itemCount, nextUid, type EquipInstance, type SaveData } from '../progress/save';
 import type { Rng } from '../rng';
 import { SLOTS } from '../stats/stats';
@@ -15,12 +17,39 @@ export function forgeUnlocked(save: SaveData) {
   return save.adventure.bestLevel >= cfg().forgeUnlockLevel || save.adventure.rebirth > 0 || Object.values(save.regions).some(r => r.flags.forge);
 }
 
+/* ---- making a piece ---- */
+/** one multiplier per stat key, uniform in [lo, hi], kept to 2 decimals */
+export function rollStats(stats: Stats, [lo, hi]: [number, number], rng: Rng) {
+  return Object.fromEntries(Object.keys(stats).map(k => [k, Math.round((lo + rng() * (hi - lo)) * 100) / 100]));
+}
+/** a new piece: its own base-stat roll (cfg.equipRoll) and the quality's number of random affixes */
+export function newEquip(save: SaveData, base: string, quality: Quality, rng: Rng): EquipInstance {
+  const e: EquipInstance = { uid: nextUid('e'), base, quality, enhance: 0, affixes: [], roll: rollStats(G().common.equipment[base].stats, cfg().equipRoll, rng) };
+  e.affixes = rollAffixes(e, rng);
+  return e;
+}
+/** the most extra affixes a dropped piece of this quality can have: cfg.dropAffixCapBase + capStep × quality index */
+export const dropAffixCap = (q: Quality) => cfg().dropAffixCapBase + cfg().dropAffixCapStep * qIndex(q);
+/** a piece a monster drops (GDD §7.1): a new piece, then a random +N (cfg.dropEnhance weights) and extra affixes —
+   each one with cfg.dropAffixChance, rolling again after every hit, up to dropAffixCap; affix attributes never repeat */
+export function dropEquip(save: SaveData, base: string, quality: Quality, rng: Rng): EquipInstance {
+  const e = newEquip(save, base, quality, rng), c = cfg();
+  e.enhance = Number(rng.weighted(Object.entries(c.dropEnhance).map(([lv, weight]) => ({ lv, weight }))).lv);
+  const slot = G().common.equipment[base].slot;
+  for (let i = 0; i < dropAffixCap(quality) && rng.chance(c.dropAffixChance); i++) {
+    const a = rollAffix(slot, quality, rng, e.affixes.map(x => x.attr));
+    if (!a) break;
+    e.affixes.push(a);
+  }
+  return e;
+}
+
 /* ---- affixes ---- */
 export function rollAffix(slot: Slot, quality: Quality, rng: Rng, exclude: string[] = []) {
   const pool = G().common.affixes.filter(a => (a.slots.includes('*') || a.slots.includes(slot)) && !exclude.includes(a.attr));
   if (!pool.length) return null;
   const a = rng.weighted(pool);
-  const raw = (a.min + rng() * (a.max - a.min)) * (1 + 0.3 * qIndex(quality));
+  const raw = (a.min + rng() * (a.max - a.min)) * (1 + cfg().affixQualityStep * qIndex(quality));
   const pct = G().common.attributes.find(x => x.id === a.attr)?.kind === 'percent';
   return { attr: a.attr, value: pct ? Math.round(raw * 1000) / 1000 : Math.max(1, Math.round(raw)), locked: false };
 }
@@ -38,35 +67,43 @@ export function enhanceRate(target: number) {
   return Math.max(c.forgeFloor, t[last] - c.forgeStep * (target - last));
 }
 export function enhanceCost(e: EquipInstance) {
-  const target = e.enhance + 1;
-  return { gold: Math.round(cfg().enhanceGold * target * (1 + qIndex(e.quality) * 0.5)), stones: Math.ceil(target / 3) };
+  const target = e.enhance + 1, c = cfg();
+  return { gold: Math.round(c.enhanceGold * target * (1 + qIndex(e.quality) * c.enhanceGoldQualityStep)), stones: Math.ceil(target / c.enhanceStoneEvery) };
 }
-export const gemCovers = (gemId: string | null, target: number) => !!gemId && (G().common.gems.find(g => g.id === gemId)?.protectTo ?? 0) >= target;
-export function shardsFor(e: EquipInstance) { return qDef(e.quality).shards + Math.floor(e.enhance / 3); }
+/** the level a failed try leaves the piece at */
+export function failLevel(current: number) {
+  const c = cfg();
+  return current + 1 <= c.enhanceSafeLevel ? current : Math.max(0, current - c.enhanceFailDrop);
+}
 
-export type EnhanceResult = { ok: false; why: string } | { ok: true; result: 'success' | 'protected' | 'broken'; rate: number; level: number; shards?: number };
-export function enhance(save: SaveData, uid: string, gemId: string | null, rng: Rng): EnhanceResult {
+export type EnhanceResult = { ok: false; why: string } | { ok: true; result: 'success' | 'kept' | 'dropped'; rate: number; level: number };
+export function enhance(save: SaveData, uid: string, rng: Rng): EnhanceResult {
   const e = save.inventory.equipment.find(x => x.uid === uid);
   if (!e) return { ok: false as const, why: '找不到这件装备' };
   if (!forgeUnlocked(save)) return { ok: false as const, why: `冒险等级 ${cfg().forgeUnlockLevel} 级开放强化` };
   const cost = enhanceCost(e), target = e.enhance + 1;
   if (save.currencies.gold < cost.gold) return { ok: false as const, why: '金币不够' };
   if (itemCount('forge_stone') < cost.stones) return { ok: false as const, why: '强化石不够' };
-  if (gemId && itemCount(gemId) < 1) return { ok: false as const, why: '没有这颗保护宝石' };
   save.currencies.gold -= cost.gold;
   addItem('forge_stone', -cost.stones);
   const rate = enhanceRate(target);
-  // a guard gem is only used up when it saves the item; on success it stays in the bag
   if (rng.chance(rate)) { e.enhance = target; return { ok: true, result: 'success', rate, level: e.enhance }; }
-  if (gemCovers(gemId, target)) { addItem(gemId!, -1); return { ok: true, result: 'protected', rate, level: e.enhance }; }
-  const shards = shardsFor(e);
-  breakItem(save, e);
-  addItem('shard_' + e.quality, shards);
-  return { ok: true, result: 'broken', rate, level: e.enhance, shards };
+  const to = failLevel(e.enhance), result = to < e.enhance ? 'dropped' : 'kept';
+  e.enhance = to;
+  return { ok: true, result, rate, level: e.enhance };
 }
-function breakItem(save: SaveData, e: EquipInstance) {
+
+/* ---- salvage: a piece the child does not want → shards for synthesis ---- */
+export function shardsFor(e: EquipInstance) { return qDef(e.quality).shards + Math.floor(e.enhance / cfg().shardPerEnhance); }
+export function salvage(save: SaveData, uid: string) {
+  const e = save.inventory.equipment.find(x => x.uid === uid);
+  if (!e) return { ok: false as const, why: '找不到这件装备' };
+  if (Object.values(save.inventory.equipped).includes(uid)) return { ok: false as const, why: '穿在身上的不能分解' };
+  const n = shardsFor(e);
   save.inventory.equipment = save.inventory.equipment.filter(x => x.uid !== e.uid);
   for (const s of SLOTS) if (save.inventory.equipped[s] === e.uid) delete save.inventory.equipped[s];
+  addItem('shard_' + e.quality, n);
+  return { ok: true as const, shards: n, quality: e.quality };
 }
 
 /* ---- reroll ---- */
@@ -85,11 +122,18 @@ export function reroll(save: SaveData, uid: string, rng: Rng) {
   if (itemCount('reroll_stone') < cost.stones) return { ok: false as const, why: '洗练石不够' };
   save.currencies.gold -= cost.gold; addItem('reroll_stone', -cost.stones);
   const slot = G().common.equipment[e.base].slot;
-  e.affixes = e.affixes.map(a => a.locked ? a : (rollAffix(slot, e.quality, rng, e.affixes.filter(x => x.locked).map(x => x.attr)) ?? a));
+  // every affix on a piece is a different attribute: new ones avoid the locked ones and each other
+  const taken = e.affixes.filter(x => x.locked).map(x => x.attr);
+  e.affixes = e.affixes.map(a => {
+    if (a.locked) return a;
+    const n = rollAffix(slot, e.quality, rng, taken) ?? a;
+    taken.push(n.attr);
+    return n;
+  });
   return { ok: true as const };
 }
 
-/* ---- synthesis: 3 of one slot + quality → 1 random item of the next quality ---- */
+/* ---- synthesis: 3 of one slot + quality → 1 random item of the next quality; shards → 1 item of their own quality ---- */
 export function synthCheck(save: SaveData, uids: string[]) {
   const items = uids.map(u => save.inventory.equipment.find(x => x.uid === u)).filter(Boolean) as EquipInstance[];
   if (items.length !== 3 || new Set(uids).size !== 3) return { ok: false as const, why: '要放 3 件装备' };
@@ -100,36 +144,42 @@ export function synthCheck(save: SaveData, uids: string[]) {
   if (rate === undefined) return { ok: false as const, why: '这个品质已经是最高了' };
   return { ok: true as const, slot, quality: q, rate, items };
 }
+/** how many of the three a failed synthesis loses (cfg.synthLoss, at least one) */
+export const synthLost = () => Math.max(1, Math.round(3 * cfg().synthLoss));
 export function synthesize(save: SaveData, uids: string[], rng: Rng) {
   const chk = synthCheck(save, uids);
   if (!chk.ok) return chk;
-  return finishSynth(save, chk.slot, chk.quality, chk.rate, rng, () => {
+  return finishSynth(save, chk.slot, QUALITIES[qIndex(chk.quality) + 1], chk.rate, rng, () => {
     save.inventory.equipment = save.inventory.equipment.filter(x => !uids.includes(x.uid));
   }, () => {
-    const lost = rng.pick(uids); // one of the three (1/3) is lost, the rest come back
-    save.inventory.equipment = save.inventory.equipment.filter(x => x.uid !== lost);
-    return lost;
+    const lost = rng.shuffle(uids).slice(0, synthLost()); // the rest come back
+    save.inventory.equipment = save.inventory.equipment.filter(x => !lost.includes(x.uid));
+    return String(lost.length);
   });
 }
-/** shards stand in for the three items: 3 × the quality's shard value */
+/** shards: 3 × the quality's shard value make one piece of that same quality (white shards → a white piece).
+   It always works and loses nothing: the shards were already paid for by salvaging (GDD §7.4). */
 export const shardSynthCost = (q: Quality) => 3 * qDef(q).shards;
 export function synthesizeShards(save: SaveData, quality: Quality, slot: Slot, rng: Rng) {
-  const cost = shardSynthCost(quality), rate = G().common.synthRates[quality];
-  if (rate === undefined) return { ok: false as const, why: '这个品质已经是最高了' };
+  const cost = shardSynthCost(quality);
   if (itemCount('shard_' + quality) < cost) return { ok: false as const, why: '碎片不够' };
-  return finishSynth(save, slot, quality, rate!, rng, () => addItem('shard_' + quality, -cost), () => {
-    const lost = Math.round(cost * cfg().synthLoss);
-    addItem('shard_' + quality, -lost);
-    return String(lost);
-  });
+  return finishSynth(save, slot, quality, 1, rng, () => addItem('shard_' + quality, -cost), () => '0');
 }
+/** bases synthesis can make: the slot's ordinary pieces (legendaries only ever drop from their boss) that the hero
+   can wear now; if none is low enough, the lowest ones */
+export function synthBases(slot: Slot, level = Infinity) {
+  const all = Object.values(G().common.equipment).filter(e => e.slot === slot && e.quality === 'white' && !Object.keys(e.special ?? {}).length);
+  const fit = all.filter(e => e.level <= level);
+  if (fit.length) return fit;
+  const low = Math.min(...all.map(e => e.level));
+  return all.filter(e => e.level === low);
+}
+/** q = the quality of the piece made */
 function finishSynth(save: SaveData, slot: Slot, q: Quality, rate: number, rng: Rng, consume: () => void, lose: () => string) {
   if (rng.chance(rate)) {
     consume();
-    const bases = Object.values(G().common.equipment).filter(e => e.slot === slot);
-    const base = rng.pick(bases).id, next = QUALITIES[qIndex(q) + 1];
-    const e: EquipInstance = { uid: nextUid('e'), base, quality: next, enhance: 0, affixes: [] };
-    e.affixes = rollAffixes(e, rng);
+    const base = rng.pick(synthBases(slot, save.adventure.level)).id;
+    const e = newEquip(save, base, q, rng);
     save.inventory.equipment.push(e);
     return { ok: true as const, success: true, rate, item: e };
   }

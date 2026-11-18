@@ -17,4 +17,4 @@ Voices
   All English audio clips are generated with this model.
 
 Pixel art
-  Ninja Adventure by Pixel-boy and AAA — CC0 1.0 (see assets/na/LICENSE.txt). Thank you!
+  Ninja Adventure by Pixel-boy and AAA — CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). Thank you!

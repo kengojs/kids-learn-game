@@ -108,7 +108,7 @@ export class LearnScene extends Phaser.Scene {
       else if (st) { status = `第 ${st.stage}/${ladderOf(k)} 阶 · ${stageName(k, st.stage)}`; color = C.blue; }
       layer.add(this.add.container(960, 175 + i * 52, [cardShape(this, 600, 46, 14, C.surface, C.line, { strokeW: 2 }),
         text(this, -285, 0, name, 17, { weight: 800, align: 'left', wrap: 360 }).setOrigin(0, 0.5), text(this, 285, 0, `${band} · ${status}`, 14, { color, align: 'right' }).setOrigin(1, 0.5)]));
-    }, 720);
+    }, 712, 960); // the page arrows sit under the list (the list is on the right half)
   }
 }
 

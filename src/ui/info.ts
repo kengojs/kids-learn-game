@@ -5,7 +5,7 @@ import Phaser from 'phaser';
 import { G, region } from '../core/data/content';
 import type { SkillDef, ItemDef, Stats, MonsterDef, Element } from '../core/data/types';
 import type { SaveData, EquipInstance } from '../core/progress/save';
-import { heroStats, equipStats, enhanceMul, fmt, attr } from '../core/stats/stats';
+import { heroStats, equipStats, enhanceMul, fmt, attr, setOf, setProgress, wornBases } from '../core/stats/stats';
 import { expectedDamage, type Combatant } from '../core/battle/battle';
 import { skillPowerMul } from '../core/progress/shop';
 import { gateText } from '../core/learn/engine';
@@ -97,6 +97,8 @@ export function equipText(save: SaveData, e: EquipInstance) {
   if (rolls.length) lines.push(`这件的品相：${rolls.map(k => { const pct = Math.round((e.roll![k] - 1) * 100); return `${attr(k)?.name ?? k} ${pct > 0 ? '+' : ''}${pct}%`; }).join('　')}（${rollGrade(Object.keys(def.stats).map(k => e.roll?.[k] ?? 1))}）`);
   if (e.affixes.length) lines.push(`词条：${e.affixes.map(a => `${attr(a.attr)?.name ?? a.attr} +${fmt(a.attr, a.value)}${a.locked ? '🔒' : ''}`).join('　')}`);
   lines.push(`合计：${statLine(total) || '无'}`);
+  const set = setOf(e.base);
+  if (set) { const have = setProgress(wornBases(save)).find(p => p.set.id === set.id)?.have ?? 0; lines.push(`套装：${set.emoji}${set.name}（已穿 ${have} / ${set.pieces.length}）　${Object.entries(set.bonus).map(([n, st]) => `${have >= Number(n) ? '✓' : ''}${n} 件 ${statLine(st)}`).join('　')}`); }
   const slot = def.slot === 'acc' ? 'acc1' : def.slot; // rings compare with the first ring slot
   const wornUid = save.inventory.equipped[slot as keyof typeof save.inventory.equipped];
   if (wornUid && wornUid !== e.uid) {

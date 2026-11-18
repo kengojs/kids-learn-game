@@ -59,6 +59,18 @@ CHARS = {
     'ember_kit': ('about 60% of', 'a small orange fox kit pet with a cream chest, a tiny flame flickering on its head and on its tail tip, playful.'),
     'puddle_pal': ('about 55% of', 'a round friendly green frog pet with a shiny water droplet on its head, big glossy eyes, cream belly.'),
     'mist_moth': ('about 70% of', 'a gentle moth pet with big pale-blue wings with purple spots, fluffy lilac body, curly antennae with tiny glowing tips.'),
+    # evolved pet forms (pet_evolutions table, GDD §8.1): stage 1 at the first evolution, then two lines each
+    'grove_bunny': ('about 70% of', 'an evolved bunny pet, grown a little bigger: white fur with soft green leaf patterns, a crown of fresh green leaves and small vines with tiny white flowers, a leafy tail, calm wise eyes.'),
+    'volt_bunny': ('about 70% of', 'an evolved bunny pet, grown a little bigger: pale yellow fur, long ears with zigzag lightning-bolt tips glowing bright yellow, small sparks around it, energetic happy face.'),
+    'flare_fox': ('about 65% of', 'an evolved fox pet, a bit older than a kit: bright orange fur, cream chest, a fluffy tail fully wrapped in a friendly orange flame, a small flame tuft on its head, playful grin.'),
+    'blaze_fox': ('about 75% of', 'a grown fox pet of fire: deep red-orange fur, three fluffy tails burning with bright warm flames, golden flame markings on its legs, proud brave face.'),
+    'sun_fox': ('about 75% of', 'a grown fox pet of sunlight: white-and-gold fur, a glowing golden ring like a small sun halo behind its head, a big fluffy tail with a gold tip, gentle shining eyes.'),
+    'wave_frog': ('about 60% of', 'an evolved frog pet sitting on four legs like a real frog (not standing like a person): blue-green skin with light spots, a curling little water wave on its head like a crest, cream belly, webbed feet, cheerful wide smile, a few floating bubbles. Keep the pixels as small and fine as in the reference.'),
+    'tide_frog': ('about 70% of', 'a grown frog pet of the sea, an animal sitting on four legs like a real frog (NOT standing like a person, no clothes, no cape): deep blue skin with white foam-like spots, a crest shaped like a breaking ocean wave on its head, a small pink seashell on its back, calm confident smile.'),
+    'storm_frog': ('about 70% of', 'a grown frog pet of thunder: dark teal skin with bright yellow lightning stripes, a puffed throat sac crackling with sparks, a small rain cloud floating above its head.'),
+    'cloud_moth': ('about 75% of', 'an evolved moth pet: bigger soft white wings shaped like fluffy clouds with light blue edges, fluffy white body, curly antennae, dreamy kind eyes.'),
+    'gale_moth': ('about 85% of', 'a grown moth pet of wind: wide sky-blue and teal wings with swirling wind patterns, small swirls of wind around it, sleek fluffy body, determined eyes.'),
+    'moon_moth': ('about 85% of', 'a grown moth pet of moonlight, an animal (NOT a person, no human body, no clothes): a fluffy round lavender moth body with six tiny legs, big pale lavender and silver wings with glowing crescent-moon markings, feathery antennae with a tiny star on each tip, small cute animal face, gentle sleepy smile.'),
     # meadow monsters
     'angry_bunny': ('about 60% of', 'an angry brown bunny monster with furrowed brows, puffed cheeks and a stomping foot.'),
     'dizzy_sheep': ('about 70% of', 'a fluffy cream sheep monster with a dark grey face, spiral dizzy eyes and little stars circling its head.'),

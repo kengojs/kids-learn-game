@@ -26,7 +26,7 @@ describe('daily sign-in', () => {
     const s = freshSave(), rng = makeRng(2);
     const days = [10, 11, 15, 16, 17, 30, 31]; // gaps on purpose
     days.forEach((d, i) => expect(checkIn(s, rng, d)!.box).toBe(i));
-    expect(s.inventory.items.gem_1).toBe(1);
+    expect(s.inventory.items.forge_stone).toBe(4);  // box 4 and box 7 (the guard gem in box 7 became forge stones)
     expect(boxesTaken(s, 31)).toBe(7);          // the full week stays ticked on the day of box 7
     expect(boxesTaken(s, 32)).toBe(0);          // and clears the next day
     expect(nextBox(s)).toBe(0);

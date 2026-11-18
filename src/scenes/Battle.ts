@@ -4,7 +4,7 @@
    ③ then the pet (attack / pet skill / defend / swap in another pet);
    ④ a hero skill asks the learning question: right = everyone acts as told; wrong = hero and pet only defend;
    ⑤ everyone acts in order, enemies on the intents (and targets) shown above their heads.
-   Bodies are Spine skeletons where the spines table has one (else emoji); every move plays its skill effect. */
+   Bodies are the characters' pixel pictures (else emoji); every move plays its skill effect. */
 import Phaser from 'phaser';
 import { C, W, Button, Bar, text, groundShadow, roundRect, cardShape, chip } from '../ui/kit';
 import { floatText, flash, burst, impact } from '../ui/fx';
@@ -12,15 +12,15 @@ import { landHit } from '../ui/hitfeel';
 import { actorBody, act, charArt } from '../ui/actor';
 import { playFx } from '../ui/skillfx';
 import { askQuestion } from '../ui/question';
-import { enter, go, toast, dialog } from './common';
+import { enter, go, toast, dialog, WEAPON_ZH } from './common';
 import {
-  createBattle, expectedDamage, streakMul, beginRound, runRound, canUse, petSkillReady, intentText, intentEmoji, intentAims, unit, heroOf, petOf, partyOf, bench,
+  createBattle, expectedDamage, streakMul, beginRound, runRound, canUse, weaponOk, petSkillReady, intentText, intentEmoji, intentAims, unit, heroOf, petOf, partyOf, bench,
   canSummon, summonsLeft, needsQuestion, living, livingAllies, type Battle, type BEvent, type Unit, type Command, type Commands,
 } from '../core/battle/battle';
 import { nextQuestion } from '../core/learn/engine';
 import { G, cfg, findMonster } from '../core/data/content';
-import type { SkillDef } from '../core/data/types';
-import { S, commit } from '../core/progress/save';
+import type { SkillDef, WeaponType } from '../core/data/types';
+import { S, commit, heroAvatar } from '../core/progress/save';
 import { battleRewards } from '../core/progress/adventure';
 import { afterBattle } from '../core/progress/vitals';
 import { recordAnswer } from './learning';
@@ -93,7 +93,8 @@ export class BattleScene extends Phaser.Scene {
     const h = heroOf(this.b), pet = petOf(this.b);
     {
       const c = this.add.container(HERO_POS.x, HERO_POS.y), ring = this.add.graphics();
-      const body = actorBody(this, S().profile?.avatar ?? '', h.emoji, 120);
+      // the hero is drawn holding the weapon type worn (a staff has no suffix: it is the base picture)
+      const wt = partyOf(this.b).weapon, body = actorBody(this, heroAvatar(S()) + (wt === 'staff' ? '' : '@' + wt), h.emoji, 120);
       c.add([groundShadow(this, 0, 64, 130, 26), ring, body, text(this, 0, -96, `${h.name}  Lv ${h.level}`, 19, { weight: 800 }).setStroke('#ffffff', 5)]);
       const { hp, hpText } = this.bar(c, 84, 220);
       const mp = new Bar(this, 0, 106, 220, 14, C.mp); c.add(mp);
@@ -162,7 +163,7 @@ export class BattleScene extends Phaser.Scene {
     keys.forEach((k, i) => {
       const u = unit(this.b, k)!, x = x0 + i * step, on = k === acting;
       this.orderLayer.add(roundRect(this, 46, 40, 14, u.side === 'ally' ? C.leafSoft : C.coralSoft, on ? C.sunShade : u.side === 'ally' ? C.leaf : C.coral, on ? 4 : 2).setPosition(x, 96));
-      this.orderLayer.add(charArt(this, x, 96, u.role === 'hero' ? S().profile?.avatar ?? '' : u.id, u.emoji, 28));
+      this.orderLayer.add(charArt(this, x, 96, u.role === 'hero' ? heroAvatar(S()) : u.id, u.emoji, 28));
       if (i < keys.length - 1) this.orderLayer.add(text(this, x + step / 2, 96, '›', 16, { color: C.muted }));
     });
   }
@@ -257,6 +258,7 @@ export class BattleScene extends Phaser.Scene {
       const hot = !!tgt && (s.target === 'single' || s.target === 'all') && !!el && el.beats.includes(tgt.element);
       const who = s.target === 'ally' ? ' · 选队友' : s.target === 'all' ? ' · 全体' : '';
       return { label: `${s.emoji} ${s.name}`, sub: `${s.mpCost ? '🔷' + s.mpCost : '不耗魔力'}${who}${this.numbers(h, s, tgt)}${hot ? ' · 克制！' : ''}`, ok: canUse(b, s), hot,
+        ...(weaponOk(b, s) ? {} : { sub: `要拿${WEAPON_ZH[s.weapon as WeaponType]}才能用` }),
         on: () => void this.pickHero(s.target === 'ally' ? 'ally' : 'enemy', t => ({ kind: 'skill', skill: s.id, target: t })) };
     });
     this.grid(items);

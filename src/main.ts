@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import { SpinePlugin } from '@esotericsoftware/spine-phaser-v4';
 import '@fontsource/baloo-2/600.css';
 import '@fontsource/baloo-2/800.css';
 import '@fontsource/nunito/700.css';
@@ -28,7 +27,6 @@ const game = new Phaser.Game({
   dom: { createContainer: true }, // the hero-name <input>
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 2 },
-  plugins: { scene: [{ key: 'spine.SpinePlugin', plugin: SpinePlugin, mapping: 'spine' }] },
   scene: [Boot, CreateHeroScene, PlacementScene, StoryScene, ExploreScene, HubScene, BattleScene, BattleEndScene, NpcScene, HeroScene, SkillsScene, BagScene, PetsScene, ForgeScene, QuestsScene, LearnScene, TrialScene, WorldScene, PaywallScene],
 });
 

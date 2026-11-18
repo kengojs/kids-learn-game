@@ -15,7 +15,7 @@ Codex 会把图存到 `~/.codex/generated_images/…`，再按提示词复制到
 ## 2. 像素化
 
 ```bash
-python pixelize.py out/hero_raw.png out/hero-256.png --size 256 --colors 32
+python pixelize.py out/hero_raw.png out/hero-256.png --size 256 --colors 32   # a preview; the -256 / @4x previews are not kept (only *_raw.png is)
 ```
 
 - 去掉背景：从四边开始填充；纯色背景（绿色）连被围住的空隙也一起抠掉，绿色毛边也去掉。
@@ -45,3 +45,14 @@ python export.py                # 1 倍像素、128×128 → public/assets/chars
 
 - 游戏在 Boot 里加载这些图，优先于手绘的 48 格图；大小按 `chars-hd.ts` 里相对主角的高度算。
 - 图里角色朝左的，把 id 加进 `export.py` 的 `FACES_LEFT`（战斗里敌人要面向主角）。
+
+## 5. 装备图标和主角拿武器（2026-11-18）
+
+```bash
+python gen_items.py --jobs 4    # 装备图标（ITEMS，一件一张）+ 6 个主角形象 × 剑 / 短刀 / 锤 / 弓（已有的跳过）
+python export.py                # 角色、主角拿武器的图，和 48×48 的装备图标一起导出
+```
+
+- 图标：`ITEMS` 里每件装备一句描述，以主角图为画风参考，绿色背景、单个物品、武器斜放；导出到 `public/assets/equip/<id>.png`（48×48，24 色），清单写进 `src/ui/equip-hd.ts`。
+- 主角拿武器：以每个形象自己的原图为参考，只把星星法杖换成别的武器；导出成 `public/assets/chars/<形象>@<类型>.png`，`chars-hd.ts` 里的 id 是 `hero@sword` 这样。
+- 新装备：在 `ITEMS` 加一行，`python gen_items.py item:<id>`，再 `python export.py`。

@@ -3,16 +3,18 @@
 import Phaser from 'phaser';
 import { C, W, H, Button, text, cardShape, art, Bar, css, WOOD, PU, pxBox, roundRect } from '../ui/kit';
 import { scenery, lookOf } from '../ui/scenery';
-import { S, commit } from '../core/progress/save';
+import { S, commit, heroAvatar } from '../core/progress/save';
+import { pointStatIds } from '../core/progress/points';
 import { vitLine } from '../core/progress/vitals';
 import { stopVoice, sfx, music } from '../core/audio';
 
 /** the background music for each screen; screens not listed play the village tune (Battle picks its own) */
 const MOOD: Record<string, string | null> = { Story: 'story', CreateHero: 'story', Explore: 'explore', Battle: null, BattleEnd: null };
-import { G, region } from '../core/data/content';
+import { G, cfg, region } from '../core/data/content';
 import { rankName } from '../core/learn/engine';
 import { expNeed } from '../core/progress/adventure';
 import type { Gains } from '../core/progress/adventure';
+import type { WeaponType } from '../core/data/types';
 import { locked } from '../core/progress/subscription';
 import { pixelHead, PIXEL } from '../ui/pixel';
 import { tileVillageTexture, TILE_K } from '../ui/tilemap';
@@ -132,12 +134,12 @@ export function topBar(scene: Phaser.Scene, back?: { label: string; to: string; 
   if (back?.to === 'Hub' && MENU_TABS.some(t => t[2] === key)) { const m = menuFrame(scene, key); return { chip: undefined, rk: undefined, ...m }; }
   if (back?.to === 'Hub') dimVillage(scene); // talks and other screens off the village
   if (back) backButton(scene, back.label, () => go(scene, back.to, back.data));
-  const a = G().common.avatars.find(x => x.id === s.profile?.avatar);
+  const a = G().common.avatars.find(x => x.id === heroAvatar(s));
   const x0 = back ? 330 : 190;
   const chip = scene.add.container(x0, 40);
   const need = expNeed(s.adventure.level, s.adventure.rebirth);
   const bar = new Bar(scene, 40, 16, 150, 14, C.exp).set(s.adventure.exp / need, false);
-  chip.add([cardShape(scene, 320, 64, 32, C.surface, C.line, { shadow: 5 }), heroFace(scene, -128, 0, s.profile?.avatar ?? '', a?.emoji ?? '🧒'),
+  chip.add([cardShape(scene, 320, 64, 32, C.surface, C.line, { shadow: 5 }), heroFace(scene, -128, 0, heroAvatar(s), a?.emoji ?? '🧒'),
     text(scene, 40, -12, `${s.profile?.heroName ?? ''}  Lv ${s.adventure.level}${s.adventure.rebirth ? ` · ${s.adventure.rebirth}转` : ''}`, 18, { weight: 800 }), bar]);
   bar.setPosition(40, 16);
   // HP/MP carry over between battles, so the village shows them (and what refills them)
@@ -184,6 +186,23 @@ export function dialog(scene: Phaser.Scene, msg: string, buttons: string[], opts
   });
 }
 
+/** the add-points window; `costLine` = what a reset costs (resetCostText), asked again before it is paid */
+export async function pointsDialog(scene: Phaser.Scene, who: string, free: () => number, alloc: () => Record<string, number>, put: (stat: string) => boolean, reset: () => { ok: boolean; why?: string }, costLine: () => string) {
+  const ids = pointStatIds(), ps = cfg().pointStats, name = (k: string) => G().common.attributes.find(a => a.id === k)?.name ?? k;
+  for (;;) {
+    const spentLine = Object.entries(alloc()).filter(([, n]) => n).map(([k, n]) => `${name(k)} ${n} 点`).join('、') || '还没加过';
+    const msg = `剩余属性点：${free()}
+已加：${spentLine}
+每 1 点：${ids.map(k => `${name(k)}+${ps[k]}`).join('　')}
+重置全部要：${costLine()}`;
+    const i = await dialog(scene, msg, [...ids.map(k => `${name(k)}+${ps[k]}`), '重置', '完成'], { title: `✨ ${who} 加点`, w: 1180 });
+    if (i < ids.length) { if (put(ids[i])) { commit(); sfx.levelUp(); } else toast(scene, '没有剩余属性点了', 'bad'); continue; }
+    if (i === ids.length) { if ((await dialog(scene, `重置要花：${costLine()}
+确定把 ${who} 的属性点全部退回吗？`, ['重置', '算了'])) !== 0) continue; const r = reset(); if (r.ok) { commit(); toast(scene, '属性点已重置', 'ok'); } else toast(scene, r.why ?? '', 'bad'); continue; }
+    return;
+  }
+}
+
 /** text listing for reward toasts */
 export function gainsText(g: Gains | null) {
   if (!g) return '';
@@ -192,14 +211,21 @@ export function gainsText(g: Gains | null) {
   if (g.gold) parts.push(`🪙 +${g.gold}`);
   if (g.points) parts.push(`📖 +${g.points}`);
   for (const [id, n] of Object.entries(g.items)) { const it = G().common.items[id]; if (it) parts.push(`${it.emoji}${it.name} ×${n}`); }
-  for (const e of g.equip) parts.push(`${G().common.equipment[e.base].emoji}${G().common.equipment[e.base].name}`);
+  for (const e of g.equip) parts.push(`${G().common.equipment[e.base].emoji}${G().common.equipment[e.base].name}${e.enhance ? ` +${e.enhance}` : ""}${e.quality !== "white" ? `（${qualityName(e.quality)}）` : ""}`);
   for (const s of g.skills) parts.push(`技能「${G().common.skills[s].name}」`);
   if (g.pet) parts.push(`宠物「${G().common.pets[g.pet].name}」`);
+  // the level milestone's own reward (every 5 levels)
+  if (g.levelUp?.gold) parts.push(`升级奖励 🪙 +${g.levelUp.gold}`);
+  for (const [id, n] of Object.entries(g.levelUp?.items ?? {})) { const it = G().common.items[id]; if (it) parts.push(`升级奖励 ${it.emoji}${it.name} ×${n}`); }
   return parts.join('  ');
 }
 
+/** weapon types in Chinese */
+export const WEAPON_ZH: Record<WeaponType, string> = { staff: '法杖', sword: '剑', blade: '短刀', hammer: '锤子', bow: '弓' };
+
 /** page through a list of rows; draws page `p` and the ◀ ▶ buttons */
-export function paged<T>(scene: Phaser.Scene, items: T[], perPage: number, draw: (item: T, i: number, layer: Phaser.GameObjects.Container) => void, y = H - 50, x = W / 2) {
+/** a paged list with ◀ ▶; `start` = the page to open on (kept across a scene restart by the caller) */
+export function paged<T>(scene: Phaser.Scene, items: T[], perPage: number, draw: (item: T, i: number, layer: Phaser.GameObjects.Container) => void, y = H - 50, x = W / 2, start = 0) {
   const layer = scene.add.container(0, 0);
   let page = 0;
   const pages = Math.max(1, Math.ceil(items.length / perPage));
@@ -214,8 +240,72 @@ export function paged<T>(scene: Phaser.Scene, items: T[], perPage: number, draw:
     prev.setEnabled(page > 0); next.setEnabled(page < pages - 1);
     const vis = pages > 1; label.setVisible(vis); prev.setVisible(vis); next.setVisible(vis);
   };
-  show(0);
-  return { layer, refresh: () => show(page) };
+  show(start);
+  return { layer, refresh: () => show(page), page: () => page };
+}
+
+/* ---- scrolling lists (bag, forge, skills, pets) ---- */
+const scrollMemory = new Map<string, number>();
+export interface ScrollView { x: number; y: number; w: number; h: number }
+/** every object in `o` and below it that takes input */
+function eachInput(o: Phaser.GameObjects.GameObject, fn: (o: Phaser.GameObjects.GameObject) => void) {
+  if (o.input) fn(o);
+  if (o instanceof Phaser.GameObjects.Container) o.list.forEach(c => eachInput(c, fn));
+}
+/** A list that scrolls instead of paging: every item is drawn once (draw gets the item's index in the whole list,
+   so its position formula just keeps going) into a layer that slides inside `view`. Drag it or use the mouse wheel;
+   a drag never counts as a tap. Outside the view the layer is masked off, and items whose middle is outside it can
+   not be clicked. A scrollbar shows on the right edge when there is more than fits. The offset is remembered per
+   scene (and `key`) across restarts, so clicking an item keeps the place; `start` overrides that (e.g. 0 after a
+   filter change). Returns the layer and the current offset. */
+export function scrollList<T>(scene: Phaser.Scene, items: T[], view: ScrollView, draw: (item: T, i: number, layer: Phaser.GameObjects.Container) => void, opts: { key?: string; start?: number } = {}) {
+  const layer = scene.add.container(0, 0);
+  items.forEach((it, i) => draw(it, i, layer));
+  const memKey = scene.scene.key + ':' + (opts.key ?? '');
+  // how far it can scroll: the lowest child's bottom (in layer space) past the view's bottom, plus a little air
+  const bottom = layer.list.reduce((m, c) => Math.max(m, (c as unknown as Phaser.GameObjects.Components.GetBounds).getBounds?.().bottom ?? 0), 0);
+  const max = Math.max(0, bottom + 12 - (view.y + view.h));
+  let offset = Phaser.Math.Clamp(opts.start ?? scrollMemory.get(memKey) ?? 0, 0, max);
+  // the mask: only the view rectangle shows (a Phaser 4 filter mask, in screen space)
+  const shape = new Phaser.GameObjects.Graphics(scene).fillStyle(0xffffff, 1).fillRect(view.x, view.y, view.w, view.h);
+  layer.enableFilters();
+  layer.filters?.external.addMask(shape, false, scene.cameras.main);
+  const bar = scene.add.graphics();
+  const inView = (p: { x: number; y: number }) => p.x >= view.x && p.x <= view.x + view.w && p.y >= view.y && p.y <= view.y + view.h;
+  const apply = () => {
+    layer.y = -offset;
+    scrollMemory.set(memKey, offset);
+    for (const c of layer.list) {
+      const b = (c as unknown as Phaser.GameObjects.Components.GetBounds).getBounds?.();
+      if (!b) continue;
+      const on = b.bottom > view.y && b.top < view.y + view.h, mid = b.centerY > view.y && b.centerY < view.y + view.h;
+      (c as unknown as Phaser.GameObjects.Components.Visible).setVisible(on);
+      eachInput(c, o => { o.input!.enabled = mid && !dragging; });
+    }
+    bar.clear();
+    if (max > 0) {
+      const th = Math.max(40, view.h * view.h / (view.h + max)), ty = view.y + (view.h - th) * offset / max;
+      bar.fillStyle(C.line, 0.5).fillRoundedRect(view.x + view.w - 8, view.y, 6, view.h, 3);
+      bar.fillStyle(C.sunShade, 0.9).fillRoundedRect(view.x + view.w - 8, ty, 6, th, 3);
+    }
+  };
+  // a pop-up (depth 1500) over the list takes the pointer, not the list
+  const blocked = (over: Phaser.GameObjects.GameObject[]) => over.some(o => ((o as unknown as { depth?: number }).depth ?? 0) >= 1000);
+  let startY: number | null = null, startOff = 0, dragging = false;
+  const down = (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => { if (max > 0 && inView(p) && !blocked(over)) { startY = p.y; startOff = offset; } };
+  const move = (p: Phaser.Input.Pointer) => {
+    if (startY === null || !p.isDown) return;
+    if (!dragging && Math.abs(p.y - startY) > 10) dragging = true;
+    if (dragging) { offset = Phaser.Math.Clamp(startOff - (p.y - startY), 0, max); apply(); }
+  };
+  const up = () => { startY = null; if (dragging) scene.time.delayedCall(0, () => { dragging = false; apply(); }); };
+  const wheel = (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[], _dx: number, dy: number) => {
+    if (max > 0 && inView(p) && !blocked(over)) { offset = Phaser.Math.Clamp(offset + dy * 0.8, 0, max); apply(); }
+  };
+  scene.input.on('pointerdown', down); scene.input.on('pointermove', move); scene.input.on('pointerup', up); scene.input.on('wheel', wheel);
+  scene.events.once('shutdown', () => { scene.input.off('pointerdown', down); scene.input.off('pointermove', move); scene.input.off('pointerup', up); scene.input.off('wheel', wheel); shape.destroy(); });
+  apply();
+  return { layer, offset: () => offset };
 }
 
 export const qualityColor = (q: string) => G().common.qualities.find(x => x.id === q)?.color ?? C.muted;

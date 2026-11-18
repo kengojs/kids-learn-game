@@ -7,6 +7,9 @@ export type Quality = 'white' | 'green' | 'blue' | 'purple' | 'orange' | 'red';
 export type Slot = 'weapon' | 'head' | 'body' | 'hands' | 'feet' | 'acc';
 export type EquipSlot = 'weapon' | 'head' | 'body' | 'hands' | 'feet' | 'acc1' | 'acc2';
 export type Stats = Record<string, number>;
+/** 法杖 / 剑 / 短刀 / 锤 / 弓 */
+export type WeaponType = 'staff' | 'sword' | 'blade' | 'hammer' | 'bow';
+export const WEAPON_TYPES: WeaponType[] = ['staff', 'sword', 'blade', 'hammer', 'bow'];
 
 /** score = what one unit is worth in the equipment rating (威力); card = its section on the equipment card ('main' | 'bonus' | 'skill', '' = hidden) */
 export interface AttributeDef { id: string; name: string; kind: 'flat' | 'percent'; min: number; max: number; cap: number; group: string; score: number; card: string }
@@ -14,28 +17,37 @@ export interface ElementDef { id: Element; name: string; emoji: string; beats: E
 export interface RankDef { id: string; name: string; words: number; sentences: number; grammar: number; reward: string }
 export interface SkillEffect { kind: 'shield' | 'stun' | 'pierce' | 'heal' | 'defUp' | 'atkDown' | 'burn' | 'mp'; value: number; turns?: number; chance?: number }
 export interface SkillDef {
+  /** weapon type the hero must hold to use it ('' = any weapon; magic skills) */
+  weapon: WeaponType | '';
   id: string; name: string; emoji: string; element: Element; target: 'single' | 'all' | 'self' | 'ally';
   power: number; mpCost: number; cooldown: number; effects: SkillEffect[];
   unlockRank: string; unlockLevel: number; desc: string; pointsPerLevel: number; fx: string;
 }
-/** a Spine character; anims maps our moves (idle / attack / cast / hit / die) to the skeleton's animation names */
-export interface SpineDef { id: string; skeleton: string; atlas: string; scale: number; skin: string; anims: Partial<Record<'idle' | 'attack' | 'cast' | 'hit' | 'die', string>>; use: string[] }
-export interface ItemDef { id: string; name: string; emoji: string; kind: 'potion' | 'refill' | 'material' | 'gem' | 'key' | 'egg' | 'book' | 'memento' | 'seed'; price: number; points: number; value: Record<string, unknown>; desc: string }
+export interface ItemDef { id: string; name: string; emoji: string; kind: 'potion' | 'refill' | 'material' | 'gem' | 'key' | 'egg' | 'book' | 'memento' | 'seed'; price: number; points: number; value: Record<string, unknown>; desc: string;
+  /** for the bag's order and colour bar (items table `quality`, default white) */
+  quality: Quality }
 /** level = the adventure level needed to wear it (magic ranks no longer gate equipment) */
 export interface EquipDef { id: string; name: string; emoji: string; slot: Slot; quality: Quality; stats: Stats; price: number; region: string; level: number;
   /** weapons: how far one hit can swing either way (伤害区间), e.g. 0.15 = ±15% */
   spread: number;
   /** a legendary's own effect: fixed stats (not scaled by quality, roll or enhance) and its story text */
-  special: Stats; lore: string }
+  special: Stats; lore: string;
+  /** weapons only: 法杖 / 剑 / 短刀 / 锤 / 弓 ('' for other slots) */
+  wtype: WeaponType | '' }
 export interface QualityDef { id: Quality; name: string; color: number; affixes: number; statMul: number; rank: string; shards: number }
 export interface AffixDef { id: string; attr: string; slots: (Slot | '*')[]; min: number; max: number; weight: number }
-export interface GemDef { id: string; protectTo: number }
 export interface PetDef {
   id: string; name: string; emoji: string; element: Element; stats: Stats; growth: Stats; passive: Stats;
-  skill: string; evolvesTo: string; evolveLevel: number; require: KnowledgeGate | null; desc: string;
+  /** require: the knowledge an egg needs to hatch (evolution steps are in petEvolutions) */
+  skill: string; require: KnowledgeGate | null; desc: string;
 }
+/** one evolution step (GDD §8.1): rows with the same `from` are branches; `line` names the branch */
+export interface PetEvolution { id: string; from: string; to: string; level: number; rebirth: number; items: Record<string, number>; gold: number; points: number; line: string; desc: string }
+/** an equipment set (GDD §7.1): bonus = { pieces worn: stats } */
+export interface SetDef { id: string; name: string; emoji: string; pieces: string[]; bonus: Record<string, Stats>; desc: string }
 export interface KnowledgeGate { kind?: Kind; tag?: string; mastered: number }
-export interface LevelReward { level: number; skill: string; slots: number }
+/** skill and slots: the first life only; items and gold: every time the level is reached (each rebirth too) */
+export interface LevelReward { level: number; skill: string; slots: number; items: Record<string, number>; gold: number }
 
 export interface Config {
   counterMul: number; resistedMul: number; comboHitMul: number; resCap: number;
@@ -47,6 +59,32 @@ export interface Config {
   /** random ranges: equipment base stats, and the starting stats / growth of pets that are not story pets */
   equipRoll: [number, number]; splashMul: number; streakMax: number; petStatRoll: [number, number]; petGrowthRoll: [number, number];
   forgeFloor: number; forgeStep: number; rerollGold: number; enhanceGold: number; synthLoss: number;
+  /** enhance stat multiplier 1 + enhanceLinear·lv + enhanceSquare·lv² */
+  enhanceLinear: number; enhanceSquare: number;
+  /** forge stones = ceil(target / enhanceStoneEvery); gold × (1 + enhanceGoldQualityStep × quality index) */
+  enhanceStoneEvery: number; enhanceGoldQualityStep: number;
+  /** a failed enhance to a target ≤ enhanceSafeLevel keeps the level; above it the piece drops enhanceFailDrop levels (it never breaks) */
+  enhanceSafeLevel: number; enhanceFailDrop: number;
+  /** affix value × (1 + affixQualityStep × quality index) */
+  affixQualityStep: number;
+  /** salvage gives the quality's shards + floor(enhance / shardPerEnhance) */
+  shardPerEnhance: number;
+  /** quality weights of a dropped white-table piece */
+  dropQuality: Partial<Record<Quality, number>>;
+  /** pet exp to the next level = petExpBase · level^petExpPow; a pet can be petLevelLead levels above the hero; an egg hatches at hero level × eggLevelRatio */
+  petExpBase: number; petExpPow: number; petLevelLead: number; eggLevelRatio: number;
+  /** attribute points per level (hero, each pet), what one point adds, the share kept at rebirth */
+  pointsPerLevel: number; petPointsPerLevel: number; pointStats: Stats; rebirthPointKeep: number;
+  /** a point reset costs gold and study points × the character's level, plus these items */
+  pointResetGold: number; pointResetPoints: number; pointResetItems: Record<string, number>;
+  /** a monster-dropped piece: weights of its +N, and extra affixes (each dropAffixChance, up to capBase + capStep × quality index) */
+  dropEnhance: Record<string, number>; dropAffixChance: number; dropAffixCapBase: number; dropAffixCapStep: number;
+  /** white piece flat stat = share × hero base stat at its level; key = slot, or 'weapon:<type>' */
+  equipBudget: Record<string, Stats>; equipBudgetTolerance: number;
+  /** gold paid back for each retired guard gem in an old save */
+  gemRefund: Record<string, number>;
+  /** a skill's power +this per skill level */
+  skillLevelPower: number;
   mpRegen: number; potionHeal: number;
   /** how many "probably known" items (below the start band) are checked a day */
   checkPerDay: number;
@@ -70,11 +108,11 @@ export interface Common {
   affixes: AffixDef[];
   forgeRates: number[]; // index = target level (1-based), rate 0..1
   synthRates: Record<Quality, number>;
-  gems: GemDef[];
   pets: Record<string, PetDef>;
+  petEvolutions: PetEvolution[];
+  sets: Record<string, SetDef>;
   avatars: { id: string; emoji: string; name: string }[];
   plans: { id: string; name: string; days: number; price: string }[];
-  spines: Record<string, SpineDef>;
 }
 
 /* ---- knowledge ---- */

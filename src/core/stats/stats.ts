@@ -1,9 +1,10 @@
 /* Attribute registry and stat totals. Code never hard-codes the list of attributes: it reads the
    `attributes` table, so adding one is a new row there plus a use in whichever formula needs it.
-   Hero stacking: level base → rebirth bonus → equipment (base × quality × enhance, then affixes).
+   Hero stacking: level base → rebirth bonus → attribute points → equipment (base × quality × enhance, then affixes) → set bonuses.
    Pet: base + growth × (level − 1) + its own passive (反击 / 连击 / 吸血 …); the pet fights beside the hero. */
 import { G, cfg } from '../data/content';
-import type { Element, EquipSlot, Stats } from '../data/types';
+import type { Element, EquipSlot, Stats, WeaponType } from '../data/types';
+import { pointBonus } from '../progress/points';
 import type { EquipInstance, PetInstance, SaveData } from '../progress/save';
 
 export const ELEMENTS: Element[] = ['fire', 'water', 'thunder', 'wind', 'earth', 'light', 'dark'];
@@ -27,7 +28,8 @@ export function levelStats(level: number): Stats {
   return s;
 }
 
-export const enhanceMul = (lv: number) => 1 + 0.08 * lv + 0.004 * lv * lv;
+/** the base-stat multiplier of an enhanced piece: 1 + enhanceLinear·lv + enhanceSquare·lv² */
+export const enhanceMul = (lv: number) => 1 + cfg().enhanceLinear * lv + cfg().enhanceSquare * lv * lv;
 export function equipStats(e: EquipInstance): Stats {
   const base = G().common.equipment[e.base], q = G().common.qualities.find(x => x.id === e.quality)!;
   const s: Stats = {};
@@ -58,6 +60,7 @@ export function petInstStats(p: PetInstance) {
   const st = p.apt?.stats, gr = p.apt?.growth, s: Stats = {};
   for (const [k, v] of Object.entries(def.stats)) s[k] = v * (st?.[k] ?? 1);
   for (const [k, v] of Object.entries(def.growth)) s[k] = (s[k] ?? 0) + v * (gr?.[k] ?? 1) * (p.level - 1);
+  add(s, pointBonus(p.alloc));
   add(s, def.passive);
   s.hp = Math.round(s.hp ?? 1); s.atk = Math.round(s.atk ?? 1); s.def = Math.round(s.def ?? 0); s.spd = Math.round(s.spd ?? 1);
   return { def, inst: p, stats: clampStats(s) };
@@ -68,16 +71,43 @@ export function petStats(save: SaveData) {
   return p ? petInstStats(p) : null;
 }
 
+/** the type of weapon the hero holds (法杖 when none is worn: the hero is a little mage) */
+export function weaponType(save: SaveData): WeaponType {
+  const uid = save.inventory.equipped.weapon, e = uid ? save.inventory.equipment.find(x => x.uid === uid) : undefined;
+  return (e && G().common.equipment[e.base]?.wtype) || 'staff';
+}
+/* ---- equipment sets (GDD §7.1) ---- */
+/** the set a base belongs to, if any */
+export const setOf = (base: string) => Object.values(G().common.sets ?? {}).find(x => x.pieces.includes(base));
+/** every set the hero wears pieces of: how many different pieces, and which bonus tiers that reaches */
+export function setProgress(bases: string[]) {
+  return Object.values(G().common.sets ?? {}).map(set => {
+    const have = set.pieces.filter(p => bases.includes(p)).length;
+    const tiers = Object.entries(set.bonus).map(([n, stats]) => ({ n: Number(n), stats, on: have >= Number(n) })).sort((a, b) => a.n - b.n);
+    return { set, have, tiers };
+  }).filter(x => x.have > 0);
+}
+/** the stats every reached tier of every worn set adds (different pieces count; two of the same ring count once) */
+export function setBonus(bases: string[]): Stats {
+  const s: Stats = {};
+  for (const p of setProgress(bases)) for (const t of p.tiers) if (t.on) add(s, t.stats);
+  return s;
+}
+/** the bases the hero is wearing */
+export const wornBases = (save: SaveData) => SLOTS.map(sl => save.inventory.equipped[sl]).filter(Boolean).map(uid => save.inventory.equipment.find(x => x.uid === uid)?.base).filter((b): b is string => !!b);
+
 /** the hero's total stats outside battle; `tryOn` = as if this piece were worn instead of what is in its slot */
 export function heroStats(save: SaveData, tryOn?: EquipInstance): Stats {
   const s = levelStats(save.adventure.level);
   add(s, save.adventure.bonus);
-  const trySlot = tryOn ? wornSlotFor(save, tryOn) : null;
+  add(s, pointBonus(save.adventure.alloc));
+  const trySlot = tryOn ? wornSlotFor(save, tryOn) : null, bases: string[] = [];
   for (const slot of SLOTS) {
     const uid = save.inventory.equipped[slot];
     const e = slot === trySlot ? tryOn : uid && uid !== tryOn?.uid ? save.inventory.equipment.find(x => x.uid === uid) : undefined;
-    if (e) { add(s, equipStats(e)); if (slot === 'weapon') s.dmg_spread = G().common.equipment[e.base].spread ?? 0; }
+    if (e) { add(s, equipStats(e)); bases.push(e.base); if (slot === 'weapon') s.dmg_spread = G().common.equipment[e.base].spread ?? 0; }
   }
+  add(s, setBonus(bases));
   s.hp = Math.round(s.hp); s.mp = Math.round(s.mp); s.atk = Math.round(s.atk); s.def = Math.round(s.def);
   return clampStats(s);
 }

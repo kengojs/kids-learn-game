@@ -8,6 +8,7 @@ import { equipLevel, givePet, newEquip } from './adventure';
 import { makeRng } from '../rng';
 import { gateMet, rankIdx } from '../learn/engine';
 import { drinkOutside } from './vitals';
+import { hasPetLine } from './evolve';
 import type { Rng } from '../rng';
 
 export type Currency = 'gold' | 'points';
@@ -75,7 +76,7 @@ export function useItem(save: SaveData, id: string, rng: Rng = makeRng(Date.now(
   if (it.kind === 'egg') {
     const pet = G().common.pets[String(it.value.pet)];
     if (!gateMet(save, pet.require)) return { ok: false, why: '还孵不出来：' + (pet.require ? `需要掌握 ${pet.require.mastered} 个相关知识` : '') };
-    if (save.pets.some(p => p.base === pet.id)) return { ok: false, why: '已经有这只宠物了' };
+    if (hasPetLine(save, pet.id)) return { ok: false, why: '已经有这只宠物了' };
     addItem(id, -1); givePet(save, pet.id, undefined, rng); // a hatched pet gets its own random aptitude
     return { ok: true, why: `${pet.name} 孵出来了！` };
   }
@@ -92,28 +93,12 @@ export function toggleLoadout(save: SaveData, skill: string) {
   l.push(skill); return true;
 }
 export const skillUpCost = (save: SaveData, skill: string) => G().common.skills[skill].pointsPerLevel * (save.skills.owned[skill] ?? 1);
-/** skill levels: +8% power each (applied in battle via skillPower) */
+/** skill levels: +cfg.skillLevelPower power each (applied in battle) */
 export function upgradeSkill(save: SaveData, skill: string) {
   const cost = skillUpCost(save, skill);
   if (!save.skills.owned[skill] || save.currencies.points < cost) return false;
   save.currencies.points -= cost; save.skills.owned[skill]++;
   return true;
 }
-export const skillPowerMul = (level: number) => 1 + 0.08 * (level - 1);
-
-/* ---- pets ---- */
-export function evolveCheck(save: SaveData, uid: string) {
-  const p = save.pets.find(x => x.uid === uid);
-  if (!p) return { ok: false, why: '' };
-  const d = G().common.pets[p.base];
-  if (!d.evolvesTo) return { ok: false, why: '已经是最终形态' };
-  if (p.level < d.evolveLevel) return { ok: false, why: `需要宠物 ${d.evolveLevel} 级` };
-  if (!gateMet(save, d.require)) return { ok: false, why: '学识不够' };
-  return { ok: true, why: '' };
-}
-export function evolve(save: SaveData, uid: string) {
-  if (!evolveCheck(save, uid).ok) return false;
-  const p = save.pets.find(x => x.uid === uid)!;
-  p.base = G().common.pets[p.base].evolvesTo;
-  return true;
-}
+export const skillPowerMul = (level: number) => 1 + cfg().skillLevelPower * (level - 1);
+// pet evolution lives in ./evolve.ts (the pet_evolutions table)

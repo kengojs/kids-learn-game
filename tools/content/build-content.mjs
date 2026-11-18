@@ -57,7 +57,7 @@ async function readBook(path) {
 /** a region's first recommended level (equipment level default) */
 const recLevelOf = rb => { const r = (rb.region ?? []).find(x => x.key === 'recLevel')?.value; try { return JSON.parse(r)[0] ?? 1; } catch { return 1; } };
 /** one equipment row: level defaults to the region's first recommended level; weapons swing ±15% unless `spread` says otherwise */
-const equipRow = (e, lv) => ({ ...e, stats: e.stats ?? {}, level: Number(e.level ?? lv), spread: e.spread === '' || e.spread == null ? (e.slot === 'weapon' ? 0.15 : 0) : Number(e.spread), special: e.special ?? {}, lore: e.lore ?? '' });
+const equipRow = (e, lv) => ({ ...e, wtype: e.slot === 'weapon' ? (e.wtype || 'staff') : '', stats: e.stats ?? {}, level: Number(e.level ?? lv), spread: e.spread === '' || e.spread == null ? (e.slot === 'weapon' ? 0.15 : 0) : Number(e.spread), special: e.special ?? {}, lore: e.lore ?? '' });
 function kv(rows) {
   const o = {};
   for (const { key, value } of rows) {
@@ -88,19 +88,22 @@ const common = {
   ranks: cb.ranks,
   reviewSchedule: {},
   levelStats: Object.fromEntries(cb.level_stats.map(r => [r.stat, { base: r.base, perLevel: r.perLevel }])),
-  levelRewards: cb.level_rewards,
-  skills: byId(cb.skills.map(s => ({ ...s, effects: s.effects ?? [] })), 'skills'),
-  items: byId(cb.items.map(i => ({ ...i, value: i.value ?? {} })), 'items'),
+  levelRewards: cb.level_rewards.map(r => ({ level: Number(r.level), skill: r.skill ?? '', slots: Number(r.slots || 0), items: r.items ?? {}, gold: Number(r.gold || 0) })),
+  skills: byId(cb.skills.map(s => ({ ...s, effects: s.effects ?? [], weapon: s.weapon ?? '' })), 'skills'),
+  items: byId(cb.items.map(i => ({ ...i, value: i.value ?? {}, quality: i.quality || 'white' })), 'items'),
   equipment: byId(cb.equipment.map(e => equipRow(e, 1)), 'equipment'),
   qualities: cb.qualities.map(q => ({ ...q, color: hex(q.color) })),
   affixes: cb.affixes,
   forgeRates: [],
   synthRates: Object.fromEntries(cb.synth.map(r => [r.quality, r.rate])),
-  gems: cb.items.filter(i => i.kind === 'gem').map(i => ({ id: i.id, protectTo: i.value?.protectTo ?? 0 })),
+
   pets: byId(cb.pets.map(p => ({ ...p, stats: p.stats ?? {}, growth: p.growth ?? {}, passive: p.passive ?? {}, require: p.require ?? null })), 'pets'),
+  // one row per evolution step; several rows with the same `from` are branches the child picks between (GDD §8.1)
+  petEvolutions: (cb.pet_evolutions ?? []).map(e => ({ id: e.id, from: e.from, to: e.to, level: Number(e.level || 1), rebirth: Number(e.rebirth || 0), items: e.items ?? {}, gold: Number(e.gold || 0), points: Number(e.points || 0), line: e.line ?? '', desc: e.desc ?? '' })),
+  // equipment sets: bonus {"pieces worn": stats} (GDD §7.1)
+  sets: byId((cb.sets ?? []).map(s => ({ id: s.id, name: s.name, emoji: s.emoji ?? '', pieces: s.pieces ?? [], bonus: s.bonus ?? {}, desc: s.desc ?? '' })), 'sets'),
   avatars: cb.avatars,
   plans: cb.plans,
-  spines: byId((cb.spines ?? []).map(s => ({ ...s, scale: s.scale || 1, skin: s.skin ?? '', anims: s.anims ?? {}, use: s.use ?? [] })), 'spines'),
 };
 for (const r of cb.review_schedule) (common.reviewSchedule[r.kind] ??= [])[r.node - 1] = r.gapDays;
 for (const r of cb.forge_rates) common.forgeRates[r.level] = r.rate;
@@ -243,7 +246,7 @@ for (const dir of readdirSync('assets/content-src/regions')) {
     commissions: rb.commissions ?? [],
     // level = adventure level needed to wear it; left empty → the region's first recommended level
     equipment: byId((rb.equipment ?? []).map(e => equipRow(e, recLevelOf(rb))), `${dir} equipment`),
-    items: byId((rb.items ?? []).map(i => ({ ...i, value: i.value ?? {} })), `${dir} items`),
+    items: byId((rb.items ?? []).map(i => ({ ...i, value: i.value ?? {}, quality: i.quality || 'white' })), `${dir} items`),
     ink, voices,
     inkVars: [...inkSrc.matchAll(/^VAR\s+(\w+)/gm)].map(m => m[1]).filter(v => v !== 'hero'),
     explores: existsSync(`${base}/explore.json`) ? JSON.parse(readFileSync(`${base}/explore.json`, 'utf8')) : {},
@@ -280,19 +283,44 @@ for (const s of Object.values(common.skills)) {
   if (!['single', 'all', 'self', 'ally'].includes(s.target)) fail(`skill ${s.id}: target must be single/all/self/ally`);
   if (!rankIds.has(s.unlockRank)) fail(`skill ${s.id}: unknown rank ${s.unlockRank}`);
 }
-common.levelRewards.forEach(r => skillIds.has(r.skill) || fail(`level_rewards ${r.level}: unknown skill ${r.skill}`));
+common.levelRewards.forEach(r => {
+  if (r.skill && !skillIds.has(r.skill)) fail(`level_rewards ${r.level}: unknown skill ${r.skill}`);
+  Object.keys(r.items).forEach(id => itemOk(id) || fail(`level_rewards ${r.level}: unknown item ${id}`));
+});
+const WTYPES = ['staff', 'sword', 'blade', 'hammer', 'bow'];
+Object.values(common.equipment).forEach(e => e.slot !== 'weapon' || WTYPES.includes(e.wtype) || fail(`equipment ${e.id}: unknown weapon type ${e.wtype}`));
+Object.values(common.skills).forEach(s => !s.weapon || WTYPES.includes(s.weapon) || fail(`skill ${s.id}: unknown weapon type ${s.weapon}`));
+for (const k of Object.keys(config.pointStats ?? {})) attrIds.has(k) || fail(`config pointStats: unknown attribute ${k}`);
 Object.values(common.items).forEach(i => {
   if (i.kind === 'book' && !skillIds.has(i.value.skill)) fail(`item ${i.id}: book teaches unknown skill`);
   if (i.kind === 'egg' && !common.pets[i.value.pet]) fail(`item ${i.id}: egg hatches unknown pet`);
+  if (!qIds.includes(i.quality)) fail(`item ${i.id}: unknown quality ${i.quality}`);
 });
 Object.values(common.equipment).forEach(e => { checkStats(e.stats, `equipment ${e.id}`); if (!(e.level >= 1)) fail(`equipment ${e.id}: level must be ≥ 1`); checkStats(e.special, `equipment ${e.id} special`); if (Object.keys(e.special).length && !e.lore) fail(`equipment ${e.id}: a special needs its lore text`); if (!qIds.includes(e.quality)) fail(`equipment ${e.id}: unknown quality`); });
 common.qualities.forEach(q => rankIds.has(q.rank) || fail(`quality ${q.id}: unknown rank`));
 common.affixes.forEach(a => attrIds.has(a.attr) || fail(`affix ${a.id}: unknown attribute ${a.attr}`));
 Object.values(common.pets).forEach(p => {
   if (!skillIds.has(p.skill)) fail(`pet ${p.id}: unknown skill ${p.skill}`);
-  if (p.evolvesTo && !common.pets[p.evolvesTo]) fail(`pet ${p.id}: evolves to unknown ${p.evolvesTo}`);
   checkStats(p.passive, `pet ${p.id} passive`);
 });
+const evoIds = new Set();
+common.petEvolutions.forEach(e => {
+  const w = `pet_evolutions ${e.id}`;
+  if (evoIds.has(e.id)) fail(`${w}: duplicate id`); evoIds.add(e.id);
+  if (!common.pets[e.from]) fail(`${w}: from ${e.from} is not a pet`);
+  if (!common.pets[e.to]) fail(`${w}: to ${e.to} is not a pet`);
+  if (e.from === e.to) fail(`${w}: evolves into itself`);
+  if (!(e.level >= 1)) fail(`${w}: level must be ≥ 1`);
+  Object.keys(e.items).forEach(id => itemOk(id) || fail(`${w}: unknown item ${id}`));
+  if (common.petEvolutions.filter(x => x.from === e.from).length > 1 && !e.line) fail(`${w}: a branch needs its line name`);
+});
+const setOf = {};
+Object.values(common.sets).forEach(s => {
+  if (s.pieces.length < 2) fail(`set ${s.id}: needs at least 2 pieces`);
+  s.pieces.forEach(p => { equipOk(p) || fail(`set ${s.id}: unknown piece ${p}`); if (setOf[p]) fail(`set ${s.id}: ${p} is already in ${setOf[p]}`); setOf[p] = s.id; });
+  for (const [n, st] of Object.entries(s.bonus)) { if (!(Number(n) >= 2 && Number(n) <= s.pieces.length)) fail(`set ${s.id}: bonus at ${n} pieces is out of range`); checkStats(st, `set ${s.id} bonus ${n}`); }
+});
+for (const k of ['pointResetItems']) Object.keys(config[k] ?? {}).forEach(id => itemOk(id) || fail(`config ${k}: unknown item ${id}`));
 Object.values(common.levelStats).length || fail('level_stats is empty');
 
 const allMonsters = Object.assign({}, ...regions.map(r => r.region.monsters));
@@ -366,16 +394,8 @@ for (const { region: r, knots, tagsOf } of regions) {
     if (m[1] !== 'hero' && !r.npcs[m[1]]) fail(`${w} ink ${k}: speaker @${m[1]} is not an npc`);
 }
 
-// spines: files present, and every user exists
-{
-  const users = new Set([...Object.keys(common.pets), ...common.avatars.map(a => a.id), ...Object.keys(allMonsters)]);
-  const seen = new Map();
-  for (const s of Object.values(common.spines)) {
-    for (const f of [s.skeleton, s.atlas]) if (!existsSync(`public/assets/spine/${s.id}/${f}`)) fail(`spine ${s.id}: missing public/assets/spine/${s.id}/${f}`);
-    for (const u of s.use) { if (!users.has(u)) fail(`spine ${s.id}: use "${u}" is not a monster, pet or avatar`); if (seen.has(u)) fail(`spine: ${u} used by both ${seen.get(u)} and ${s.id}`); seen.set(u, s.id); }
-  }
-  for (const s of Object.values(common.skills)) if (!s.fx) fail(`skill ${s.id}: no fx`);
-}
+// every skill has an effect
+for (const s of Object.values(common.skills)) if (!s.fx) fail(`skill ${s.id}: no fx`);
 
 if (errors.length) {
   console.error(`content has ${errors.length} problem(s):\n  ` + errors.join('\n  '));

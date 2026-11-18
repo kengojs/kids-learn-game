@@ -28,6 +28,20 @@
         "dev"
       ],
       "port": 5174
+    },
+    {
+      "name": "game-5181",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--port",
+        "5181",
+        "--strictPort",
+        "--host",
+        "::1"
+      ],
+      "port": 5181,
+      "url": "http://[::1]:5181"
     }
   ]
 }

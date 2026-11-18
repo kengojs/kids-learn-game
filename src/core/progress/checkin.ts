@@ -13,7 +13,7 @@ export const CHECKIN_WEEK: Reward[] = [
   { items: { forge_stone: 2 } },
   { points: 30, items: { potion_m: 1 } },
   { gold: 150 },
-  { items: { gem_1: 1, magic_seed: 1 }, gold: 100 },
+  { items: { forge_stone: 2, magic_seed: 1 }, gold: 100 },
 ];
 
 /** a day counts as new only if it is after the last sign-in (moving the clock back gives nothing) */

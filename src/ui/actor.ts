@@ -1,32 +1,18 @@
-/* A character body: the Spine skeleton listed for its id in the spines table, else its emoji.
-   act(body, move) plays the skeleton's animation for that move (attack / cast / hit / die) once and goes back to
-   idle; moves the skeleton does not have, and emoji bodies, get a short code motion instead, so every character
-   reacts the same way whether or not it has Spine art. */
+/* A character body: its pixel picture (the 256 HD art or a drawn sprite), else its emoji.
+   act(body, move) plays the picture's pose for that move with a short code motion on top, so every character
+   reacts the same way. (The old Spine skeletons were removed on 2026-11-18: every one had HD art that won.) */
 import Phaser from 'phaser';
-import { SkinsAndAnimationBoundsProvider, type SpineGameObject } from '@esotericsoftware/spine-phaser-v4';
 import { art } from './kit';
 import { G } from '../core/data/content';
-import type { SpineDef } from '../core/data/types';
 import { pixelIdFor, pixelTexture, poseTexture, playPose, spriteCanvas, spriteScale, smoothAt, facesLeft, PIXEL, type Pose } from './pixel';
 import { icon48Canvas } from './px48-icons';
 
 export type Move = 'idle' | 'attack' | 'cast' | 'hit' | 'die';
 
-const spineFor = (id: string): SpineDef | undefined => Object.values(G().common.spines ?? {}).find(s => s.use.includes(id));
-
-function animName(sp: SpineGameObject, def: SpineDef, move: Move): string | undefined {
-  const has = (n?: string) => !!n && !!sp.skeleton.data.findAnimation(n);
-  const name = def.anims[move];
-  if (has(name)) return name;
-  if (move === 'cast' && has(def.anims.attack)) return def.anims.attack; // no spell animation: swing instead
-  if (move === 'idle') return sp.skeleton.data.animations[0]?.name; // any loop beats a frozen pose
-  return undefined;
-}
-
 /** a container holding the body, sized to about `size` px and centred on (0, 0); `id` = monster / pet / avatar id */
 export function actorBody(scene: Phaser.Scene, id: string, emoji: string, size: number, opts: { flip?: boolean } = {}): Phaser.GameObjects.Container {
   const box = scene.add.container(0, 0);
-  // the pixel-art sample (?px=1) wins over Spine and emoji
+  // the pixel picture wins over the emoji
   const px = pixelIdFor(id);
   if (px) {
     const sp = poseSprite(scene, px, size);
@@ -34,27 +20,6 @@ export function actorBody(scene: Phaser.Scene, id: string, emoji: string, size: 
     box.add(sp);
     box.setData({ pose: sp });
     return box;
-  }
-  const def = spineFor(id);
-  if (def) { // a skeleton that failed to load throws here and falls back to the emoji
-    try {
-      // measure over the idle loop, not the setup pose: setup poses often show every effect part at once
-      const bounds = new SkinsAndAnimationBoundsProvider(def.anims.idle ?? null, def.skin ? [def.skin] : undefined);
-      const sp = scene.add.spine(0, 0, 'spine:' + def.id, 'spine:' + def.id + ':atlas', bounds);
-      if (def.skin) { sp.skeleton.setSkin(def.skin); sp.skeleton.setupPose(); sp.updateSize(); }
-      const idle = animName(sp, def, 'idle');
-      if (idle) sp.animationState.setAnimation(0, idle, true);
-      const w = sp.width || size, h = sp.height || size;
-      const k = (size * def.scale) / Math.max(w, h), kx = opts.flip ? -k : k;
-      sp.setScale(kx, k);
-      // the skeleton's origin is usually at its feet; move it so the middle of its bounds sits at (0, 0)
-      sp.setPosition(-(w / 2 - sp.displayOriginX) * kx, -(h / 2 - sp.displayOriginY) * k);
-      box.add(sp);
-      box.setData({ spine: sp, def });
-      return box;
-    } catch (e) {
-      console.warn('[spine] ' + def.id + ' not shown for ' + id + ':', e);
-    }
   }
   box.add(art(scene, 0, 0, emoji, size));
   return box;
@@ -83,7 +48,7 @@ export function charArt(scene: Phaser.Scene, x: number, y: number, id: string, e
 }
 
 /** switch a pixel character (from actorBody or charArt) to a pose: 'walk' / 'idle' loop, the others play once.
-   faceLeft turns it round (sprites face right). Does nothing for emoji and Spine bodies. */
+   faceLeft turns it round (sprites face right). Does nothing for emoji bodies. */
 export function setPose(body: Phaser.GameObjects.Container | undefined, pose: Pose, faceLeft?: boolean) {
   const sp = body?.getData('pose') as Phaser.GameObjects.Sprite | undefined;
   if (!sp?.active) return;
@@ -91,22 +56,12 @@ export function setPose(body: Phaser.GameObjects.Container | undefined, pose: Po
   playPose(sp, pose);
 }
 
-export const hasSpine = (body?: Phaser.GameObjects.Container) => !!body?.getData('spine');
-
 /** play a move. `dir` = +1 when the target is to the right, −1 to the left (for the lunge) */
 export function act(scene: Phaser.Scene, body: Phaser.GameObjects.Container | undefined, move: Move, dir = 1) {
   if (!body || !body.active) return;
-  const sp = body.getData('spine') as SpineGameObject | undefined, def = body.getData('def') as SpineDef | undefined;
-  const name = sp && def ? animName(sp, def, move) : undefined;
-  if (sp && def && name && move !== 'idle') {
-    sp.animationState.setAnimation(0, name, false);
-    const idle = animName(sp, def, 'idle');
-    if (idle && move !== 'die') sp.animationState.addAnimation(0, idle, true, 0); // the fallen stay down
-    return;
-  }
   // pixel bodies: the pose frames, with the same body motion as below on top
   if (move !== 'idle' && move !== 'die') setPose(body, move as Pose);
-  // code motion for moves without an animation
+  // code motion on top of the pose
   scene.tweens.killTweensOf(body);
   const x0 = body.getData('x0') ?? body.x, y0 = body.getData('y0') ?? body.y;
   body.setData({ x0, y0 });
@@ -128,8 +83,13 @@ export function act(scene: Phaser.Scene, body: Phaser.GameObjects.Container | un
   }
 }
 
-/** an equipment picture by equipment id: its drawn 48 × 48 icon (px48-icons.ts) in the pixel look, else its emoji */
+/** an equipment picture by equipment id: the image-model icon (assets/equip, loaded in Boot), else its drawn 48 × 48
+   icon (px48-icons.ts) in the pixel look, else its emoji */
 export function equipArt(scene: Phaser.Scene, x: number, y: number, base: string, size: number) {
+  if (PIXEL && scene.textures.exists('eqhd:' + base)) {
+    const img = scene.add.image(0, 0, 'eqhd:' + base).setScale(Math.max(1, Math.round(size / 40))); // whole sizes keep the pixels even
+    return scene.add.container(x, y, [img]).setSize(size, size);
+  }
   const emoji = G().common.equipment[base]?.emoji ?? '❔', c = PIXEL ? icon48Canvas(base) : null;
   if (!c) return art(scene, x, y, emoji, size);
   const key = 'eq:' + base;

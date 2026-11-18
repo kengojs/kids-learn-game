@@ -58,12 +58,12 @@ describe('adventure level', () => {
 describe('economy and quests', () => {
   it('buys with gold or points and refuses what it cannot pay', () => {
     const s = freshSave(), rng = makeRng(2);
-    s.currencies.gold = 400; s.currencies.points = 150;
-    expect(buy(s, 'gem_1', 'points', rng).ok).toBe(true);
+    s.currencies.gold = 400; s.currencies.points = 120;
+    expect(buy(s, 'book_leaf_blade', 'points', rng).ok).toBe(true);
     expect(s.currencies.points).toBe(0);
-    expect(buy(s, 'gem_1', 'points', rng).ok).toBe(false);
-    expect(buy(s, 'gem_1', 'gold', rng).ok).toBe(true);
-    expect(s.inventory.items.gem_1).toBe(2);
+    expect(buy(s, 'book_leaf_blade', 'points', rng).ok).toBe(false);
+    expect(buy(s, 'forge_stone', 'gold', rng).ok).toBe(true);
+    expect(s.inventory.items.forge_stone).toBe(1);
     expect(buy(s, 'book_leaf_blade', 'gold', rng).ok).toBe(false); // books are points only
   });
   it('equipment needs an adventure level, not a magic rank', () => {
@@ -84,10 +84,10 @@ describe('economy and quests', () => {
     for (let i = 0; i < 60; i++) {
       const e = newEquip(s, 'hay_vest', 'white', rng);
       for (const k of ['def', 'hp', 'res_wind']) { const m = e.roll![k]; expect(m).toBeGreaterThanOrEqual(lo); expect(m).toBeLessThanOrEqual(hi); seen.add(m); }
-      expect(equipStats(e).hp).toBeCloseTo(110 * e.roll!.hp);
+      expect(equipStats(e).hp).toBeCloseTo(G().common.equipment.hay_vest.stats.hp * e.roll!.hp);
     }
     expect(seen.size).toBeGreaterThan(10);
-    expect(equipStats({ uid: 'x', base: 'hay_vest', quality: 'white', enhance: 0, affixes: [] }).hp).toBe(110);
+    expect(equipStats({ uid: 'x', base: 'hay_vest', quality: 'white', enhance: 0, affixes: [] }).hp).toBe(G().common.equipment.hay_vest.stats.hp);
   });
   it('hatched pets roll their own start and growth; story pets keep the standard', () => {
     const s = freshSave(), [glo, ghi] = cfg().petGrowthRoll, [slo, shi] = cfg().petStatRoll;
@@ -199,28 +199,25 @@ describe('forge probabilities', () => {
     expect(enhanceRate(13)).toBeCloseTo(0.18);
     expect(enhanceRate(40)).toBe(0.05);
   });
-  it('measured success rates match the shown rates; failure breaks into shards; a gem protects', () => {
-    const rng = makeRng(77);
+  it('measured success rates match the shown rates; a failure never breaks the piece', () => {
+    const rng = makeRng(77), safe = cfg().enhanceSafeLevel, drop = cfg().enhanceFailDrop;
     for (const from of [3, 6, 9]) {
       let ok = 0; const n = 4000;
       for (let i = 0; i < n; i++) {
         const s = freshSave(); s.adventure.bestLevel = 20; s.currencies.gold = 1e9; s.inventory.items.forge_stone = 99;
         const e = newEquip(s, 'wood_wand', 'white', rng); e.enhance = from; s.inventory.equipment.push(e);
-        const r = enhance(s, e.uid, null, rng);
+        const r = enhance(s, e.uid, rng);
+        expect(s.inventory.equipment.length).toBe(1);
         if (r.ok && r.result === 'success') ok++;
-        else { expect(s.inventory.equipment.length).toBe(0); expect(s.inventory.items.shard_white).toBe(1 + Math.floor(from / 3)); }
+        else expect(e.enhance).toBe(from + 1 <= safe ? from : from - drop);
       }
       expect(Math.abs(ok / n - enhanceRate(from + 1))).toBeLessThan(0.025);
     }
-    const s = freshSave(); s.adventure.bestLevel = 20; s.currencies.gold = 1e9; s.inventory.items.forge_stone = 9999; s.inventory.items.gem_4 = 999;
-    const e = newEquip(s, 'wood_wand', 'white', rng); e.enhance = 30; s.inventory.equipment.push(e);
-    for (let i = 0; i < 50; i++) enhance(s, e.uid, 'gem_4', rng);
-    expect(s.inventory.equipment.length).toBe(1); // never broke
   });
   it('locked until the forge unlock level', () => {
     const s = freshSave(); s.currencies.gold = 1e6; s.inventory.items.forge_stone = 9;
     const e = newEquip(s, 'wood_wand', 'white', makeRng(1)); s.inventory.equipment.push(e);
-    expect(enhance(s, e.uid, null, makeRng(1)).ok).toBe(false);
+    expect(enhance(s, e.uid, makeRng(1)).ok).toBe(false);
   });
   it('reroll keeps locked affixes and doubles the cost per lock', () => {
     const s = freshSave(), rng = makeRng(8); s.adventure.bestLevel = 20; s.currencies.gold = 1e6; s.inventory.items.reroll_stone = 50;
@@ -230,7 +227,7 @@ describe('forge probabilities', () => {
     expect(e.affixes[0]).toEqual(kept);
     expect(s.inventory.items.reroll_stone).toBe(48);
   });
-  it('synthesis: measured rate ≈ table; failure loses exactly one of three', () => {
+  it('synthesis: measured rate ≈ table; failure loses synthLoss of the three', () => {
     const rng = makeRng(9); let ok = 0; const n = 3000;
     for (let i = 0; i < n; i++) {
       const s = freshSave();

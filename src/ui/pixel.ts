@@ -9,6 +9,7 @@ import { MEADOW, FOX_TAIL } from './pixel-meadow';
 import { packCanvas, packIconTextures } from './packart';
 import { px48Canvas, PX48 } from './px48';
 import { CHARS_HD } from './chars-hd';
+import { EQUIP_HD } from './equip-hd';
 
 /** on by default; ?px=0 shows the old emoji / Spine bodies */
 export const PIXEL = typeof location === 'undefined' || new URLSearchParams(location.search).get('px') !== '0';
@@ -142,8 +143,10 @@ const HD_TALL = 124;
 export function loadCharArt(scene: Phaser.Scene): Promise<void> {
   if (!PIXEL) return Promise.resolve();
   for (const [id, [file]] of Object.entries(CHARS_HD)) scene.load.image('hdsrc:' + id, 'assets/chars/' + file);
+  for (const id of EQUIP_HD) scene.load.image('eqhd:' + id, 'assets/equip/' + id + '.png');
   return new Promise<void>(res => {
     scene.load.once('complete', () => {
+      for (const id of EQUIP_HD) if (scene.textures.exists('eqhd:' + id)) scene.textures.get('eqhd:' + id).setFilter(Phaser.Textures.FilterMode.NEAREST);
       for (const id of Object.keys(CHARS_HD)) {
         const k = 'hdsrc:' + id;
         if (!scene.textures.exists(k)) continue;
@@ -290,9 +293,12 @@ const ALIAS: Record<string, string> = { lulu: 'red_hood', wolf: 'faded_wolf',
 /** the sprite id for a character id (monster / pet / avatar / NPC), or '' */
 export function pixelIdFor(id: string): string {
   if (!PIXEL) return '';
+  // "avatar_02@sword": the hero holding that weapon type, when that picture exists (else the plain hero)
+  const at = id.indexOf('@');
+  if (at > 0) { const base = pixelIdFor(id.slice(0, at)), alt = base + id.slice(at); return hdCanvases.has(alt) ? alt : base; }
   if (ALIAS[id]) return ALIAS[id];
   if (id.startsWith('avatar_')) return SPRITES['hero:' + id] || PX48['hero:' + id] ? 'hero:' + id : 'hero';
-  return SPRITES[id] || PX48[id] ? id : '';
+  return SPRITES[id] || PX48[id] || hdCanvases.has(id) ? id : ''; // a character with only the picture (e.g. evolved pets) counts too
 }
 
 /** point the emoji map at the pixel textures (call once the game has a scene) */

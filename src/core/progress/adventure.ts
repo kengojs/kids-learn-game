@@ -1,13 +1,17 @@
 /* Adventure level (GDD §2.2): exp curve, level cap, rebirth and awakening, level rewards; and battle
    rewards (exp, gold, drops, first-clear rewards). None of this touches the learning track. */
 import { cfg, G, findBattle } from '../data/content';
-import type { Element, Quality, Reward, Stats } from '../data/types';
+import type { Element, Quality, Reward } from '../data/types';
 import { addItem, nextUid, regionState, type EquipInstance, type PetInstance, type SaveData } from './save';
 import type { Battle } from '../battle/battle';
 import type { Rng } from '../rng';
-import { rollAffixes } from '../forge/forge';
+import { newEquip, rollStats, dropEquip } from '../forge/forge';
+import { hasPetLine } from './evolve';
+import { rebirthPoints } from './points';
+export { newEquip, rollStats };
 import { heroStats } from '../stats/stats';
 
+const c0 = cfg;
 export function expNeed(level: number, rebirth: number) {
   const c = cfg();
   return Math.round(c.expBase * Math.pow(level, c.expPow) * Math.pow(c.rebirthExpMul, rebirth));
@@ -17,25 +21,31 @@ export function levelCap(a: SaveData['adventure']) {
   const r = a.rebirth, n = c.rebirthsBeforeAwaken;
   return c.baseCap + Math.min(r, n) * c.rebirthCapAdd + Math.max(0, r - n) * c.awakenCapAdd;
 }
-export interface LevelUp { from: number; to: number; skills: string[]; slots: number }
+/** what a level-up gave: new skills and slots (first life), milestone items and gold, and attribute points */
+export interface LevelUp { from: number; to: number; skills: string[]; slots: number; items: Record<string, number>; gold: number; points: number }
 
 /** adds exp, levels up (stops at the cap; extra exp waits), grants level rewards */
 export function gainExp(save: SaveData, exp: number): LevelUp | null {
   const a = save.adventure, from = a.level, cap = levelCap(a);
   a.exp += Math.max(0, Math.round(exp));
-  const skills: string[] = [];
+  const skills: string[] = [], items: Record<string, number> = {};
+  let gold = 0;
   while (a.level < cap && a.exp >= expNeed(a.level, a.rebirth)) {
     a.exp -= expNeed(a.level, a.rebirth);
     a.level++;
-    for (const r of G().common.levelRewards) if (r.level === a.level && a.rebirth === 0) {
-      if (r.skill && !save.skills.owned[r.skill]) { save.skills.owned[r.skill] = 1; skills.push(r.skill); autoLoad(save, r.skill); }
-      save.skills.slots = Math.max(save.skills.slots, r.slots);
+    for (const r of G().common.levelRewards) if (r.level === a.level) {
+      if (a.rebirth === 0) {
+        if (r.skill && !save.skills.owned[r.skill]) { save.skills.owned[r.skill] = 1; skills.push(r.skill); autoLoad(save, r.skill); }
+        save.skills.slots = Math.max(save.skills.slots, r.slots);
+      }
+      for (const [id, n] of Object.entries(r.items ?? {})) { addItem(id, n); items[id] = (items[id] ?? 0) + n; }
+      if (r.gold) { save.currencies.gold += r.gold; gold += r.gold; }
     }
   }
   if (a.level >= cap) a.exp = Math.min(a.exp, expNeed(a.level, a.rebirth));
   a.bestLevel = Math.max(a.bestLevel, a.level);
   if (a.level > from) a.vit = null; // a level-up fills HP and MP
-  return a.level > from ? { from, to: a.level, skills, slots: save.skills.slots } : null;
+  return a.level > from ? { from, to: a.level, skills, slots: save.skills.slots, items, gold, points: (a.level - from) * c0().pointsPerLevel } : null;
 }
 export function autoLoad(save: SaveData, skill: string) {
   const max = Math.min(cfg().loadoutMax, save.skills.slots);
@@ -56,6 +66,7 @@ export function rebirth(save: SaveData, resElement: Element) {
   if (!chk.ok) return false;
   const a = save.adventure, c = cfg();
   if (chk.awakening) a.awakened = true;
+  rebirthPoints(save); // before the level goes back to 1: it counts this life's points
   a.rebirth++;
   a.level = 1; a.exp = 0;
   for (const [k, v] of Object.entries(c.rebirthBonus)) a.bonus[k] = (a.bonus[k] ?? 0) + v;
@@ -64,16 +75,8 @@ export function rebirth(save: SaveData, resElement: Element) {
 }
 
 /* ---- rewards ---- */
-/** one multiplier per stat key, uniform in [lo, hi], kept to 2 decimals */
-export function rollStats(stats: Stats, [lo, hi]: [number, number], rng: Rng) {
-  return Object.fromEntries(Object.keys(stats).map(k => [k, Math.round((lo + rng() * (hi - lo)) * 100) / 100]));
-}
-export function newEquip(save: SaveData, base: string, quality: Quality, rng: Rng): EquipInstance {
-  const e: EquipInstance = { uid: nextUid('e'), base, quality, enhance: 0, affixes: [], roll: rollStats(G().common.equipment[base].stats, cfg().equipRoll, rng) };
-  e.affixes = rollAffixes(e, rng);
-  return e;
-}
-const QUALITY_ROLL: { q: Quality; weight: number }[] = [{ q: 'white', weight: 70 }, { q: 'green', weight: 22 }, { q: 'blue', weight: 7 }, { q: 'purple', weight: 1 }];
+/** quality weights of a dropped piece from cfg.dropQuality */
+const qualityRoll = () => Object.entries(cfg().dropQuality).map(([q, weight]) => ({ q: q as Quality, weight: weight ?? 0 }));
 
 export interface PetGain { uid: string; base: string; exp: number; full: number; from: number; to: number }
 export interface Gains {
@@ -87,13 +90,13 @@ export function expMul(gap: number) {
   const c = cfg();
   return gap <= 0 ? 1 : Math.max(c.expFloor, Math.pow(c.expDecay, gap));
 }
-/** pet levels on its own exp; it can be at most 5 levels above the hero */
+/** pet levels on its own exp; it can be at most cfg.petLevelLead levels above the hero */
 export function petGainExp(save: SaveData, uid: string, exp: number) {
   const pet = save.pets.find(p => p.uid === uid);
   if (!pet) return null;
   const from = pet.level;
   pet.exp += Math.max(0, Math.round(exp));
-  while (pet.level < save.adventure.level + 5 && pet.exp >= petNeed(pet.level)) { pet.exp -= petNeed(pet.level); pet.level++; }
+  while (pet.level < save.adventure.level + cfg().petLevelLead && pet.exp >= petNeed(pet.level)) { pet.exp -= petNeed(pet.level); pet.level++; }
   if (pet.level > from) delete pet.vit; // the pet's own level-up fills it
   return { from, to: pet.level };
 }
@@ -110,15 +113,16 @@ export function grant(save: SaveData, r: Reward, rng: Rng, into?: Gains): Gains 
 }
 /** a new pet. With `rng` (eggs, and later pets the child catches) it gets its own random starting stats and growth
    inside cfg.petStatRoll / petGrowthRoll; without (story pets and story rewards) it is the species' fixed values. */
-export function givePet(save: SaveData, id: string, level = Math.floor(save.adventure.level / 2), rng?: Rng) {
-  if (save.pets.some(p => p.base === id)) return null;
+export function givePet(save: SaveData, id: string, level = Math.floor(save.adventure.level * cfg().eggLevelRatio), rng?: Rng) {
+  if (hasPetLine(save, id)) return null; // any form of this pet's line counts
   const p: PetInstance = { uid: nextUid('p'), base: id, level: Math.max(1, level), exp: 0 };
   if (rng) { const d = G().common.pets[id], c = cfg(); p.apt = { stats: rollStats(d.stats, c.petStatRoll, rng), growth: rollStats(d.growth, c.petGrowthRoll, rng) }; }
   save.pets.push(p);
   save.activePet ??= p.uid;
   return p;
 }
-export const petNeed = (level: number) => Math.round(30 * Math.pow(level, 1.6));
+/** pet exp to the next level: petExpBase · level^petExpPow */
+export const petNeed = (level: number) => Math.round(cfg().petExpBase * Math.pow(level, cfg().petExpPow));
 
 /** everything a won battle gives: monster gold/drops, the battle's reward, first-clear reward, and exp.
    Exp is worked out separately for the hero and for every pet that went onto the field, each by its
@@ -156,8 +160,8 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng): Gains {
         if (d.item === 'gold') { g.gold += count; save.currencies.gold += count; }
         else if (d.item.startsWith('equip:')) {
           const base = d.item.slice(6), fixed = G().common.equipment[base].quality; // legendaries always drop as themselves
-          const q = fixed === 'white' ? rng.weighted(QUALITY_ROLL.map(x => ({ ...x }))).q : fixed;
-          const e = newEquip(save, base, q, rng); save.inventory.equipment.push(e); g.equip.push(e);
+          const q = fixed === 'white' ? rng.weighted(qualityRoll()).q : fixed;
+          const e = dropEquip(save, base, q, rng); save.inventory.equipment.push(e); g.equip.push(e); // with a random +N and extra affixes
         } else { addItem(d.item, count); g.items[d.item] = (g.items[d.item] ?? 0) + count; }
       }
     }

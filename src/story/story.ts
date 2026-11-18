@@ -4,7 +4,7 @@
 import { Story } from 'inkjs';
 import { G, region } from '../core/data/content';
 import type { ChapterDef } from '../core/data/types';
-import { regionState, type SaveData } from '../core/progress/save';
+import { regionState, heroAvatar, type SaveData } from '../core/progress/save';
 import { grant, givePet, type Gains } from '../core/progress/adventure';
 import type { Rng } from '../core/rng';
 
@@ -82,8 +82,8 @@ export class StoryRun {
 export function speakerInfo(regionId: string, id: string | null, save: SaveData) {
   if (!id) return null;
   if (id === 'hero') {
-    const a = G().common.avatars.find(x => x.id === save.profile?.avatar);
-    return { id: save.profile?.avatar ?? '', name: save.profile?.heroName ?? '勇者', emoji: a?.emoji ?? '🧒' };
+    const a = G().common.avatars.find(x => x.id === heroAvatar(save));
+    return { id: heroAvatar(save), name: save.profile?.heroName ?? '勇者', emoji: a?.emoji ?? '🧒' };
   }
   const n = region(regionId).npcs[id];
   return n ? { id, name: n.name, emoji: n.emoji } : { id, name: id, emoji: '❔' };
