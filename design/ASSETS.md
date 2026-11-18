@@ -79,6 +79,7 @@
 | 角色图 48 张（主角 6 个、村民、三只小猪、全部怪物和宠物） | 自己生成：本机 Codex（ChatGPT 账号）出图 + `tools/art-gen/pixelize.py` 像素化 | 自制，原创设计 | `public/assets/chars/*.png`，对照表 `src/ui/chars-hd.ts` | 村子、战斗、剧情、头像里的全部角色（替换 48×48 手绘，见 GDD「AI 出图的角色」） |
 | 装备图标 26 张（原来 18 件装备 + 新武器 8 件：木剑、苔石剑、荆棘短刀、夜风短刀、木槌、砖块锤、芦苇弓、稻草弓），2026-11-18 | 自己生成：本机 Codex 出图（以主角图为画风参考）+ `pixelize.py` 切成 48×48、24 色；脚本 `tools/art-gen/gen_items.py` | 自制，原创设计 | `public/assets/equip/<装备 id>.png`，清单 `src/ui/equip-hd.ts` | 背包、身上格子、装备卡、商店、锻造（优先于 `px48-icons.ts` 的手绘图标） |
 | 主角拿武器 24 张（6 个形象 × 剑 / 短刀 / 锤 / 弓），2026-11-18 | 自己生成：同上，以每个形象自己的图为参考，只换手里的武器 | 自制，原创设计 | `public/assets/chars/<形象>@<类型>.png`，对照表 `src/ui/chars-hd.ts` | 战斗里按主角身上武器的类型显示 |
+| 村民走路帧 28 张（村子里的 14 个村民 × 2 张迈步图），2026-11-18 | 自己生成：本机 Codex 出图（以每个村民自己的原图为参考，只改腿和手臂）+ `pixelize.py` + `export.py` 切成 128×128，头部和站立图对齐；脚本 `tools/art-gen/gen_walk.py` | 自制，原创设计（CC0 包里的走路图是 16×16 小人，和现有村民不是同一个角色） | `public/assets/chars/<村民 id>@walk1.png`、`@walk2.png`，对照表 `src/ui/chars-hd.ts`；对照总图 `production/qa/evidence/2026-11-18-npc-walk.png` | 村子里村民闲逛时的走路动画 |
 | 宠物进化形态 11 张（森语兔、雷耳兔、炎尾狐、烈焰狐、日冕狐、浪花蛙、潮音蛙、雷鸣蛙、云翼蛾、风暴蛾、月光蛾），2026-11-18 | 自己生成：本机 Codex 出图（主角图为画风参考，`tools/art-gen/gen.py` 的 CHARS）+ `pixelize.py` + `export.py` 切成 128×128 | 自制，原创设计（先查过 ASSETS 里的 CC0 包，没有合适的宠物进化图） | `public/assets/chars/<宠物 id>.png`，对照表 `src/ui/chars-hd.ts`；对照总图 `production/qa/evidence/2026-11-18-pet-evolutions.png` | 宠物页、进化选择窗、战斗 |
 | 许可说明 | Ninja Adventure | CC0 | `public/CREDITS.txt` 里注明作者和 CC0 链接（包里的 `LICENSE.txt` 全文在 `assets/vendor/ninja-adventure/`；2026-11-18 起不再另外复制到 `public/assets/na/`） | 随游戏一起发布，注明出处 |
 

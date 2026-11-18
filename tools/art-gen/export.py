@@ -23,7 +23,9 @@ def rel(scale):  # 'the same' / 'about 85% of' -> 1 / 0.85
 
 # pictures that look toward the left of the screen (the game's drawn sprites all face right; battle mirrors enemies)
 FACES_LEFT = {'huff_pup', 'huff_wolf', 'little_wolf', 'firetail_fox', 'ember_kit', 'faded_wolf', 'shadow_cub',
-              'stone_turtle', 'stick_bug', 'angry_bunny', 'angry_bee', 'volt_bunny', 'flare_fox', 'blaze_fox', 'sun_fox', 'tide_frog'}
+              'stone_turtle', 'stick_bug', 'angry_bunny', 'angry_bee', 'volt_bunny', 'flare_fox', 'blaze_fox', 'sun_fox', 'tide_frog',
+              # village NPCs whose walk frames step to the left (every one but red_hood; their standing pictures too)
+              'pipi', 'pig_hay', 'pig_twig', 'pig_brick', 'momo', 'ranger', 'chief', 'smith', 'grocer', 'grandma', 'farmer', 'mason', 'tinker'}
 
 ids = ['hero'] + list(CHARS)
 table = {}
@@ -53,6 +55,39 @@ for cid in AVATARS:
                        cwd=HERE, check=True, capture_output=True)
         os.remove(out.replace('.png', '@4x.png'))
         table[sid] = (name, 1.0, False)
+
+# hand-drawn walk frames for the village NPCs (gen_walk.py): "<sprite id>@walk1" / "@walk2", same size as that NPC.
+# pixelize.py centres each figure on its own outline, and a stride is wider than standing, so each frame is moved
+# sideways until its head (the top 35% of the figure) sits where the standing picture's head is.
+from PIL import Image
+from gen_walk import NPCS, STRIDES
+
+
+def head_x(img):
+    a = img.getchannel('A')
+    box = a.getbbox()
+    if not box: return 0
+    top = a.crop((0, box[1], img.width, box[1] + max(1, round((box[3] - box[1]) * 0.35)))).getbbox()
+    return (top[0] + top[2]) / 2 if top else (box[0] + box[2]) / 2
+
+
+for cid in NPCS:
+    still = os.path.join(DST, sprite_id(cid).replace(':', '_') + '.png')
+    for w in STRIDES:
+        raw = os.path.join(HERE, 'out', f'{cid}@{w}_raw.png')
+        if not os.path.exists(raw) or not os.path.exists(still):
+            print('missing', cid, w); continue
+        sid = sprite_id(cid) + '@' + w
+        name = sid.replace(':', '_') + '.png'
+        out = os.path.join(DST, name)
+        subprocess.run([sys.executable, 'pixelize.py', raw, out, '--size', '128', '--up', '1', '--grid', '6', '--colors', '32'],
+                       cwd=HERE, check=True, capture_output=True)
+        os.remove(out.replace('.png', '@4x.png'))
+        img = Image.open(out).convert('RGBA')
+        dx = round(head_x(Image.open(still).convert('RGBA')) - head_x(img))
+        if dx:
+            moved = Image.new('RGBA', img.size, (0, 0, 0, 0)); moved.paste(img, (dx, 0)); moved.save(out)
+        table[sid] = (name, table[cid][1] if cid in table else 1.0, cid in FACES_LEFT)
 
 # equipment icons (gen_items.py ITEMS): 48 x 48, 1x -> public/assets/equip/<id>.png and src/ui/equip-hd.ts
 from gen_items import ITEMS

@@ -213,8 +213,11 @@ const POSE_FRAMES: Record<Pose, { frames: number[]; fps: number; loop: boolean }
   hit: { frames: [9, 9, 9, 0], fps: 14, loop: false },
 };
 
-function poseSheet(src: HTMLCanvasElement): HTMLCanvasElement {
+/** the strip of pose frames for a sprite. `walk` = two hand-drawn stride pictures (art-gen/gen_walk.py, the same size
+   as `src`); when given they are frames 2 and 3 instead of the shifted-pixel steps */
+function poseSheet(src: HTMLCanvasElement, walk?: [HTMLCanvasElement, HTMLCanvasElement]): HTMLCanvasElement {
   const w = src.width, h = src.height, sd = src.getContext('2d')!.getImageData(0, 0, w, h).data;
+  const wd = walk && walk.every(c => c.width === w && c.height === h) ? walk.map(c => c.getContext('2d')!.getImageData(0, 0, w, h).data) : null;
   let top = h, bottom = -1, left = w, right = -1;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (sd[(y * w + x) * 4 + 3]) { top = Math.min(top, y); bottom = Math.max(bottom, y); left = Math.min(left, x); right = Math.max(right, x); }
   const tall = bottom - top + 1, hip = top + Math.round(tall * 0.62), mid = top + Math.round(tall * 0.35);
@@ -235,12 +238,14 @@ function poseSheet(src: HTMLCanvasElement): HTMLCanvasElement {
   const FW = w + PAD_X * 2, FH = h + PAD_Y * 2, out = document.createElement('canvas');
   out.width = FW * maps.length; out.height = FH;
   const ctx = out.getContext('2d')!, img = ctx.createImageData(out.width, FH), d = img.data;
-  maps.forEach((m, i) => {
+  maps.forEach((m0, i) => {
+    const drawn = wd && (i === 2 || i === 3) ? wd[i - 2] : null; // a hand-drawn stride: copied as it is
+    const m: Map = drawn ? maps[0] : m0, px = drawn ?? sd;
     for (let fy = 0; fy < FH; fy++) for (let fx = 0; fx < FW; fx++) {
       const [sx, sy] = m(fx - PAD_X, fy - PAD_Y);
       if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue;
       const s = (sy * w + sx) * 4, o = (fy * out.width + i * FW + fx) * 4;
-      d[o] = sd[s]; d[o + 1] = sd[s + 1]; d[o + 2] = sd[s + 2]; d[o + 3] = sd[s + 3];
+      d[o] = px[s]; d[o + 1] = px[s + 1]; d[o + 2] = px[s + 2]; d[o + 3] = px[s + 3];
     }
   });
   // the casting star, in front of the raised body
@@ -267,7 +272,8 @@ export function poseTexture(scene: Phaser.Scene, id: string, smooth = false): st
   if (scene.textures.exists(key)) return key;
   const c = spriteCanvas(id);
   if (!c) return '';
-  const sheet = poseSheet(c), FW = c.width + PAD_X * 2, FH = c.height + PAD_Y * 2;
+  const w1 = hdCanvases.get(id + '@walk1'), w2 = hdCanvases.get(id + '@walk2');
+  const sheet = poseSheet(c, w1 && w2 ? [w1, w2] : undefined), FW = c.width + PAD_X * 2, FH = c.height + PAD_Y * 2;
   const tex = scene.textures.addCanvas(key, sheet)!;
   for (let i = 0; i * FW < sheet.width; i++) tex.add(i, 0, i * FW, 0, FW, FH);
   tex.setFilter(smooth ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST);

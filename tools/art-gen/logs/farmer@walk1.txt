@@ -1,0 +1,33 @@
+Reading prompt from stdin...
+OpenAI Codex v0.169.0
+--------
+workdir: C:\Users\admin\Documents\ChatGPT\kids-game-learn\tools\art-gen
+model: gpt-6-luna
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: low
+reasoning summaries: none
+session id: 01a1ed20-8a71-7c11-a3e0-9e739e945d78
+--------
+user
+Use your image generation tool to create ONE image. You do not need to save or copy it anywhere; just generate it once and reply 'done'.
+
+The attached picture is a character from a cosy kids' fantasy RPG. Draw THE SAME CHARACTER again as one frame of a
+walking animation: identical in every way (same face, hair, clothes, held items, colours, size, pixel size, outline and
+shading, facing the same direction at the same angle, same framing and same position in the picture), EXCEPT the pose:
+mid-stride, walking: the leg nearer the viewer steps forward and the other leg is back, the arms swing the opposite way to the legs (keep anything held in the hands).
+- the head and body stay at the same height and place as in the reference; only legs, feet and arms change;
+- do NOT mirror or flip the picture: the face looks the same way as in the reference, and every held item stays in
+  the same hand on the same side of the picture;
+- crisp square pixels on a strict grid, no anti-aliasing, no blur, no text, no motion lines, no ground shadow;
+- background: one flat solid pure green colour (#00FF00) filling the whole image;
+- original design.
+
+codex
+I’m using the image generation tool to make a single walking-frame variation of the attached farmer.
+codex
+done
+tokens used
+6,015
+done

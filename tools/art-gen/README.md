@@ -56,3 +56,14 @@ python export.py                # 角色、主角拿武器的图，和 48×48 �
 - 图标：`ITEMS` 里每件装备一句描述，以主角图为画风参考，绿色背景、单个物品、武器斜放；导出到 `public/assets/equip/<id>.png`（48×48，24 色），清单写进 `src/ui/equip-hd.ts`。
 - 主角拿武器：以每个形象自己的原图为参考，只把星星法杖换成别的武器；导出成 `public/assets/chars/<形象>@<类型>.png`，`chars-hd.ts` 里的 id 是 `hero@sword` 这样。
 - 新装备：在 `ITEMS` 加一行，`python gen_items.py item:<id>`，再 `python export.py`。
+
+## 6. 村民走路帧（2026-11-18）
+
+```bash
+python gen_walk.py --jobs 4     # 村子里 14 个村民 × 2 张迈步图（已有的跳过；也可以只写 id，如 red_hood 或 red_hood@walk1）
+python export.py                # 导出成 public/assets/chars/<id>@walk1.png / @walk2.png
+```
+
+- 参考图是每个村民自己的原图，只让腿和手臂换成迈步的样子，脸、衣服、拿的东西、大小和站位都不变。
+- `export.py` 把每张迈步图左右挪动，让头（身体最上面 35%）和站立图对齐，走路时头不晃。
+- 游戏里走路动画按「walk1 → 站 → walk2 → 站」播放；新村民在 `gen_walk.py` 的 `NPCS` 加上它的图 id。

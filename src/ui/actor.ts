@@ -28,7 +28,7 @@ export function actorBody(scene: Phaser.Scene, id: string, emoji: string, size: 
 /** a pixel character as a sprite playing its idle loop (from a random point, so a crowd does not breathe in step) */
 function poseSprite(scene: Phaser.Scene, px: string, size: number) {
   const k = spriteScale(px, size, spriteCanvas(px)!.height); // drawn sprites: whole numbers keep every pixel the same size
-  const sp = scene.add.sprite(0, 0, poseTexture(scene, px, smoothAt(k)), 0).setScale(k);
+  const sp = scene.add.sprite(0, 0, poseTexture(scene, px, smoothAt(k)), 0).setScale(k).setData('px', px);
   playPose(sp, 'idle');
   sp.anims.setProgress(Math.random());
   return sp;
@@ -48,11 +48,13 @@ export function charArt(scene: Phaser.Scene, x: number, y: number, id: string, e
 }
 
 /** switch a pixel character (from actorBody or charArt) to a pose: 'walk' / 'idle' loop, the others play once.
-   faceLeft turns it round (sprites face right). Does nothing for emoji bodies. */
+   faceLeft = which way it should look: true left, false right (whichever way its picture was drawn). Does nothing
+   for emoji bodies. */
 export function setPose(body: Phaser.GameObjects.Container | undefined, pose: Pose, faceLeft?: boolean) {
   const sp = body?.getData('pose') as Phaser.GameObjects.Sprite | undefined;
   if (!sp?.active) return;
-  if (faceLeft !== undefined) sp.setScale(faceLeft ? -Math.abs(sp.scaleX) : Math.abs(sp.scaleX), sp.scaleY);
+  // a picture that already looks left (facesLeft) is mirrored to look right, so it walks face first both ways
+  if (faceLeft !== undefined) sp.setScale(faceLeft !== facesLeft(sp.getData('px') ?? '') ? -Math.abs(sp.scaleX) : Math.abs(sp.scaleX), sp.scaleY);
   playPose(sp, pose);
 }
 
