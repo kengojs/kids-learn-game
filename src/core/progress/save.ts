@@ -19,7 +19,9 @@ export interface ItemState {
 }
 export interface EquipInstance { uid: string; base: string; quality: Quality; enhance: number; affixes: { attr: string; value: number; locked: boolean }[];
   /** this piece's own multiplier on each base stat (cfg.equipRoll), set when it is made; missing = ×1 (older saves) */
-  roll?: Record<string, number> }
+  roll?: Record<string, number>;
+  /** bought in a shop: the standard piece, base stats exactly ×1 (never rolled) */
+  shop?: boolean }
 /** apt = this pet's own multipliers on the species' starting stats and growth (cfg.petStatRoll / petGrowthRoll); story pets have none (×1) */
 export interface PetInstance { uid: string; base: string; level: number; exp: number; apt?: { stats: Record<string, number>; growth: Record<string, number> }; /** HP/MP left after the last battle; missing = full */ vit?: { hp: number; mp: number };
   /** attribute points spent, by stat (cfg.pointStats); missing = none */ alloc?: Record<string, number> }

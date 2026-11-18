@@ -108,6 +108,6 @@ describe('HP and MP between battles', () => {
     const s = setup(cfg().blessLevel); s.inventory.items.potion_m = 1;
     s.adventure.vit = { hp: 1, mp: 0 };
     expect(useItem(s, 'potion_m').ok).toBe(true);
-    expect(heroNow(s).hp).toBe(Math.min(heroMax(s).hp, 1 + Math.round(heroMax(s).hp * 0.75)));
+    expect(heroNow(s).hp).toBe(Math.min(heroMax(s).hp, 1 + Math.round(heroMax(s).hp * (G().common.items.potion_m.value.heal as number))));
   });
 });

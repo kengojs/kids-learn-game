@@ -21,7 +21,7 @@ import { cfg, G, findBattle, findMonster } from '../data/content';
 import type { BattleDef, Element, Intent, MonsterDef, SkillDef, Stats, WeaponType } from '../data/types';
 import { counter, heroStats, petInstStats, weaponType } from '../stats/stats';
 import { heroAvatar, type SaveData } from '../progress/save';
-import { heroNow, petMaxMp, petNow } from '../progress/vitals';
+import { heroNow, petMaxMp, petNow, potionOf } from '../progress/vitals';
 import type { Rng } from '../rng';
 
 export interface Unit {
@@ -49,6 +49,7 @@ export type BEvent =
   | { k: 'hit'; from: string; to: string; amount: number; crit: boolean; combo: number; counter: number; pierce: boolean; absorbed: number; element: Element; skill: string }
   | { k: 'fizzle'; who: string; skill: string; item?: string } | { k: 'shield'; to: string; amount: number } | { k: 'heal'; to: string; amount: number; why?: 'lifesteal' }
   | { k: 'mp'; to: string; amount: number }
+  | { k: 'cure'; to: string } | { k: 'revive'; to: string; amount: number }
   | { k: 'status'; to: string; what: 'stun' | 'burn' | 'atkDown' | 'defend' | 'charge' | 'howl'; turns?: number }
   | { k: 'stunned'; who: string } | { k: 'burn'; to: string; amount: number } | { k: 'counter'; who: string }
   | { k: 'die'; who: string } | { k: 'summon'; who: string; by: string } | { k: 'phase'; who: string } | { k: 'wave'; n: number }
@@ -135,6 +136,8 @@ export const heroOf = (b: Battle, owner = ME) => b.allies.find(u => u.key === pa
 export const petOf = (b: Battle, owner = ME) => { const p = partyOf(b, owner); return p.pet ? b.allies.find(u => u.key === p.pet) : undefined; };
 /** pets that could be summoned now */
 export const bench = (b: Battle, owner = ME) => { const p = partyOf(b, owner); return p.bag.map(uid => p.pets[uid]).filter(u => u.alive && u.key !== p.pet); };
+/** this party's pets that fell this battle (the one on the field and any on the bench): what a 复苏铃 can wake */
+export const faintedPets = (b: Battle, owner = ME) => { const p = partyOf(b, owner); return p.bag.map(uid => p.pets[uid]).filter(u => !u.alive); };
 export const summonsLeft = (b: Battle, owner = ME) => Math.max(0, C().summonMax - partyOf(b, owner).summons);
 export const canSummon = (b: Battle, owner = ME) => summonsLeft(b, owner) > 0 && bench(b, owner).length > 0;
 /** a weapon skill needs the matching weapon in hand; magic skills ('' weapon) work with any */
@@ -366,12 +369,23 @@ function allyAct(b: Battle, u: Unit, cmd: Command | undefined, correct: boolean,
       const it = G().common.items[cmd.item];
       if (!it || !(p.items[cmd.item] > 0)) return [];
       if (!correct) { ev.push({ k: 'fizzle', who: u.key, skill: '', item: cmd.item }); break; }
-      const t = allyTarget(b, u, cmd.target);
+      const v = potionOf(cmd.item);
+      // 复苏铃: only on a pet of this party that fell (on the field or on the bench); with none it is not used up
+      const t = v.revive ? faintedPets(b, u.owner).find(x => x.key === cmd.target) ?? faintedPets(b, u.owner)[0] : allyTarget(b, u, cmd.target);
+      if (!t) break;
       p.items[cmd.item]--;
       ev.push({ k: 'item', item: cmd.item, to: t.key });
-      const v = it.value as { heal?: number; mp?: number };
+      if (v.revive) {
+        t.alive = true; t.hp = Math.max(1, Math.round(t.maxHp * v.revive));
+        ev.push({ k: 'revive', to: t.key, amount: t.hp });
+      }
+      if (v.cure) {
+        t.stun = 0; t.burn = 0; t.burnTurns = 0; t.atkDown = 0; t.atkDownTurns = 0;
+        ev.push({ k: 'cure', to: t.key });
+      }
       if (v.heal) { const amt = Math.min(t.maxHp - t.hp, Math.round(t.maxHp * v.heal)); t.hp += amt; ev.push({ k: 'heal', to: t.key, amount: amt }); }
-      if (v.mp) { const m = t.maxMp ? t : heroOf(b, u.owner); const amt = Math.min(m.maxMp - m.mp, v.mp); m.mp += amt; ev.push({ k: 'mp', to: m.key, amount: amt }); }
+      // mp = a share of max MP; a unit with no MP pool passes it to the hero
+      if (v.mp) { const m = t.maxMp ? t : heroOf(b, u.owner); const amt = Math.min(m.maxMp - m.mp, Math.round(m.maxMp * v.mp)); m.mp += amt; ev.push({ k: 'mp', to: m.key, amount: amt }); }
       break;
     }
     case 'summon': ev.push(...summon(b, p, cmd.pet, u.key, rng)); break;

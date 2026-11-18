@@ -62,8 +62,8 @@ describe('economy and quests', () => {
     expect(buy(s, 'book_leaf_blade', 'points', rng).ok).toBe(true);
     expect(s.currencies.points).toBe(0);
     expect(buy(s, 'book_leaf_blade', 'points', rng).ok).toBe(false);
-    expect(buy(s, 'forge_stone', 'gold', rng).ok).toBe(true);
-    expect(s.inventory.items.forge_stone).toBe(1);
+    expect(buy(s, 'potion_s', 'gold', rng).ok).toBe(true);
+    expect(s.inventory.items.potion_s).toBe(1);
     expect(buy(s, 'book_leaf_blade', 'gold', rng).ok).toBe(false); // books are points only
   });
   it('equipment needs an adventure level, not a magic rank', () => {

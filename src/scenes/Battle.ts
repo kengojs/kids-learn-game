@@ -15,14 +15,14 @@ import { askQuestion } from '../ui/question';
 import { enter, go, toast, dialog, WEAPON_ZH } from './common';
 import {
   createBattle, expectedDamage, streakMul, beginRound, runRound, canUse, weaponOk, petSkillReady, intentText, intentEmoji, intentAims, unit, heroOf, petOf, partyOf, bench,
-  canSummon, summonsLeft, needsQuestion, living, livingAllies, type Battle, type BEvent, type Unit, type Command, type Commands,
+  canSummon, summonsLeft, faintedPets, needsQuestion, living, livingAllies, type Battle, type BEvent, type Unit, type Command, type Commands,
 } from '../core/battle/battle';
 import { nextQuestion } from '../core/learn/engine';
 import { G, cfg, findMonster } from '../core/data/content';
 import type { SkillDef, WeaponType } from '../core/data/types';
 import { S, commit, heroAvatar } from '../core/progress/save';
 import { battleRewards } from '../core/progress/adventure';
-import { afterBattle } from '../core/progress/vitals';
+import { afterBattle, potionOf } from '../core/progress/vitals';
 import { recordAnswer } from './learning';
 import { recordBattle } from '../core/progress/quests';
 import { storyBattleWon } from '../story/story';
@@ -59,7 +59,7 @@ export class BattleScene extends Phaser.Scene {
   private lastItem?: string;
   private busy = false;
   private cmds: Commands = {};
-  private step: 'hero' | 'pet' | 'wait' = 'wait';
+  private step: 'hero' | 'potion' | 'pet' | 'wait' = 'wait';
 
   create(d: { battle: string }) {
     const field = PIXEL ? tileFieldTexture(this, battleKind(d.battle, lookOf(region(S().currentRegion).themeTags)), 'battle') : '';
@@ -147,7 +147,7 @@ export class BattleScene extends Phaser.Scene {
       c.setSize(190, 250).setInteractive({ useHandCursor: true }).on('pointerup', () => {
         if (!e.alive) return;
         this.target = e.key; sfx.tap(); this.refresh();
-        if (this.step === 'hero') this.heroPanel(); else if (this.step === 'pet') this.petPanel();
+        if (this.step === 'hero') this.heroPanel(); else if (this.step === 'potion') this.potionPanel(); else if (this.step === 'pet') this.petPanel();
       });
       this.enemyLayer.add(c);
       this.views[e.key] = { c, body, hp, hpText, ring };
@@ -262,19 +262,44 @@ export class BattleScene extends Phaser.Scene {
         on: () => void this.pickHero(s.target === 'ally' ? 'ally' : 'enemy', t => ({ kind: 'skill', skill: s.id, target: t })) };
     });
     this.grid(items);
-    // bottom row: potions, summon
-    let x = 170;
-    for (const [id, n] of Object.entries(party.items).filter(([, n]) => n > 0)) {
-      const it = G().common.items[id];
-      const v = it.value as { heal?: number; mp?: number };
-      const plus = v.heal ? ` +${Math.round(h.maxHp * v.heal)}❤️` : v.mp ? ` +${v.mp}🔷` : '';
-      P.add(new Button(this, x, PANEL.top + PANEL.h - 56, { label: `${it.emoji} ${it.name}×${n}${plus}`, kind: 'alt', w: 220, h: 46, size: 16, onClick: () => { if (!this.busy) void this.pickHero('ally', t => ({ kind: 'item', item: id, target: t })); } }));
-      x += 235;
-    }
+    // bottom row: potions (their own page, so any number of kinds fit), summon
+    const kinds = Object.entries(party.items).filter(([, n]) => n > 0);
+    if (kinds.length) P.add(new Button(this, 170, PANEL.top + PANEL.h - 56, { label: `🧪 药水（${kinds.reduce((a, [, n]) => a + n, 0)} 瓶）`, kind: 'alt', w: 240, h: 46, size: 17, onClick: () => { if (!this.busy) this.potionPanel(); } }));
+    else P.add(text(this, 170, PANEL.top + PANEL.h - 56, '没有药水了', 16, { color: C.muted }));
     const pet = petOf(b);
     if ((!pet || !pet.alive) && canSummon(b)) {
       P.add(new Button(this, W - 190, PANEL.top + PANEL.h - 56, { label: `🐾 召唤宠物（剩 ${summonsLeft(b)} 次）`, kind: 'go', w: 300, h: 46, size: 17, onClick: () => { if (!this.busy) void this.pickSummon(k => { this.cmds[h.key] = k; this.toPet(); }); } }));
-    } else if (x === 170) P.add(text(this, 200, PANEL.top + PANEL.h - 56, '没有药水了', 16, { color: C.muted }));
+    }
+  }
+  /** ① the hero's potion page: every potion in the bag, what it would do now, then whom to give it to */
+  private potionPanel() {
+    this.step = 'potion';
+    const b = this.b, h = heroOf(b), party = partyOf(b);
+    const P = this.frame(`① ${h.name} 喝哪瓶药？（要先答对一道题；答错药水留在包里）`);
+    const fainted = faintedPets(b);
+    const items = Object.entries(party.items).filter(([, n]) => n > 0).map(([id, n]) => {
+      const it = G().common.items[id], v = potionOf(id);
+      const bits = [v.revive ? `叫醒宠物 ${Math.round(v.revive * 100)}% 体力` : '', v.cure ? '解除点燃、眩晕、攻击降低' : '',
+        v.heal ? (v.heal >= 1 ? '体力回满' : `+${Math.round(h.maxHp * v.heal)}❤️`) : '', v.mp ? (v.mp >= 1 ? '魔力回满' : `+${Math.round(h.maxMp * v.mp)}🔷`) : ''].filter(Boolean);
+      const ok = !v.revive || fainted.length > 0;
+      return { label: `${it.emoji} ${it.name}×${n}`, sub: ok ? bits.join(' · ') : '没有累倒的宠物', ok,
+        on: () => v.revive ? void this.pickFainted(t => ({ kind: 'item', item: id, target: t })) : void this.pickHero('ally', t => ({ kind: 'item', item: id, target: t })) };
+    });
+    this.grid(items);
+    P.add(new Button(this, 170, PANEL.top + PANEL.h - 56, { label: '← 回到技能', kind: 'ghost', w: 200, h: 46, size: 17, onClick: () => { if (!this.busy) this.heroPanel(); } }));
+  }
+  /** whom a 复苏铃 wakes: asks only when more than one pet has fallen */
+  private async pickFainted(make: (target?: string) => Command) {
+    const list = faintedPets(this.b);
+    let target = list[0]?.key;
+    if (list.length > 1) {
+      const i = await dialog(this, '叫醒谁？', [...list.map(p => `${p.emoji} ${p.name}`), '取消'], { w: 960 });
+      if (i >= list.length) return;
+      target = list[i].key;
+    }
+    this.cmds[heroOf(this.b).key] = make(target);
+    sfx.tap();
+    this.toPet();
   }
   private async pickHero(kind: 'ally' | 'enemy', make: (target?: string) => Command) {
     let target: string | undefined = this.target;
@@ -327,7 +352,7 @@ export class BattleScene extends Phaser.Scene {
     if (hc) P.add(text(this, W / 2 + 60, PANEL.top + PANEL.h - 56, `勇者：${this.cmdText(hc)}`, 17, { color: C.muted, weight: 800 }));
   }
   private cmdText(c: Command) {
-    const b = this.b, t = 'target' in c && c.target ? unit(b, c.target) : undefined, on = t ? ` → ${t.emoji}` : '';
+    const b = this.b, t = 'target' in c && c.target ? unit(b, c.target) ?? Object.values(partyOf(b).pets).find(p => p.key === c.target) : undefined, on = t ? ` → ${t.emoji}` : '';
     if (c.kind === 'skill') { const s = partyOf(b).skills.find(x => x.id === c.skill); return `${s?.emoji ?? ''} ${s?.name ?? ''}${on}`; }
     if (c.kind === 'item') { const it = G().common.items[c.item]; return `${it.emoji} ${it.name}${on}`; }
     if (c.kind === 'summon') { const p = partyOf(b).pets[c.pet]; return `召唤 ${p.emoji} ${p.name}`; }
@@ -405,6 +430,15 @@ export class BattleScene extends Phaser.Scene {
         case 'heal': { if (e.to in this.shown) this.shown[e.to] += e.amount; const p = posOf(e.to); floatText(this, p.x, p.y, `${e.why === 'lifesteal' ? '吸血 ' : ''}+${e.amount}`, C.leaf); if (!e.why) sfx.heal(); ms = e.why ? 250 : 380; break; }
         case 'mp': ms = 0; break;
         case 'item': sfx.heal(); break;
+        case 'cure': { const p = posOf(e.to); floatText(this, p.x, p.y - 40, '🍵 清醒了', C.leaf); sfx.heal(); ms = 300; break; }
+        case 'revive': {
+          sfx.heal();
+          const u = Object.values(partyOf(this.b).pets).find(x => x.key === e.to), onField = partyOf(this.b).pet === e.to;
+          // the pet on the field stands up again (drawn fresh); one on the bench can now be summoned
+          if (onField) { delete this.shown[e.to]; this.drawAllies(); const p = posOf(e.to); floatText(this, p.x, p.y - 40, `🔔 醒过来了 +${e.amount}`, C.leaf); }
+          toast(this, `${u?.emoji ?? ''} ${u?.name ?? '宠物'} 醒过来了！${onField ? '' : '可以召唤它上场'}`, 'ok');
+          ms = 420; break;
+        }
         case 'counter': { const p = posOf(e.who); floatText(this, p.x, p.y - 60, '↩️ 反击！', C.dust); ms = 200; break; }
         case 'status': {
           const p = posOf(e.to);

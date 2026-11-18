@@ -108,7 +108,7 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   const grade = rollGrade(Object.keys(def.stats).map(k => e.roll?.[k] ?? 1));
   const [lo, hi] = cfg().equipRoll;
   // (the sell price is on the 卖 button next to the card, so it is only written here when asked for)
-  const foot = [`品相：${e.roll ? grade : '标准'}（基础属性 ${Math.round(lo * 100)}–${Math.round(hi * 100)}% 浮动）`, e.enhance ? `强化 +${e.enhance}` : '', opts.price ? `卖 🪙${opts.price}` : ''].filter(Boolean).join('　');
+  const foot = [e.shop ? '品相：标准（商店款：基础属性 100%，不浮动）' : `品相：${e.roll ? grade : '标准'}（基础属性 ${Math.round(lo * 100)}–${Math.round(hi * 100)}% 浮动）`, e.enhance ? `强化 +${e.enhance}` : '', opts.price ? `卖 🪙${opts.price}` : ''].filter(Boolean).join('　');
   const ft = text(scene, L, y + 4, foot, 14, { color: C.muted, align: 'left', wrap: w - 44 }).setOrigin(0, 0);
   box.add(ft);
   y += ft.height + 10;

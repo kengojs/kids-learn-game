@@ -7,7 +7,7 @@ import { baseSlot, SLOTS } from '../stats/stats';
 import { equipLevel, givePet, newEquip } from './adventure';
 import { makeRng } from '../rng';
 import { gateMet, rankIdx } from '../learn/engine';
-import { drinkOutside } from './vitals';
+import { battleOnly, drinkOutside } from './vitals';
 import { hasPetLine } from './evolve';
 import type { Rng } from '../rng';
 
@@ -17,12 +17,19 @@ export function priceOf(entry: string): { gold: number; points: number } {
   const it = G().common.items[entry];
   return { gold: it.price, points: it.points };
 }
+/** buy `n` of a shop entry (gear always one at a time). Shop gear is the plain white piece at exactly the table's
+   numbers: no roll, no affixes, marked `shop` (GDD §7.4). */
 export function buy(save: SaveData, entry: string, cur: Currency, rng: Rng, n = 1) {
+  if (entry.startsWith('equip:')) n = 1;
   const p = priceOf(entry), cost = p[cur] * n;
   if (!p[cur]) return { ok: false as const, why: cur === 'gold' ? '这个不能用金币买' : '这个不能用学识积分买' };
   if (save.currencies[cur] < cost) return { ok: false as const, why: cur === 'gold' ? '金币不够' : '学识积分不够' };
   save.currencies[cur] -= cost;
-  if (entry.startsWith('equip:')) { const e = newEquip(save, entry.slice(6), 'white', rng); save.inventory.equipment.push(e); return { ok: true as const, equip: e }; }
+  if (entry.startsWith('equip:')) {
+    const e = newEquip(save, entry.slice(6), 'white', rng);
+    delete e.roll; e.affixes = []; e.shop = true;
+    save.inventory.equipment.push(e); return { ok: true as const, equip: e };
+  }
   addItem(entry, n);
   return { ok: true as const };
 }
@@ -80,6 +87,7 @@ export function useItem(save: SaveData, id: string, rng: Rng = makeRng(Date.now(
     addItem(id, -1); givePet(save, pet.id, undefined, rng); // a hatched pet gets its own random aptitude
     return { ok: true, why: `${pet.name} 孵出来了！` };
   }
+  if (it.kind === 'potion' && battleOnly(id)) return { ok: false, why: '这个只能在战斗里用' };
   if (it.kind === 'potion' || it.kind === 'refill') { addItem(id, -1); return { ok: true, why: drinkOutside(save, id) }; }
   return { ok: false, why: '这个物品不能直接用' };
 }

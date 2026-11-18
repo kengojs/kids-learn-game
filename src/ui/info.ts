@@ -65,9 +65,12 @@ export function heroSkillText(save: SaveData, s: SkillDef, level = save.skills.o
 export function itemText(save: SaveData, it: ItemDef, count?: number) {
   const st = heroStats(save), v = it.value as Record<string, number | string>, lines: string[] = [];
   if (count !== undefined) lines.push(`拥有 ${count} 个`);
-  if (typeof v.heal === 'number') lines.push(`回复 ${pct(v.heal)} 体力 ≈ ${Math.round(st.hp * v.heal)} 点（按你现在的最大体力 ${Math.round(st.hp)}）`);
-  if (typeof v.mp === 'number') lines.push(`回复 ${v.mp} 魔力（你的最大魔力 ${Math.round(st.mp)}）`);
-  if (it.kind === 'potion') lines.push('战斗中使用，不用答题；可以给自己或宠物用');
+  if (typeof v.heal === 'number') lines.push(v.heal >= 1 ? `体力回满（你现在的最大体力 ${Math.round(st.hp)}）` : `回复 ${pct(v.heal)} 体力 ≈ ${Math.round(st.hp * v.heal)} 点（按你现在的最大体力 ${Math.round(st.hp)}）`);
+  if (typeof v.mp === 'number') lines.push(v.mp >= 1 ? `魔力回满（你现在的最大魔力 ${Math.round(st.mp)}）` : `回复 ${pct(v.mp)} 魔力 ≈ ${Math.round(st.mp * v.mp)} 点（按你现在的最大魔力 ${Math.round(st.mp)}）`);
+  if (v.cure) lines.push('解除点燃、眩晕、攻击降低');
+  if (typeof v.pool === 'number') lines.push(`喝下后存起 ${v.pool} 点恢复力：每场战斗结束，自动给勇者、再给宠物补满体力和魔力（体力、魔力共用这 ${v.pool} 点），用完为止；可以叠加喝`);
+  if (typeof v.revive === 'number') lines.push(`叫醒一只累倒的宠物，带着 ${pct(v.revive)} 体力回来`);
+  if (it.kind === 'potion') lines.push(v.cure || v.revive ? '只能在战斗里用，要先答对一道题；可以给自己或宠物用' : '战斗里喝要先答对一道题（答错药水留在包里）；可以给自己或宠物用');
   if (typeof v.protectTo === 'number') lines.push(v.protectTo >= 9999 ? '强化任何等级失败时，装备都不会碎' : `强化到 +${v.protectTo} 以内失败时，装备不会碎`);
   if (typeof v.skill === 'string') { const s = G().common.skills[v.skill]; if (s) lines.push(`学会技能「${s.emoji}${s.name}」：`, heroSkillText(save, s, 1)); }
   if (typeof v.pet === 'string') { const p = G().common.pets[v.pet]; if (p) lines.push(`孵出宠物「${p.emoji}${p.name}」${p.require ? '：' + gateText(p.require) : ''}`); }

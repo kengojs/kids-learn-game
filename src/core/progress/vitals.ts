@@ -68,13 +68,21 @@ export function vitLine(save: SaveData) {
   return `❤️ ${n.hp}/${m.hp}　🔷 ${n.mp}/${m.mp}　${tail}`;
 }
 
+/** what a potion does (items `value{}`, GDD §6.4): heal / mp = the share of max HP / MP it gives back, cure = clears
+   点燃、眩晕、攻击降低, revive = a fainted pet wakes with this share of its HP, pool = the 回春葫芦's store */
+export interface PotionEffect { heal?: number; mp?: number; cure?: number; revive?: number; pool?: number }
+/** the effect of item `id` (empty for anything that is not a potion) */
+export const potionOf = (id: string): PotionEffect => (G().common.items[id]?.value ?? {}) as PotionEffect;
+/** a cure or a revive only does something in a battle, so the bag will not use it */
+export const battleOnly = (id: string) => { const v = potionOf(id); return !!(v.cure || v.revive); };
+
 /** a potion drunk from the bag: heals the hero and the active pet */
 export function drinkOutside(save: SaveData, id: string) {
-  const v = G().common.items[id].value as { heal?: number; mp?: number; pool?: number };
+  const v = potionOf(id);
   if (v.pool) { save.adventure.pool += v.pool; return `恢复力 +${v.pool}（现在共 ${save.adventure.pool}）`; }
   const pet = save.pets.find(p => p.uid === save.activePet);
-  const heal = (now: Vit, max: Vit): Vit => ({ hp: Math.min(max.hp, now.hp + Math.round(max.hp * (v.heal ?? 0))), mp: Math.min(max.mp, now.mp + (v.mp ?? 0)) });
+  const heal = (now: Vit, max: Vit): Vit => ({ hp: Math.min(max.hp, now.hp + Math.round(max.hp * (v.heal ?? 0))), mp: Math.min(max.mp, now.mp + Math.round(max.mp * (v.mp ?? 0))) });
   save.adventure.vit = heal(heroNow(save), heroMax(save));
   if (pet) pet.vit = heal(petNow(pet), petMax(pet));
-  return v.heal ? '体力回复了' : '魔力回复了';
+  return v.heal && v.mp ? '体力和魔力都回复了' : v.heal ? '体力回复了' : '魔力回复了';
 }
