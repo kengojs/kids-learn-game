@@ -26,6 +26,7 @@ import { afterBattle, potionOf } from '../core/progress/vitals';
 import { recordAnswer } from './learning';
 import { recordBattle } from '../core/progress/quests';
 import { storyBattleWon } from '../story/story';
+import { dungeonBattle, dungeonWin, type DungeonRun } from '../core/progress/dungeon';
 import { day, now, rng } from '../app';
 import { music, sfx } from '../core/audio';
 import { weakTo } from '../core/stats/stats';
@@ -62,14 +63,20 @@ export class BattleScene extends Phaser.Scene {
   private cmds: Commands = {};
   private step: 'hero' | 'potion' | 'pet' | 'petPotion' | 'wait' = 'wait';
 
-  create(d: { battle: string }) {
-    const painted = PIXEL ? hdBg(this, S().currentRegion + '_battle') : ''; // the painted field (hdart.ts) first
-    const field = painted || !PIXEL ? '' : tileFieldTexture(this, battleKind(d.battle, lookOf(region(S().currentRegion).themeTags)), 'battle');
+  /** run: a 地宫 fight (GDD §5.8) — the line-up comes from the floor, and the end screen offers the next fight */
+  private run?: DungeonRun;
+  create(d: { battle?: string; run?: DungeonRun }) {
+    this.run = d.run;
+    const ddef = d.run ? dungeonBattle(d.run, rng) : null, battleId = ddef?.id ?? d.battle!;
+    // the dungeon is the boss den's dark tiles; elsewhere the painted field (hdart.ts) first
+    const painted = PIXEL && !ddef ? hdBg(this, S().currentRegion + '_battle') : '';
+    const field = painted || !PIXEL ? '' : tileFieldTexture(this, ddef ? 'den' : battleKind(battleId, lookOf(region(S().currentRegion).themeTags)), 'battle');
     enter(this, field || painted ? { backdrop: false } : { stage: true });
     if (painted) this.add.image(W / 2, H / 2, painted).setScale(bgScale(S().currentRegion + '_battle')).setDepth(-8);
     else if (field) this.add.image(0, 0, field).setOrigin(0, 0).setScale(TILE_K).setDepth(-8);
     this.views = {}; this.busy = false; this.lastItem = undefined; this.cmds = {}; this.step = 'wait';
-    this.b = createBattle(S(), d.battle, rng);
+    this.b = createBattle(S(), battleId, rng, [], ddef ? { def: ddef, floor: d.run!.floor } : undefined);
+    if (ddef) this.add.rectangle(W / 2, H / 2, W, H, 0x140c26, 0.45).setDepth(-7); // a dim, cave-like light
     music.play(this.b.def.waves.flat().some(id => findMonster(id)?.boss) ? 'boss' : 'battle');
     text(this, W / 2, 28, this.b.def.name, 28, { display: true }).setStroke('#ffffff', 6);
     this.roundTxt = text(this, W / 2, 60, '', 17, { color: C.muted }).setStroke('#ffffff', 4);
@@ -486,7 +493,8 @@ export class BattleScene extends Phaser.Scene {
 
   private async flee() {
     if (this.b.result) return;
-    const i = await dialog(this, '撤退不会损失金币和物品（体力和魔力保持现在的样子）。可以先去野外练练，或者复习一下古语再来。', ['撤退', '继续战斗']);
+    const i = await dialog(this, (this.run?.mode === 'climb' ? `撤退的话，这一层的连胜（${this.run.wins}/${cfg().dungeon.winsPerFloor}）要从头来。
+` : '') + '撤退不会损失金币和物品（体力和魔力保持现在的样子）。可以先去野外练练，或者复习一下古语再来。', ['撤退', '继续战斗']);
     if (i === 0) { this.b.result = 'lose'; this.end(); }
   }
 
@@ -499,14 +507,15 @@ export class BattleScene extends Phaser.Scene {
     if (b.result === 'win') {
       const gains = battleRewards(s, b, rng);
       recordBattle(s, b);
-      const advanced = storyBattleWon(b.regionId, b.def.id);
+      const advanced = this.run ? false : storyBattleWon(b.regionId, b.def.id);
+      const dg = this.run ? dungeonWin(s, this.run) : undefined;
       commit();
       music.stop();
-      this.time.delayedCall(600, () => go(this, 'BattleEnd', { win: true, gains, vit, battle: b.def.id, advanced, answered: b.answered, correct: b.correct }));
+      this.time.delayedCall(600, () => go(this, 'BattleEnd', { win: true, gains, vit, battle: b.def.id, advanced, answered: b.answered, correct: b.correct, run: dg?.run, dungeon: dg }));
     } else {
       commit();
       music.stop();
-      this.time.delayedCall(400, () => go(this, 'BattleEnd', { win: false, vit, battle: b.def.id, answered: b.answered, correct: b.correct }));
+      this.time.delayedCall(400, () => go(this, 'BattleEnd', { win: false, vit, battle: b.def.id, answered: b.answered, correct: b.correct, run: this.run }));
     }
   }
 }

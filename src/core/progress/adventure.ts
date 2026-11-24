@@ -9,6 +9,7 @@ import { newEquip, rollStats, dropEquip } from '../forge/forge';
 import { hasPetLine } from './evolve';
 import { rollApt } from './pets';
 import { rebirthPoints } from './points';
+import { scaleMonster } from './dungeon';
 export { newEquip, rollStats };
 import { heroStats } from '../stats/stats';
 
@@ -165,10 +166,11 @@ export function levelEggFor(save: SaveData, level: number): string | null {
    own level: a kill gives monster.exp × expMul(receiver level − monster level) (pets × petExpRate).
    The battle's own exp: first clear in full; repeats × expMul(receiver level − recommended level). */
 export function battleRewards(save: SaveData, b: Battle, rng: Rng): Gains {
-  const { battle } = findBattle(b.def.id);
-  const rs = regionState(b.regionId);
-  const first = !rs.wins[battle.id];
-  rs.wins[battle.id] = (rs.wins[battle.id] ?? 0) + 1;
+  // a dungeon fight (GDD §5.8) has no battle reward of its own and no region record: only the kills pay
+  const battle = b.dungeon ? b.def : findBattle(b.def.id).battle;
+  const rs = b.dungeon ? null : regionState(b.regionId);
+  const first = !!rs && !rs.wins[battle.id];
+  if (rs) rs.wins[battle.id] = (rs.wins[battle.id] ?? 0) + 1;
   save.stats.battlesWon++;
   const r = first && Object.keys(battle.firstReward).length ? battle.firstReward : battle.reward;
   const g = grant(save, { ...r, exp: 0 }, rng);
@@ -185,7 +187,7 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng): Gains {
   if (useFirst) { g.exp += bonus; g.expFull = (g.expFull ?? 0) + bonus; for (const x of pets) { x.exp += bonus * c.petExpRate; x.full += bonus * c.petExpRate; } }
   else give(bonus, battle.recLevel);
   for (const [id, n] of Object.entries(b.kills)) {
-    const m = G().regions.flatMap(r => Object.values(r.monsters)).find(x => x.id === id)!;
+    const base = G().regions.flatMap(r => Object.values(r.monsters)).find(x => x.id === id)!, m = b.dungeon ? scaleMonster(base, b.dungeon.level) : base;
     for (let i = 0; i < n; i++) {
       give(m.exp, m.level, true);
       const gold = Math.round(m.gold * goldMul);

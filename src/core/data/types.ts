@@ -107,6 +107,8 @@ export interface Config {
   skillSchools: SkillSchool[];
   /** every levelEggEvery hero levels: an elite egg of the map ahead (adventure.levelEggFor) */
   levelEggEvery: number;
+  /** 地宫挑战 (GDD §5.8, progress/dungeon.ts) */
+  dungeon: DungeonConfig;
   /** how many pets can be kept (the same species more than once is fine); a pet's own name: at most petNameMax characters */
   petMax: number; petNameMax: number;
   /** hero names (GDD §5.0): length in characters; gold for a new name / a new look after creation */
@@ -215,6 +217,23 @@ export interface MonsterDef {
   id: string; name: string; emoji: string; element: Element; level: number;
   stats: Stats; res: Stats; intents: Intent[]; drops: { item: string; rate: number; min?: number; max?: number }[];
   exp: number; gold: number; boss: boolean; phase2At: number; desc: string;
+}
+/** 地宫挑战 numbers (config key `dungeon`, GDD §5.8) */
+export interface DungeonConfig {
+  /** floors 1..floors */
+  floors: number;
+  /** adventure level that opens the dungeon */
+  unlockLevel: number;
+  /** 闯关: wins in a row that clear a floor */
+  winsPerFloor: number;
+  /** floor N's monster level = levelStart + (N - 1) × levelPerFloor */
+  levelStart: number; levelPerFloor: number;
+  /** kinds of monsters on one floor */
+  rosterSize: number;
+  /** monsters in one fight: enemiesBase, +1 every enemiesEvery floors, at most enemiesMax */
+  enemiesBase: number; enemiesEvery: number; enemiesMax: number;
+  /** every bossEvery floors the last fight of each set is a boss */
+  bossEvery: number;
 }
 export interface BattleDef { id: string; name: string; waves: string[][]; recLevel: number; recRank: string; tutorial: string; firstReward: Reward; reward: Reward; repeatable: boolean; field: boolean }
 export interface NpcDef { id: string; name: string; emoji: string; role: string; shop: string[]; knot: string; companion: boolean }

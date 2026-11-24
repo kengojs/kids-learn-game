@@ -10,10 +10,12 @@ import { S } from '../core/progress/save';
 import { chapterStep, chapterScene } from '../story/story';
 import { heroMax, heroNow, type AfterBattle } from '../core/progress/vitals';
 import { cfg } from '../core/data/content';
+import type { DungeonRun } from '../core/progress/dungeon';
 
 export class BattleEndScene extends Phaser.Scene {
   constructor() { super('BattleEnd'); }
-  create(d: { win: boolean; gains?: Gains; vit?: AfterBattle; battle: string; advanced?: boolean; answered: number; correct: number }) {
+  /** run / dungeon: a 地宫 fight (GDD §5.8) — run is the state after this fight, dungeon what the win did */
+  create(d: { win: boolean; gains?: Gains; vit?: AfterBattle; battle: string; advanced?: boolean; answered: number; correct: number; run?: DungeonRun; dungeon?: { cleared: boolean; firstClear: boolean; record: boolean } }) {
     enter(this);
     music.stop();
     if (d.win) sfx.win(); else sfx.lose();
@@ -69,10 +71,19 @@ export class BattleEndScene extends Phaser.Scene {
         return `${d.emoji}${d.name} 经验 +${p.exp}${p.to > p.from ? ` ⬆️Lv${p.to}` : ''}${cut(p.exp, p.full) ? ' ↓' + Math.round((p.exp / p.full) * 100) + '%' : ''}`;
       }).join('　'), 19, { wrap: 840, color: C.ink, weight: 800 }));
       if (vitLine) line(vitLine);
+      if (d.run) this.dungeonButtons(d.run, d.dungeon!, line, buttons);
+      else {
       const story = d.advanced && chapterStep(S().currentRegion) !== 'done';
       const next = chapterScene(S().currentRegion);
       buttons.push(new Button(this, -170, 0, { label: story ? (next.key === 'Explore' ? '🔍 继续探索' : '📜 继续剧情') : '回村子', w: 280, h: 74, pulse: true, onClick: () => (story ? go(this, next.key, next.data) : go(this, 'Hub')) }));
       buttons.push(new Button(this, 170, 0, { label: '再打一次', kind: 'alt', w: 240, h: 74, onClick: () => go(this, 'Battle', { battle: d.battle }) }));
+      }
+    } else if (d.run) {
+      if (vitLine) line(vitLine);
+      const dc = cfg().dungeon;
+      line(text(this, 0, 0, (d.run.mode === 'climb' ? `这一层的连胜断了（${d.run.wins}/${dc.winsPerFloor}），要从第 1 场重新来。` : `♾️ 这次无尽挑战连胜了 ${d.run.wins} 场。`) + '\n不会损失金币和物品，赢过的那几场奖励都已经拿到。\n喝药补满体力、换更好的装备，或者先去低一层练练再来！', 22, { wrap: 800 }));
+      buttons.push(new Button(this, -170, 0, { label: '回地宫', w: 240, h: 74, onClick: () => go(this, 'Dungeon', { floor: d.run!.floor }) }));
+      buttons.push(new Button(this, 170, 0, { label: '再试一次', kind: 'alt', w: 240, h: 74, onClick: () => go(this, 'Battle', { run: { ...d.run!, wins: 0 } }) }));
     } else {
       if (vitLine) line(vitLine);
       line(text(this, 0, 0, '不会损失金币和物品。\n可以去野外修炼升级、换上更好的装备，\n或者去「学习」里复习一下古语再来！\n小提示：看清敌人的意图，蓄力时先举护盾，用克制它的属性。', 22, { wrap: 800 }));
@@ -89,5 +100,19 @@ export class BattleEndScene extends Phaser.Scene {
     const bottom = by + 37 + 30, h = Math.max(560, bottom - top);
     box.addAt(cardShape(this, 900, h, 34, C.surface, C.line, { strokeW: 3 }).setY(top + h / 2), cardAt);
     box.y = Math.min(H / 2 - 20, H - 12 - (top + h)) ;
+  }
+
+  /** after a won 地宫 fight: the run's progress, then 下一战 / 撤退 (or the next floor once a floor is cleared) */
+  private dungeonButtons(run: DungeonRun, res: { cleared: boolean; firstClear: boolean; record: boolean }, line: (t: Phaser.GameObjects.Text) => void, buttons: Button[]) {
+    const dc = cfg().dungeon, f = run.floor;
+    if (run.mode === 'climb' && res.cleared) {
+      line(text(this, 0, 0, `🎉 第 ${f} 层通关！` + (res.firstClear && f < dc.floors ? `　第 ${f + 1} 层打开了` : f >= dc.floors ? '　你走到了地宫的最深处！' : ''), 26, { display: true, color: C.leaf }));
+      if (f < dc.floors) buttons.push(new Button(this, -170, 0, { label: `⬇️ 挑战第 ${f + 1} 层`, w: 280, h: 74, pulse: true, onClick: () => go(this, 'Battle', { run: { mode: 'climb', floor: f + 1, wins: 0 } }) }));
+      buttons.push(new Button(this, f < dc.floors ? 170 : 0, 0, { label: '回地宫', kind: 'alt', w: 240, h: 74, onClick: () => go(this, 'Dungeon', { floor: Math.min(dc.floors, f + 1) }) }));
+      return;
+    }
+    line(text(this, 0, 0, run.mode === 'climb' ? `⚔️ 第 ${f} 层 连胜 ${run.wins}/${dc.winsPerFloor}：再赢 ${dc.winsPerFloor - run.wins} 场就过关` : `♾️ 第 ${f} 层 已连胜 ${run.wins} 场` + (res.record ? '　🏅 新纪录！' : ''), 24, { display: true, color: C.dust }));
+    buttons.push(new Button(this, -170, 0, { label: run.mode === 'climb' ? `⚔️ 下一战 ${run.wins + 1}/${dc.winsPerFloor}` : '⚔️ 继续挑战', w: 280, h: 74, pulse: true, onClick: () => go(this, 'Battle', { run }) }));
+    buttons.push(new Button(this, 170, 0, { label: run.mode === 'climb' ? '撤退（重新来）' : '🏳️ 撤退', kind: 'alt', w: 240, h: 74, onClick: () => go(this, 'Dungeon', { floor: f }) }));
   }
 }

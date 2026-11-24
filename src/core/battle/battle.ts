@@ -20,6 +20,7 @@
    Parties are keyed by owner, so friends can join later as extra parties without changing the rules. */
 import { cfg, G, findBattle, findMonster } from '../data/content';
 import type { BattleDef, Element, Intent, MonsterDef, SkillDef, Stats, WeaponType } from '../data/types';
+import { scaleMonster } from '../progress/dungeon';
 import { counter, heroStats, petInstStats, weaponType } from '../stats/stats';
 import { heroAvatar, type SaveData } from '../progress/save';
 import { heroNow, petMaxMp, petNow, potionOf } from '../progress/vitals';
@@ -64,6 +65,8 @@ export type BEvent =
 
 export interface Battle {
   def: BattleDef; regionId: string; round: number; wave: number;
+  /** a 地宫 fight (GDD §5.8): its floor and the level every monster is scaled to */
+  dungeon?: { floor: number; level: number };
   allies: Unit[]; enemies: Unit[]; parties: Party[]; order: string[];
   result: null | 'win' | 'lose'; kills: Record<string, number>; seq: number;
   answered: number; correct: number;
@@ -83,8 +86,10 @@ const SK = (id: string) => G().common.skills[id];
 const C = cfg;
 const blank = () => ({ shield: 0, shieldTurns: 0, stun: 0, defUp: 0, guard: false, atkDown: 0, atkDownTurns: 0, burn: 0, burnTurns: 0, charged: 0, intent: null, aim: '', phase: 1, alive: true, cd: 0 });
 
+/** the monster as it fights here: in the dungeon lifted to the floor's level (summoned helpers too) */
+export const battleMonster = (b: Pick<Battle, 'dungeon'>, id: string): MonsterDef => (b.dungeon ? scaleMonster(findMonster(id), b.dungeon.level) : findMonster(id));
 function enemy(b: Battle, id: string): Unit {
-  const m = findMonster(id);
+  const m = battleMonster(b, id);
   const stats: Stats = { ...C().monsterBaseStats, ...m.stats, ...m.res };
   return { ...blank(), key: `${id}#${b.seq++}`, id, side: 'enemy', role: 'monster', owner: 'enemy', name: m.name, emoji: m.emoji, element: m.element, level: m.level,
     maxHp: m.stats.hp, hp: m.stats.hp, maxMp: 0, mp: 0, stats, monster: m };
@@ -116,9 +121,9 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
 }
 
 /** `friends` are extra parties (co-op later); the battle itself does not care how many there are */
-export function createBattle(save: SaveData, battleId: string, rng: Rng, friends: { save: SaveData; owner: string }[] = []): Battle {
-  const { battle, region } = findBattle(battleId);
-  const b: Battle = { def: battle, regionId: region.id, round: 0, wave: 0, allies: [], enemies: [], parties: [], order: [], result: null, kills: {}, seq: 1, answered: 0, correct: 0 };
+export function createBattle(save: SaveData, battleId: string, rng: Rng, friends: { save: SaveData; owner: string }[] = [], dungeon?: { def: BattleDef; floor: number }): Battle {
+  const { battle, region } = dungeon ? { battle: dungeon.def, region: { id: save.currentRegion } } : findBattle(battleId);
+  const b: Battle = { def: battle, regionId: region.id, dungeon: dungeon ? { floor: dungeon.floor, level: battle.recLevel } : undefined, round: 0, wave: 0, allies: [], enemies: [], parties: [], order: [], result: null, kills: {}, seq: 1, answered: 0, correct: 0 };
   for (const p of [{ save, owner: ME }, ...friends]) {
     const { party, hero, pet } = makeParty(p.save, p.owner);
     b.parties.push(party); b.allies.push(hero);

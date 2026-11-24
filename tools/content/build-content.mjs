@@ -115,6 +115,10 @@ if (common.checkinWeek.length !== 7) fail(`checkin: needs 7 days, has ${common.c
 for (const k of ['startGold', 'spreadMin', 'pierceCap', 'enemyMax', 'atkDownDefault', 'atkDownTurns', 'drainDefault', 'checkEvery', 'shortMasteredMul', 'placementPer', 'placementPass', 'fsrsRetention', 'fsrsMaxDays', 'sellRate', 'sellEnhanceStep', 'trialRounds', 'exploreHintAfter', 'speakPass', 'speakTries', 'dodgeMs', 'dodgeGreen'])
   if (typeof config[k] !== 'number') fail(`config: ${k} missing or not a number`);
 if (!config.monsterBaseStats || typeof config.monsterBaseStats !== 'object') fail('config: monsterBaseStats missing');
+// 地宫挑战 (GDD §5.8)
+for (const k of ['floors', 'unlockLevel', 'winsPerFloor', 'levelStart', 'levelPerFloor', 'rosterSize', 'enemiesBase', 'enemiesEvery', 'enemiesMax', 'bossEvery'])
+  if (typeof config.dungeon?.[k] !== 'number') fail(`config: dungeon.${k} missing or not a number`);
+if (config.dungeon.floors < 1 || config.dungeon.winsPerFloor < 1 || config.dungeon.enemiesMax < config.dungeon.enemiesBase) fail('config: dungeon numbers out of range');
 if (!Array.isArray(config.bondLevels) || config.bondLevels.some((v, i, a) => i && v <= a[i - 1])) fail('config: bondLevels must be a rising list');
 if (config.placementPass > config.placementPer) fail('config: placementPass is more than placementPer');
 for (const k of ['nameMin', 'nameMax', 'renameGold', 'avatarChangeGold']) if (typeof config[k] !== 'number') fail(`config: ${k} missing`);

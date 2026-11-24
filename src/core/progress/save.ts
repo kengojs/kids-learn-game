@@ -1,6 +1,7 @@
 /* The save file: one versioned JSON object. Migrations upgrade old saves step by step, so a save written
    by any earlier build still loads. The rule layer mutates `S()` directly; callers persist with commit(). */
 import type { EquipSlot, HeroClass, Quality, Stats } from '../data/types';
+import type { DungeonSave } from './dungeon';
 import { cfg, G } from '../data/content';
 import { newPlayerId } from './names';
 
@@ -62,6 +63,8 @@ export interface SaveData {
   stats: { answered: number; correct: number; battlesWon: number; days: number[]; learnMs: number; events: { itemId: string; questionType: string; correct: boolean; ms: number; at: number }[] };
   settings: { muted: boolean; clockOffsetDays: number; storyZh?: boolean; music?: boolean }; // music: background music on (default on) // storyZh: show the Chinese half of bilingual story lines (default on)
   uidSeq: number;
+  /** 地宫挑战 record (GDD §5.8; dungeonOf() fills it in for older saves) */
+  dungeon?: DungeonSave;
 }
 
 /** the hero's character id for art: the one the child chose, or the first character before one is chosen (never the emoji fallback) */
@@ -83,6 +86,7 @@ export function newSave(now = Date.now()): SaveData {
     stats: { answered: 0, correct: 0, battlesWon: 0, days: [], learnMs: 0, events: [] },
     settings: { muted: false, clockOffsetDays: 0 },
     uidSeq: 1,
+    dungeon: { cleared: 0, endlessBest: 0, endlessFloor: 0 },
   };
 }
 

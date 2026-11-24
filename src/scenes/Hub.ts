@@ -12,6 +12,7 @@ import { classDue } from '../core/progress/classes';
 import { showReview } from '../ui/review';
 import { music } from '../core/audio';
 import { canCheckIn } from '../core/progress/checkin';
+import { dungeonUnlocked, topFloor } from '../core/progress/dungeon';
 import { today } from '../core/progress/save';
 
 let classAsked = false; // the class choice pops up at most once per run of the game
@@ -84,6 +85,12 @@ export class HubScene extends Phaser.Scene {
     }
     // 魔法试炼: the child's own learning items played as little scene games
     new Button(this, 340, 272, { label: '✨ 魔法试炼', kind: 'go', w: 190, h: 46, size: 19, onClick: () => go(this, 'Trial', { back: 'Hub' }) });
+    // 地宫挑战 (GDD §5.8): floors 1..999 of ordinary battles, open from cfg.dungeon.unlockLevel
+    {
+      const open = dungeonUnlocked(s);
+      new Button(this, 232, 384, { label: open ? `🏰 地宫挑战 · 第 ${topFloor(s)} 层` : `🏰 地宫挑战 🔒 ${cfg().dungeon.unlockLevel} 级`, kind: open ? 'go' : 'ghost', w: 405, h: 46, size: 19,
+        onClick: () => (open ? go(this, 'Dungeon') : toast(this, `冒险等级达到 ${cfg().dungeon.unlockLevel} 级后，地宫的大门才会打开`, 'bad')) });
+    }
     // the boss again (GDD §10.1): once the story's boss is beaten it can be fought here as often as the child likes;
     // a boss drops better colours than other monsters
     const fb = r.battles[r.finalBattle];
