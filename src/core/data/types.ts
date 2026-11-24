@@ -130,6 +130,30 @@ export interface Config {
   /** exp: no cut while the receiver is at most expGrace levels above the source, then ×expDecay per level, floor expFloor */
   expGrace: number; expDecay: number; expFloor: number; petExpRate: number;
   spdWobble: number; petAimChance: number; summonMax: number; counterPower: number; petAttackPower: number;
+  /** a new save's gold */
+  startGold: number;
+  /** monsters' stats unless the monster row says otherwise (crit_rate, crit_dmg, combo_*, pierce_*) */
+  monsterBaseStats: Stats;
+  /** every hit swings at least ±spreadMin; defence ignore is capped at pierceCap; monsters summon while fewer than enemyMax stand */
+  spreadMin: number; pierceCap: number; enemyMax: number;
+  /** a monster's weakening move (attack down) and drain, when its row gives no value */
+  atkDownDefault: number; atkDownTurns: number; drainDefault: number;
+  /** learn engine: one easier check per checkEvery start-band answers; a short-ladder word's mastery points × shortMasteredMul */
+  checkEvery: number; shortMasteredMul: number;
+  /** placement test: questions per band, right answers that pass it */
+  placementPer: number; placementPass: number;
+  /** long-term review after mastery (ts-fsrs) */
+  fsrsRetention: number; fsrsMaxDays: number;
+  /** bond points needed for bond Lv 1, 2, 3 … */
+  bondLevels: number[];
+  /** equipment sell price = price × sellRate × (1 + quality index) × (1 + enhance × sellEnhanceStep) */
+  sellRate: number; sellEnhanceStep: number;
+  /** questions in one 场景试炼; wrong taps before an explore hint shows */
+  trialRounds: number; exploreHintAfter: number;
+  /** read-aloud (GDD §10.8): share of words that counts as said, tries before it passes anyway */
+  speakPass: number; speakTries: number;
+  /** cutscene dodge: charge time in ms, and where the green window starts (share of the charge) */
+  dodgeMs: number; dodgeGreen: number;
 }
 
 export interface Common {
@@ -151,6 +175,8 @@ export interface Common {
   petEvolutions: PetEvolution[];
   sets: Record<string, SetDef>;
   avatars: { id: string; emoji: string; name: string }[];
+  /** the 7-box sign-in week (common.xlsx › checkin) */
+  checkinWeek: Reward[];
   /** hero names: random names are adj + noun; banned = words a name may not contain; taken = names the mock backend treats as used */
   names: { adj: string[]; noun: string[]; banned: string[]; taken: string[] };
   plans: { id: string; name: string; days: number; price: string }[];

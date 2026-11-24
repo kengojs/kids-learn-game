@@ -1,7 +1,7 @@
 /* Daily sign-in: once a day, the 7-box week in order, no reset on a missed day, wraps after box 7. */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
-import { checkIn, canCheckIn, boxesTaken, nextBox, CHECKIN_WEEK } from '../../src/core/progress/checkin';
+import { checkIn, canCheckIn, boxesTaken, nextBox, checkinWeek } from '../../src/core/progress/checkin';
 import { migrate } from '../../src/core/progress/save';
 import { makeRng } from '../../src/core/rng';
 import { G } from '../../src/core/data/content';
@@ -10,14 +10,14 @@ beforeAll(loadTestContent);
 
 describe('daily sign-in', () => {
   it('every reward names real items', () => {
-    for (const r of CHECKIN_WEEK) for (const id of Object.keys(r.items ?? {})) expect(G().common.items[id], id).toBeTruthy();
+    for (const r of checkinWeek()) for (const id of Object.keys(r.items ?? {})) expect(G().common.items[id], id).toBeTruthy();
   });
   it('gives box 1 once a day, and nothing on the same day again', () => {
     const s = freshSave(), rng = makeRng(1), gold = s.currencies.gold;
     expect(canCheckIn(s, 100)).toBe(true);
     const r = checkIn(s, rng, 100)!;
     expect(r.box).toBe(0);
-    expect(s.currencies.gold).toBe(gold + (CHECKIN_WEEK[0].gold ?? 0));
+    expect(s.currencies.gold).toBe(gold + (checkinWeek()[0].gold ?? 0));
     expect(checkIn(s, rng, 100)).toBeNull();
     expect(canCheckIn(s, 99)).toBe(false); // moving the clock back gives nothing
     expect(boxesTaken(s, 100)).toBe(1);

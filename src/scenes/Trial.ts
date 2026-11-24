@@ -11,7 +11,7 @@ import { C, W, H, Button, art, text, roundRect, cardShape, txt } from '../ui/kit
 import { enter, go, backButton } from './common';
 import { burst, floatText } from '../ui/fx';
 import { lookOf, type Look } from '../ui/scenery';
-import { G, region } from '../core/data/content';
+import { G, cfg, region } from '../core/data/content';
 import { S } from '../core/progress/save';
 import { nextQuestion } from '../core/learn/engine';
 import type { Question } from '../core/learn/questions';
@@ -20,7 +20,8 @@ import { recordAnswer } from './learning';
 import { rng, day, now } from '../app';
 import { say, sfx } from '../core/audio';
 
-const ROUNDS = 8;
+/** questions in one trial (cfg.trialRounds) */
+const rounds = () => cfg().trialRounds;
 type Data = { back?: string };
 
 export class TrialScene extends Phaser.Scene {
@@ -35,12 +36,12 @@ export class TrialScene extends Phaser.Scene {
     backButton(this, '← 返回', () => go(this, this.back));
     text(this, W / 2, 44, this.look === 'forest' ? '🌫️ 迷雾试炼' : '🌼 草地试炼', 32, { display: true }).setStroke('#fff8e6', 6);
     this.dots = [];
-    for (let i = 0; i < ROUNDS; i++) { const g = this.add.graphics().setDepth(20); this.dots.push(g); this.dot(i, 'todo'); }
+    for (let i = 0; i < rounds(); i++) { const g = this.add.graphics().setDepth(20); this.dots.push(g); this.dot(i, 'todo'); }
     this.ambient();
     void this.run();
   }
   private dot(i: number, st: 'todo' | 'now' | 'ok' | 'bad') {
-    const g = this.dots[i], x = W / 2 + (i - (ROUNDS - 1) / 2) * 30, y = 84;
+    const g = this.dots[i], x = W / 2 + (i - (rounds() - 1) / 2) * 30, y = 84;
     g.clear().fillStyle(st === 'ok' ? C.leaf : st === 'bad' ? C.coral : st === 'now' ? C.sun : 0xffffff, 1).fillCircle(x, y, st === 'now' ? 9 : 7).lineStyle(2, C.ink, 0.5).strokeCircle(x, y, st === 'now' ? 9 : 7);
   }
 
@@ -67,7 +68,7 @@ export class TrialScene extends Phaser.Scene {
 
   private async run() {
     let right = 0, points = 0, last: string | undefined;
-    for (let i = 0; i < ROUNDS; i++) {
+    for (let i = 0; i < rounds(); i++) {
       this.dot(i, 'now');
       const q = nextQuestion(S(), day(), now(), rng, last);
       if (!q) break;
@@ -282,9 +283,9 @@ export class TrialScene extends Phaser.Scene {
   private summary(right: number, points: number) {
     const L = this.add.container(W / 2, H / 2).setDepth(30);
     L.add(cardShape(this, 640, 400, 34, C.surface, C.line, { strokeW: 3, wood: true }));
-    L.add(art(this, 0, -120, right >= ROUNDS - 1 ? '🏆' : right >= ROUNDS / 2 ? '⭐' : '🌱', 90));
+    L.add(art(this, 0, -120, right >= rounds() - 1 ? '🏆' : right >= rounds() / 2 ? '⭐' : '🌱', 90));
     L.add(text(this, 0, -40, '试炼完成！', 40, { display: true, color: C.leaf }));
-    L.add(text(this, 0, 14, `答对 ${right} / ${ROUNDS}　　📖 学识积分 +${points}`, 24, { weight: 800 }));
+    L.add(text(this, 0, 14, `答对 ${right} / ${rounds()}　　📖 学识积分 +${points}`, 24, { weight: 800 }));
     L.add(text(this, 0, 54, '这里的题和战斗里的一样，都按你自己的年级和进度来出。', 15, { color: C.muted }));
     L.add(new Button(this, -140, 130, { label: '再来一轮', w: 240, h: 66, pulse: true, onClick: () => this.scene.restart({ back: this.back }) }));
     L.add(new Button(this, 140, 130, { label: '返回', kind: 'alt', w: 200, h: 66, onClick: () => go(this, this.back) }));

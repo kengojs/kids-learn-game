@@ -125,13 +125,13 @@ export function heardShare(target: string, heard: string[]): number {
   return best;
 }
 
-/** the share of words that counts as said (GDD §10.8, tuning knob) */
-export const SPEAK_PASS = 0.5;
-/** after this many tries the line counts as said anyway, so a child is never stuck */
-export const SPEAK_TRIES = 2;
+/** the read-aloud knobs (cfg.speakPass / speakTries, GDD §10.8): the share of words that counts as said, and the
+   tries after which the line counts as said anyway, so a child is never stuck. Passed in: the content build imports
+   this file and has no content loaded. */
+export interface SpeakTuning { speakPass: number; speakTries: number }
 
 /** the verdict for one try: 'ok' (said), 'retry' (try again), 'pass' (not heard, but let through) */
-export function speakVerdict(target: string, heard: string[], tryNo: number): 'ok' | 'retry' | 'pass' {
-  if (heardShare(target, heard) >= SPEAK_PASS) return 'ok';
-  return tryNo >= SPEAK_TRIES ? 'pass' : 'retry';
+export function speakVerdict(target: string, heard: string[], tryNo: number, t: SpeakTuning): 'ok' | 'retry' | 'pass' {
+  if (heardShare(target, heard) >= t.speakPass) return 'ok';
+  return tryNo >= t.speakTries ? 'pass' : 'retry';
 }

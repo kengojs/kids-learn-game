@@ -43,7 +43,8 @@ export const sellPrice = (save: SaveData, uid: string) => {
   const e = save.inventory.equipment.find(x => x.uid === uid);
   if (!e) return 0;
   const q = G().common.qualities.findIndex(x => x.id === e.quality);
-  return Math.round(G().common.equipment[e.base].price * 0.3 * (1 + q) * (1 + e.enhance * 0.2));
+  const c = cfg(); // price × sellRate × (1 + quality index) × (1 + enhance × sellEnhanceStep)
+  return Math.round(G().common.equipment[e.base].price * c.sellRate * (1 + q) * (1 + e.enhance * c.sellEnhanceStep));
 };
 export function sell(save: SaveData, uid: string) {
   if (Object.values(save.inventory.equipped).includes(uid)) return 0;

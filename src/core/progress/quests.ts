@@ -1,6 +1,6 @@
 /* Quests, daily commissions and bonds (GDD §3.3–3.4). Main quests are the region's chapters;
    side quests come from NPCs; commissions are rolled from templates each day. */
-import { G, region } from '../data/content';
+import { G, cfg, region } from '../data/content';
 import type { QuestDef, RegionDef } from '../data/types';
 import { addItem, itemCount, regionState, today, type SaveData } from './save';
 import { gainExp, grant, type Gains } from './adventure';
@@ -85,7 +85,8 @@ export function regionOpen(save: SaveData, id: string) {
   return !r.unlockAfter || regionState(r.unlockAfter).cleared;
 }
 export const bond = (regionId: string, npc: string) => regionState(regionId).bond[npc] ?? 0;
-export const bondLevel = (v: number) => (v >= 100 ? 4 : v >= 60 ? 3 : v >= 30 ? 2 : v >= 10 ? 1 : 0);
+/** bond level for v bond points: how many of cfg.bondLevels (10 / 30 / 60 / 100) are reached */
+export const bondLevel = (v: number) => cfg().bondLevels.filter(t => v >= t).length;
 /** The bond scene (GDD §10.8) this NPC has waiting: the lowest-level unseen bond_<npc>_<n> knot whose level the bond has
    reached, or null. Example: 皮皮 at bond 25 (Lv 1) with bond_pipi_1 unseen → 'bond_pipi_1'. */
 export function dueBondScene(regionId: string, npc: string): string | null {

@@ -12,7 +12,7 @@ import { C, W, H, Button, text, roundRect, cardShape } from '../ui/kit';
 import { enter, go, toast, gainsText, paintedBackdrop } from './common';
 import { StoryRun, applyTags, speakerInfo, currentChapter, finishReading, failOf, type Beat } from '../story/story';
 import { S, commit, regionState } from '../core/progress/save';
-import { region, findBattle } from '../core/data/content';
+import { cfg, region, findBattle } from '../core/data/content';
 import { rng } from '../app';
 import { sfx, say, stopVoice } from '../core/audio';
 import { charArt } from '../ui/actor';
@@ -193,7 +193,7 @@ export class StoryScene extends Phaser.Scene {
         card.add(new Button(this, -200, 0, { label: '我读完了 ✓', w: 180, h: 64, size: 20, onClick: () => said(true) }));
         return;
       }
-      const v = speakVerdict(line, heard, ++tries);
+      const v = speakVerdict(line, heard, ++tries, cfg());
       if (v === 'retry') { sfx.bad(); msg.setText('再说一次吧！'); sub.setText(heard[0] ? `我听到：${heard[0]}` : '我没听清，大声一点点'); say(line); return; }
       said(v === 'ok');
     } });

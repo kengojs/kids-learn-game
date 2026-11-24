@@ -976,6 +976,33 @@ assets/content-src/
   "drops": [{ "item": "carrot_charm", "rate": 0.05 }, { "item": "gold", "min": 5, "max": 9 }] }
 ```
 
+### 12.4.1 调参都在表里（2026-11-24）
+
+玩法数值不写在代码里，都在 `assets/content-src/common.xlsx`：改表 → `npm run content` 就生效，构建会检查缺项。
+这一轮从代码搬进表的（数值都没变，`tests/unit/tuning-config.test.ts` 钉住了原值）：
+
+| 表 › 键 | 值 | 管什么 |
+|---|---|---|
+| config › `startGold` | 50 | 新存档的金币 |
+| config › `monsterBaseStats` | 暴击 5%、暴伤 150%、连击 1 次 | 怪物行没写时的属性 |
+| config › `spreadMin` / `pierceCap` | 0.05 / 0.95 | 每击至少 ±5% 浮动；破防最多无视 95% 防御 |
+| config › `enemyMax` | 3 | 场上少于 3 只怪才会召唤帮手 |
+| config › `atkDownDefault` / `atkDownTurns` / `drainDefault` | 0.2 / 2 / 0.5 | 怪物「削弱」「吸血」招式行里没写数值时 |
+| config › `checkEvery` | 3 | 每答 3 道起点学段的题，插 1 道较易的检查题 |
+| config › `shortMasteredMul` | 0.4 | 非核心词掌握时的积分倍数 |
+| config › `placementPer` / `placementPass` | 5 / 4 | 小测每学段 5 题，对 4 题算过 |
+| config › `fsrsRetention` / `fsrsMaxDays` | 0.9 / 365 | 掌握后的长期复习（ts-fsrs） |
+| config › `bondLevels` | [10, 30, 60, 100] | 羁绊 Lv1–4 需要的羁绊值 |
+| config › `sellRate` / `sellEnhanceStep` | 0.3 / 0.2 | 装备卖价 = 价格 × 0.3 × (1 + 品质序号) × (1 + 强化 × 0.2) |
+| config › `trialRounds` | 8 | 场景试炼一轮的题数 |
+| config › `exploreHintAfter` | 2 | 探索点错 2 次出提示 |
+| config › `speakPass` / `speakTries` | 0.5 / 2 | 朗读：读出一半的词算过；读 2 次还不行也放行 |
+| config › `dodgeMs` / `dodgeGreen` | 1700 / 0.72 | 过场「躲闪」：冲过来用 1.7 秒，最后 28% 是绿圈 |
+| checkin（新表） | 7 行 | 七日签到每天的奖励（金币 / 积分 / 道具） |
+
+留在代码里的数字是界面布局、动画时长、音效合成参数和题目生成的结构（梯子阶数、三合一），它们不是调参项。
+开发面板里「金币 +1000」只是测试按钮。
+
 ### 12.5 可复用的现有代码
 
 | 现有 | 新架构里 |

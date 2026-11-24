@@ -2,10 +2,10 @@
    scenes carrying their directions in order, and bond scenes offered once when the bond level is reached. */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
-import { parseDirection, directionsOf, heardShare, speakVerdict, camFor, SPEAK_TRIES } from '../../src/story/stage';
+import { parseDirection, directionsOf, heardShare, speakVerdict, camFor } from '../../src/story/stage';
 import { StoryRun, type Beat } from '../../src/story/story';
 import { dueBondScene, bondSceneSeen } from '../../src/core/progress/quests';
-import { region, G } from '../../src/core/data/content';
+import { cfg, region, G } from '../../src/core/data/content';
 import { regionState } from '../../src/core/progress/save';
 
 beforeAll(loadTestContent);
@@ -56,9 +56,9 @@ describe('reading aloud is lenient', () => {
   });
 
   it('half the words is a pass; after two tries it is let through anyway', () => {
-    expect(speakVerdict('What a big mouth you have!', ['what a big mouse'], 1)).toBe('ok');
-    expect(speakVerdict('You can fly, Pipi!', ['hmm'], 1)).toBe('retry');
-    expect(speakVerdict('You can fly, Pipi!', [], SPEAK_TRIES)).toBe('pass');
+    expect(speakVerdict('What a big mouth you have!', ['what a big mouse'], 1, cfg())).toBe('ok');
+    expect(speakVerdict('You can fly, Pipi!', ['hmm'], 1, cfg())).toBe('retry');
+    expect(speakVerdict('You can fly, Pipi!', [], cfg().speakTries, cfg())).toBe('pass');
   });
 });
 

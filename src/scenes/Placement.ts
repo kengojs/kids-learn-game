@@ -5,7 +5,7 @@ import { C, W, H, Button, Card, text, cardShape } from '../ui/kit';
 import { enter, go } from './common';
 import { G } from '../core/data/content';
 import { S, commit } from '../core/progress/save';
-import { GRADES, PER, placementAnswer, placementQuestion, startPlacement } from '../core/learn/placement';
+import { GRADES, placementPer, placementAnswer, placementQuestion, startPlacement } from '../core/learn/placement';
 import { askQuestion } from '../ui/question';
 import { makeRng } from '../core/rng';
 import { sfx } from '../core/audio';
@@ -54,7 +54,7 @@ export class PlacementScene extends Phaser.Scene {
       const q = placementQuestion(p, rng);
       if (!q) break;
       asked++;
-      head.setText(`小测 · 第 ${asked} 题　正在试：${G().knowledge.bands[p.band].name}（${p.n + 1}/${PER}）`);
+      head.setText(`小测 · 第 ${asked} 题　正在试：${G().knowledge.bands[p.band].name}（${p.n + 1}/${placementPer()}）`);
       const r = await askQuestion(this, q, { cx: W / 2, top: 150, w: 1100, h: 560 });
       placementAnswer(p, r.correct);
     }

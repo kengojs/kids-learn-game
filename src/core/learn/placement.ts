@@ -1,14 +1,16 @@
 /* Placement (GDD §4.8): the child picks a grade, then a short test moves the start band up or down.
-   Each band asks PER core words ("what does it mean?", with an "I don't know" option). PASS right = the band is known.
+   Each band asks cfg.placementPer core words ("what does it mean?", with an "I don't know" option); cfg.placementPass right = the band is known.
    - first band passed → try the next band up, until one is failed (start there) or the top is passed;
    - first band failed → try the band below, until one is passed (start just above it) or the bottom is reached.
-   At most ~4 bands × PER questions. The test only sets the start band; it writes nothing into the knowledge. */
-import { G } from '../data/content';
+   At most ~4 bands × placementPer questions. The test only sets the start band; it writes nothing into the knowledge. */
+import { G, cfg } from '../data/content';
 import type { WordDef } from '../data/types';
 import type { Rng } from '../rng';
 import type { Question } from './questions';
 
-export const PER = 5, PASS = 4;
+/** questions per band, and right answers that pass the band (common.xlsx › config) */
+export const placementPer = () => cfg().placementPer;
+const placementPass = () => cfg().placementPass;
 export const DONT_KNOW = '🤔 不认识';
 /** the grades offered at the start, and the band each one starts testing at */
 export const GRADES: { id: string; label: string; band: string; desc?: string }[] = [
@@ -45,12 +47,12 @@ export function placementQuestion(p: Placement, rng: Rng): Question | null {
     prompt: { en: w.en, speak: w.en }, options: [...rng.shuffle([sense(w.zh), ...decoys]), DONT_KNOW], answer: sense(w.zh), reveal: `${w.en} · ${w.zh}`, say: w.en };
 }
 
-/** records one answer; moves between bands when a band's PER questions are done */
+/** records one answer; moves between bands when a band's placementPer questions are done */
 export function placementAnswer(p: Placement, correct: boolean) {
   if (p.done) return;
   p.n++; if (correct) p.right++;
-  if (p.n < PER) return;
-  const passed = p.right >= PASS, top = bands().length - 1;
+  if (p.n < placementPer()) return;
+  const passed = p.right >= placementPass(), top = bands().length - 1;
   p.tested.push({ band: p.band, right: p.right });
   const finish = (start: number) => { p.done = true; p.start = Math.max(0, Math.min(top, start)); };
   if (p.dir === 0) p.dir = passed ? 1 : -1;

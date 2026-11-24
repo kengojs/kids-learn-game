@@ -85,7 +85,7 @@ const blank = () => ({ shield: 0, shieldTurns: 0, stun: 0, defUp: 0, guard: fals
 
 function enemy(b: Battle, id: string): Unit {
   const m = findMonster(id);
-  const stats: Stats = { crit_rate: 0.05, crit_dmg: 1.5, combo_rate: 0, combo_count: 1, pierce_rate: 0, pierce_depth: 0, ...m.stats, ...m.res };
+  const stats: Stats = { ...C().monsterBaseStats, ...m.stats, ...m.res };
   return { ...blank(), key: `${id}#${b.seq++}`, id, side: 'enemy', role: 'monster', owner: 'enemy', name: m.name, emoji: m.emoji, element: m.element, level: m.level,
     maxHp: m.stats.hp, hp: m.stats.hp, maxMp: 0, mp: 0, stats, monster: m };
 }
@@ -209,11 +209,11 @@ function damageCore(from: Combatant, to: Combatant, power: number, element: Elem
   const elem = ctr * (1 + (s['dmg_' + element] ?? 0)) * (1 - Math.min(cfg().resCap, (d['res_' + element] ?? 0) + (element === 'none' ? 0 : d.res_all ?? 0)));
   return { base, ctr, elem };
 }
-/** how far one hit swings either way: ±5%, or the weapon's wider damage range */
-export const spreadOf = (s: Stats) => Math.max(0.05, s.dmg_spread ?? 0);
+/** how far one hit swings either way: ±cfg.spreadMin (5%), or the weapon's wider damage range */
+export const spreadOf = (s: Stats) => Math.max(C().spreadMin, s.dmg_spread ?? 0);
 /** what one hit will usually do (no crit, no combo): the range of the wobble, and the crit value */
 export function expectedDamage(from: Combatant, to: Combatant, power: number, element: Element, pierce = 0) {
-  const { base, ctr, elem } = damageCore(from, to, power, element, Math.min(0.95, pierce));
+  const { base, ctr, elem } = damageCore(from, to, power, element, Math.min(C().pierceCap, pierce));
   const v = base * elem, w = spreadOf(from.stats);
   return { lo: Math.max(1, Math.round(v * (1 - w))), hi: Math.max(1, Math.round(v * (1 + w))), crit: Math.max(1, Math.round(v * (from.stats.crit_dmg ?? 1.5))), ctr };
 }
@@ -227,7 +227,7 @@ export function streakMul(b: Battle, u: Unit) {
 function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, skill: string, rng: Rng, opt: { pierce?: number; canCounter?: boolean; crit?: number; combo?: number; multi?: number } = {}): BEvent[] {
   const s = from.stats, forcePierce = opt.pierce ?? 0, w = spreadOf(s), sm = streakMul(b, from);
   const pierce = forcePierce > 0 || rng.chance(s.pierce_rate ?? 0);
-  const depth = Math.min(0.95, Math.max(forcePierce, s.pierce_depth ?? 0));
+  const depth = Math.min(C().pierceCap, Math.max(forcePierce, s.pierce_depth ?? 0));
   const { base, ctr, elem } = damageCore(from, to, power, element, pierce ? depth : 0);
   const out: BEvent[] = [];
   // 多段 skills split the damage into equal hits; otherwise a combo may add hits (weaker each)
@@ -484,7 +484,7 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
     case 'defend': e.defUp = i.value ?? 1; ev.push({ k: 'status', to: e.key, what: 'defend' }); break;
     case 'status':
       ev.push(...hit(b, e, t, i.power, e.element, 'weaken', rng));
-      if (t.alive) { t.atkDown = i.value ?? 0.2; t.atkDownTurns = 2; ev.push({ k: 'status', to: t.key, what: 'atkDown', turns: 2 }); }
+      if (t.alive) { t.atkDown = i.value ?? C().atkDownDefault; t.atkDownTurns = C().atkDownTurns; ev.push({ k: 'status', to: t.key, what: 'atkDown', turns: C().atkDownTurns }); }
       break;
     case 'heal': { const amt = Math.min(e.maxHp - e.hp, Math.round(e.maxHp * i.power)); e.hp += amt; ev.push({ k: 'heal', to: e.key, amount: amt }); break; }
     case 'sweep': {
@@ -496,12 +496,12 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
     case 'drain': {
       const before = t.hp;
       ev.push(...hit(b, e, t, i.power, e.element, 'drain', rng, { canCounter: true }));
-      const amt = Math.min(e.maxHp - e.hp, Math.round((before - t.hp) * (i.value ?? 0.5)));
+      const amt = Math.min(e.maxHp - e.hp, Math.round((before - t.hp) * (i.value ?? C().drainDefault)));
       if (e.alive && amt > 0) { e.hp += amt; ev.push({ k: 'heal', to: e.key, amount: amt }); }
       e.charged = 0; break;
     }
     case 'summon':
-      if (living(b).length < 3 && i.summon) ev.push(...callHelper(b, e, rng, i.summon));
+      if (living(b).length < C().enemyMax && i.summon) ev.push(...callHelper(b, e, rng, i.summon));
       else ev.push({ k: 'cast', who: e.key, fx: 'claw', element: e.element, targets: [t.key] }, ...hit(b, e, t, 1, e.element, 'attack', rng, { canCounter: true }));
       break;
   }
@@ -509,9 +509,9 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
   return ev;
 }
 
-/** a monster calls a helper (its own `summon`, or the first summon among its moves) while fewer than 3 enemies stand */
+/** a monster calls a helper (its own `summon`, or the first summon among its moves) while fewer than cfg.enemyMax enemies stand */
 function callHelper(b: Battle, e: Unit, rng: Rng, id = e.monster?.intents.find(x => x.kind === 'summon' && x.summon)?.summon): BEvent[] {
-  if (!id || living(b).length >= 3) return [];
+  if (!id || living(b).length >= C().enemyMax) return [];
   const n = enemy(b, id); rollIntent(b, n, rng); b.enemies.push(n);
   return [{ k: 'summon', who: n.key, by: e.key }];
 }

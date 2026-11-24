@@ -71,7 +71,7 @@ export function newSave(now = Date.now()): SaveData {
   return {
     version: SAVE_VERSION, savedAt: now, profile: null,
     adventure: { level: 1, exp: 0, rebirth: 0, awakened: false, bonus: {}, bestLevel: 1, vit: null, pool: 0, alloc: {}, kept: 0 },
-    currencies: { gold: 50, points: 0 },
+    currencies: { gold: startGold(), points: 0 },
     knowledge: {}, learn: { grade: '', band: 'p1', placed: false, checkDay: -1, checks: 0 }, rank: 0,
     inventory: { items: {}, equipment: [], equipped: {} },
     skills: { owned: { strike: 1 }, loadout: ['strike'], slots: 3, cls: '' },
@@ -85,6 +85,9 @@ export function newSave(now = Date.now()): SaveData {
     uidSeq: 1,
   };
 }
+
+/** a new save's gold (cfg.startGold); 50 when no content is loaded (tests of the save shape alone) */
+function startGold() { try { return cfg().startGold ?? 50; } catch { return 50; } }
 
 /** migrations[n] turns a version-n save into version n+1 */
 const migrations: Record<number, (d: Record<string, unknown>) => void> = {

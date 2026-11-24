@@ -1,11 +1,13 @@
 /* Long-term review for mastered items (GDD §4.3, after mastery): one ts-fsrs card per item. */
 import { DefaultScheduler, Rating } from 'ts-fsrs';
+import { cfg } from '../data/content';
 
 type Scheduler = Awaited<ReturnType<typeof DefaultScheduler>>;
 let scheduler: Scheduler | null = null;
 
+/** call once after the content is loaded: retention and the longest gap come from cfg (fsrsRetention, fsrsMaxDays) */
 export async function initFsrs() {
-  scheduler ??= await DefaultScheduler({ desiredRetention: 0.9, maximumInterval: 365, enableFuzz: false });
+  scheduler ??= await DefaultScheduler({ desiredRetention: cfg().fsrsRetention, maximumInterval: cfg().fsrsMaxDays, enableFuzz: false });
 }
 export interface StoredCard { dueAt: string; stability: number; [k: string]: unknown }
 const toStored = (c: object): StoredCard => JSON.parse(JSON.stringify(c));

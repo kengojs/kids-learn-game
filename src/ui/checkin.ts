@@ -6,7 +6,7 @@ import { PIXEL } from './pixel';
 import { burst, floatText } from './fx';
 import { gainsText, toast } from '../scenes/common';
 import { S, commit } from '../core/progress/save';
-import { CHECKIN_WEEK, canCheckIn, checkIn, boxesTaken, nextBox } from '../core/progress/checkin';
+import { checkinWeek, canCheckIn, checkIn, boxesTaken, nextBox } from '../core/progress/checkin';
 import { G } from '../core/data/content';
 import type { Reward } from '../core/data/types';
 import { rng } from '../app';
@@ -36,8 +36,9 @@ export function showCheckin(scene: Phaser.Scene, onClose?: () => void) {
   const draw = () => {
     cards.forEach(c => c.destroy()); cards.length = 0;
     const taken = boxesTaken(save), can = canCheckIn(save), next = nextBox(save);
-    CHECKIN_WEEK.forEach((r, i) => {
-      const big = i === CHECKIN_WEEK.length - 1, done = i < taken, today = can && i === next;
+    const week = checkinWeek();
+    week.forEach((r, i) => {
+      const big = i === week.length - 1, done = i < taken, today = can && i === next;
       const x = -444 + i * 148, c = scene.add.container(x, -20);
       const fill = done ? C.leafSoft : big ? C.goldSoft : 0xf6fbf8, stroke = today ? C.sunShade : done ? C.leaf : big ? C.gold : C.line;
       if (today) { // a soft glow behind today's box

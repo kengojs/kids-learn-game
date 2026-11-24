@@ -1,12 +1,14 @@
 /* Exploration scenes: the rules, kept apart from the drawing so they can be tested. A run walks through the
    scene's steps in order. Nothing can be failed: a wrong tap only counts towards showing the hint (after
-   HINT_AFTER misses), and finishing gives the scene's reward once and lets the chapter's story start. */
+   cfg.exploreHintAfter misses), and finishing gives the scene's reward once and lets the chapter's story start. */
 import type { ExploreDef, ExploreStep } from '../core/data/types';
+import { cfg } from '../core/data/content';
 import { regionState, type SaveData } from '../core/progress/save';
 import { grant, type Gains } from '../core/progress/adventure';
 import type { Rng } from '../core/rng';
 
-export const HINT_AFTER = 2;
+/** wrong taps before the hint shows (cfg.exploreHintAfter) */
+export const hintAfter = () => cfg().exploreHintAfter;
 
 export type TapResult = 'right' | 'wrong' | 'again' | 'stepDone';
 
@@ -21,7 +23,7 @@ export class ExploreRun {
 
   get current(): ExploreStep | null { return this.def.steps[this.step] ?? null; }
   get done() { return this.step >= this.def.steps.length; }
-  get showHint() { return this.misses >= HINT_AFTER; }
+  get showHint() { return this.misses >= hintAfter(); }
 
   private next(): TapResult { this.step++; this.found.clear(); this.spelled = 0; this.misses = 0; return 'stepDone'; }
   private miss(): TapResult { this.misses++; this.missesTotal++; return 'wrong'; }

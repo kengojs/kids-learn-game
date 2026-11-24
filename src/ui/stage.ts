@@ -10,7 +10,7 @@ import { hdBg, bgScale } from './hdart';
 import { PIXEL } from './pixel';
 import { sfx, say, stopVoice } from '../core/audio';
 import { speakerInfo } from '../story/story';
-import { region } from '../core/data/content';
+import { cfg, region } from '../core/data/content';
 import { STAGE_W, GROUND_Y, camFor, type Direction } from '../story/stage';
 import type { SaveData } from '../core/progress/save';
 
@@ -305,7 +305,7 @@ export class Stage {
     this.showPrompt(prompt, '圈圈变绿的时候点一下！');
     for (let tries = 0; ; tries++) {
       if (this.dead) return;
-      const RUN = 1700, GREEN = 0.72; // the charge time (ms); the last 28 % of it is the green window
+      const RUN = cfg().dodgeMs, GREEN = cfg().dodgeGreen; // the charge time (ms); the green window is the part after GREEN
       const ring = s.add.graphics(); this.root.add(ring);
       let t0 = s.time.now, done: 'ok' | 'miss' | null = null, lockUntil = 0;
       this.turn(m, dir < 0);

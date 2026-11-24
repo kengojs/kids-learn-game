@@ -104,11 +104,19 @@ const common = {
   // equipment sets: bonus {"pieces worn": stats} (GDD §7.1)
   sets: byId((cb.sets ?? []).map(s => ({ id: s.id, name: s.name, emoji: s.emoji ?? '', pieces: s.pieces ?? [], bonus: s.bonus ?? {}, desc: s.desc ?? '' })), 'sets'),
   avatars: cb.avatars,
+  // the 7-box sign-in week (GDD §9), one row per day
+  checkinWeek: (cb.checkin ?? []).sort((a, b) => a.day - b.day).map(r => ({ ...(r.gold ? { gold: Number(r.gold) } : {}), ...(r.points ? { points: Number(r.points) } : {}), ...(r.items ? { items: r.items } : {}) })),
   // hero names (GDD §5.0): random-name parts, banned words, names the mock backend counts as taken
   names: Object.fromEntries(['adj', 'noun', 'banned', 'taken'].map(k => [k, (cb.names ?? []).filter(r => r.kind === k).map(r => String(r.text))])),
   plans: cb.plans,
 };
 for (const k of ['adj', 'noun']) if (!common.names[k].length) fail(`names: no ${k} rows (random names need both)`);
+if (common.checkinWeek.length !== 7) fail(`checkin: needs 7 days, has ${common.checkinWeek.length}`);
+for (const k of ['startGold', 'spreadMin', 'pierceCap', 'enemyMax', 'atkDownDefault', 'atkDownTurns', 'drainDefault', 'checkEvery', 'shortMasteredMul', 'placementPer', 'placementPass', 'fsrsRetention', 'fsrsMaxDays', 'sellRate', 'sellEnhanceStep', 'trialRounds', 'exploreHintAfter', 'speakPass', 'speakTries', 'dodgeMs', 'dodgeGreen'])
+  if (typeof config[k] !== 'number') fail(`config: ${k} missing or not a number`);
+if (!config.monsterBaseStats || typeof config.monsterBaseStats !== 'object') fail('config: monsterBaseStats missing');
+if (!Array.isArray(config.bondLevels) || config.bondLevels.some((v, i, a) => i && v <= a[i - 1])) fail('config: bondLevels must be a rising list');
+if (config.placementPass > config.placementPer) fail('config: placementPass is more than placementPer');
 for (const k of ['nameMin', 'nameMax', 'renameGold', 'avatarChangeGold']) if (typeof config[k] !== 'number') fail(`config: ${k} missing`);
 for (const a of common.names.adj) for (const n of common.names.noun) if ([...a + n].length > config.nameMax) fail(`names: random name ${a + n} is longer than nameMax`);
 for (const r of cb.review_schedule) (common.reviewSchedule[r.kind] ??= [])[r.node - 1] = r.gapDays;
@@ -337,6 +345,7 @@ Object.values(common.sets).forEach(s => {
   for (const [n, st] of Object.entries(s.bonus)) { if (!(Number(n) >= 2 && Number(n) <= s.pieces.length)) fail(`set ${s.id}: bonus at ${n} pieces is out of range`); checkStats(st, `set ${s.id} bonus ${n}`); }
 });
 for (const k of ['pointResetItems']) Object.keys(config[k] ?? {}).forEach(id => itemOk(id) || fail(`config ${k}: unknown item ${id}`));
+common.checkinWeek.forEach((r, i) => Object.keys(r.items ?? {}).forEach(id => itemOk(id) || fail(`checkin day ${i + 1}: unknown item ${id}`)));
 Object.values(common.levelStats).length || fail('level_stats is empty');
 
 const allMonsters = Object.assign({}, ...regions.map(r => r.region.monsters));

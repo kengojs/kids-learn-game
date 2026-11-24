@@ -72,7 +72,7 @@ export function queue(save: SaveData, day: number, nowMs: number): Pick[] {
   const nodes: [number, Pick][] = [], longterm: [number, Pick][] = [], learning: [number, Pick][] = [], relearn: [number, Pick][] = [], practice: [number, Pick][] = [];
   const oldChecks: Pick[] = [];
   const start = bandIdx(save.learn.band);
-  let startAnswersToday = 0; // answers today on items at or above the start band: easier checks come 1 per 3 of these
+  let startAnswersToday = 0; // answers today on items at or above the start band: easier checks come 1 per cfg.checkEvery of these
   for (const [id, st] of Object.entries(save.knowledge)) {
     const item = knowledgeItem(id);
     if (!item) continue;
@@ -99,8 +99,8 @@ export function queue(save: SaveData, day: number, nowMs: number): Pick[] {
     .slice(0, checksLeft(save, day));
   const fresh = unseen.filter(k => bandIdx(k.band) >= start).sort(order).map(item => ({ item, state: null, source: 'new' as Source }));
   const picks = (a: [number, Pick][]) => a.sort(by).map(x => x[1]);
-  // the start band leads; an easier check is mixed in once per 3 start-band items (and fills in when nothing else is left)
-  const checkTurn = checksUsed(save, day) < Math.floor(startAnswersToday / 3);
+  // the start band leads; an easier check is mixed in once per cfg.checkEvery start-band items (and fills in when nothing else is left)
+  const checkTurn = checksUsed(save, day) < Math.floor(startAnswersToday / cfg().checkEvery);
   const lead = [...picks(nodes), ...picks(longterm)];
   return checkTurn
     ? [...lead, ...checks, ...picks(learning), ...fresh, ...picks(relearn), ...picks(practice)]
@@ -204,7 +204,7 @@ export function answer(save: SaveData, q: Question, correct: boolean, day: numbe
       if (st.review.node >= g.length) {
         if (day - st.firstDay >= masteryDaysOf(item)) {
           st.mastered = true; st.masteredDay = day; ev.push('mastered');
-          points += c.points.mastered * (isShort(item) ? 0.4 : 1);
+          points += c.points.mastered * (isShort(item) ? c.shortMasteredMul : 1);
           st.fsrs = startCard(nowMs);
         } else {
           // every node passed but not yet masteryDays after the first day: one more check on that day

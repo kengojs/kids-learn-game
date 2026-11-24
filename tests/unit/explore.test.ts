@@ -1,7 +1,7 @@
 /* Exploration scenes: the step rules, hints after misses, clues, the reward once, and where the chapter goes next. */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
-import { ExploreRun, finishExplore, spellTiles, HINT_AFTER } from '../../src/story/explore';
+import { ExploreRun, finishExplore, spellTiles, hintAfter } from '../../src/story/explore';
 import { chapterStep, chapterScene, finishReading, storyBattleWon } from '../../src/story/story';
 import { region } from '../../src/core/data/content';
 import { regionState } from '../../src/core/progress/save';
@@ -17,7 +17,7 @@ describe('explore run', () => {
     expect(run.tap('mushroom')).toBe('wrong');
     expect(run.showHint).toBe(false);
     expect(run.tap('sign')).toBe('wrong');
-    expect(run.misses).toBe(HINT_AFTER);
+    expect(run.misses).toBe(hintAfter());
     expect(run.showHint).toBe(true);
     expect(run.tap('bird')).toBe('stepDone');
     expect(run.misses).toBe(0);                     // the next step starts fresh
