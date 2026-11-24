@@ -14,9 +14,10 @@ import { expectedDamage } from '../core/battle/battle';
 import { equipLevel } from '../core/progress/adventure';
 import { C, W, H, Button, text, cardShape } from './kit';
 import { refMonster, monsterCombatant, rollGrade } from './info';
-import { qualityColor, qualityName } from '../scenes/common';
+import { qualityColor, qualityLabel } from '../scenes/common';
 import { sfx } from '../core/audio';
 import { equipArt } from './actor';
+import { equipmentName } from '../core/forge/forge';
 
 const SLOT: Record<string, string> = { weapon: '武器', head: '头', body: '身体', hands: '手', feet: '脚', acc: '饰品' };
 const WTYPE_ZH: Record<string, string> = { staff: '法杖', sword: '剑', blade: '短刀', hammer: '锤子', bow: '弓' };
@@ -32,9 +33,9 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   // header
   box.add(cardShape(scene, 86, 86, 18, C.surface, qc, { strokeW: 3, shadow: 0 }).setPosition(L + 43, y + 45));
   box.add(equipArt(scene, L + 43, y + 45, e.base, 58));
-  const name = text(scene, L + 100, y + 18, `${def.name}${e.enhance ? ` +${e.enhance}` : ''}`, 24, { display: true, color: qc, align: 'left', wrap: w - 140 }).setOrigin(0, 0.5);
+  const name = text(scene, L + 100, y + 18, `${equipmentName(e)}${e.enhance ? ` +${e.enhance}` : ''}`, 24, { display: true, color: qc, align: 'left', wrap: w - 140 }).setOrigin(0, 0.5);
   box.add(name);
-  box.add(text(scene, L + 100, y + 50, `${qualityName(e.quality)}色${def.special && Object.keys(def.special).length ? ' · 传说' : ''} · ${SLOT[def.slot]}${def.wtype ? `（${WTYPE_ZH[def.wtype]}）` : ''}`, 15, { color: C.muted, align: 'left' }).setOrigin(0, 0.5));
+  box.add(text(scene, L + 100, y + 50, `${qualityLabel(e.quality)}${def.effectId || (def.special && Object.keys(def.special).length) ? ' · 传说' : ''} · ${SLOT[def.slot]}${def.wtype ? `（${WTYPE_ZH[def.wtype]}）` : ''}`, 15, { color: C.muted, align: 'left' }).setOrigin(0, 0.5));
   const need = equipLevel(e.base), ok = save.adventure.level >= need;
   box.add(text(scene, L + 100, y + 76, ok ? `Lv${need} 可穿 ✓` : `要 Lv${need} 才能穿（你 Lv${save.adventure.level}）`, 15, { color: ok ? C.leaf : C.coral, weight: 800, align: 'left' }).setOrigin(0, 0.5));
   y += 104;
@@ -82,12 +83,18 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
     return { s: `${sign(k, v * r * mul)} ${attr(k)?.name ?? k}`, small: pct ? `品相 ${pct > 0 ? '+' : ''}${pct}%` : '' };
   }));
   const aff = (card: string) => e.affixes.filter(a => (attr(a.attr)?.card || 'bonus') === card)
-    .map(a => ({ s: `${sign(a.attr, a.value)} ${attr(a.attr)?.name ?? a.attr}${a.locked ? ' 🔒' : ''}`, color: C.blue }));
+    .map(a => ({ s: `${a.tier ? '★'.repeat(Math.min(6, a.tier)) + ' ' : ''}${sign(a.attr, a.value)} ${attr(a.attr)?.name ?? a.attr}${a.locked ? ' 🔒' : ''}`, color: C.blue }));
   section('附加属性', C.blue, [...aff('main'), ...aff('bonus')]);
   section('技能属性', C.dust, aff('skill'));
-  if (def.special && Object.keys(def.special).length) {
+  const socketLines = (e.sockets ?? []).map((gemId, i) => {
+    const gem = gemId ? G().common.gems[gemId] : null;
+    return { s: `孔 ${i + 1}：${gem ? `${gem.name}（${Object.entries(gem.stats).map(([k,v]) => `${attr(k)?.name ?? k} +${fmt(k,v)}`).join('、')}）` : '空孔'}`, color: gem ? qualityColor('green') : C.muted };
+  });
+  section('宝石孔', C.leaf, socketLines.length ? socketLines : [{ s:'没有宝石孔', color:C.muted }]);
+  if (def.effectId || (def.special && Object.keys(def.special).length)) {
     section('传说特效', qualityColor('orange'), [
       ...Object.entries(def.special).map(([k, v]) => ({ s: `${sign(k, v)} ${attr(k)?.name ?? k}`, color: qualityColor('orange') })),
+      ...(def.effectId ? [{ s: `玩法特效：${G().common.equipEffects[def.effectId]?.kind ?? def.effectId}`, color: qualityColor('orange') }] : []),
       { s: def.lore, color: C.muted },
     ]);
   }
@@ -99,6 +106,7 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
     section(`套装：${set.emoji}${set.name}（已穿 ${have} / ${set.pieces.length}）`, C.leaf, [
       { s: names, color: C.muted },
       ...Object.entries(set.bonus).map(([n, st]) => ({ s: `${n} 件：${Object.entries(st).map(([k, v]) => `${attr(k)?.name ?? k} ${sign(k, v)}`).join('、')}`, color: have >= Number(n) ? C.leaf : C.line })),
+      ...(set.school ? [{ s: `${have >= 2 ? '已激活：' : '2 件激活：'}${set.direction}技能伤害 +${Math.round((set.skillDamage ?? 0)*100)}%${have >= 4 ? `，耗魔 −${Math.round((set.manaReduce ?? 0)*100)}%` : ''}${have >= 5 ? `，${Math.round((set.specialChance ?? 0)*100)}% 几率多打一下` : ''}`, color: have >= 2 ? C.leaf : C.muted }] : []),
     ]);
   }
   if (!e.affixes.length && e.quality === 'white') { box.add(text(scene, L, y + 8, '白色装备没有附加属性；绿色以上才有', 13, { color: C.muted, align: 'left' }).setOrigin(0, 0.5)); y += 24; }

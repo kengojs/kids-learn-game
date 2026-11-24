@@ -157,11 +157,11 @@ describe('pets (§8)', () => {
   });
 });
 
-describe('guard gems are retired (save v2)', () => {
-  it('old saves get the gold back and lose the gems', () => {
+describe('equipment v2 resets old saves', () => {
+  it('does not carry old inventory or currencies into a fresh save', () => {
     const s = migrate({ version: 1, currencies: { gold: 10, points: 0 }, inventory: { items: { gem_1: 2, gem_4: 1, potion_s: 3 }, equipment: [], equipped: {} } });
-    expect(s.currencies.gold).toBe(10 + 2 * cfg().gemRefund.gem_1 + cfg().gemRefund.gem_4);
-    expect(s.inventory.items).toEqual({ potion_s: 3 });
+    expect(s.currencies.gold).toBe(cfg().startGold);
+    expect(s.inventory.items).toEqual({});
     expect(Object.values(G().common.items).some(i => i.id.startsWith('gem_'))).toBe(false);
   });
 });

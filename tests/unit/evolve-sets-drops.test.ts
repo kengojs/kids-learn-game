@@ -52,7 +52,8 @@ describe('monster-dropped equipment (§7.1)', () => {
     expect(Math.max(...Object.keys(seen).map(Number))).toBe(Math.max(...Object.keys(w).map(Number)));
   });
   it('extra affixes: about dropAffixChance for one, capped by quality, never the same attribute twice', () => {
-    expect(QUALITIES.map(dropAffixCap)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(QUALITIES.filter(q => q !== 'set').map(dropAffixCap)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(dropAffixCap('set')).toBe(0);
     const s = freshSave(), rng = makeRng(8), n = 6000;
     let one = 0;
     for (let i = 0; i < n; i++) {
@@ -93,10 +94,10 @@ describe('equipment stat budget (§7.1): no white piece is too strong for its le
 
 describe('equipment sets (§7.1)', () => {
   it('tiers switch on with the number of different pieces worn', () => {
-    const set = G().common.sets.meadow_set;
+    const set = G().common.sets.set_01_sword;
     expect(setBonus(set.pieces.slice(0, 1))).toEqual({});
     expect(setBonus(set.pieces.slice(0, 2))).toEqual(set.bonus['2']);
-    const four = setBonus(set.pieces);
+    const four = setBonus(set.pieces.slice(0, 4));
     for (const [k, v] of Object.entries(set.bonus['4'])) expect(four[k]).toBeCloseTo((set.bonus['2'][k] ?? 0) + v);
     expect(setBonus([set.pieces[0], set.pieces[0]])).toEqual({}); // the same piece twice is still one piece
     expect(setProgress(set.pieces.slice(0, 3))[0]).toMatchObject({ have: 3 });
@@ -104,9 +105,10 @@ describe('equipment sets (§7.1)', () => {
   it('the hero gets the bonus from what is worn', () => {
     const s = freshSave(), rng = makeRng(2);
     const wearAll = (ids: string[]) => ids.forEach(id => { const e = newEquip(s, id, 'white', rng); s.inventory.equipment.push(e); s.inventory.equipped[G().common.equipment[id].slot === 'acc' ? 'acc1' : G().common.equipment[id].slot as 'head'] = e.uid; });
-    wearAll(['straw_hat', 'cloth_robe']);
+    const set = G().common.sets.set_01_sword;
+    wearAll(set.pieces.slice(0, 2));
     const pieces = s.inventory.equipment.reduce((n, e) => n + (equipStats(e).hp ?? 0), 0);
-    expect(heroStats(s).hp).toBe(Math.round(levelStats(1).hp + pieces + G().common.sets.meadow_set.bonus['2'].hp));
+    expect(heroStats(s).hp).toBe(Math.round(levelStats(1).hp + pieces + set.bonus['2'].hp));
   });
   it('every piece of every set exists and is in only one set', () => {
     const all = Object.values(G().common.sets).flatMap(x => x.pieces);

@@ -74,13 +74,13 @@ describe('player id and paid changes', () => {
     expect(newPlayerId()).toMatch(/^p_[0-9a-f]{32}$/);
     expect(newPlayerId()).not.toBe(newPlayerId());
   });
-  it('gives an older save a player id when it loads', () => {
+  it('starts fresh rather than migrating an older save', () => {
     const old = JSON.parse(JSON.stringify(newSave(0))); old.version = 4;
     old.profile = { heroName: '小明', avatar: 'avatar_02', createdAt: 0 };
     const s = migrate(old);
     expect(s.version).toBe(SAVE_VERSION);
-    expect(s.profile!.playerId).toMatch(/^p_/);
-    expect(s.profile!.heroName).toBe('小明');
+    expect(s.profile).toBeNull();
+    expect(s.adventure.level).toBe(1);
   });
   it('charges renameGold for a new name and avatarChangeGold for a new look', () => {
     const s = freshSave(), c = cfg();

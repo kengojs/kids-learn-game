@@ -21,7 +21,7 @@
 import { cfg, G, findBattle, findMonster } from '../data/content';
 import type { BattleDef, Element, Intent, MonsterDef, SkillDef, Stats, WeaponType } from '../data/types';
 import { floorMonster } from '../progress/dungeon';
-import { counter, heroStats, petInstStats, weaponType } from '../stats/stats';
+import { counter, heroStats, petInstStats, setSkillBonus, wornBases, weaponType } from '../stats/stats';
 import { heroAvatar, type SaveData } from '../progress/save';
 import { heroNow, petMaxMp, petNow, potionOf } from '../progress/vitals';
 import type { Rng } from '../rng';
@@ -49,6 +49,8 @@ export interface Party {
   skills: SkillDef[]; items: Record<string, number>;
   /** the type of weapon the hero holds: weapon skills (剑技、锤技…) need the matching one */
   weapon: WeaponType;
+  legendary: { id: string; params: Record<string, number> }[];
+  setEffects: ReturnType<typeof setSkillBonus>;
 }
 export type BEvent =
   | { k: 'hit'; from: string; to: string; amount: number; crit: boolean; combo: number; counter: number; pierce: boolean; absorbed: number; element: Element; skill: string }
@@ -101,6 +103,8 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
   const avatar = G().common.avatars.find(a => a.id === heroAvatar(save));
   const hero: Unit = { ...blank(), key: `${owner}:hero`, id: 'hero', side: 'ally', role: 'hero', owner, name: save.profile?.heroName ?? '勇者', emoji: avatar?.emoji ?? '🧒',
     element: 'none', level: save.adventure.level, maxHp: hs.hp, hp: heroNow(save).hp, maxMp: hs.mp, mp: heroNow(save).mp, stats: hs };
+  const comboBoosts = Object.values(save.inventory.equipped).map(uid => save.inventory.equipment.find(e => e.uid === uid)).filter((e): e is NonNullable<typeof e> => !!e).map(e => G().common.equipment[e.base]).filter(e => e.effectId === 'combo_boost').length;
+  if (comboBoosts) hs.combo_rate = (hs.combo_rate ?? 0) + comboBoosts * Number(G().common.equipEffects.combo_boost?.params.ratio ?? 0.08);
   // the active pet first, then up to 3 more from the bag
   const bag = [...save.pets].sort((x, y) => (x.uid === save.activePet ? -1 : y.uid === save.activePet ? 1 : y.level - x.level)).slice(0, 4);
   const pets: Record<string, Unit> = {};
@@ -113,8 +117,13 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
   const party: Party = {
     owner, hero: hero.key, pet: first?.key ?? null, pets, bag: bag.map(p => p.uid), entered: first ? [first.uid!] : [], summons: 0, streak: 0,
     // a skill's level (raised with study points) adds cfg.skillLevelPower per level
-    skills: save.skills.loadout.map(SK).filter(s => usableClass(save, s)).map(s => ({ ...s, power: s.power * (1 + C().skillLevelPower * ((save.skills.owned[s.id] ?? 1) - 1)) })),
+    skills: save.skills.loadout.map(SK).filter(s => usableClass(save, s)).map(s => {
+      const school = setSkillBonus(wornBases(save))[s.school];
+      return { ...s, power: s.power * (1 + C().skillLevelPower * ((save.skills.owned[s.id] ?? 1) - 1) + (school?.damage ?? 0)), mpCost: Math.max(0, Math.ceil(s.mpCost * (1 - (school?.manaReduce ?? 0)))) };
+    }),
     weapon: weaponType(save),
+    legendary: Object.values(save.inventory.equipped).map(uid => save.inventory.equipment.find(e => e.uid === uid)).filter((e): e is NonNullable<typeof e> => !!e).map(e => G().common.equipment[e.base]).filter(e => !!e.effectId).map(e => ({ id: e.effectId!, params: e.effectParams ?? {} })),
+    setEffects: setSkillBonus(wornBases(save)),
     items: Object.fromEntries(Object.entries(save.inventory.items).filter(([id]) => G().common.items[id]?.kind === 'potion')),
   };
   return { party, hero, pet: first };
@@ -346,7 +355,16 @@ export function runRound(b: Battle, cmds: Commands, correct: Record<string, bool
     const hc = cmds[p.hero], pc = p.pet ? cmds[p.pet] : undefined;
     if (!roundAsks(b, cmds, p.owner)) continue;
     b.answered++;
-    if (correct[p.owner] ?? true) { b.correct++; p.streak++; continue; }
+    if (correct[p.owner] ?? true) {
+      b.correct++; p.streak++;
+      for (const fx of p.legendary) {
+        const every = Number(fx.params.streak ?? 3);
+        if (fx.id === 'answer_heal' && every > 0 && p.streak % every === 0) {
+          for (const u of livingAllies(b).filter(x => x.owner === p.owner)) { const amount = Math.max(1, Math.round(u.maxHp * Number(fx.params.heal ?? 0.05))); u.hp = Math.min(u.maxHp, u.hp + amount); ev.push({ k:'heal', to:u.key, amount }); }
+        }
+      }
+      continue;
+    }
     p.streak = 0;
     // wrong answer: the spell / potion fizzles and the whole party falls back to guarding
     if (needsQuestion(hc)) ev.push({ k: 'fizzle', who: p.hero, skill: hc!.kind === 'skill' ? hc!.skill : '', item: hc!.kind === 'item' ? hc!.item : undefined });
@@ -384,13 +402,17 @@ function allyAct(b: Battle, u: Unit, cmd: Command | undefined, correct: boolean,
       if (!s || u.role !== 'hero' || !canUse(b, s, u.owner)) return [];
       if (!correct) { ev.push({ k: 'fizzle', who: u.key, skill: s.id }); break; }
       u.mp -= s.mpCost;
-      ev.push(...useSkill(b, u, s, cmd.target, rng));
+      const cost = s.mpCost;
+      ev.push(...useSkill(b, u, s, cmd.target, rng, p));
+      for (const fx of p.legendary) if ((fx.id === 'answer_skill' || fx.id === 'star_echo') && p.streak >= Number(fx.params.streak ?? fx.params.freeEvery ?? 3)) u.mp = Math.min(u.maxMp, u.mp + cost);
       break;
     }
     case 'attack': {
       const t = enemyTarget(b, cmd.target);
-      if (t) ev.push({ k: 'cast', who: u.key, fx: u.role === 'pet' ? 'pounce' : 'slash', element: u.element, targets: [t.key] });
-      if (t) ev.push(...hit(b, u, t, u.role === 'pet' ? C().petAttackPower : 1, u.element, 'attack', rng, { canCounter: true }));
+      const petFx = p.legendary.find(x => x.id === 'pet_element' || x.id === 'element_pet');
+      const element = u.role === 'pet' && petFx ? weaponElementFor(b, u.owner) : u.element;
+      if (t) ev.push({ k: 'cast', who: u.key, fx: u.role === 'pet' ? 'pounce' : 'slash', element, targets: [t.key] });
+      if (t) ev.push(...hit(b, u, t, (u.role === 'pet' ? C().petAttackPower : 1) * (u.role === 'pet' && petFx ? 1 + Number(petFx.params.ratio ?? 0.1) : 1), element, 'attack', rng, { canCounter: true }));
       break;
     }
     case 'petSkill': {
@@ -449,7 +471,7 @@ function summon(b: Battle, p: Party, uid: string, by: string, rng: Rng): BEvent[
   return ev;
 }
 
-function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined, rng: Rng): BEvent[] {
+function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined, rng: Rng, party?: Party): BEvent[] {
   const ev: BEvent[] = [];
   const eff = (k: string) => s.effects.find(e => e.kind === k)?.value ?? 0;
   const pierce = eff('pierce');
@@ -462,7 +484,13 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
   ev.push({ k: 'cast', who: from.key, fx: s.fx || 'slash', element: s.element, targets: (attacks ? targets : friends).map(t => t.key) });
   if (attacks) {
     for (const t of targets) {
-      ev.push(...hit(b, from, t, s.power, s.element, s.id, rng, { pierce, canCounter: s.target === 'single', crit: eff('crit'), combo: eff('combo'), multi: eff('multi') }));
+      const schoolSet = party?.setEffects[s.school], echoed = !!schoolSet && schoolSet.special === 'echo' && rng.chance(schoolSet.chance);
+      ev.push(...hit(b, from, t, s.power, s.element, s.id, rng, { pierce, canCounter: s.target === 'single', crit: eff('crit'), combo: eff('combo'), multi: echoed ? 2 : eff('multi') }));
+      const split = party?.legendary.find(x => x.id === 'sun_split' || x.id === 'fire_burst');
+      if (split && ((split.id === 'sun_split' && s.element === 'wind') || (split.id === 'fire_burst' && s.element === 'fire'))) {
+        const extra = living(b).find(x => x.key !== t.key);
+        if (extra) ev.push(...hit(b, from, extra, s.power * Number(split.params.ratio ?? 0.4), s.element, 'legendary_split', rng));
+      }
       if (!t.alive) continue;
       for (const fx of s.effects) {
         if (fx.chance !== undefined && !rng.chance(fx.chance)) continue;
@@ -472,6 +500,8 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
       }
     }
   }
+  const shield = party?.legendary.find(x => x.id === 'moon_guard' || x.id === 'skill_shield');
+  if (shield) { const amount = Math.max(1, Math.round(from.maxHp * Number(shield.params.shieldRatio ?? shield.params.ratio ?? 0.04))); from.shield = Math.max(from.shield, amount); from.shieldTurns = Math.max(from.shieldTurns, 2); ev.push({ k:'shield', to:from.key, amount:from.shield }); }
   // support effects land on the caster, on the chosen teammate for 'ally' skills, or on the whole team (see `friends`)
   for (const fx of s.effects) for (const friend of friends) {
     if (fx.kind === 'shield') { friend.shield = Math.round(friend.maxHp * fx.value); friend.shieldTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'shield', to: friend.key, amount: friend.shield }); }
@@ -481,6 +511,12 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
     if (fx.kind === 'atkUp') { friend.atkDown = -fx.value; friend.atkDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: friend.key, what: 'atkUp', turns: fx.turns ?? 2 }); }
   }
   return ev;
+}
+
+function weaponElementFor(b: Battle, owner: string): Element {
+  const hero = b.allies.find(u => u.owner === owner && u.role === 'hero');
+  if (!hero) return 'none';
+  return (['fire','water','thunder','wind','earth'] as Element[]).sort((a,c) => (hero.stats[`dmg_${c}`] ?? 0) - (hero.stats[`dmg_${a}`] ?? 0))[0] ?? 'none';
 }
 
 function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {

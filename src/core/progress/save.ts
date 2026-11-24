@@ -5,7 +5,7 @@ import type { DungeonSave } from './dungeon';
 import { cfg, G } from '../data/content';
 import { newPlayerId } from './names';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 /** 迷雾森林 (misty_forest) was retired in save version 3; its gear moved to three_pigs, so owned pieces stay valid */
 const RETIRED_REGION = 'misty_forest', RETIRED_COMMISSIONS = ['c_shroom', 'c_bat', 'c_turtle'];
@@ -22,11 +22,11 @@ export interface ItemState {
   today: { day: number; correct: number; wrong: number; nodeDone: boolean; retry: boolean };
   fsrs: StoredCard | null; seen: number; right: number;
 }
-export interface EquipInstance { uid: string; base: string; quality: Quality; enhance: number; affixes: { attr: string; value: number; locked: boolean }[];
+export interface EquipInstance { uid: string; base: string; quality: Quality; enhance: number; affixes: { attr: string; value: number; locked: boolean; tier?: number; prefix?: string; suffix?: string }[];
   /** this piece's own multiplier on each base stat (cfg.equipRoll), set when it is made; missing = ×1 (older saves) */
   roll?: Record<string, number>;
   /** bought in a shop: the standard piece, base stats exactly ×1 (never rolled) */
-  shop?: boolean }
+  shop?: boolean; sockets?: (string | null)[] }
 /** apt = this pet's own aptitude (pets.ts): stats = share of the species' starting stats (cfg.petStatRoll), rate = growth rate
    (cfg.petGrowthRoll; old saves have one multiplier per stat in `growth` instead); story pets have none (full). name = its own name */
 export interface PetInstance { uid: string; base: string; level: number; exp: number; apt?: { stats: Record<string, number>; rate?: number; growth?: Record<string, number> }; name?: string; /** HP/MP left after the last battle; missing = full */ vit?: { hp: number; mp: number };
@@ -147,6 +147,8 @@ export function migrate(raw: unknown): SaveData {
   const d = raw as Record<string, unknown>;
   let v = typeof d.version === 'number' ? d.version : 0;
   if (v > SAVE_VERSION) throw new Error(`save version ${v} is newer than this build (${SAVE_VERSION})`);
+  // Equipment v2 intentionally starts fresh during development; no old inventory or progress is migrated.
+  if (v < SAVE_VERSION) return newSave();
   while (v < SAVE_VERSION) {
     const m = migrations[v];
     if (!m) throw new Error('no migration from save version ' + v);

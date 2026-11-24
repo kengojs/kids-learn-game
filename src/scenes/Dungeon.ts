@@ -9,7 +9,7 @@ import { C, W, H, Button, text, cardShape } from '../ui/kit';
 import { actorBody, tintBody } from '../ui/actor';
 import { dungeonBackground, dungeonArtReady, dungeonTheme } from '../ui/dungeonbg';
 import { PIXEL, queueDmonArt, adoptDmonArt, dmonMissing } from '../ui/pixel';
-import { enter, go, topBar, toast, qualityName } from './common';
+import { enter, go, topBar, toast, qualityLabel } from './common';
 import { cfg, G } from '../core/data/content';
 import { skillWords } from '../core/battle/battle';
 import { S } from '../core/progress/save';
@@ -160,7 +160,7 @@ export class DungeonScene extends Phaser.Scene {
     // the floor's clear reward (first clear only): every floor small, every 5 medium, every 10 big
     const prize = floorReward(floor), itemName = (id: string) => G().common.items[id]?.name ?? id;
     const prizeText = !prize ? '' : floor <= rec.cleared ? `${prize.tier.emoji} 这一层的通关奖励已经领过了`
-      : `${prize.tier.emoji} 首次通关奖励：🪙${prize.gold} ` + Object.entries(prize.items).map(([id, n]) => `${itemName(id)}×${n}`).join(' ') + (prize.equip ? ` ${qualityName(prize.equip)}色装备` : '');
+      : `${prize.tier.emoji} 首次通关奖励：🪙${prize.gold} ` + Object.entries(prize.items).map(([id, n]) => `${itemName(id)}×${n}`).join(' ') + (prize.equip ? ` ${qualityLabel(prize.equip)}装备` : '');
     mode(W / 2 - 270, 'climb', '⚔️ 闯关模式', `连续赢 ${dc.winsPerFloor} 场就通过这一层，打开下一层。\n中途输了或撤退，要从第 1 场重新来。`, '开始闯关', prizeText);
     mode(W / 2 + 270, 'endless', '♾️ 无尽模式', '一直挑战这一层的怪物，打多少场都行，\n想停就撤退。每场的奖励都照常拿。', '开始无尽');
     text(this, W / 2, H - 42, '地宫的战斗和野外一样：经验、金币、掉落照拿，体力和魔力会带到下一场，记得带药。', 15, { color: C.muted });

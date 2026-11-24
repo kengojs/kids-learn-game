@@ -8,7 +8,7 @@ import { G, cfg, findMonster } from '../data/content';
 import { makeRng, type Rng } from '../rng';
 import type { BattleDef, MonsterDef, Stats, Quality } from '../data/types';
 import { grant, type Gains } from './adventure';
-import { newEquip } from '../forge/forge';
+import { newEquip, dropSetEquip } from '../forge/forge';
 import type { SaveData } from './save';
 
 export type DungeonMode = 'climb' | 'endless';
@@ -108,7 +108,7 @@ export function floorReward(floor: number) {
 }
 /** the equipment base a floor's reward gives: one of the 3 highest-level bases not above the floor level */
 export function floorRewardBase(floor: number, rng: Rng): string | null {
-  const L = floorLevel(floor), all = Object.values(G().common.equipment).sort((a, b) => b.level - a.level || (a.id < b.id ? -1 : 1));
+  const L = floorLevel(floor), all = Object.values(G().common.equipment).filter(e => e.quality === 'white').sort((a, b) => b.level - a.level || (a.id < b.id ? -1 : 1));
   const fit = all.filter(e => e.level <= L);
   const pool = (fit.length ? fit : all.slice(-3)).slice(0, 3);
   return pool.length ? rng.pick(pool).id : null;
@@ -119,7 +119,7 @@ export function claimFloorReward(save: SaveData, floor: number, rng: Rng): { nam
   if (!r) return null;
   const gains = grant(save, { gold: r.gold, items: { ...r.items } }, rng);
   const base = r.equip ? floorRewardBase(floor, rng) : null;
-  if (base && r.equip) { const e = newEquip(save, base, r.equip, rng); save.inventory.equipment.push(e); gains.equip.push(e); }
+  if (base && r.equip) { const e = dropSetEquip(save, floorLevel(floor), G().common.equipment[base].slot, rng) ?? newEquip(save, base, r.equip, rng); save.inventory.equipment.push(e); gains.equip.push(e); }
   return { name: r.tier.name, emoji: r.tier.emoji, gains };
 }
 

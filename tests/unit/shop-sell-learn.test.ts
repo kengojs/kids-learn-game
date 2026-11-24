@@ -5,6 +5,7 @@ import { loadTestContent, freshSave } from './helpers';
 import { buy, priceOf, itemSellPrice, sellItem } from '../../src/core/progress/shop';
 import { cfg, G, region } from '../../src/core/data/content';
 import { makeRng } from '../../src/core/rng';
+import { dropSetEquip } from '../../src/core/forge/forge';
 
 beforeAll(loadTestContent);
 const REGIONS = () => G().regions.map(r => r.id); // every storybook, new ones included
@@ -70,8 +71,14 @@ describe('set gear comes from monsters', () => {
     const sets = setPieces();
     for (const e of shops()) if (e.startsWith('equip:')) expect(sets.has(e.slice(6)), e).toBe(false);
   });
-  it('every set piece drops from some monster', () => {
-    const drops = new Set(REGIONS().flatMap(id => Object.values(region(id).monsters).flatMap(m => m.drops.map(d => d.item))));
-    for (const p of setPieces()) expect(drops.has('equip:' + p), p).toBe(true);
+  it('generates all series and makes class-prioritized set drops', () => {
+    const sets = Object.values(G().common.sets);
+    expect(sets).toHaveLength(90);
+    expect(new Set(sets.flatMap(s => s.pieces)).size).toBe(450);
+    const s = freshSave(); s.skills.cls = 'warrior';
+    let found = null;
+    for (let seed=1;seed<500&&!found;seed++) found = dropSetEquip(s, 23, 'weapon', makeRng(seed));
+    expect(found).not.toBeNull();
+    expect(G().common.equipment[found!.base].setId).toMatch(/^set_03_(sword|blade|hammer|bow)$/);
   });
 });

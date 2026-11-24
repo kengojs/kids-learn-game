@@ -363,4 +363,5 @@ export function scrollList<T>(scene: Phaser.Scene, items: T[], view: ScrollView,
 
 export const qualityColor = (q: string) => G().common.qualities.find(x => x.id === q)?.color ?? C.muted;
 export const qualityName = (q: string) => G().common.qualities.find(x => x.id === q)?.name ?? '';
+export const qualityLabel = (q: string) => q === 'set' ? '套装' : `${qualityName(q)}色`;
 export { css };

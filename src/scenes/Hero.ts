@@ -5,7 +5,7 @@ import { WOOD } from '../ui/kit';
 import { C, W, H, Button, Bar, art, text, cardShape, chip, pxFrame, pxBox } from '../ui/kit';
 import { sfx } from '../core/audio';
 import { PIXEL } from '../ui/pixel';
-import { enter, go, topBar, toast, dialog, scrollList, qualityColor, qualityName, pointsDialog, askText, WEAPON_ZH } from './common';
+import { enter, go, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName, pointsDialog, askText, WEAPON_ZH } from './common';
 import { aptStat, growthRate, petGrade, petName, renamePet, releasePet } from '../core/progress/pets';
 import { heroPointsFree, petPointsFree, allocHero, allocPet, resetPoints, resetCostText, petPointGain } from '../core/progress/points';
 import { evolutionsFrom, evolveMissing, evolve, canEvolveSome, petRoot } from '../core/progress/evolve';
@@ -22,6 +22,7 @@ import { classOf, classDef, commonSkills, learnCheck, learnSkill, schoolsOf, sch
 import { chooseClassDialog } from '../ui/classpick';
 import { petSkillIds } from '../core/progress/classes';
 import { equipCard } from '../ui/equipcard';
+import { equipmentName } from '../core/forge/forge';
 import { showInfo, heroSkillText, skillSummary, itemText, equipText, skillLines, refMonster, monsterCombatant } from '../ui/info';
 import { expectedDamage } from '../core/battle/battle';
 import { storyPetRegion } from '../story/story';
@@ -29,7 +30,7 @@ import { charArt, equipArt } from '../ui/actor';
 import type { EquipSlot, Element, PetDef, SkillDef } from '../core/data/types';
 
 const SLOT_NAME: Record<EquipSlot, string> = { weapon: '武器', head: '头', body: '身体', hands: '手', feet: '脚', acc1: '饰品', acc2: '饰品' };
-export const equipName = (e: EquipInstance) => `${G().common.equipment[e.base].name}${e.enhance ? ` +${e.enhance}` : ''}`;
+export const equipName = (e: EquipInstance) => `${equipmentName(e)}${e.enhance ? ` +${e.enhance}` : ''}`;
 const EL = (id: string) => G().common.elements.find(e => e.id === id)!;
 
 export class HeroScene extends Phaser.Scene {
@@ -312,7 +313,7 @@ export class BagScene extends Phaser.Scene {
     if (b.kind === 'equip') {
       const e = b.e, def = G().common.equipment[e.base], worn = Object.values(s.inventory.equipped).includes(e.uid);
       emoji = def.emoji; title = equipName(e); color = e.quality === 'white' ? C.ink : qualityColor(e.quality); // white text would vanish on paper
-      sub = `${qualityName(e.quality)}色 · ${SLOT_NAME[def.slot === 'acc' ? 'acc1' : def.slot]}${worn ? ' · 穿着' : ''}`;
+      sub = `${qualityLabel(e.quality)} · ${SLOT_NAME[def.slot === 'acc' ? 'acc1' : def.slot]}${worn ? ' · 穿着' : ''}`;
       body = equipText(s, e);
       if (worn) {
         const slot = Object.entries(s.inventory.equipped).find(([, u]) => u === e.uid)?.[0] as EquipSlot;

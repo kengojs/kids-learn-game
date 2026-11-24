@@ -4,8 +4,9 @@ import Phaser from 'phaser';
 import { C, W, H, text } from './kit';
 import { burst } from './fx';
 import { equipArt } from './actor';
+import { equipmentName } from '../core/forge/forge';
 import { showEquipCard } from './equipcard';
-import { qualityColor, qualityName } from '../scenes/common';
+import { qualityColor, qualityLabel } from '../scenes/common';
 import { G } from '../core/data/content';
 import type { SaveData, EquipInstance } from '../core/progress/save';
 import { sfx } from '../core/audio';
@@ -116,14 +117,15 @@ function revealOne(scene: Phaser.Scene, e: EquipInstance, from: { x: number; y: 
     sfx.open();
     scene.tweens.add({ targets: pic, x: cx, y: cy, scale: 1.25, duration: 520, ease: 'Back.out', onComplete: () => {
       burst(scene, cx, cy, 28, 1401);
+      if (def.effectId || Object.keys(def.special ?? {}).length) burst(scene, cx, cy, 18, 1402);
       sfx.levelUp();
       scene.tweens.add({ targets: halo, scale: 1.4, duration: 300, ease: 'Back.out' });
       scene.tweens.add({ targets: halo, alpha: 0.2, scale: 1.6, duration: 900, yoyo: true, repeat: -1, delay: 300 });
       scene.tweens.add({ targets: pic, y: cy - 10, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     } });
     const head = text(scene, cx, cy - 170, `✨ 获得装备！${count ? `（${count}）` : ''}`, 34, { display: true, color: C.sun }).setStroke('#3e1f0e', 8).setScale(0);
-    const name = text(scene, cx, cy + 130, `${def.name}${e.enhance ? ` +${e.enhance}` : ''}`, 40, { display: true, color: e.quality === 'white' ? 0xffffff : col }).setStroke('#17323a', 8).setAlpha(0);
-    const sub = text(scene, cx, cy + 180, `${qualityName(e.quality)}色 · Lv${def.level}`, 22, { weight: 800, color: 0xffffff }).setStroke('#17323a', 6).setAlpha(0);
+    const name = text(scene, cx, cy + 130, `${equipmentName(e)}${e.enhance ? ` +${e.enhance}` : ''}`, 40, { display: true, color: e.quality === 'white' ? 0xffffff : col }).setStroke('#17323a', 8).setAlpha(0);
+    const sub = text(scene, cx, cy + 180, `${qualityLabel(e.quality)} · Lv${def.level}`, 22, { weight: 800, color: 0xffffff }).setStroke('#17323a', 6).setAlpha(0);
     const tap = text(scene, cx, H - 60, '点一下看看它的属性 ▶', 18, { weight: 800, color: 0xffffff }).setAlpha(0);
     L.add([head, name, sub, tap]);
     scene.tweens.add({ targets: head, scale: 1, duration: 320, ease: 'Back.out', delay: 380 });

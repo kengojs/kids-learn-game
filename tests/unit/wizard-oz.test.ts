@@ -61,9 +61,7 @@ describe('the region', () => {
     expect(Object.values(r.quests).length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeLessThanOrEqual(5);
-    const set = G().common.sets.emerald_set;
-    expect(set.pieces.length).toBe(4);
-    for (const p of set.pieces) expect(G().common.equipment[p].region).toBe(R);
+    expect(Object.values(G().common.sets)).toHaveLength(90);
     expect(G().common.equipment.silver_shoes.name).toBe('银鞋子');
   });
   it('opens each field battle with the chapter it names', () => {
