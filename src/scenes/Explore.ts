@@ -21,6 +21,11 @@ import { sfx, say, stopVoice } from '../core/audio';
 import { charArt } from '../ui/actor';
 import { PIXEL, pixelizeTexture } from '../ui/pixel';
 import { tileFieldTexture, tileRoomTexture, TILE_K } from '../ui/tilemap';
+import { chestCount, chestSpots, chestOpened, openChest } from '../story/chests';
+import { chestArt, chestIdle, chestOpenFx, revealEquip } from '../ui/loot';
+import { nextQuestion } from '../core/learn/engine';
+import { askQuestion } from '../ui/question';
+import { recordAnswer } from './learning';
 
 const LOOK_BG: Record<string, [number, number]> = { meadow: [0xbfe6ff, 0xcdeccf], forest: [0xc7d8e6, 0xb9d6b8] };
 const showZh = () => S().settings.storyZh !== false;
@@ -46,6 +51,8 @@ export class ExploreScene extends Phaser.Scene {
   private hit!: Phaser.GameObjects.Rectangle;
   private exploreId = '';
   private replay = false; // opened from the story review: ends back in the village, not in the chapter's story
+  private chestLabel!: Phaser.GameObjects.Container; // 🎁 opened / all, under the clue bag
+  private lastAsked?: string;                         // the last chest question's item, so the next one differs
 
   create(d: { id: string; replay?: boolean }) {
     this.regionId = S().currentRegion;
@@ -70,6 +77,8 @@ export class ExploreScene extends Phaser.Scene {
     this.bag = this.add.container(W - 150, 40).setDepth(900);
     this.drawBag();
     this.drawStars();
+    this.chestLabel = this.add.container(W - 150, 98).setDepth(900);
+    this.drawChests();
 
     // the bottom panel; a tap anywhere moves the intro / outro on
     this.panel = this.add.container(W / 2, H - 92).setDepth(850);
@@ -355,6 +364,65 @@ export class ExploreScene extends Phaser.Scene {
     this.bag.add([cardShape(this, Math.max(150, t.width + 34), 52, 26, C.goldSoft, C.sunShade, { shadow: 4, strokeW: 2 }), t]);
   }
 
+  /* ---------- magic chests (GDD §10.4.1) ---------- */
+  private chestsLeft() { let n = 0; for (let i = 0; i < chestCount(this.exploreId); i++) if (!chestOpened(this.regionId, this.exploreId, i)) n++; return n; }
+  private drawChestLabel() {
+    const all = chestCount(this.exploreId), got = all - this.chestsLeft();
+    this.chestLabel.removeAll(true);
+    const t = text(this, 0, 0, `🎁 宝箱 ${got}/${all}`, 18, { weight: 800 });
+    this.chestLabel.add([cardShape(this, Math.max(150, t.width + 30), 44, 22, got === all ? C.leafSoft : C.surface, C.sunShade, { shadow: 3, strokeW: 2 }), t]);
+  }
+  private drawChests() {
+    chestSpots(this.def, chestCount(this.exploreId)).forEach((p, i) => {
+      const open = chestOpened(this.regionId, this.exploreId, i);
+      const c = chestArt(this, p.x, p.y, open).setDepth(100 + p.y / 10);
+      if (!open) {
+        chestIdle(this, c);
+        c.setInteractive({ useHandCursor: true }).on('pointerup', () => void this.tapChest(i, c));
+      }
+    });
+    this.drawChestLabel();
+  }
+  /** a chest tapped while looking around: a learning question; right opens it and shows the equipment inside */
+  private async tapChest(i: number, c: Phaser.GameObjects.Container) {
+    if (this.phase !== 'steps' || this.busy || chestOpened(this.regionId, this.exploreId, i)) return;
+    this.busy = true;
+    stopVoice();
+    sfx.tap();
+    this.tweens.add({ targets: c, scale: 1.12, duration: 120, yoyo: true });
+    const q = nextQuestion(S(), day(), now(), rng, this.lastAsked);
+    let correct = true;
+    if (q) { // nothing to ask yet (a brand-new save): the chest just opens
+      this.lastAsked = q.itemId;
+      const hide = [this.panel, this.stepLayer, this.glow, this.bubble, this.stars].filter((x): x is Phaser.GameObjects.Container | Phaser.GameObjects.Text => !!x);
+      hide.forEach(x => x.setVisible(false));
+      const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x17323a, 0.45).setDepth(490).setInteractive();
+      const head = text(this, W / 2, 112, '🎁 魔法宝箱：答对这道题就能打开！', 26, { display: true, color: C.sun }).setStroke('#3e1f0e', 7).setDepth(495);
+      const t0 = Date.now();
+      const a = await askQuestion(this, q, { cx: W / 2, top: 150, w: 1120, h: 600 });
+      recordAnswer(this, q, a.correct, Date.now() - t0);
+      correct = a.correct;
+      dim.destroy(); head.destroy();
+      hide.forEach(x => x.setVisible(true));
+    }
+    if (!correct) {
+      sfx.bad();
+      const x = c.x;
+      this.tweens.add({ targets: c, x: x + 8, duration: 60, yoyo: true, repeat: 3, onComplete: () => { c.x = x; } });
+      floatText(this, c.x, c.y - 70, '再试一次吧', C.muted);
+      this.busy = false;
+      return;
+    }
+    const e = openChest(S(), this.regionId, this.exploreId, i, rng);
+    commit();
+    c.disableInteractive();
+    if (!e) { this.busy = false; return; }
+    await chestOpenFx(this, c, e.quality);
+    await revealEquip(this, S(), [e], { from: { x: c.x, y: c.y - 30 } });
+    this.drawChestLabel();
+    this.busy = false;
+  }
+
   /* ---------- the end ---------- */
   private finish() {
     if (this.phase === 'end') return;
@@ -371,6 +439,8 @@ export class ExploreScene extends Phaser.Scene {
     box.add(text(this, 0, -100, `🎉 ${this.def.title} 探索完成！`, 32, { display: true }));
     box.add(text(this, 0, -50, '⭐'.repeat(this.def.steps.length) + (this.run.missesTotal === 0 ? '　一次都没错！' : ''), 24, { weight: 800 }));
     box.add(text(this, 0, 0, g ? '奖励：' + gainsText(g) : '（奖励已经领过了）', 20, { color: C.leaf, weight: 800, wrap: 620 }));
+    const left = this.chestsLeft();
+    if (left) box.add(text(this, 0, 32, `🎁 还有 ${left} 个宝箱没打开，以后在「再看一遍」里还能来开`, 16, { color: C.sunShade, weight: 800, wrap: 620 }));
     if (this.replay) box.add(new Button(this, 0, 90, { label: '🏡 回村子', w: 260, h: 70, pulse: true, onClick: () => go(this, 'Hub', { review: true }) }));
     else box.add(new Button(this, 0, 90, { label: '📜 继续故事', w: 260, h: 70, pulse: true, onClick: () => go(this, 'Story') }));
     box.setScale(0.7); this.tweens.add({ targets: box, scale: 1, duration: 300, ease: 'Back.out' });

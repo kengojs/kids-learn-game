@@ -153,6 +153,8 @@ export interface Config {
   sellRate: number; sellEnhanceStep: number;
   /** questions in one 场景试炼; wrong taps before an explore hint shows */
   trialRounds: number; exploreHintAfter: number;
+  /** magic chests in exploration scenes (GDD §10.4.1): how many per scene, the slot order they give, quality weights */
+  chestMin: number; chestMax: number; chestSlots: Slot[]; chestQuality: Partial<Record<Quality, number>>;
   /** read-aloud (GDD §10.8): share of words that counts as said, tries before it passes anyway */
   speakPass: number; speakTries: number;
   /** cutscene dodge: charge time in ms, and where the green window starts (share of the charge) */

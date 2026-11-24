@@ -16,7 +16,7 @@ const DUNGEON = {
   floors: 999, unlockLevel: 5, winsPerFloor: 3, levelStart: 1, levelPerFloor: 1,
   enemiesMin: 2, enemiesMax: 3, bossEvery: 10,
   statMul: { hp: 0.5, atk: 0.62, def: 0.7, spd: 0.95 }, ownRes: 0.3, expK: 4, goldK: 3,
-  drops: [{ item: 'forge_stone', rate: 0.15 }, { item: 'ether', rate: 0.1 }, { item: 'evo_stone', rate: 0.01 }], equipRate: 0.03,
+  drops: [{ item: 'forge_stone', rate: 0.15 }, { item: 'ether', rate: 0.1 }, { item: 'evo_stone', rate: 0.01 }], equipRate: 0.08,
   rounds: [
     { prefix: '暗金', tint: 0xffd27a }, { prefix: '深渊', tint: 0xb08cff }, { prefix: '血月', tint: 0xff8a8a },
     { prefix: '寒霜', tint: 0x9fe8ff }, { prefix: '翡翠', tint: 0x9dffb0 }, { prefix: '虚空', tint: 0x9a9ab8 },

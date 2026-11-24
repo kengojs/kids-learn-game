@@ -124,6 +124,10 @@ for (const k of ['adj', 'noun']) if (!common.names[k].length) fail(`names: no ${
 if (common.checkinWeek.length !== 7) fail(`checkin: needs 7 days, has ${common.checkinWeek.length}`);
 for (const k of ['startGold', 'spreadMin', 'pierceCap', 'enemyMax', 'atkDownDefault', 'atkDownTurns', 'drainDefault', 'checkEvery', 'shortMasteredMul', 'placementPer', 'placementPass', 'fsrsRetention', 'fsrsMaxDays', 'sellRate', 'sellEnhanceStep', 'trialRounds', 'exploreHintAfter', 'speakPass', 'speakTries', 'dodgeMs', 'dodgeGreen'])
   if (typeof config[k] !== 'number') fail(`config: ${k} missing or not a number`);
+// 魔法宝箱 (GDD §10.4.1)
+if (typeof config.chestMin !== 'number' || typeof config.chestMax !== 'number' || config.chestMin < 0 || config.chestMax < config.chestMin) fail('config: chestMin / chestMax missing or out of order');
+if (!Array.isArray(config.chestSlots) || !config.chestSlots.length || config.chestSlots.some(s => !['weapon', 'head', 'body', 'hands', 'feet', 'acc'].includes(s))) fail('config: chestSlots must list equipment slots');
+if (!config.chestQuality || typeof config.chestQuality !== 'object' || Object.keys(config.chestQuality).some(q => !common.qualities.some(x => x.id === q)) || !Object.values(config.chestQuality).some(v => v > 0)) fail('config: chestQuality must weigh known qualities');
 if (!config.monsterBaseStats || typeof config.monsterBaseStats !== 'object') fail('config: monsterBaseStats missing');
 // 地宫挑战 (GDD §5.8)
 for (const k of ['floors', 'unlockLevel', 'winsPerFloor', 'levelStart', 'levelPerFloor', 'enemiesMin', 'enemiesMax', 'bossEvery', 'ownRes', 'expK', 'goldK', 'equipRate', 'roundPower'])

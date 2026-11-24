@@ -65,6 +65,8 @@ export interface SaveData {
   uidSeq: number;
   /** 地宫挑战 record (GDD §5.8; dungeonOf() fills it in for older saves) */
   dungeon?: DungeonSave;
+  /** magic chests opened in all (GDD §10.4.1): the next chest gives cfg.chestSlots[chests % length]; missing = 0 */
+  chests?: number;
 }
 
 /** the hero's character id for art: the one the child chose, or the first character before one is chosen (never the emoji fallback) */
