@@ -35,6 +35,7 @@ import { lookOf } from '../ui/scenery';
 import { region } from '../core/data/content';
 import { tileFieldTexture, battleKind, TILE_K } from '../ui/tilemap';
 import { hdBg, bgScale } from '../ui/hdart';
+import { dungeonBackground, dungeonArtReady } from '../ui/dungeonbg';
 
 const TUTORIAL: Record<string, string> = {
   answer: '新手教学：选一个技能，然后回答古语题。答对 = 咒语放出来；答错 = 这回合放不出来。',
@@ -70,13 +71,15 @@ export class BattleScene extends Phaser.Scene {
     const ddef = d.run ? dungeonBattle(d.run, rng) : null, battleId = ddef?.id ?? d.battle!;
     // the dungeon is the boss den's dark tiles; elsewhere the painted field (hdart.ts) first
     const painted = PIXEL && !ddef ? hdBg(this, S().currentRegion + '_battle') : '';
-    const field = painted || !PIXEL ? '' : tileFieldTexture(this, ddef ? 'den' : battleKind(battleId, lookOf(region(S().currentRegion).themeTags)), 'battle');
-    enter(this, field || painted ? { backdrop: false } : { stage: true });
+    const cave = ddef && PIXEL && dungeonArtReady(this); // the floor's own dungeon, built from the GPT pieces (dungeonbg.ts)
+    const field = painted || cave || !PIXEL ? '' : tileFieldTexture(this, ddef ? 'den' : battleKind(battleId, lookOf(region(S().currentRegion).themeTags)), 'battle');
+    enter(this, field || painted || cave ? { backdrop: false } : { stage: true });
+    if (cave) dungeonBackground(this, d.run!.floor, { wallH: 230, keepClear: [[HERO_POS.x - 90, PET_POS.x + 80]] });
     if (painted) this.add.image(W / 2, H / 2, painted).setScale(bgScale(S().currentRegion + '_battle')).setDepth(-8);
     else if (field) this.add.image(0, 0, field).setOrigin(0, 0).setScale(TILE_K).setDepth(-8);
     this.views = {}; this.busy = false; this.lastItem = undefined; this.cmds = {}; this.step = 'wait';
     this.b = createBattle(S(), battleId, rng, [], ddef ? { def: ddef, floor: d.run!.floor } : undefined);
-    if (ddef) this.add.rectangle(W / 2, H / 2, W, H, 0x140c26, 0.45).setDepth(-7); // a dim, cave-like light
+    if (ddef && !cave) this.add.rectangle(W / 2, H / 2, W, H, 0x140c26, 0.45).setDepth(-7); // no pieces: dim den tiles
     music.play(this.b.def.waves.flat().some(id => findMonster(id)?.boss) ? 'boss' : 'battle');
     text(this, W / 2, 28, this.b.def.name, 28, { display: true }).setStroke('#ffffff', 6);
     this.roundTxt = text(this, W / 2, 60, '', 17, { color: C.muted }).setStroke('#ffffff', 4);

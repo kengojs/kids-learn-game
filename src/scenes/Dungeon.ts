@@ -5,6 +5,8 @@
 import Phaser from 'phaser';
 import { C, W, H, Button, text, cardShape } from '../ui/kit';
 import { actorBody } from '../ui/actor';
+import { dungeonBackground, dungeonArtReady, dungeonTheme } from '../ui/dungeonbg';
+import { PIXEL } from '../ui/pixel';
 import { enter, go, topBar, toast } from './common';
 import { cfg, findMonster } from '../core/data/content';
 import { S } from '../core/progress/save';
@@ -13,12 +15,15 @@ import { dungeonOf, dungeonUnlocked, topFloor, floorLevel, floorRoster, enemiesO
 export class DungeonScene extends Phaser.Scene {
   constructor() { super('Dungeon'); }
   create(d: { floor?: number } = {}) {
-    enter(this);
-    topBar(this, { label: '← 村子', to: 'Hub' });
     const s = S(), dc = cfg().dungeon, rec = dungeonOf(s);
-    // one paper panel behind everything, so the small grey lines read over the village picture
-    this.add.container(W / 2, 470, [cardShape(this, 1180, 648, 30, C.surface, C.line, { strokeW: 3, wood: true })]);
-    text(this, W / 2, 118, '🏰 语灵地宫', 40, { display: true }).setStroke('#fff8e6', 6);
+    // behind it all: the picked floor's own dungeon (dungeonbg.ts), else the village
+    const shown = Math.max(1, Math.min(topFloor(s), d.floor ?? topFloor(s))), cave = PIXEL && dungeonArtReady(this);
+    enter(this, cave ? { backdrop: false } : {});
+    if (cave) dungeonBackground(this, shown, { wallH: 330 });
+    topBar(this, { label: '← 村子', to: 'Hub', keepBackdrop: cave });
+    // one paper panel (a little see-through over the dungeon), so the small grey lines read on any background
+    this.add.container(W / 2, 470, [cardShape(this, 1180, 648, 30, C.surface, C.line, { strokeW: 3, wood: true })]).setAlpha(cave ? 0.9 : 1);
+    text(this, W / 2, 118, cave ? `🏰 语灵地宫 · ${dungeonTheme(shown).name}` : '🏰 语灵地宫', 40, { display: true }).setStroke('#fff8e6', 6);
     if (!dungeonUnlocked(s)) {
       text(this, W / 2, 330, `🔒 冒险等级达到 ${dc.unlockLevel} 级后，地宫的大门才会打开。`, 26, { wrap: 900 });
       text(this, W / 2, 390, `你现在 ${s.adventure.level} 级。`, 22, { color: C.muted });

@@ -81,3 +81,16 @@ python export_hd.py             # 导出到 public/assets/hd/ 和 public/assets/
 - 背景 `BGS`：3:2 的大图，裁成 16:10，缩回模型自己的像素格（约 640×400）；游戏里放大 2 倍。图里不画人物。
 - 新增图标：在 `ICONS` 加一行 emoji，`python gen_hd.py icon:<名字>`，再 `python export_hd.py`。新区域：在 `BGS` 加 `<区域 id>_scenery` / `_battle` / `_village`。
 - `export.py` 遇到已有高清原图的装备会跳过，不会把 96×96 图标覆盖回 48×48。
+
+## 8. 地宫背景零件（2026-11-24）
+
+```bash
+python gen_dungeon.py --jobs 5  # 9 个零件（已有的跳过；也可以写 tex / prop 或 tex:wall、prop:torch）
+python export_dungeon.py        # 导出到 public/assets/dungeon/，并生成 src/ui/dungeon-art.ts
+```
+
+- 地宫有 999 层，不画整张背景：游戏用代码（`src/ui/dungeonbg.ts`）把这些零件拼成每一层，按层号摆放、按主题染色。
+- `tex`：正方形、能平铺的墙 / 地贴图，浅灰中性色；导出时按模型的像素格缩成 96×96 并转成灰度（染色才干净）。游戏里用镜像 2×2 平铺，模型画得不完全无缝也没关系。
+- `prop`：单个物件、绿底；导出时抠图、裁边，按 `PROP_H` 定高度（零件尺寸是游戏里的一半，画面上放大 2 倍）。
+- 石头部分都画成浅灰，方便染色；火焰、木头、苔藓保留自己的颜色。
+- 加新零件：在 `PROPS` 加一行、`PROP_H` 写高度，`python gen_dungeon.py prop:<名字>`，再 `python export_dungeon.py`，然后在 `dungeonbg.ts` 里决定摆在哪。

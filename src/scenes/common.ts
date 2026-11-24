@@ -140,11 +140,12 @@ function menuFrame(scene: Phaser.Scene, current: string) {
   return { gold, pts };
 }
 
-export function topBar(scene: Phaser.Scene, back?: { label: string; to: string; data?: object }) {
+/** `back.keepBackdrop`: the screen drew its own background (the village is not painted over it) */
+export function topBar(scene: Phaser.Scene, back?: { label: string; to: string; data?: object; keepBackdrop?: boolean }) {
   const s = S();
   const key = scene.scene.key;
   if (back?.to === 'Hub' && MENU_TABS.some(t => t[2] === key)) { const m = menuFrame(scene, key); return { chip: undefined, rk: undefined, ...m }; }
-  if (back?.to === 'Hub') dimVillage(scene); // talks and other screens off the village
+  if (back?.to === 'Hub' && !back.keepBackdrop) dimVillage(scene); // talks and other screens off the village
   if (back) backButton(scene, back.label, () => go(scene, back.to, back.data));
   const a = G().common.avatars.find(x => x.id === heroAvatar(s));
   const x0 = back ? 330 : 190;
