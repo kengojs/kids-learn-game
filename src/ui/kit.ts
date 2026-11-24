@@ -1,6 +1,7 @@
 /* Small UI kit drawn with Phaser game objects: colours, text styles, art from emoji, buttons, cards,
    panels, chips and progress bars. The game renders at a fixed 1280×800 design size and is scaled to fit. */
 import Phaser from 'phaser';
+import { hdFrame } from './hdart';
 import { sfx } from '../core/audio';
 import { PIXEL, emojiTexture } from './pixel';
 
@@ -55,6 +56,7 @@ export function art(scene: Phaser.Scene, x: number, y: number, emoji: string, si
       const img = scene.add.image(0, 0, key);
       // drawn art carries a 6% margin, so it is drawn a little larger to match emoji
       const k = (size * (key.startsWith('art:') ? 1.25 : 1)) / img.height;
+      if (key.startsWith('hdi:')) { img.setScale(size / img.height); return img; } // 96-px icons: any size, shrunk smoothly
       img.setScale(key.startsWith('px:') || key.startsWith('na:') ? Math.max(1, Math.round(k)) : k); // pixel art only at whole sizes
       return img;
     }
@@ -134,13 +136,18 @@ export function woodFrame(g: Phaser.GameObjects.Graphics, x: number, y: number, 
 }
 
 /** a raised card: soft shadow, body, a light band along the top edge. Drawn into one Graphics. */
-export function cardShape(scene: Phaser.Scene, w: number, h: number, r: number, fill: number, stroke?: number, opts: { strokeW?: number; shadow?: number; gloss?: number; wood?: boolean } = {}) {
+export function cardShape(scene: Phaser.Scene, w: number, h: number, r: number, fill: number, stroke?: number, opts: { strokeW?: number; shadow?: number; gloss?: number; wood?: boolean } = {}): Phaser.GameObjects.Graphics | Phaser.GameObjects.Container {
   const g = scene.add.graphics(), sh = opts.shadow ?? 8;
   if (PIXEL) {
     const x = -w / 2, y = -h / 2;
     if (sh) { g.fillStyle(0x2a1608, 0.22); pxBox(g, x, y + Math.max(PU, Math.round(sh / PU) * PU), w, h, r); }
+    // plain paper boxes: the painted frames (hdart.ts) when loaded: the wooden window for big ones, the paper card else
+    const paper = (fill === C.surface || fill === WOOD.paperDeep || fill === C.bg) && (stroke === undefined || stroke === C.line);
+    const big = opts.wood || (w >= 300 && h >= 300);
+    const hd = paper ? hdFrame(scene, big ? 'panel' : 'card', w, h, big ? 22 : 10) : null;
+    if (hd) return scene.add.container(0, 0, [g, hd]);
     // big plain paper panels get the full wooden frame
-    if ((fill === C.surface || fill === WOOD.paperDeep) && (stroke === undefined || stroke === C.line) && (opts.wood || (w >= 300 && h >= 300))) return woodFrame(g, x, y, w, h, fill);
+    if (paper && fill !== C.bg && big) return woodFrame(g, x, y, w, h, fill);
     // everything else: a dark outline, a ring in the stroke colour, the body
     g.fillStyle(WOOD.outline, 1); pxBox(g, x, y, w, h, r);
     pxFrame(g, x + PU, y + PU, w - PU * 2, h - PU * 2, Math.max(0, r - PU), fill, stroke ?? darker(fill, 0.3));
@@ -179,8 +186,9 @@ const LOOK: Record<ButtonKind, { fill: number; shade: number; stroke?: number; c
 export class Button extends Phaser.GameObjects.Container {
   private face: Phaser.GameObjects.Container;
   private shade: Phaser.GameObjects.Graphics;
-  private bg!: Phaser.GameObjects.Graphics;
+  private bg!: Phaser.GameObjects.Graphics | Phaser.GameObjects.Container;
   private label?: Phaser.GameObjects.Text;
+  private pic?: Phaser.GameObjects.Container;
   private enabled = true;
   private pulse?: Phaser.Tweens.Tween;
   constructor(scene: Phaser.Scene, x: number, y: number, private opts: {
@@ -204,11 +212,12 @@ export class Button extends Phaser.GameObjects.Container {
     }
     this.face = this.scene.add.container(0, 0);
     this.drawFace(w, h, r, look.fill, look.stroke);
-    if (opts.emoji) this.face.add(art(scene, opts.label ? -w / 2 + h * 0.55 : 0, 0, opts.emoji, opts.label ? h * 0.48 : (opts.size ?? h * 0.5)));
+    if (opts.emoji) { this.pic = art(scene, 0, 0, opts.emoji, opts.label ? h * 0.48 : (opts.size ?? h * 0.5)); this.face.add(this.pic); }
     if (opts.icon) this.face.add(scene.add.image(0, 0, 'icon:' + opts.icon).setDisplaySize(h * 0.55, h * 0.55).setTint(look.color));
     if (opts.label) {
-      this.label = text(scene, opts.emoji ? h * 0.25 : 0, 0, opts.label, opts.size ?? (kind === 'ghost' ? 20 : 28), { display: kind !== 'ghost', color: look.color });
+      this.label = text(scene, 0, 0, opts.label, 20, { display: kind !== 'ghost', color: look.color });
       this.face.add(this.label);
+      this.fit(w, h);
     }
     this.add([this.shade, this.face]);
     this.setSize(w, h + depth);
@@ -227,15 +236,58 @@ export class Button extends Phaser.GameObjects.Container {
     if (opts.pulse) this.startPulse();
     scene.add.existing(this);
   }
+  /** size the label to the button: the asked size (capped by the button's height), shrunk until the picture and the
+     label fit inside the padding; a label still too long wraps onto two lines when the button is tall enough */
+  private fit(w: number, h: number) {
+    const lab = this.label;
+    if (!lab) return;
+    const round = this.opts.kind === 'round' || this.opts.kind === 'mic';
+    const padX = round ? 6 : Math.max(10, Math.round(h * 0.26)), gap = 6;
+    const picW = this.pic ? this.pic.width : 0;
+    const maxW = w - padX * 2 - (picW ? picW + gap : 0), maxH = h - PU * 3;
+    let s = Math.min(this.opts.size ?? (this.opts.kind === 'ghost' ? 20 : 28), Math.round(h * 0.46));
+    lab.setWordWrapWidth(null).setFontSize(s);
+    while ((lab.width > maxW || lab.height > maxH) && s > 12) lab.setFontSize(--s);
+    if (lab.width > maxW && maxH >= 2.4 * s) { // two lines, then shrink again if needed
+      lab.setWordWrapWidth(maxW, true).setLineSpacing(-2);
+      while (lab.height > maxH && s > 11) lab.setFontSize(--s);
+    }
+    // the picture and the label as one group, centred (a hair up: the lip below reads as part of the button)
+    const total = picW + (picW ? gap : 0) + Math.min(lab.width, maxW);
+    if (this.pic) this.pic.x = -total / 2 + picW / 2;
+    lab.setPosition(picW ? -total / 2 + picW + gap + Math.min(lab.width, maxW) / 2 : 0, -1);
+  }
   private drawFace(w: number, h: number, r: number, fill: number, stroke?: number) {
     this.bg?.destroy();
-    this.bg = cardShape(this.scene, w, h, r, fill, stroke, { shadow: 0, gloss: fill === C.surface ? 0.5 : 0.75 });
+    if (!PIXEL) {
+      this.bg = cardShape(this.scene, w, h, r, fill, stroke, { shadow: 0, gloss: fill === C.surface ? 0.5 : 0.75 });
+      this.face.addAt(this.bg, 0);
+      return;
+    }
+    // a plain pixel button: dark outline, the face colour, a light row along the top and a soft shade along the
+    // bottom. No painted rim, so the label always has the whole inside.
+    const g = this.scene.add.graphics(), x = -w / 2, y = -h / 2;
+    const ghost = this.opts.kind === 'ghost';
+    g.fillStyle(WOOD.outline, ghost ? 0.75 : 1); pxBox(g, x, y, w, h, r);
+    g.fillStyle(fill, ghost ? 0.94 : 1); pxBox(g, x + PU, y + PU, w - PU * 2, h - PU * 2, Math.max(0, r - PU));
+    const inner = (Math.round(r / 10) + 1) * PU;
+    if (h > 30) {
+      g.fillStyle(lighter(fill, 0.6), 1).fillRect(x + inner, y + PU * 2, w - inner * 2, PU);
+      g.fillStyle(darker(fill, 0.08), 1).fillRect(x + inner, y + h - PU * 3, w - inner * 2, PU);
+    }
+    this.bg = g;
     this.face.addAt(this.bg, 0);
   }
   private startPulse() {
     this.pulse = this.scene.tweens.add({ targets: this.face, scale: 1.06, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
   }
-  setLabel(s: string) { this.label?.setText(s); return this; }
+  setLabel(s: string) {
+    if (!this.label) return this;
+    this.label.setText(s);
+    const round = this.opts.kind === 'round' || this.opts.kind === 'mic', w = this.opts.w ?? (round ? 84 : 200);
+    this.fit(w, this.opts.h ?? (round ? w : this.opts.kind === 'ghost' ? 48 : 64));
+    return this;
+  }
   setEnabled(on: boolean) {
     this.enabled = on;
     this.setAlpha(on ? 1 : 0.45);

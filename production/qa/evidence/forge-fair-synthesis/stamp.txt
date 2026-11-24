@@ -1,0 +1,3 @@
+Reviewed-Content-Hash: src/core/forge/forge.ts e4758d36090cb975ca5ef4718532abf3db010180
+Reviewed-Content-Hash: src/scenes/Forge.ts 85d48e4823f6d96495162598a5d6b32d29171479
+Reviewed-Content-Hash: src/core/data/types.ts c188a8433ef5cffc8f2549dbbc5d2fec6cf74b74

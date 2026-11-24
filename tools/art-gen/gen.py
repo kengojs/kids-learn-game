@@ -7,7 +7,7 @@ attached as the style reference, so pixel size, outline, shading and palette mat
 runs pixelize.py with one shared pixel scale (--up 2) into out/<id>-256.png. Already made pictures are skipped
 unless --force. A log per character goes to logs/<id>.txt.
 """
-import os, shutil, subprocess, sys, concurrent.futures as cf
+import os, re, shutil, subprocess, sys, concurrent.futures as cf
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REF = 'out/hero_raw.png'
@@ -95,7 +95,106 @@ CHARS = {
     'storm_owl': ('about 80% of', 'a blue-grey owl monster with big yellow eyes, feather tufts, crackling yellow lightning around its wings.'),
     'shadow_cub': ('about 75% of', 'a bear cub monster made of dark purple shadow, glowing lilac eyes, wisps of shadow drifting off.'),
     'echo_treant': ('about 140% of', 'the boss Echo Treant: a tree spirit with a face in its bark trunk, glowing green eyes, branch arms, a big leafy crown with small pink blossoms, root feet.'),
+    # 杰克与魔豆 (jack_beanstalk): people (NPC ids)
+    'jack': ('about 95% of', 'Jack, a brave clever farm boy: messy sandy-blond hair, freckles, a patched brown vest over a cream shirt, green patched trousers rolled up, bare-ankle brown shoes, a small canvas bag on his shoulder with a green bean sprout poking out, eager grin.'),
+    'harp': ('about 75% of', 'a small friendly golden harp that is alive: a curved golden frame with a carved kind smiling face at the top, sparkling strings, a tiny pair of golden wings, a few floating music notes. It is an object, not a person.'),
+    'baker': ('the same', 'Auntie Baker: a plump cheerful woman with rosy cheeks, brown hair under a white headscarf, flour on her cheek, a yellow dress with a white apron, holding a round loaf of bread.'),
+    'peddler': ('the same', 'Old Joe the peddler: a friendly bearded man with a brown flat cap, a patched green coat, a big wooden backpack frame loaded with pots, pans and tools, holding a walking stick.'),
+    'jack_mom': ('the same', "Jack's mother, a poor but loving farm woman: brown hair tied back with a faded blue kerchief, a plain grey-blue dress with patches, a worn white apron, a worried kind face."),
+    'old_man': ('about 90% of', 'a mysterious kind old man who sells magic beans: a long grey beard, a tall pointed brown hat with a green feather, a dark green travelling cloak with stars stitched on it, holding out an open palm with three glowing green beans.'),
+    'cow': ('about 90% of', 'Milky, a gentle white farm cow with a few black patches, standing on four legs, a small brass bell on a red collar, big soft eyes, pink nose.'),
+    'gold_hen': ('about 55% of', 'a plump golden hen pet with shiny golden-orange feathers, a red comb, sitting proudly next to one small glowing golden egg.'),
+    'lady': ('the same', 'a fussy rich lady at the market: a big floppy pink hat with a flower, a fancy purple dress, a little coin purse in her hand, raised nose.'),
+    'wife': ('about 120% of', "the giant's kind wife: a very tall big-boned old woman, grey hair in a bun, a long brown dress with a blue apron, holding a huge wooden ladle, warm gentle face."),
+    'sky_giant': ('about 150% of', 'the boss Sky Giant: a huge grumpy cloud-castle giant with wild orange hair and a big bushy orange beard, a dark fur vest, big brown boots, a thick leather belt, angry stomping pose with clenched fists. Funny-scary, not gory.'),
+    # 杰克与魔豆 monsters
+    'field_rat': ('about 55% of', 'a sneaky brown field rat monster carrying a stolen orange carrot, long pink tail, buck teeth, mischievous eyes.'),
+    'road_goat': ('about 75% of', 'a stubborn grey goat monster lowering its curled horns to charge, small yellow sparks on the horns, little beard, angry eyes.'),
+    'bean_sprout': ('about 60% of', 'a little bean sprout monster: a fat green bean body with two big leaves for arms, a curly vine on its head, standing on root feet, grumpy face.'),
+    'vine_snake': ('about 70% of', 'a coiled snake monster made of green twisting vines, with leaf scales, small water drops, yellow eyes and a flicking tongue.'),
+    'cloud_lamb': ('about 65% of', 'a fluffy lamb monster whose wool is a white cloud with light blue shading, floating a little, swirls of wind around its hooves, sleepy cheeky face.'),
+    'storm_cloud': ('about 70% of', 'a small grumpy dark-grey storm cloud monster with angry eyes, a puffed cheek, raindrops falling and a yellow lightning bolt below it.'),
+    'soup_pot': ('about 100% of', 'an elite monster: a big black iron cooking pot that is alive, bubbling orange soup on top with steam, a carrot sticking out, two stubby legs, angry eyes on the pot, small flames under it.'),
+    'giant_hound': ('about 95% of', "the giant's big hound monster: a huge shaggy dark-brown dog with a spiked collar, droopy ears, sharp barking face, standing on four legs."),
+    'guard_goose': ('about 90% of', 'an elite monster: a big angry white guard goose with an orange beak and feet, spread wings, honking, wearing a tiny steel helmet.'),
 }
+
+
+# evolved forms of the monster pets and fairy-tale friends (patch-monster-eggs.mjs, GDD §8.1): id -> (earlier form's
+# picture id, description). Size grows 10% per form from the base picture (at most 150%). The earlier form's picture is
+# attached as a second reference so the new form is clearly the same creature.
+EVOS = {
+    'angry_bunny_2': ('angry_bunny', 'an evolved earth bunny pet, grown a little bigger: brown fur with sandy markings, strong stomping hind legs with small stone anklets, a determined frown that looks brave rather than angry, tiny pebbles bouncing around its feet.'),
+    'angry_bunny_3': ('angry_bunny_2', 'a grown earth bunny pet: brown fur with patches of smooth grey stone like armour on its shoulders and forearms, big rock-like fists raised ready to punch, long ears with stone tips, brave confident face.'),
+    'dizzy_sheep_2': ('dizzy_sheep', 'an evolved sheep pet: extra-fluffy cream wool shaped like a soft cloud, dark grey face, calm sleepy eyes (no longer dizzy), a gentle breeze curling around it.'),
+    'dizzy_sheep_3': ('dizzy_sheep_2', 'a grown wind sheep pet: cream cloud wool with small pale-teal feather wings on its back, curled horns with swirl patterns, floating a little above the ground on a swirl of wind, kind smile.'),
+    'firetail_fox_2': ('firetail_fox', 'an evolved fire fox pet: bright orange fur, white chest, a large bushy tail wrapped in a bigger friendly flame, small flame tufts on its ear tips, playful confident grin (friendly, not sly).'),
+    'firetail_fox_3': ('firetail_fox_2', 'a grown fire fox pet: red-orange fur with golden flame markings, five fluffy tails each tipped with a bright flame fanned out behind it, proud noble face.'),
+    'puddle_frog_2': ('puddle_frog', 'an evolved water frog pet sitting on four legs like a real frog (not standing like a person): teal-blue skin with flowing stream-like light stripes, a little ripple crest on its head, cheerful grin, water drops around it.'),
+    'puddle_frog_3': ('puddle_frog_2', 'a grown water frog pet sitting on four legs like a real frog (not standing like a person): deep teal skin with white wave patterns, a big round throat sac like a bubble as if singing, little water drops shaped like music notes floating up, happy closed eyes.'),
+    'mud_pig_2': ('mud_pig', 'an evolved earth pig pet standing on four legs: pink-brown pig with a hardened plate of dried mud like armour on its back and head, sturdy hooves, determined friendly eyes.'),
+    'mud_pig_3': ('mud_pig_2', 'a grown earth pig pet standing on four legs: a stocky pig with a grey stone helmet and stone shoulder plates with a little moss, small tusks, strong calm face.'),
+    'thunder_bull_2': ('thunder_bull', 'an evolved thunder bull pet standing on four legs: brown bull with bright yellow lightning-bolt patterns on its legs, hooves crackling with small sparks, big ivory horns, gold nose ring, brave (not angry) eyes.'),
+    'thunder_bull_3': ('thunder_bull_2', 'a grown thunder bull pet standing on four legs: dark brown bull with glowing golden horns, a crackling storm-cloud mane on its shoulders with little lightning bolts, yellow lightning markings, heroic proud face.'),
+    'little_wolf_2': ('little_wolf', 'an evolved dark wolf pet standing on four legs: grey-purple fur with darker shadow stripes, alert yellow eyes, a wisp of shadow at its tail tip, loyal friendly look.'),
+    'little_wolf_3': ('little_wolf_2', 'a grown dark wolf pet standing on four legs: deep indigo fur with a silver crescent-moon mark on its forehead, a flowing shadowy tail with tiny stars, calm glowing yellow eyes, noble pose.'),
+    'faded_wolf_2': ('faded_wolf', 'an evolved big wolf pet, now a loyal friendly companion: dusky purple-grey fur, wisps of night shadow along its back, head raised in a howl, glowing violet eyes, not scary.'),
+    'faded_wolf_3': ('faded_wolf_2', 'a grown wolf king pet, friendly and noble: a huge midnight-blue wolf with a mane like the night sky full of small twinkling stars, a silver crescent mark on its brow, glowing kind golden eyes, majestic pose.'),
+    'tumble_weed_2': ('tumble_weed', 'an evolved straw pet: a rolling ball of golden straw spinning inside a small whirlwind of pale wind lines, cheerful eyes and grin, loose stalks.'),
+    'tumble_weed_3': ('tumble_weed_2', 'a grown wind straw pet: a tall spinning little tornado of golden straw and green leaves with a cheeky face in the middle, white wind swirls around it.'),
+    'stick_bug_2': ('stick_bug', 'an evolved twig insect pet: a green bamboo-segment body, long thin legs, two front legs like small bamboo blades, big round friendly eyes, a little leaf on its head.'),
+    'stick_bug_3': ('stick_bug_2', 'a grown bamboo insect guardian pet standing upright: jade-green bamboo armour segments, holding a small bamboo staff in its front legs, a tiny leaf cape, big round brave eyes.'),
+    'huff_pup_2': ('huff_pup', 'an evolved wind wolf pup pet, a little bigger: light-brown fur, puffed cheeks blowing a strong swirl of wind, ears flapping in the breeze, cheerful.'),
+    'huff_pup_3': ('huff_pup_2', 'a grown wind wolf pet in a running pose on four legs: sleek light-brown and white fur streaked with pale teal wind marks, a swirl of wind trailing behind its tail, sharp friendly eyes.'),
+    'thief_crow_2': ('thief_crow', 'an evolved crow pet: glossy black-purple feathers, a small dark purple scarf, holding a shiny golden coin in its beak, clever friendly eyes.'),
+    'thief_crow_3': ('thief_crow_2', 'a grown night crow pet: deep midnight-blue feathers dotted with tiny glowing stars, long elegant tail feathers, spread wings, wise golden eyes.'),
+    'angry_bee_2': ('angry_bee', 'an evolved bee pet: chubby yellow-and-black striped body, a stinger glowing with a tiny lightning spark, buzzing wings with yellow zigzag veins, determined (not angry) face.'),
+    'angry_bee_3': ('angry_bee_2', 'a grown queen bee pet: a larger golden-and-black body, a tiny golden crown, crackling lightning sparks between its translucent wings, kind regal face.'),
+    'huff_wolf_2': ('huff_wolf', 'an evolved big wind wolf pet, now a friendly companion: brown wolf with scruffy fur, big puffed cheeks blowing swirling white wind lines, teal wind markings on its legs, playful eyes.'),
+    'huff_wolf_3': ('huff_wolf_2', 'a grown wind wolf king pet, friendly and majestic: a large brown-and-silver wolf with a flowing mane shaped like swirling storm winds, small grey clouds around its paws, a teal swirl mark on its forehead, proud golden eyes.'),
+    'field_rat_2': ('field_rat', 'an evolved digging rat pet: brown fur, big strong digging claws, little miner goggles on its head, carrying a small carrot, cheeky grin.'),
+    'field_rat_3': ('field_rat_2', 'a grown earth rat king pet: brown fur with glowing amber vein-like markings, a tiny crown made of a crystal stone, holding a small pickaxe, confident grin.'),
+    'road_goat_2': ('road_goat', 'an evolved thunder goat pet standing on four legs: grey goat with bigger curled horns crackling with yellow sparks, little beard, brave eyes.'),
+    'road_goat_3': ('road_goat_2', 'a grown mountain thunder goat pet standing on four legs on a small rock: silver-white goat with huge spiral horns glowing with lightning, a small storm cloud above it, heroic proud pose.'),
+    'bean_sprout_2': ('bean_sprout', 'an evolved bean sprout pet: a taller green bean body with curling vine arms, several leaves, a small bean-pod hat, cheerful face, root feet.'),
+    'bean_sprout_3': ('bean_sprout_2', 'a grown magic beanstalk spirit pet: a small living beanstalk tree with a friendly face in its trunk, twisting vine arms, big leaves, glowing green magic beans hanging on it, root feet.'),
+    'vine_snake_2': ('vine_snake', 'an evolved vine snake pet, coiled: emerald-green vine body with blue water-like scales, a small lotus leaf on its head, water drops, friendly yellow eyes.'),
+    'vine_snake_3': ('vine_snake_2', 'a grown water serpent pet like a small friendly eastern dragon: a long teal-green body with blue-green scales, small antler-like horns, flowing whisker fins, swirls of water around it.'),
+    'cloud_lamb_2': ('cloud_lamb', 'an evolved cloud lamb pet floating: wool made of a soft cloud tinted with pastel rainbow colours, small swirls of wind under its hooves, sleepy happy face.'),
+    'cloud_lamb_3': ('cloud_lamb_2', 'a grown sky cloud sheep pet floating: big fluffy white cloud wool with golden sunlight edges, small curled golden horns, little cloud wings, gentle smile.'),
+    'storm_cloud_2': ('storm_cloud', 'an evolved storm cloud pet: a bigger dark-grey rain cloud with a cheeky face, steady rain drops falling, two small yellow lightning bolts, playful grin.'),
+    'storm_cloud_3': ('storm_cloud_2', 'a grown thunderstorm cloud pet: a big deep purple-grey storm cloud with glowing yellow eyes and a big grin, several crackling lightning bolts beneath it, swirling winds around it.'),
+    'soup_pot_2': ('soup_pot', 'an evolved living cooking pot pet: a red iron hot pot on two stubby legs, bubbling red-orange soup with vegetables, steam, small flames under it, happy (not angry) eyes.'),
+    'soup_pot_3': ('soup_pot_2', 'a grown living cauldron pet: a big black-and-red iron cauldron on stubby legs, glowing orange lava-like soup bubbling on top, glowing orange cracks on its sides, small flames around it, brave eyes.'),
+    'giant_hound_2': ('giant_hound', 'an evolved big hound pet standing on four legs, friendly: shaggy dark-brown fur with violet shadow stripes, paws trailing small wisps of shadow, a studded collar, loyal eyes.'),
+    'giant_hound_3': ('giant_hound_2', 'a grown night hound pet standing on four legs: a huge shaggy midnight-black dog with glowing violet eyes, a starry shadowy mane, a silver collar with a moon tag, calm protective pose.'),
+    'guard_goose_2': ('guard_goose', 'an evolved goose pet: a big white goose with wide wings edged in teal, wind swirls around its wings, a small steel helmet, proud honking pose.'),
+    'guard_goose_3': ('guard_goose_2', 'a grown sky goose king pet: a large white-and-silver goose with huge outspread wings with sky-blue feather tips, a little golden crown on its head, small clouds around its feet, noble face.'),
+    'sky_giant_2': ('sky_giant', 'an evolved cloud giant, now a friendly companion: a big giant with wild orange hair and beard, a cloud-white fur vest, a belt with a cloud-shaped buckle, holding a small fluffy cloud, grinning cheerfully.'),
+    'sky_giant_3': ('sky_giant_2', 'a grown sky giant, a friendly hero: a huge giant in dark-blue armour decorated with stars and clouds, a big orange beard, a cape like the night sky, holding a large wooden club topped with a star, proud kind face.'),
+    'red_hood_2': ('red_hood', 'Little Red Riding Hood as a traveller: the same cheerful girl with a longer bright red hooded cape, a brown travelling satchel, holding a small glowing lantern, sturdy boots, her basket at her side.'),
+    'red_hood_3': ('red_hood_2', 'Little Red Riding Hood as a young knight: the same girl, a red hooded cape over light silver armour, a small round shield with a golden flower, a wooden sword at her side, brave smile.'),
+    'brick_pig_2': ('pig_brick', 'Brick the pig, grown stronger: a little pink pig standing on two legs, a red brick helmet and a brick chest plate, holding a big trowel and one red brick, determined smile.'),
+    'brick_pig_3': ('brick_pig_2', 'Brick the pig as a castle guardian: a pink pig standing on two legs in armour made of red bricks, the helmet shaped like a little castle tower with battlements, holding a large brick shield, proud smile.'),
+    'gold_hen_2': ('gold_hen', 'an evolved golden hen pet: shinier golden feathers with long elegant tail feathers, a red comb, a soft glow around it, sitting beside a golden egg.'),
+    'gold_hen_3': ('gold_hen_2', 'a grown sun phoenix hen pet: brilliant gold-and-orange feathers, long flowing tail feathers like sun rays, a crest of golden plumes, a glowing sun halo behind its head, kind eyes.'),
+}
+EVO_NOTE = """
+The SECOND attached picture is this creature's earlier form. Keep it clearly the same creature (same species, face and main
+colours) but evolved as described, drawn in the style of the FIRST picture.
+"""
+
+
+def evo_scale(cid):
+    """'about N% of': the base picture's size, +10% per form after it, at most 150%"""
+    tier, base = 0, cid
+    while base in EVOS: base, tier = EVOS[base][0], tier + 1
+    m = re.search(r'(\d+)%', CHARS[base][0])
+    return f'about {min(150, round((int(m.group(1)) if m else 100) * (1 + 0.1 * tier)))}% of'
+
+
+for _id, (_prev, _desc) in EVOS.items():
+    CHARS[_id] = (evo_scale(_id), _desc)
 
 
 GEN = os.path.join(os.path.expanduser('~'), '.codex', 'generated_images')
@@ -118,9 +217,14 @@ def run(cid, force=False):
     if force or not os.path.exists(raw):
         scale, desc = CHARS[cid]
         prompt = STYLE.format(id=cid, scale=scale, desc=desc)
+        refs = ['-i', REF]
+        if cid in EVOS:  # an evolved form: its earlier form's picture as the second reference
+            prev = os.path.join('out', EVOS[cid][0] + '_raw.png')
+            if not os.path.exists(os.path.join(HERE, prev)): return cid, 'WAIT (earlier form not drawn yet)'
+            refs += ['-i', prev]; prompt += EVO_NOTE
         with open(os.path.join(HERE, 'logs', cid + '.txt'), 'w', encoding='utf-8') as log:
             # the prompt goes in on stdin ('-'): Windows' codex.cmd shim cannot pass a multi-line argument
-            subprocess.run([shutil.which('codex') or 'codex', 'exec', '--skip-git-repo-check', '-s', 'workspace-write', '-i', REF, '-'],
+            subprocess.run([shutil.which('codex') or 'codex', 'exec', '--skip-git-repo-check', '-s', 'workspace-write', *refs, '-'],
                            cwd=HERE, input=prompt.encode('utf-8'), stdout=log, stderr=subprocess.STDOUT, timeout=900)
         fetch(cid, raw)
     if not os.path.exists(raw):

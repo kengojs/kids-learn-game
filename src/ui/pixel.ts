@@ -4,6 +4,7 @@
    wolf vs the little wolf) without drawing again. Textures are made once per game, with nearest-neighbour scaling so
    the pixels stay crisp when blown up. */
 import Phaser from 'phaser';
+import { hdIconKeys, hdIconImage } from './hdart';
 import { EMO } from './kit';
 import { MEADOW, FOX_TAIL } from './pixel-meadow';
 import { packCanvas, packIconTextures } from './packart';
@@ -146,7 +147,7 @@ export function loadCharArt(scene: Phaser.Scene): Promise<void> {
   for (const id of EQUIP_HD) scene.load.image('eqhd:' + id, 'assets/equip/' + id + '.png');
   return new Promise<void>(res => {
     scene.load.once('complete', () => {
-      for (const id of EQUIP_HD) if (scene.textures.exists('eqhd:' + id)) scene.textures.get('eqhd:' + id).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      for (const id of EQUIP_HD) if (scene.textures.exists('eqhd:' + id)) scene.textures.get('eqhd:' + id).setFilter(Phaser.Textures.FilterMode.LINEAR); // 96 x 96, shown smaller
       for (const id of Object.keys(CHARS_HD)) {
         const k = 'hdsrc:' + id;
         if (!scene.textures.exists(k)) continue;
@@ -296,6 +297,11 @@ export function playPose(sp: Phaser.GameObjects.Sprite, pose: Pose) {
 const ALIAS: Record<string, string> = { lulu: 'red_hood', wolf: 'faded_wolf',
   hay: 'pig_hay', twig: 'pig_twig', brick: 'pig_brick', brick_pig: 'pig_brick', mama: 'mama_pig', huff: 'huff_wolf' };
 
+/** forms that borrow another character's picture (from the pets table's `art` column, set at boot) */
+const BORROWED: Record<string, string> = {};
+/** register pet forms that borrow another character's picture until they get their own: { petId: spriteOrCharId } */
+export function borrowArt(map: Record<string, string>) { Object.assign(BORROWED, map); }
+
 /** the sprite id for a character id (monster / pet / avatar / NPC), or '' */
 export function pixelIdFor(id: string): string {
   if (!PIXEL) return '';
@@ -304,7 +310,8 @@ export function pixelIdFor(id: string): string {
   if (at > 0) { const base = pixelIdFor(id.slice(0, at)), alt = base + id.slice(at); return hdCanvases.has(alt) ? alt : base; }
   if (ALIAS[id]) return ALIAS[id];
   if (id.startsWith('avatar_')) return SPRITES['hero:' + id] || PX48['hero:' + id] ? 'hero:' + id : 'hero';
-  return SPRITES[id] || PX48[id] || hdCanvases.has(id) ? id : ''; // a character with only the picture (e.g. evolved pets) counts too
+  if (SPRITES[id] || PX48[id] || hdCanvases.has(id)) return id; // a character with only the picture (e.g. evolved pets) counts too
+  return BORROWED[id] ? pixelIdFor(BORROWED[id]) : '';
 }
 
 /** point the emoji map at the pixel textures (call once the game has a scene) */
@@ -316,6 +323,7 @@ export function usePixelEmoji(scene: Phaser.Scene) {
     if (c) EMO[e] = key;
   }
   Object.assign(EMO, packIconTextures(scene)); // asset-pack icons win over hand-drawn and auto ones
+  Object.assign(EMO, hdIconKeys(scene)); // the high-detail icons (hdart.ts) win over everything
 }
 
 /* ---- turning smooth art into pixels ---- */
@@ -438,10 +446,12 @@ export function installEmojiText() {
       flush();
       const w = ctx.measureText(segment).width;
       if (!isStroke) {
-        const c = packCanvas(segment) || (EMOJI[segment] && spriteCanvas32(EMOJI[segment])) || emojiCanvas(segment, 16);
+        const hd = hdIconImage(segment);
+        const c = hd || packCanvas(segment) || (EMOJI[segment] && spriteCanvas32(EMOJI[segment])) || emojiCanvas(segment, 16);
         if (c) {
-          const sz = px * 1.05, smooth = ctx.imageSmoothingEnabled;
-          ctx.imageSmoothingEnabled = false;
+          const sz = px * (hd ? 1.15 : 1.05), smooth = ctx.imageSmoothingEnabled;
+          ctx.imageSmoothingEnabled = !!hd; // the 96-px icons are shrunk smoothly; small pixel icons stay blocky
+          if (hd) ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(c, cx + (w - sz) / 2, top + (px - sz) / 2, sz, sz);
           ctx.imageSmoothingEnabled = smooth;
         } else fill.call(ctx, segment, cx, y);

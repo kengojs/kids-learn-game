@@ -31,7 +31,8 @@ STRIDES = {
 # the Hub's villagers (region NPCs with a chat knot), by their picture id
 NPCS = ['red_hood', 'chief', 'pipi', 'smith', 'grocer', 'grandma',  # xinxin_meadow
         'pig_hay', 'pig_twig', 'pig_brick', 'farmer', 'mason',      # three_pigs
-        'momo', 'ranger', 'tinker']                                  # misty_forest
+        'momo', 'ranger', 'tinker',                                  # misty_forest (retired)
+        'jack', 'baker', 'peddler']                                  # jack_beanstalk (the harp floats: no walk frames)
 
 JOBS = {f'{c}@{w}': (os.path.join('out', f'{c}@{w}_raw.png'), f'out/{c}_raw.png', WALK_STYLE.format(stride=s))
         for c in NPCS for w, s in STRIDES.items()}

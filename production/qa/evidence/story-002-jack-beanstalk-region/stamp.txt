@@ -1,0 +1,8 @@
+Reviewed-Content-Hash: assets/content-src/regions/jack_beanstalk/region.xlsx 676a54ea85a68c948b02b583ec6eec3a77c5d036
+Reviewed-Content-Hash: assets/content-src/regions/jack_beanstalk/story.ink c17fa3440e1b7770900aa11b78933a750c125f18
+Reviewed-Content-Hash: assets/content-src/regions/jack_beanstalk/explore.json c72ce72e66fdfda045770e1a79b95fc5c5b14e85
+Reviewed-Content-Hash: assets/content-src/common.xlsx b80a8223d1117fd28cbc778ae02907121411f53c
+Reviewed-Content-Hash: tools/content/seed-jack-beanstalk.mjs b29f6c6bb52d8441529cfce63fea880fb6200b66
+Reviewed-Content-Hash: tests/unit/jack-beanstalk.test.ts 504ff7be701f2787ec9b3eb3117d1d66c64f57ed
+Reviewed-Content-Hash: src/ui/chars-hd.ts a3c377ea2a9d6de9c8a28ec6037677d60ee8cd01
+Reviewed-Content-Hash: src/ui/equip-hd.ts 9fc687a97463438173447dff9e028a0e9916ed16

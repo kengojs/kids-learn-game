@@ -1,6 +1,6 @@
 /* Effects: sparkle bursts, confetti, floating numbers, screen flash, rain. All built from textures made in Boot. */
 import Phaser from 'phaser';
-import { C, text } from './kit';
+import { C, text, W, H } from './kit';
 
 /** textures generated once at boot so effects need no image files */
 export function makeFxTextures(scene: Phaser.Scene) {
@@ -31,7 +31,7 @@ export function burst(scene: Phaser.Scene, x: number, y: number, n = 14, depth =
 
 export function confetti(scene: Phaser.Scene, depth = 1000) {
   const p = scene.add.particles(0, -20, 'fx:conf', {
-    x: { min: 0, max: scene.scale.width }, speedY: { min: 220, max: 420 }, speedX: { min: -60, max: 60 },
+    x: { min: 0, max: W }, speedY: { min: 220, max: 420 }, speedX: { min: -60, max: 60 },
     rotate: { min: 0, max: 360 }, lifespan: 2600, tint: [C.sun, C.leaf, C.coral, C.blue, C.dust], quantity: 6, frequency: 30,
   });
   p.setDepth(depth);
@@ -66,7 +66,7 @@ export function impact(scene: Phaser.Scene, x: number, y: number, color = 0xffff
 }
 
 export function flash(scene: Phaser.Scene) {
-  const r = scene.add.rectangle(scene.scale.width / 2, scene.scale.height / 2, scene.scale.width, scene.scale.height, 0xffffff, 0.75).setDepth(1001);
+  const r = scene.add.rectangle(W / 2, H / 2, W, H, 0xffffff, 0.75).setDepth(1001);
   scene.tweens.add({ targets: r, alpha: 0, duration: 450, onComplete: () => r.destroy() });
 }
 

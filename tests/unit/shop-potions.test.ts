@@ -46,10 +46,10 @@ describe('shops', () => {
     expect(s.inventory.equipment.length).toBe(before + 1);
     expect(s.currencies.gold).toBe(g - G().common.equipment.wood_wand.price);
   });
-  it('the hunter sells gear only and the books moved to 书爷爷', () => {
+  it('the hunter sells gear only and 书爷爷 teaches 治愈之歌 (class skills are learnt on the skills page)', () => {
     const npcs = region('xinxin_meadow').npcs;
     expect(npcs.smith.shop.every(e => e.startsWith('equip:'))).toBe(true);
-    expect(npcs.chief.shop).toContain('book_sword_slash');
+    expect(npcs.chief.shop).toEqual(['skill:heal_song']);
   });
 });
 

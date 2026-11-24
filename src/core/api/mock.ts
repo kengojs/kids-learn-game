@@ -1,13 +1,16 @@
 /* Mock backend over a key-value store (localStorage in the browser, a Map in tests), with 100–300 ms
    latency, a real 409 on stale save writes, and a trial clock that expires. */
-import { ConflictError, type Api, type LearnEvent, type SaveEnvelope, type SubscriptionInfo } from './api';
+import { ConflictError, NameTakenError, type Api, type LearnEvent, type SaveEnvelope, type SubscriptionInfo } from './api';
 import { SAVE_VERSION } from '../progress/save';
 import type { Manifest } from '../data/types';
+import { nameKey } from '../progress/names';
 
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void }
 export function memoryKV(): KV { const m = new Map<string, string>(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) }; }
 
-export interface MockOptions { kv: KV; now: () => number; latency?: [number, number]; trialDays: number; manifestUrl?: string; summary?: (days: number) => ReturnType<Api['getSummary']> }
+export interface MockOptions { kv: KV; now: () => number; latency?: [number, number]; trialDays: number; manifestUrl?: string; summary?: (days: number) => ReturnType<Api['getSummary']>;
+  /** names other (pretend) players already have, so the "taken" path can be tried without a server */
+  takenNames?: () => string[] }
 
 export function createMockApi(o: MockOptions): Api {
   const [lo, hi] = o.latency ?? [100, 300];
@@ -24,7 +27,27 @@ export function createMockApi(o: MockOptions): Api {
     return { ...s, status };
   }
 
+  /** the name registry: name key → player id. Stands in for the server's table; on one device it only knows this
+     device's names plus o.takenNames, so real uniqueness waits for the real backend. */
+  const owners = () => {
+    const m = read<Record<string, string>>('names') ?? {};
+    for (const n of o.takenNames?.() ?? []) m[nameKey(n)] ??= 'p_other';
+    return m;
+  };
+
   return {
+    checkNames: names => wait(() => { const m = owners(); return Object.fromEntries(names.map(n => [n, !m[nameKey(n)]])); }),
+    claimName: (playerId, name) => wait(() => {
+      const m = owners(), k = nameKey(name);
+      if (m[k] && m[k] !== playerId) throw new NameTakenError(name);
+      for (const key of Object.keys(m)) if (m[key] === playerId) delete m[key];
+      m[k] = playerId;
+      const own = read<Record<string, string>>('names') ?? {};
+      for (const key of Object.keys(own)) if (own[key] === playerId) delete own[key];
+      own[k] = playerId;
+      write('names', own);
+      return { ok: true as const };
+    }),
     authDevice: deviceId => wait(() => {
       let u = read<{ userId: string; token: string }>('auth');
       if (!u) { u = { userId: 'u_' + deviceId.slice(0, 8), token: 'mock-' + Math.random().toString(36).slice(2) }; write('auth', u); }

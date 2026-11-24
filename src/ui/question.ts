@@ -19,6 +19,7 @@ import { checkArrange, type Question } from '../core/learn/questions';
 import { stageName as stageNameOf } from '../core/learn/engine';
 import { knowledgeItem } from '../core/data/content';
 import { burst } from './fx';
+import { letterLand, letterTap, slotPulse, spellWin, spellFail, choiceRight, choiceWrong, choiceReveal, wordLand } from './spellfx';
 
 /** unknown = the child tapped 不认识 (counts as a wrong answer, shown kindly) */
 export interface Answer { correct: boolean; ms: number; unknown?: boolean }
@@ -147,13 +148,15 @@ export function askQuestion(scene: Phaser.Scene, q: Question, area = { cx: W / 2
     let done = false;
     let unknown = false;
     let showAnswer = () => {};
+    /** extra time a right answer's show needs before the question closes (the spelling wave) */
+    let winMs = 0;
     const finish = (correct: boolean, at?: { x: number; y: number }) => {
       if (done) return; done = true;
       const ms = Date.now() - t0;
       if (correct) {
         sfx.good(); if (at) burst(scene, at.x, at.y, 12);
         if (q.say) say(q.say);
-        scene.time.delayedCall(700, () => { layer.destroy(); resolve({ correct, ms }); });
+        scene.time.delayedCall(700 + winMs, () => { layer.destroy(); resolve({ correct, ms }); });
       } else {
         if (unknown) sfx.tap(); else sfx.bad();
         const box = scene.add.container(cx, top + h - 52).setDepth(501);
@@ -187,12 +190,13 @@ export function askQuestion(scene: Phaser.Scene, q: Question, area = { cx: W / 2
           if (done) return;
           const ok = o === q.answer;
           k.setState(ok ? 'ok' : 'bad');
-          if (!ok) { k.shake(); cards[opts.indexOf(q.answer)]?.setState('ok'); }
+          if (ok) choiceRight(scene, k);
+          else { k.shake(); choiceWrong(scene, k); const right = cards[opts.indexOf(q.answer)]; if (right) { right.setState('ok'); choiceReveal(scene, right); } }
           finish(ok, { x: k.x, y: k.y });
         });
         cards.push(card); layer.add(card);
       });
-      showAnswer = () => cards[opts.indexOf(q.answer)]?.setState('ok');
+      showAnswer = () => { const right = cards[opts.indexOf(q.answer)]; if (right) { right.setState('ok'); choiceReveal(scene, right); } };
       return;
     }
 
@@ -203,15 +207,19 @@ export function askQuestion(scene: Phaser.Scene, q: Question, area = { cx: W / 2
     layer.add(hint);
     let reflow = () => {};
     let check = { x: R.cx, y: top + h / 2 };
+    // spelling hooks (letter tiles only): a letter lands, and the word is judged
+    let landed = (_k: number, _card: Card) => {};
+    let judged = (_ok: boolean) => {};
+    let tapped = (_card: Card, _back: boolean) => {};
     const tap = (i: number, card: Card, back: () => void) => {
       if (done) return;
       const at = placed.findIndex(pp => pp.i === i);
-      if (at >= 0) { placed.splice(at, 1); back(); reflow(); sfx.tap(); return; }
+      if (at >= 0) { tapped(card, true); placed.splice(at, 1); back(); reflow(); sfx.tap(); return; }
       if (placed.length >= need) return;
-      placed.push({ i, card }); sfx.tap(); reflow();
+      tapped(card, false); placed.push({ i, card }); sfx.tap(); reflow(); landed(placed.length - 1, card);
       if (placed.length === need) {
         const ok = checkArrange(q, placed.map(pp => tiles[pp.i]));
-        scene.time.delayedCall(220, () => { placed.forEach(pp => pp.card.setState(ok ? 'ok' : 'bad')); finish(ok, check); });
+        scene.time.delayedCall(220, () => { placed.forEach(pp => pp.card.setState(ok ? 'ok' : 'bad')); judged(ok); finish(ok, check); });
       }
     };
     const areaTop = (side ? top + 58 : answerTop + 22), areaH = bottom - areaTop;
@@ -227,7 +235,21 @@ export function askQuestion(scene: Phaser.Scene, q: Question, area = { cx: W / 2
       for (let k = 0; k < need; k++) slots.lineStyle(3, C.line, 1).strokeRoundedRect(slotX(k) - slotW / 2 + 4, slotY - th / 2, slotW - 8, th, 14);
       const total = tiles.length * 72 + (tiles.length - 1) * 14, scale = Math.min(1, (R.w - 50) / total);
       check = { x: R.cx, y: slotY };
-      reflow = () => placed.forEach((pp, k) => scene.tweens.add({ targets: pp.card, x: slotX(k), y: slotY, scale: Math.min(1, (slotW - 10) / pp.card.cw), duration: 160 }));
+      // the next empty slot glows; each letter lands with a pop, light and a climbing note; the whole word cheers or shakes
+      const pulse = slotPulse(scene, layer, slotW - 8, th);
+      const slotScale = (c: Card) => Math.min(1, (slotW - 10) / c.cw);
+      reflow = () => {
+        placed.forEach((pp, k) => scene.tweens.add({ targets: pp.card, x: slotX(k), y: slotY, scale: slotScale(pp.card), duration: 160 }));
+        if (placed.length < need && !done) pulse.move(slotX(placed.length), slotY); else pulse.hide();
+      };
+      reflow();
+      tapped = (card, back) => letterTap(scene, card, back);
+      landed = (k, card) => letterLand(scene, card, k, slotX(k), slotY, slotScale(card));
+      judged = ok => {
+        pulse.hide();
+        const cards = placed.map(pp => pp.card), wordW = slotW * need;
+        if (ok) winMs = spellWin(scene, cards, check, wordW, th); else spellFail(scene, cards, check, wordW);
+      };
       let x = R.cx - (total * scale) / 2;
       tiles.forEach((t, i) => {
         const hx = x + (72 * scale) / 2; x += (72 + 14) * scale;
@@ -257,6 +279,8 @@ export function askQuestion(scene: Phaser.Scene, q: Question, area = { cx: W / 2
     for (let xx = R.cx - (R.w - 40) / 2 + 12; xx < R.cx + (R.w - 40) / 2 - 12; xx += 18) { box.fillStyle(C.line, 1).fillRect(xx, boxTop, 9, 3).fillRect(xx, boxBot - 3, 9, 3); }
     const rowY0 = boxTop + boxH / 2 - ((boxRows - 1) * (th + gap)) / 2;
     check = { x: R.cx, y: boxTop + boxH / 2 };
+    landed = (_k, card) => wordLand(scene, card, () => placed.some(pp => pp.card === card));
+    judged = ok => { const cards = placed.map(pp => pp.card); if (ok) winMs = spellWin(scene, cards, check, R.w - 70, boxH); else spellFail(scene, cards, check, R.w - 70); };
     reflow = () => {
       const f = flow(placed.map(pp => widths[pp.i]), R.w - 70, gap);
       placed.forEach((pp, j) => scene.tweens.add({ targets: pp.card, x: R.cx + f.pos[j].x, y: rowY0 + Math.min(f.pos[j].row, boxRows - 1) * (th + gap), duration: 160 }));

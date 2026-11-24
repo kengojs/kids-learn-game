@@ -5,7 +5,7 @@ import { expNeed, gainExp, levelCap, rebirth, rebirthCheck, newEquip, battleRewa
 import { findMonster, cfg, G } from '../../src/core/data/content';
 import { buy, equip, equipCheck } from '../../src/core/progress/shop';
 import { acceptQuest, turnIn, questStatus, recordBattle, rollCommissions } from '../../src/core/progress/quests';
-import { enhance, enhanceRate, reroll, synthesize, synthesizeShards, shardSynthCost } from '../../src/core/forge/forge';
+import { enhance, enhanceRate, reroll, synthesize } from '../../src/core/forge/forge';
 import { createBattle } from '../../src/core/battle/battle';
 import { heroStats, equipStats, petInstStats } from '../../src/core/stats/stats';
 import { makeRng } from '../../src/core/rng';
@@ -29,8 +29,7 @@ describe('adventure level', () => {
     expect(rebirthCheck(s).ok).toBe(true);
     for (let i = 1; i <= 3; i++) { rebirth(s, 'fire'); expect(levelCap(s.adventure)).toBe(100 + 20 * i); gainExp(s, 1e13); }
     expect(s.adventure.level).toBe(160);
-    expect(rebirthCheck(s)).toMatchObject({ ok: false, awakening: true, needSage: true });
-    s.rank = 6;
+    expect(rebirthCheck(s)).toMatchObject({ ok: true, awakening: true, needSage: false }); // magic ranks gate nothing (2026-11-19)
     expect(rebirth(s, 'dark')).toBe(true);
     expect(s.adventure.awakened).toBe(true);
     expect(levelCap(s.adventure)).toBe(170);
@@ -46,11 +45,11 @@ describe('adventure level', () => {
     expect(s.knowledge['w:cat']).toBeTruthy();
     expect(heroStats(s).res_water).toBeCloseTo(0.05);
   });
-  it('level rewards give a skill and a slot (spark at level 3)', () => {
+  it('level rewards give a skill slot at level 3 (no skill since the class pass)', () => {
     const s = freshSave();
     gainExp(s, [1, 2].reduce((t, l) => t + expNeed(l, 0), 0));
     expect(s.adventure.level).toBe(3);
-    expect(s.skills.owned.spark).toBe(1);
+    expect(s.skills.owned.spark).toBeUndefined();
     expect(s.skills.slots).toBe(4);
   });
 });
@@ -58,13 +57,13 @@ describe('adventure level', () => {
 describe('economy and quests', () => {
   it('buys with gold or points and refuses what it cannot pay', () => {
     const s = freshSave(), rng = makeRng(2);
-    s.currencies.gold = 400; s.currencies.points = 120;
-    expect(buy(s, 'book_leaf_blade', 'points', rng).ok).toBe(true);
+    s.currencies.gold = 400; s.currencies.points = G().common.skills.heal_song.learnPoints;
+    expect(buy(s, 'skill:heal_song', 'points', rng).ok).toBe(true);
     expect(s.currencies.points).toBe(0);
-    expect(buy(s, 'book_leaf_blade', 'points', rng).ok).toBe(false);
+    expect(buy(s, 'skill:heal_song', 'points', rng).ok).toBe(false);
     expect(buy(s, 'potion_s', 'gold', rng).ok).toBe(true);
     expect(s.inventory.items.potion_s).toBe(1);
-    expect(buy(s, 'book_leaf_blade', 'gold', rng).ok).toBe(false); // books are points only
+    expect(buy(s, 'skill:heal_song', 'gold', rng).ok).toBe(false); // skills are points only
   });
   it('equipment needs an adventure level, not a magic rank', () => {
     const s = freshSave();
@@ -93,10 +92,10 @@ describe('economy and quests', () => {
     const s = freshSave(), [glo, ghi] = cfg().petGrowthRoll, [slo, shi] = cfg().petStatRoll;
     const egg = givePet(s, 'sprout_bunny', 5, makeRng(21))!;
     expect(egg.apt).toBeTruthy();
-    for (const v of Object.values(egg.apt!.growth)) { expect(v).toBeGreaterThanOrEqual(glo); expect(v).toBeLessThanOrEqual(ghi); }
+    expect(egg.apt!.rate).toBeGreaterThanOrEqual(glo); expect(egg.apt!.rate).toBeLessThanOrEqual(ghi); // one growth rate (pet-aptitude.test.ts)
     for (const v of Object.values(egg.apt!.stats)) { expect(v).toBeGreaterThanOrEqual(slo); expect(v).toBeLessThanOrEqual(shi); }
     const d = G().common.pets.sprout_bunny;
-    expect(petInstStats(egg).stats.hp).toBe(Math.round(d.stats.hp * egg.apt!.stats.hp + d.growth.hp * egg.apt!.growth.hp * 4 + (d.passive.hp ?? 0)));
+    expect(petInstStats(egg).stats.hp).toBe(Math.round(d.stats.hp * egg.apt!.stats.hp + d.growth.hp * egg.apt!.rate! * 4 + (d.passive.hp ?? 0)));
     const story = givePet(s, 'red_hood', 5)!;
     expect(story.apt).toBeUndefined();
     const r = G().common.pets.red_hood;
@@ -134,9 +133,10 @@ describe('economy and quests', () => {
 });
 
 describe('battle exp by level gap', () => {
-  it('full at or below the monster level, then −25% per level, never under 5%', () => {
+  it('full up to 3 levels above the monster, then −25% per level, never under 5%', () => {
     expect(expMul(-3)).toBe(1); expect(expMul(0)).toBe(1);
-    expect(expMul(1)).toBeCloseTo(0.75); expect(expMul(4)).toBeCloseTo(0.75 ** 4);
+    expect(expMul(1)).toBe(1); expect(expMul(3)).toBe(1); // within cfg.expGrace levels nothing is cut
+    expect(expMul(4)).toBeCloseTo(0.75); expect(expMul(7)).toBeCloseTo(0.75 ** 4);
     expect(expMul(40)).toBe(0.05);
     for (let d = 1; d < 30; d++) expect(expMul(d)).toBeLessThanOrEqual(expMul(d - 1));
   });
@@ -230,15 +230,12 @@ describe('forge probabilities', () => {
   it('synthesis: measured rate ≈ table; failure loses synthLoss of the three', () => {
     const rng = makeRng(9); let ok = 0; const n = 3000;
     for (let i = 0; i < n; i++) {
-      const s = freshSave();
+      const s = freshSave(); s.inventory.items.shard_white = 1;
       const es = [0, 1, 2].map(() => newEquip(s, 'straw_hat', 'white', rng)); s.inventory.equipment.push(...es);
       const r = synthesize(s, es.map(x => x.uid), rng);
       if (r.ok && 'success' in r && r.success) { ok++; expect(s.inventory.equipment.length).toBe(1); expect(s.inventory.equipment[0].quality).toBe('green'); }
       else expect(s.inventory.equipment.length).toBe(2);
     }
     expect(Math.abs(ok / n - 0.9)).toBeLessThan(0.02);
-    const s = freshSave(); s.inventory.items.shard_white = shardSynthCost('white');
-    const r = synthesizeShards(s, 'white', 'weapon', makeRng(10));
-    expect(r.ok).toBe(true);
   });
 });

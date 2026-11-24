@@ -1,0 +1,35 @@
+Reading prompt from stdin...
+OpenAI Codex v0.169.0
+--------
+workdir: C:\Users\admin\Documents\ChatGPT\kids-game-learn\tools\art-gen
+model: gpt-6-luna
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: low
+reasoning summaries: none
+session id: 01a1f254-7d28-7340-b97c-4429b5494208
+--------
+user
+Use your image generation tool to create ONE image. You do not need to save or copy it anywhere; just generate it once and reply 'done'.
+
+Draw ONE inventory / menu ICON for a cosy, bright kids' fantasy storybook RPG, in DETAILED PIXEL ART:
+- small pixels: the whole picture is a fine grid of about 96 x 96 art pixels, so the icon has lots of clean detail;
+- clean dark brown-purple outline, soft cel shading with 4-5 tones per colour, warm highlights, cool purple-blue shadows,
+  bright friendly saturated colours, a small white shine where it is glossy;
+- crisp square pixels on a strict grid, no anti-aliasing, no blur, no gradients, no text, no letters, no numbers, no watermark,
+  no ground shadow;
+- ONE object only, large and centred, filling about 85% of the picture; long items lie diagonally from bottom-left to top-right;
+- background: one flat solid pure green colour (#00FF00) filling the whole image (do not use that green on the object);
+- original design; do not copy any existing game's icon.
+The attached picture is another icon from the SAME icon set: match its pixel size, outline, shading, palette and level of detail exactly (but draw the new object).
+
+Icon: a crystal ball on a gold stand with purple swirls inside.
+
+codex
+I’ll generate one icon matching the attached set’s pixel-art style and green background.
+codex
+done
+tokens used
+12,925
+done

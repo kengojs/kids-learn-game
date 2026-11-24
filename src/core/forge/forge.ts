@@ -94,7 +94,16 @@ export function enhance(save: SaveData, uid: string, rng: Rng): EnhanceResult {
 }
 
 /* ---- salvage: a piece the child does not want → shards for synthesis ---- */
-export function shardsFor(e: EquipInstance) { return qDef(e.quality).shards + Math.floor(e.enhance / cfg().shardPerEnhance); }
+/** shards of the piece's own colour: the colour's base (qualities.shards) + one more every cfg.salvageLevelStep
+   levels of the piece, so better colours and higher levels give more (GDD §7.5) */
+export function shardsFor(e: EquipInstance) {
+  return qDef(e.quality).shards + Math.floor(G().common.equipment[e.base].level / cfg().salvageLevelStep);
+}
+/** shards a synthesis of pieces at these levels needs: cfg.synthShards + one more every cfg.synthLevelStep of their average level */
+export function synthShardsFor(levels: number[]) {
+  const avg = levels.reduce((a, b) => a + b, 0) / Math.max(1, levels.length);
+  return cfg().synthShards + Math.floor(avg / cfg().synthLevelStep);
+}
 export function salvage(save: SaveData, uid: string) {
   const e = save.inventory.equipment.find(x => x.uid === uid);
   if (!e) return { ok: false as const, why: '找不到这件装备' };
@@ -133,7 +142,8 @@ export function reroll(save: SaveData, uid: string, rng: Rng) {
   return { ok: true as const };
 }
 
-/* ---- synthesis: 3 of one slot + quality → 1 random item of the next quality; shards → 1 item of their own quality ---- */
+/* ---- synthesis: 3 of one slot + quality + cfg.synthShards shards of that colour → 1 item of the next quality,
+   its base no better than the three put in (GDD §7.4) ---- */
 export function synthCheck(save: SaveData, uids: string[]) {
   const items = uids.map(u => save.inventory.equipment.find(x => x.uid === u)).filter(Boolean) as EquipInstance[];
   if (items.length !== 3 || new Set(uids).size !== 3) return { ok: false as const, why: '要放 3 件装备' };
@@ -142,28 +152,25 @@ export function synthCheck(save: SaveData, uids: string[]) {
   if (items.some(i => Object.values(save.inventory.equipped).includes(i.uid))) return { ok: false as const, why: '穿在身上的不能合成' };
   const rate = G().common.synthRates[q];
   if (rate === undefined) return { ok: false as const, why: '这个品质已经是最高了' };
-  return { ok: true as const, slot, quality: q, rate, items };
+  const shards = synthShardsFor(items.map(i => G().common.equipment[i.base].level));
+  if (itemCount('shard_' + q) < shards) return { ok: false as const, why: `还要 ${shards} 个${qDef(q).name}色碎片（分解${qDef(q).name}色装备得到）` };
+  return { ok: true as const, slot, quality: q, rate, items, shards };
 }
 /** how many of the three a failed synthesis loses (cfg.synthLoss, at least one) */
 export const synthLost = () => Math.max(1, Math.round(3 * cfg().synthLoss));
 export function synthesize(save: SaveData, uids: string[], rng: Rng) {
   const chk = synthCheck(save, uids);
   if (!chk.ok) return chk;
-  return finishSynth(save, chk.slot, QUALITIES[qIndex(chk.quality) + 1], chk.rate, rng, () => {
+  const levels = chk.items.map(i => G().common.equipment[i.base].level);
+  return finishSynth(save, synthBasesFor(chk.slot, levels), QUALITIES[qIndex(chk.quality) + 1], chk.rate, rng, () => {
     save.inventory.equipment = save.inventory.equipment.filter(x => !uids.includes(x.uid));
+    addItem('shard_' + chk.quality, -chk.shards);
   }, () => {
+    addItem('shard_' + chk.quality, -chk.shards); // a failed try takes the shard too
     const lost = rng.shuffle(uids).slice(0, synthLost()); // the rest come back
     save.inventory.equipment = save.inventory.equipment.filter(x => !lost.includes(x.uid));
     return String(lost.length);
   });
-}
-/** shards: 3 × the quality's shard value make one piece of that same quality (white shards → a white piece).
-   It always works and loses nothing: the shards were already paid for by salvaging (GDD §7.4). */
-export const shardSynthCost = (q: Quality) => 3 * qDef(q).shards;
-export function synthesizeShards(save: SaveData, quality: Quality, slot: Slot, rng: Rng) {
-  const cost = shardSynthCost(quality);
-  if (itemCount('shard_' + quality) < cost) return { ok: false as const, why: '碎片不够' };
-  return finishSynth(save, slot, quality, 1, rng, () => addItem('shard_' + quality, -cost), () => '0');
 }
 /** bases synthesis can make: the slot's ordinary pieces (legendaries only ever drop from their boss) that the hero
    can wear now; if none is low enough, the lowest ones */
@@ -174,11 +181,19 @@ export function synthBases(slot: Slot, level = Infinity) {
   const low = Math.min(...all.map(e => e.level));
   return all.filter(e => e.level === low);
 }
-/** q = the quality of the piece made */
-function finishSynth(save: SaveData, slot: Slot, q: Quality, rate: number, rng: Rng, consume: () => void, lose: () => string) {
+/** the bases three pieces of these levels can make: the slot's ordinary pieces from the lowest input level up to the
+   inputs' average level (rounded down), so three cheap pieces make a cheap one; the nearest lower ones if none fit */
+export function synthBasesFor(slot: Slot, levels: number[]) {
+  const lo = Math.min(...levels), hi = Math.floor(levels.reduce((a, b) => a + b, 0) / levels.length);
+  const all = synthBases(slot), fit = all.filter(e => e.level >= lo && e.level <= hi);
+  if (fit.length) return fit;
+  return synthBases(slot, hi);
+}
+/** q = the quality of the piece made, picked from `bases` */
+function finishSynth(save: SaveData, bases: ReturnType<typeof synthBases>, q: Quality, rate: number, rng: Rng, consume: () => void, lose: () => string) {
   if (rng.chance(rate)) {
     consume();
-    const base = rng.pick(synthBases(slot, save.adventure.level)).id;
+    const base = rng.pick(bases).id;
     const e = newEquip(save, base, q, rng);
     save.inventory.equipment.push(e);
     return { ok: true as const, success: true, rate, item: e };

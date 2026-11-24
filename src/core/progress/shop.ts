@@ -6,14 +6,15 @@ import { addItem, itemCount, type SaveData } from './save';
 import { baseSlot, SLOTS } from '../stats/stats';
 import { equipLevel, givePet, newEquip } from './adventure';
 import { makeRng } from '../rng';
-import { gateMet, rankIdx } from '../learn/engine';
 import { battleOnly, drinkOutside } from './vitals';
-import { hasPetLine } from './evolve';
+import { petsFull } from './pets';
+import { learnCheck, usableClass } from './classes';
 import type { Rng } from '../rng';
 
 export type Currency = 'gold' | 'points';
 export function priceOf(entry: string): { gold: number; points: number } {
   if (entry.startsWith('equip:')) return { gold: G().common.equipment[entry.slice(6)].price, points: 0 };
+  if (entry.startsWith('skill:')) return { gold: 0, points: G().common.skills[entry.slice(6)]?.learnPoints ?? 0 };
   const it = G().common.items[entry];
   return { gold: it.price, points: it.points };
 }
@@ -23,8 +24,13 @@ export function buy(save: SaveData, entry: string, cur: Currency, rng: Rng, n = 
   if (entry.startsWith('equip:')) n = 1;
   const p = priceOf(entry), cost = p[cur] * n;
   if (!p[cur]) return { ok: false as const, why: cur === 'gold' ? '这个不能用金币买' : '这个不能用学识积分买' };
+  if (entry.startsWith('skill:')) { // 书爷爷 teaches the skill straight away: no scroll goes in the bag
+    const chk = learnCheck(save, entry.slice(6));
+    if (!chk.ok) return { ok: false as const, why: chk.why };
+  }
   if (save.currencies[cur] < cost) return { ok: false as const, why: cur === 'gold' ? '金币不够' : '学识积分不够' };
   save.currencies[cur] -= cost;
+  if (entry.startsWith('skill:')) { save.skills.owned[entry.slice(6)] = 1; return { ok: true as const }; }
   if (entry.startsWith('equip:')) {
     const e = newEquip(save, entry.slice(6), 'white', rng);
     delete e.roll; e.affixes = []; e.shop = true;
@@ -45,6 +51,43 @@ export function sell(save: SaveData, uid: string) {
   save.inventory.equipment = save.inventory.equipment.filter(x => x.uid !== uid);
   save.currencies.gold += g;
   return g;
+}
+
+/** can the hero learn this skill now: class, the tier before it, level and words learnt (GDD §5; classes.ts) */
+export { learnCheck } from './classes';
+
+/* ---- eggs (GDD §8): hatching is a little quiz of cfg.hatchQuestions questions, every one right; a wrong answer
+   keeps the egg so the child can try again. No magic rank or mastered-knowledge gate. ---- */
+/** can this egg be hatched now (have it, and not the pet already)? */
+export function hatchCheck(save: SaveData, id: string) {
+  const it = G().common.items[id];
+  if (!it || it.kind !== 'egg' || itemCount(id) < 1) return { ok: false, why: '没有这个蛋' };
+  if (petsFull(save)) return { ok: false, why: `宠物满了（最多 ${cfg().petMax} 只），先放生一只再孵` };
+  return { ok: true, why: '' };
+}
+/** after the quiz: all right → the egg hatches (the pet gets its own random aptitude); otherwise nothing is used */
+export function hatchEgg(save: SaveData, id: string, allRight: boolean, rng: Rng) {
+  const chk = hatchCheck(save, id);
+  if (!chk.ok) return { ok: false as const, why: chk.why };
+  if (!allRight) return { ok: false as const, why: '孵化失败了，蛋还在，再试一次吧' };
+  const pet = G().common.pets[String(G().common.items[id].value.pet)];
+  addItem(id, -1); givePet(save, pet.id, undefined, rng);
+  return { ok: true as const, why: `${pet.name} 孵出来了！`, pet: pet.id };
+}
+
+/** gold for one bag item (0 = cannot be sold): a share of its shop price, or by quality when it has no gold price */
+export function itemSellPrice(id: string): number {
+  const it = G().common.items[id], c = cfg();
+  if (!it || c.noSellKinds.includes(it.kind)) return 0;
+  return it.price > 0 ? Math.max(1, Math.round(it.price * c.itemSellRate)) : c.itemSellByQuality[it.quality ?? 'white'] ?? 0;
+}
+/** sell up to `n` of a bag item for gold */
+export function sellItem(save: SaveData, id: string, n = 1) {
+  const each = itemSellPrice(id), have = itemCount(id), k = Math.min(n, have);
+  if (!each) return { ok: false as const, why: '这个不能卖', gold: 0 };
+  if (k < 1) return { ok: false as const, why: '没有这个物品', gold: 0 };
+  addItem(id, -k); save.currencies.gold += each * k;
+  return { ok: true as const, why: '', gold: each * k, n: k };
 }
 
 /* ---- equipment ---- */
@@ -74,19 +117,13 @@ export function useItem(save: SaveData, id: string, rng: Rng = makeRng(Date.now(
   if (!it || itemCount(id) < 1) return { ok: false, why: '没有这个物品' };
   if (it.kind === 'book') {
     const skill = String(it.value.skill);
-    if (save.skills.owned[skill]) return { ok: false, why: '已经学会了' };
+    const chk = learnCheck(save, skill);
+    if (!chk.ok) return chk;
     const sk = G().common.skills[skill];
-    if (save.rank < rankIdx(sk.unlockRank)) return { ok: false, why: `需要魔法阶位「${G().common.ranks[rankIdx(sk.unlockRank)].name}」` };
     addItem(id, -1); save.skills.owned[skill] = 1;
     return { ok: true, why: `学会了「${sk.name}」` };
   }
-  if (it.kind === 'egg') {
-    const pet = G().common.pets[String(it.value.pet)];
-    if (!gateMet(save, pet.require)) return { ok: false, why: '还孵不出来：' + (pet.require ? `需要掌握 ${pet.require.mastered} 个相关知识` : '') };
-    if (hasPetLine(save, pet.id)) return { ok: false, why: '已经有这只宠物了' };
-    addItem(id, -1); givePet(save, pet.id, undefined, rng); // a hatched pet gets its own random aptitude
-    return { ok: true, why: `${pet.name} 孵出来了！` };
-  }
+  if (it.kind === 'egg') { void rng; return { ok: false, why: `孵化要连续答对 ${cfg().hatchQuestions} 道题（点「孵化」开始）` }; }
   if (it.kind === 'potion' && battleOnly(id)) return { ok: false, why: '这个只能在战斗里用' };
   if (it.kind === 'potion' || it.kind === 'refill') { addItem(id, -1); return { ok: true, why: drinkOutside(save, id) }; }
   return { ok: false, why: '这个物品不能直接用' };
@@ -97,7 +134,7 @@ export const loadoutMax = (save: SaveData) => Math.min(cfg().loadoutMax, save.sk
 export function toggleLoadout(save: SaveData, skill: string) {
   const l = save.skills.loadout;
   if (l.includes(skill)) { if (l.length > 1) l.splice(l.indexOf(skill), 1); return true; }
-  if (l.length >= loadoutMax(save) || !save.skills.owned[skill]) return false;
+  if (l.length >= loadoutMax(save) || !save.skills.owned[skill] || !usableClass(save, G().common.skills[skill])) return false;
   l.push(skill); return true;
 }
 export const skillUpCost = (save: SaveData, skill: string) => G().common.skills[skill].pointsPerLevel * (save.skills.owned[skill] ?? 1);

@@ -12,9 +12,10 @@ import { initAudio, warmAudio } from '../core/audio';
 import { api, kv } from '../app';
 import { S, commit } from '../core/progress/save';
 import { rollCommissions } from '../core/progress/quests';
-import { usePixelEmoji, installEmojiText, pixelizeEffects, loadCharArt } from '../ui/pixel';
+import { usePixelEmoji, installEmojiText, pixelizeEffects, loadCharArt, borrowArt } from '../ui/pixel';
 import { G } from '../core/data/content';
 import { loadPackArt } from '../ui/packart';
+import { loadHdArt } from '../ui/hdart';
 import { PIXEL } from '../ui/pixel';
 
 export class Boot extends Phaser.Scene {
@@ -29,7 +30,8 @@ export class Boot extends Phaser.Scene {
   }
   private async start() {
     await loadContent();
-    if (PIXEL) { await loadPackArt(this); await loadCharArt(this); }
+    borrowArt(Object.fromEntries(Object.values(G().common.pets).filter(p => p.art).map(p => [p.id, p.art!])));
+    if (PIXEL) { await loadPackArt(this); await loadCharArt(this); await loadHdArt(this); }
     await initFsrs();
     let device = kv.getItem('yuling:device');
     if (!device) { device = Math.random().toString(36).slice(2) + Date.now().toString(36); kv.setItem('yuling:device', device); }
@@ -45,6 +47,8 @@ export class Boot extends Phaser.Scene {
       setTimeout(() => void warmAudio(), 2500);
     } catch { initAudio(this.game, {}, ''); }
     await refreshSubscription(api);
+    // a hero made before names were unique (save version 5): take its name now; a clash only waits for the real server
+    if (s.profile?.playerId) api.claimName(s.profile.playerId, s.profile.heroName).catch(() => {});
     rollCommissions(s);
     commit();
     document.getElementById('boot')?.remove();

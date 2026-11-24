@@ -1,6 +1,7 @@
 /* Pieces shared by every screen: backdrop, top bar (hero, level, rank, gold, points), toasts, dialogs,
    paged lists. */
 import Phaser from 'phaser';
+import { RES } from '../ui/hdart';
 import { C, W, H, Button, text, cardShape, art, Bar, css, WOOD, PU, pxBox, roundRect } from '../ui/kit';
 import { scenery, lookOf } from '../ui/scenery';
 import { S, commit, heroAvatar } from '../core/progress/save';
@@ -9,7 +10,7 @@ import { vitLine } from '../core/progress/vitals';
 import { stopVoice, sfx, music } from '../core/audio';
 
 /** the background music for each screen; screens not listed play the village tune (Battle picks its own) */
-const MOOD: Record<string, string | null> = { Story: 'story', CreateHero: 'story', Explore: 'explore', Battle: null, BattleEnd: null };
+const MOOD: Record<string, string | null> = { Story: 'story', CreateHero: 'story', Explore: 'explore', Battle: null, BattleEnd: null, Clear: 'story' };
 import { G, cfg, region } from '../core/data/content';
 import { rankName } from '../core/learn/engine';
 import { expNeed } from '../core/progress/adventure';
@@ -17,6 +18,7 @@ import type { Gains } from '../core/progress/adventure';
 import type { WeaponType } from '../core/data/types';
 import { locked } from '../core/progress/subscription';
 import { pixelHead, PIXEL } from '../ui/pixel';
+import { hdBg, bgScale } from '../ui/hdart';
 import { tileVillageTexture, TILE_K } from '../ui/tilemap';
 import { queue } from '../core/learn/engine';
 import { today, nowMs } from '../core/progress/save';
@@ -25,8 +27,15 @@ import { forgeUnlocked } from '../core/forge/forge';
 export function backdrop(scene: Phaser.Scene, top = C.skyTop, bottom = 0xcdeccf) {
   scenery(scene, top, bottom, 'meadow');
 }
+/** a painted background (hdart.ts) filling the screen at depth -12; false when it is not loaded */
+export function paintedBackdrop(scene: Phaser.Scene, name: string, depth = -12) {
+  const key = PIXEL ? hdBg(scene, name) : '';
+  if (key) scene.add.image(W / 2, H / 2, key).setScale(bgScale(name)).setDepth(depth);
+  return !!key;
+}
 export function regionBackdrop(scene: Phaser.Scene, stage = false) {
   const r = region(S().currentRegion);
+  if (!stage && paintedBackdrop(scene, r.id + '_scenery')) return;
   scenery(scene, r.bg[0], r.bg[1], lookOf(r.themeTags), stage);
 }
 
@@ -77,6 +86,7 @@ export const MENU_BOX = { x: W / 2, y: 438, w: 1256, h: 712 };
 
 /** the village (tiles) dimmed, as the backdrop of menus and talks; drawn over the scenery the screen started with */
 export function dimVillage(scene: Phaser.Scene) {
+  if (paintedBackdrop(scene, S().currentRegion + '_village', 0)) { scene.add.rectangle(W / 2, H / 2, W, H, 0x2a160a, 0.5); return; }
   const key = PIXEL ? tileVillageTexture(scene) : '';
   if (key) scene.add.image(0, 0, key).setOrigin(0, 0).setScale(TILE_K);
   scene.add.rectangle(W / 2, H / 2, W, H, 0x2a160a, key ? 0.5 : 0.25);
@@ -97,7 +107,9 @@ function menuTab(scene: Phaser.Scene, x: number, w: number, emoji: string, label
   const cy = top + (on ? 30 : 26);
   c.add([art(scene, -w / 2 + 26, cy, emoji, on ? 30 : 26), text(scene, 14, cy, label, on ? 19 : 17, { weight: 800, color: on ? C.ink : 0x5a3018 })]);
   if (badge) c.add([scene.add.circle(w / 2 - 10, top + 6, 13, 0xe2483d).setStrokeStyle(3, 0xffffff), text(scene, w / 2 - 10, top + 6, badge, 13, { weight: 900, color: 0xffffff })]);
-  c.setSize(w, h).setInteractive(new Phaser.Geom.Rectangle(-w / 2, top, w, h), Phaser.Geom.Rectangle.Contains);
+  // Phaser tests a container's hit area from its top-left corner (it adds displayOrigin = size / 2 to the local
+  // point), so the rectangle is given in those coordinates: x 0..w covers the tab, y starts at top + h / 2
+  c.setSize(w, h).setInteractive(new Phaser.Geom.Rectangle(0, top + h / 2, w, h), Phaser.Geom.Rectangle.Contains);
   if (!on) {
     c.input!.cursor = 'pointer';
     c.on('pointerover', () => scene.tweens.add({ targets: c, y: -4, duration: 100 }));
@@ -186,14 +198,38 @@ export function dialog(scene: Phaser.Scene, msg: string, buttons: string[], opts
   });
 }
 
+/** a window with one text field (a real <input>, so tablets bring their own keyboard and Chinese input works);
+   resolves the typed text, or null when cancelled */
+export function askText(scene: Phaser.Scene, title: string, initial: string, max: number, opts: { hint?: string; placeholder?: string } = {}): Promise<string | null> {
+  return new Promise(resolve => {
+    const shade = scene.add.rectangle(W / 2, H / 2, W, H, PIXEL ? 0x2a160a : 0x17323a, 0.4).setInteractive().setDepth(1500);
+    const box = scene.add.container(W / 2, H / 2).setDepth(1501);
+    box.add(cardShape(scene, 640, 340, 30, C.surface, C.line, { shadow: 14, wood: true }));
+    box.add(text(scene, 0, -120, title, 30, { display: true }));
+    if (opts.hint) box.add(text(scene, 0, -78, opts.hint, 17, { color: C.muted, weight: 800 }));
+    box.add(cardShape(scene, 520, 76, 22, 0xffffff, C.line, { strokeW: 3 }).setPosition(0, -10));
+    const input = document.createElement('input');
+    input.maxLength = max; input.value = initial; input.placeholder = opts.placeholder ?? '';
+    Object.assign(input.style, { width: '460px', height: '56px', font: '700 28px Nunito, "Microsoft YaHei", sans-serif', border: 'none', outline: 'none', textAlign: 'center', background: 'transparent', color: '#17323a' });
+    // under the RES camera zoom (main.ts) Phaser shifts a DOM element by (zoom - 1) × half its size; move it back
+    const dom = scene.add.dom(W / 2 + ((RES - 1) * 230) / RES, H / 2 - 10 + ((RES - 1) * 28) / RES, input).setDepth(1502);
+    const done = (v: string | null) => { dom.destroy(); shade.destroy(); box.destroy(); resolve(v); };
+    box.add(new Button(scene, -130, 110, { label: '好了', kind: 'go', w: 220, h: 60, size: 22, onClick: () => done(input.value) }));
+    box.add(new Button(scene, 130, 110, { label: '不改了', kind: 'alt', w: 220, h: 60, size: 22, onClick: () => done(null) }));
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') done(input.value); });
+    setTimeout(() => { input.focus(); input.select(); }, 50);
+    sfx.open();
+  });
+}
+
 /** the add-points window; `costLine` = what a reset costs (resetCostText), asked again before it is paid */
-export async function pointsDialog(scene: Phaser.Scene, who: string, free: () => number, alloc: () => Record<string, number>, put: (stat: string) => boolean, reset: () => { ok: boolean; why?: string }, costLine: () => string) {
-  const ids = pointStatIds(), ps = cfg().pointStats, name = (k: string) => G().common.attributes.find(a => a.id === k)?.name ?? k;
+export async function pointsDialog(scene: Phaser.Scene, who: string, free: () => number, alloc: () => Record<string, number>, put: (stat: string) => boolean, reset: () => { ok: boolean; why?: string }, costLine: () => string, gains?: Record<string, number>) {
+  const ids = pointStatIds(), ps = gains ?? cfg().pointStats, name = (k: string) => G().common.attributes.find(a => a.id === k)?.name ?? k;
   for (;;) {
     const spentLine = Object.entries(alloc()).filter(([, n]) => n).map(([k, n]) => `${name(k)} ${n} 点`).join('、') || '还没加过';
     const msg = `剩余属性点：${free()}
 已加：${spentLine}
-每 1 点：${ids.map(k => `${name(k)}+${ps[k]}`).join('　')}
+每 1 点：${ids.map(k => `${name(k)}+${ps[k]}`).join('　')}${gains ? '\n（宠物每点加多少看它天生哪项强：天生攻击高的，加攻击更多）' : ''}
 重置全部要：${costLine()}`;
     const i = await dialog(scene, msg, [...ids.map(k => `${name(k)}+${ps[k]}`), '重置', '完成'], { title: `✨ ${who} 加点`, w: 1180 });
     if (i < ids.length) { if (put(ids[i])) { commit(); sfx.levelUp(); } else toast(scene, '没有剩余属性点了', 'bad'); continue; }
@@ -223,15 +259,14 @@ export function gainsText(g: Gains | null) {
 /** weapon types in Chinese */
 export const WEAPON_ZH: Record<WeaponType, string> = { staff: '法杖', sword: '剑', blade: '短刀', hammer: '锤子', bow: '弓' };
 
-/** page through a list of rows; draws page `p` and the ◀ ▶ buttons */
 /** a paged list with ◀ ▶; `start` = the page to open on (kept across a scene restart by the caller) */
 export function paged<T>(scene: Phaser.Scene, items: T[], perPage: number, draw: (item: T, i: number, layer: Phaser.GameObjects.Container) => void, y = H - 50, x = W / 2, start = 0) {
   const layer = scene.add.container(0, 0);
   let page = 0;
   const pages = Math.max(1, Math.ceil(items.length / perPage));
   const label = text(scene, x, y, '', 20, { color: C.muted });
-  const prev = new Button(scene, x - 130, y, { label: '◀', kind: 'alt', w: 80, h: 50, onClick: () => show(page - 1) });
-  const next = new Button(scene, x + 130, y, { label: '▶', kind: 'alt', w: 80, h: 50, onClick: () => show(page + 1) });
+  const prev = new Button(scene, x - 150, y, { label: '‹ 上一页', kind: 'alt', w: 130, h: 48, size: 18, onClick: () => show(page - 1) });
+  const next = new Button(scene, x + 150, y, { label: '下一页 ›', kind: 'alt', w: 130, h: 48, size: 18, onClick: () => show(page + 1) });
   const show = (p: number) => {
     page = Phaser.Math.Clamp(p, 0, pages - 1);
     layer.removeAll(true);
@@ -257,9 +292,12 @@ function eachInput(o: Phaser.GameObjects.GameObject, fn: (o: Phaser.GameObjects.
    a drag never counts as a tap. Outside the view the layer is masked off, and items whose middle is outside it can
    not be clicked. A scrollbar shows on the right edge when there is more than fits. The offset is remembered per
    scene (and `key`) across restarts, so clicking an item keeps the place; `start` overrides that (e.g. 0 after a
-   filter change). Returns the layer and the current offset. */
-export function scrollList<T>(scene: Phaser.Scene, items: T[], view: ScrollView, draw: (item: T, i: number, layer: Phaser.GameObjects.Container) => void, opts: { key?: string; start?: number } = {}) {
+   filter change). Inside a pop-up, pass `depth` (above the pop-up's card) so the list draws over it and only things
+   above that depth block it, and call `destroy()` when the pop-up closes. Returns the layer, the current offset and
+   destroy. */
+export function scrollList<T>(scene: Phaser.Scene, items: T[], view: ScrollView, draw: (item: T, i: number, layer: Phaser.GameObjects.Container) => void, opts: { key?: string; start?: number; depth?: number } = {}) {
   const layer = scene.add.container(0, 0);
+  if (opts.depth !== undefined) layer.setDepth(opts.depth);
   items.forEach((it, i) => draw(it, i, layer));
   const memKey = scene.scene.key + ':' + (opts.key ?? '');
   // how far it can scroll: the lowest child's bottom (in layer space) past the view's bottom, plus a little air
@@ -271,7 +309,8 @@ export function scrollList<T>(scene: Phaser.Scene, items: T[], view: ScrollView,
   layer.enableFilters();
   layer.filters?.external.addMask(shape, false, scene.cameras.main);
   const bar = scene.add.graphics();
-  const inView = (p: { x: number; y: number }) => p.x >= view.x && p.x <= view.x + view.w && p.y >= view.y && p.y <= view.y + view.h;
+  if (opts.depth !== undefined) bar.setDepth(opts.depth + 1);
+  const inView = (p: Phaser.Input.Pointer) => p.worldX >= view.x && p.worldX <= view.x + view.w && p.worldY >= view.y && p.worldY <= view.y + view.h; // world space: the camera may zoom (main.ts RES)
   const apply = () => {
     layer.y = -offset;
     scrollMemory.set(memKey, offset);
@@ -290,22 +329,26 @@ export function scrollList<T>(scene: Phaser.Scene, items: T[], view: ScrollView,
     }
   };
   // a pop-up (depth 1500) over the list takes the pointer, not the list
-  const blocked = (over: Phaser.GameObjects.GameObject[]) => over.some(o => ((o as unknown as { depth?: number }).depth ?? 0) >= 1000);
+  const blockAt = Math.max(1000, (opts.depth ?? 0) + 2);
+  const blocked = (over: Phaser.GameObjects.GameObject[]) => over.some(o => ((o as unknown as { depth?: number }).depth ?? 0) >= blockAt);
   let startY: number | null = null, startOff = 0, dragging = false;
-  const down = (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => { if (max > 0 && inView(p) && !blocked(over)) { startY = p.y; startOff = offset; } };
+  const down = (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => { if (max > 0 && inView(p) && !blocked(over)) { startY = p.worldY; startOff = offset; } };
   const move = (p: Phaser.Input.Pointer) => {
     if (startY === null || !p.isDown) return;
-    if (!dragging && Math.abs(p.y - startY) > 10) dragging = true;
-    if (dragging) { offset = Phaser.Math.Clamp(startOff - (p.y - startY), 0, max); apply(); }
+    if (!dragging && Math.abs(p.worldY - startY) > 10) dragging = true;
+    if (dragging) { offset = Phaser.Math.Clamp(startOff - (p.worldY - startY), 0, max); apply(); }
   };
   const up = () => { startY = null; if (dragging) scene.time.delayedCall(0, () => { dragging = false; apply(); }); };
   const wheel = (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[], _dx: number, dy: number) => {
     if (max > 0 && inView(p) && !blocked(over)) { offset = Phaser.Math.Clamp(offset + dy * 0.8, 0, max); apply(); }
   };
   scene.input.on('pointerdown', down); scene.input.on('pointermove', move); scene.input.on('pointerup', up); scene.input.on('wheel', wheel);
-  scene.events.once('shutdown', () => { scene.input.off('pointerdown', down); scene.input.off('pointermove', move); scene.input.off('pointerup', up); scene.input.off('wheel', wheel); shape.destroy(); });
+  const off = () => { scene.input.off('pointerdown', down); scene.input.off('pointermove', move); scene.input.off('pointerup', up); scene.input.off('wheel', wheel); shape.destroy(); };
+  scene.events.once('shutdown', off);
   apply();
-  return { layer, offset: () => offset };
+  /** remove the list (for a pop-up that closes while its scene keeps running) */
+  const destroy = () => { scene.events.off('shutdown', off); off(); layer.destroy(); bar.destroy(); };
+  return { layer, offset: () => offset, destroy };
 }
 
 export const qualityColor = (q: string) => G().common.qualities.find(x => x.id === q)?.color ?? C.muted;

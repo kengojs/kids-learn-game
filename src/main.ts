@@ -4,15 +4,18 @@ import '@fontsource/baloo-2/800.css';
 import '@fontsource/nunito/700.css';
 import '@fontsource/nunito/800.css';
 import { W, H, C } from './ui/kit';
+import { RES } from './ui/hdart';
 import { Boot } from './scenes/Boot';
 import { CreateHeroScene } from './scenes/CreateHero';
 import { PlacementScene } from './scenes/Placement';
 import { TrialScene } from './scenes/Trial';
+import { HatchScene } from './scenes/Hatch';
 import { StoryScene } from './scenes/Story';
 import { ExploreScene } from './scenes/Explore';
 import { HubScene } from './scenes/Hub';
 import { BattleScene } from './scenes/Battle';
 import { BattleEndScene } from './scenes/BattleEnd';
+import { ClearScene } from './scenes/Clear';
 import { NpcScene } from './scenes/Npc';
 import { HeroScene, SkillsScene, BagScene, PetsScene } from './scenes/Hero';
 import { ForgeScene } from './scenes/Forge';
@@ -21,13 +24,23 @@ import { QuestsScene, LearnScene, WorldScene, PaywallScene } from './scenes/Menu
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  width: W,
-  height: H,
+  // drawn RES times bigger on sharp screens; every scene's camera zooms by RES, so scenes keep using 1280 x 800
+  width: W * RES,
+  height: H * RES,
   backgroundColor: C.skyBot,
   dom: { createContainer: true }, // the hero-name <input>
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 2 },
-  scene: [Boot, CreateHeroScene, PlacementScene, StoryScene, ExploreScene, HubScene, BattleScene, BattleEndScene, NpcScene, HeroScene, SkillsScene, BagScene, PetsScene, ForgeScene, QuestsScene, LearnScene, TrialScene, WorldScene, PaywallScene],
+  scene: [Boot, CreateHeroScene, PlacementScene, StoryScene, ExploreScene, HubScene, BattleScene, BattleEndScene, ClearScene, NpcScene, HeroScene, SkillsScene, BagScene, PetsScene, ForgeScene, QuestsScene, LearnScene, TrialScene, HatchScene, WorldScene, PaywallScene],
+});
+
+// every scene sees the 1280 x 800 world through a camera zoomed by RES (input follows the camera)
+if (RES !== 1) game.events.once(Phaser.Core.Events.READY, () => {
+  for (const sc of game.scene.scenes) {
+    const fit = () => sc.cameras.main.setZoom(RES).centerOn(W / 2, H / 2);
+    sc.sys.events.on(Phaser.Scenes.Events.CREATE, fit);
+    if (sc.sys.settings.status >= Phaser.Scenes.CREATING) fit();
+  }
 });
 
 // handy in the browser console while developing

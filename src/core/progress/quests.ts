@@ -86,3 +86,12 @@ export function regionOpen(save: SaveData, id: string) {
 }
 export const bond = (regionId: string, npc: string) => regionState(regionId).bond[npc] ?? 0;
 export const bondLevel = (v: number) => (v >= 100 ? 4 : v >= 60 ? 3 : v >= 30 ? 2 : v >= 10 ? 1 : 0);
+/** The bond scene (GDD §10.8) this NPC has waiting: the lowest-level unseen bond_<npc>_<n> knot whose level the bond has
+   reached, or null. Example: 皮皮 at bond 25 (Lv 1) with bond_pipi_1 unseen → 'bond_pipi_1'. */
+export function dueBondScene(regionId: string, npc: string): string | null {
+  const rs = regionState(regionId), lv = bondLevel(bond(regionId, npc));
+  const due = (region(regionId).bondScenes ?? []).filter(b => b.npc === npc && b.level <= lv && !rs.flags['seen:' + b.knot]);
+  return due.sort((a, b) => a.level - b.level)[0]?.knot ?? null;
+}
+/** a bond scene was watched to its end: it is not offered again */
+export function bondSceneSeen(regionId: string, knot: string) { regionState(regionId).flags['seen:' + knot] = true; }

@@ -89,7 +89,7 @@ export function act(scene: Phaser.Scene, body: Phaser.GameObjects.Container | un
    icon (px48-icons.ts) in the pixel look, else its emoji */
 export function equipArt(scene: Phaser.Scene, x: number, y: number, base: string, size: number) {
   if (PIXEL && scene.textures.exists('eqhd:' + base)) {
-    const img = scene.add.image(0, 0, 'eqhd:' + base).setScale(Math.max(1, Math.round(size / 40))); // whole sizes keep the pixels even
+    const img = scene.add.image(0, 0, 'eqhd:' + base); img.setScale((size * 0.9) / img.height); // 96 x 96 icons, shrunk smoothly
     return scene.add.container(x, y, [img]).setSize(size, size);
   }
   const emoji = G().common.equipment[base]?.emoji ?? '❔', c = PIXEL ? icon48Canvas(base) : null;

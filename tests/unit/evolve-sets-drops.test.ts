@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
 import { givePet, newEquip } from '../../src/core/progress/adventure';
 import { allocHero, allocPet, heroPointsFree, resetCost, resetPoints } from '../../src/core/progress/points';
-import { dropEquip, dropAffixCap, synthesizeShards, shardSynthCost, synthBases, QUALITIES } from '../../src/core/forge/forge';
+import { dropEquip, dropAffixCap, synthesize, synthBases, synthBasesFor, QUALITIES } from '../../src/core/forge/forge';
 import { heroStats, levelStats, setBonus, setProgress, equipStats } from '../../src/core/stats/stats';
 import { evolutionsFrom, evolveMissing, evolve, petRoot, petLine, hasPetLine } from '../../src/core/progress/evolve';
 import { useItem } from '../../src/core/progress/shop';
@@ -115,23 +115,37 @@ describe('equipment sets (§7.1)', () => {
   });
 });
 
-describe('shard synthesis makes the shards\' own quality (§7.4)', () => {
-  it('white shards → a white piece, always, of a level the hero can wear', () => {
-    for (const q of QUALITIES) {
-      const s = freshSave(); s.adventure.level = 4; s.inventory.items['shard_' + q] = shardSynthCost(q);
-      const r = synthesizeShards(s, q, 'weapon', makeRng(QUALITIES.indexOf(q)));
-      expect(r.ok && r.success).toBe(true);
-      if (!r.ok || !r.success || !r.item) continue;
-      expect(r.item.quality).toBe(q);
-      expect(G().common.equipment[r.item.base].level).toBeLessThanOrEqual(4);
-      expect(s.inventory.items['shard_' + q]).toBeUndefined();
+describe('synthesis is fair: the result is no better than the three put in (§7.4)', () => {
+  const synthWith = (base: string, seed: number, level = 30) => {
+    const s = freshSave(); s.adventure.level = level; s.inventory.items.shard_white = 1;
+    const rng = makeRng(seed), es = [0, 1, 2].map(() => newEquip(s, base, 'white', rng)); s.inventory.equipment.push(...es);
+    return { s, r: synthesize(s, es.map(x => x.uid), makeRng(100 + seed)) };
+  };
+  it('three cheap level-1 wands only ever make a level-1 weapon, even at level 30', () => {
+    let made = 0;
+    for (let i = 0; i < 20; i++) {
+      const { r } = synthWith('wood_wand', i);
+      expect(r.ok).toBe(true);
+      if (r.ok && r.success && r.item) { made++; expect(G().common.equipment[r.item.base].level).toBe(1); }
     }
+    expect(made).toBeGreaterThan(10);
+    expect(synthBasesFor('weapon', [1, 1, 18]).every(b => b.level >= 1 && b.level <= 6)).toBe(true);
+    expect(synthBasesFor('weapon', [18, 18, 18]).map(b => b.id)).toEqual(['spoon_hammer']);
     expect(synthBases('weapon', 0).length).toBeGreaterThan(0); // below every level: the lowest ones
+  });
+  it("costs one shard of the three pieces' colour, success or fail, and is refused without it", () => {
+    const { s, r } = synthWith('wood_wand', 1);
+    expect(r.ok).toBe(true);
+    expect(s.inventory.items.shard_white ?? 0).toBe(0); // every try takes the shard
+    const t = freshSave(); const es = [0, 1, 2].map(() => newEquip(t, 'wood_wand', 'white', makeRng(2))); t.inventory.equipment.push(...es);
+    const no = synthesize(t, es.map(x => x.uid), makeRng(3));
+    expect(no.ok).toBe(false);
+    expect(t.inventory.equipment.length).toBe(3);
   });
 });
 
 describe('pet evolution (§8.1)', () => {
-  it('the 4 normal pets have a first step and two lines; fairy-tale friends do not evolve', () => {
+  it('the 4 normal pets have a first step and two lines; fairy-tale friends evolve along one line (monster-eggs.test.ts)', () => {
     for (const base of ['sprout_bunny', 'ember_kit', 'puddle_pal', 'mist_moth']) {
       const [first] = evolutionsFrom(base);
       expect(evolutionsFrom(base)).toHaveLength(1);
@@ -141,8 +155,8 @@ describe('pet evolution (§8.1)', () => {
       expect(new Set(lines.map(l => G().common.pets[l.to].element)).size).toBe(2); // the two lines differ in element
       expect(petLine(base)).toHaveLength(4);
     }
-    expect(evolutionsFrom('red_hood')).toHaveLength(0);
-    expect(evolutionsFrom('brick_pig')).toHaveLength(0);
+    expect(evolutionsFrom('red_hood')).toHaveLength(1);
+    expect(evolutionsFrom('brick_pig')).toHaveLength(1);
   });
   it('needs level, evolution stones, gold and study points; pays them; keeps level, aptitude and points', () => {
     const s = freshSave(); s.adventure.level = 20;

@@ -2,11 +2,12 @@
    rewards (exp, gold, drops, first-clear rewards). None of this touches the learning track. */
 import { cfg, G, findBattle } from '../data/content';
 import type { Element, Quality, Reward } from '../data/types';
-import { addItem, nextUid, regionState, type EquipInstance, type PetInstance, type SaveData } from './save';
+import { addItem, itemCount, nextUid, regionState, type EquipInstance, type PetInstance, type SaveData } from './save';
 import type { Battle } from '../battle/battle';
 import type { Rng } from '../rng';
 import { newEquip, rollStats, dropEquip } from '../forge/forge';
 import { hasPetLine } from './evolve';
+import { rollApt } from './pets';
 import { rebirthPoints } from './points';
 export { newEquip, rollStats };
 import { heroStats } from '../stats/stats';
@@ -41,6 +42,8 @@ export function gainExp(save: SaveData, exp: number): LevelUp | null {
       for (const [id, n] of Object.entries(r.items ?? {})) { addItem(id, n); items[id] = (items[id] ?? 0) + n; }
       if (r.gold) { save.currencies.gold += r.gold; gold += r.gold; }
     }
+    const egg = levelEggFor(save, a.level); // every 5 levels: an elite egg of the map ahead
+    if (egg) { addItem(egg, 1); items[egg] = (items[egg] ?? 0) + 1; }
   }
   if (a.level >= cap) a.exp = Math.min(a.exp, expNeed(a.level, a.rebirth));
   a.bestLevel = Math.max(a.bestLevel, a.level);
@@ -57,8 +60,8 @@ export function rebirthCheck(save: SaveData) {
   const a = save.adventure, c = cfg();
   const atCap = a.level >= levelCap(a);
   const awakening = a.rebirth === c.rebirthsBeforeAwaken && !a.awakened;
-  const sage = save.rank >= G().common.ranks.length - 1;
-  return { ok: atCap && (!awakening || sage), atCap, awakening, needSage: awakening && !sage, nextCap: levelCap({ ...a, rebirth: a.rebirth + 1 }) };
+  // magic ranks gate nothing for now (2026-11-19): awakening no longer needs 贤者
+  return { ok: atCap, atCap, awakening, needSage: false, nextCap: levelCap({ ...a, rebirth: a.rebirth + 1 }) };
 }
 /** back to level 1 with a higher cap, permanent stats and one element resistance; learning, gear and pets stay */
 export function rebirth(save: SaveData, resElement: Element) {
@@ -76,7 +79,7 @@ export function rebirth(save: SaveData, resElement: Element) {
 
 /* ---- rewards ---- */
 /** quality weights of a dropped piece from cfg.dropQuality */
-const qualityRoll = () => Object.entries(cfg().dropQuality).map(([q, weight]) => ({ q: q as Quality, weight: weight ?? 0 }));
+const qualityRoll = (boss = false) => Object.entries(boss ? cfg().bossDropQuality : cfg().dropQuality).map(([q, weight]) => ({ q: q as Quality, weight: weight ?? 0 }));
 
 export interface PetGain { uid: string; base: string; exp: number; full: number; from: number; to: number }
 export interface Gains {
@@ -85,10 +88,12 @@ export interface Gains {
   expFull?: number; pets?: PetGain[];
 }
 
-/** exp multiplier for a receiver `gap` levels above the source: full at or below, then ×expDecay per level, never under expFloor */
+/** exp multiplier for a receiver `gap` levels above the source: full up to cfg.expGrace levels above, then ×expDecay
+   per further level, never under expFloor */
 export function expMul(gap: number) {
   const c = cfg();
-  return gap <= 0 ? 1 : Math.max(c.expFloor, Math.pow(c.expDecay, gap));
+  const over = gap - (c.expGrace ?? 0);
+  return over <= 0 ? 1 : Math.max(c.expFloor, Math.pow(c.expDecay, over));
 }
 /** pet levels on its own exp; it can be at most cfg.petLevelLead levels above the hero */
 export function petGainExp(save: SaveData, uid: string, exp: number) {
@@ -114,15 +119,46 @@ export function grant(save: SaveData, r: Reward, rng: Rng, into?: Gains): Gains 
 /** a new pet. With `rng` (eggs, and later pets the child catches) it gets its own random starting stats and growth
    inside cfg.petStatRoll / petGrowthRoll; without (story pets and story rewards) it is the species' fixed values. */
 export function givePet(save: SaveData, id: string, level = Math.floor(save.adventure.level * cfg().eggLevelRatio), rng?: Rng) {
-  if (hasPetLine(save, id)) return null; // any form of this pet's line counts
+  // a hatched pet (rng given) rolls its own aptitude and may be a second one of a species; a story or reward pet comes once
+  if (!rng && hasPetLine(save, id)) return null; // any form of this pet's line counts
   const p: PetInstance = { uid: nextUid('p'), base: id, level: Math.max(1, level), exp: 0 };
-  if (rng) { const d = G().common.pets[id], c = cfg(); p.apt = { stats: rollStats(d.stats, c.petStatRoll, rng), growth: rollStats(d.growth, c.petGrowthRoll, rng) }; }
+  if (rng) p.apt = rollApt(rng);
   save.pets.push(p);
   save.activePet ??= p.uid;
   return p;
 }
 /** pet exp to the next level: petExpBase · level^petExpPow */
 export const petNeed = (level: number) => Math.round(cfg().petExpBase * Math.pow(level, cfg().petExpPow));
+
+/** the egg item that hatches this pet, or null */
+export function eggFor(petId: string): string | null {
+  return Object.values(G().common.items).find(i => i.kind === 'egg' && i.value.pet === petId)?.id ?? null;
+}
+/** a monster drops its egg while none is in the bag (a second pet of a species is fine: its own aptitude roll) */
+const eggDroppable = (egg: string | null): egg is string => !!egg && !itemCount(egg);
+/** a gift egg is still worth giving: not in the bag, and the child has no form of its pet yet */
+const eggWanted = (save: SaveData, egg: string | null): egg is string =>
+  eggDroppable(egg) && !hasPetLine(save, String(G().common.items[egg].value.pet));
+/** one beaten monster's egg roll (GDD §8): every monster is also a pet and drops its own egg, at cfg.eggDropRate
+   (bosses at the lower eggDropRateBoss) */
+export function rollEgg(save: SaveData, monsterId: string, boss: boolean, rng: Rng): string | null {
+  const egg = eggFor(monsterId);
+  if (!eggDroppable(egg) || !rng.chance(boss ? cfg().eggDropRateBoss : cfg().eggDropRate)) return null;
+  return egg;
+}
+/** the egg given on reaching `level` (GDD §8): every cfg.levelEggEvery levels, an egg of the strongest ordinary
+   (non-boss) monster of the map ahead, the last map whose levels start within the next levelEggEvery levels.
+   One the child already has is skipped for the next strongest; when that map has nothing left, earlier maps. */
+export function levelEggFor(save: SaveData, level: number): string | null {
+  const every = cfg().levelEggEvery;
+  if (!every || level % every) return null;
+  const ahead = G().regions.filter(r => r.recLevel[0] <= level + every).sort((a, b) => b.recLevel[0] - a.recLevel[0]);
+  for (const r of ahead) {
+    const pool = Object.values(r.monsters).filter(m => !m.boss).sort((a, b) => b.level - a.level || b.stats.hp - a.stats.hp);
+    for (const m of pool) { const e = eggFor(m.id); if (eggWanted(save, e)) return e; }
+  }
+  return null;
+}
 
 /** everything a won battle gives: monster gold/drops, the battle's reward, first-clear reward, and exp.
    Exp is worked out separately for the hero and for every pet that went onto the field, each by its
@@ -160,10 +196,12 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng): Gains {
         if (d.item === 'gold') { g.gold += count; save.currencies.gold += count; }
         else if (d.item.startsWith('equip:')) {
           const base = d.item.slice(6), fixed = G().common.equipment[base].quality; // legendaries always drop as themselves
-          const q = fixed === 'white' ? rng.weighted(qualityRoll()).q : fixed;
+          const q = fixed === 'white' ? rng.weighted(qualityRoll(m.boss)).q : fixed; // bosses drop better colours
           const e = dropEquip(save, base, q, rng); save.inventory.equipment.push(e); g.equip.push(e); // with a random +N and extra affixes
         } else { addItem(d.item, count); g.items[d.item] = (g.items[d.item] ?? 0) + count; }
       }
+      const egg = rollEgg(save, m.id, m.boss, rng); // now and then this monster's own egg
+      if (egg) { addItem(egg, 1); g.items[egg] = (g.items[egg] ?? 0) + 1; }
     }
   }
   g.exp = Math.round(g.exp); g.expFull = Math.round(g.expFull ?? g.exp);

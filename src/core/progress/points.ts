@@ -5,6 +5,7 @@
 import { cfg, G } from '../data/content';
 import type { Stats } from '../data/types';
 import { addItem, itemCount, type PetInstance, type SaveData } from './save';
+import { aptStat, growthRate } from './pets';
 
 /** the stats a point can go to, in display order */
 export const pointStatIds = () => Object.keys(cfg().pointStats);
@@ -13,6 +14,30 @@ const spent = (alloc: Record<string, number> | undefined) => Object.values(alloc
 export function pointBonus(alloc: Record<string, number> | undefined): Stats {
   const ps = cfg().pointStats, s: Stats = {};
   for (const [k, n] of Object.entries(alloc ?? {})) if (ps[k] && n) s[k] = ps[k] * n;
+  return s;
+}
+
+/** what one point gives this pet in each stat: cfg.pointStats × how strong the pet starts in that stat compared with
+   its other stats (its starting stats, aptitude roll included, each divided by the average of every species, then by the
+   mean of those ratios), kept inside cfg.petPointMul. A hard-hitting pet gets more 攻击 per point, a sturdy one more 防御.
+   Stats a pet has no starting value in (魔力) stay at pointStats. Everything × the pet's growth rate (成长率, pets.ts). */
+export function petPointGain(p: PetInstance): Stats {
+  const ps = cfg().pointStats, [lo, hi] = cfg().petPointMul, pets = Object.values(G().common.pets), def = G().common.pets[p.base];
+  const start = (k: string) => (def?.stats[k] ?? 0) * aptStat(p, k), rate = growthRate(p);
+  const ratio: Record<string, number> = {};
+  for (const k of Object.keys(ps)) {
+    const ref = pets.reduce((a, x) => a + (x.stats[k] ?? 0), 0) / pets.length;
+    if (ref > 0 && start(k) > 0) ratio[k] = start(k) / ref;
+  }
+  const mean = Object.values(ratio).reduce((a, b) => a + b, 0) / Math.max(1, Object.keys(ratio).length);
+  const out: Stats = {};
+  for (const [k, v] of Object.entries(ps)) out[k] = Math.round(v * (ratio[k] ? Math.min(hi, Math.max(lo, ratio[k] / mean)) : 1) * rate * 10) / 10;
+  return out;
+}
+/** the stats a pet's points add (petPointGain × points) */
+export function petPointBonus(p: PetInstance): Stats {
+  const g = petPointGain(p), s: Stats = {};
+  for (const [k, n] of Object.entries(p.alloc ?? {})) if (g[k] && n) s[k] = g[k] * n;
   return s;
 }
 

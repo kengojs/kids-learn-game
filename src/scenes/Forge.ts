@@ -13,7 +13,7 @@ import { statText } from './Npc';
 import { G, cfg } from '../core/data/content';
 import { S, commit, itemCount } from '../core/progress/save';
 import { equipStats } from '../core/stats/stats';
-import { forgeUnlocked, enhance, enhanceRate, enhanceCost, failLevel, reroll, rerollCost, synthCheck, synthesize, synthesizeShards, shardSynthCost, synthLost, salvage, shardsFor, QUALITIES } from '../core/forge/forge';
+import { forgeUnlocked, enhance, enhanceRate, enhanceCost, failLevel, reroll, rerollCost, synthCheck, synthesize, synthLost, synthShardsFor, salvage, shardsFor, QUALITIES } from '../core/forge/forge';
 import { rng } from '../app';
 import type { Quality, Slot } from '../core/data/types';
 
@@ -97,10 +97,10 @@ export class ForgeScene extends Phaser.Scene {
     }
 
     if (tab === 'synth') {
-      R.add(text(this, 0, -240, '3 件同部位、同品质 → 1 件高一品质的随机装备', 19, { weight: 800 }));
+      R.add(text(this, 0, -240, '3 件同部位、同品质 + 同色碎片 → 1 件高一品质的装备', 19, { weight: 800 }));
       const chk = synthCheck(s, this.picks);
-      R.add(text(this, 0, -195, `已选 ${this.picks.length} / 3` + (chk.ok ? `　成功率 ${Math.round(chk.rate * 100)}%` : this.picks.length === 3 ? `　${chk.why}` : ''), 22, { color: chk.ok ? C.leaf : C.muted, weight: 800 }));
-      R.add(text(this, 0, -160, `失败会失去其中 ${synthLost()} 件，其余的还给你。`, 15, { color: C.coral }));
+      R.add(text(this, 0, -195, `已选 ${this.picks.length} / 3` + (chk.ok ? `　要 ${chk.shards} 个碎片　成功率 ${Math.round(chk.rate * 100)}%` : this.picks.length === 3 ? `　${chk.why}` : ''), 22, { color: chk.ok ? C.leaf : C.muted, weight: 800 }));
+      R.add(text(this, 0, -160, `做出来的装备不会比放进去的 3 件好（按 3 件的平均等级）。失败会失去其中 ${synthLost()} 件，碎片也会用掉。`, 15, { color: C.coral, wrap: 600 }));
       R.add(new Button(this, 0, -100, { label: '⚗️ 合成', kind: chk.ok ? 'go' : 'ghost', w: 240, h: 64, onClick: async () => {
         const r = synthesize(s, this.picks, rng);
         if (!r.ok) { toast(this, r.why!, 'bad'); return; }
@@ -109,21 +109,8 @@ export class ForgeScene extends Phaser.Scene {
         else toast(this, `合成失败，失去了 ${r.lost} 件`, 'bad');
         restart({ picks: [] });
       } }));
-      // from shards
-      R.add(text(this, 0, -20, '用碎片合成：做出同品质的装备，一定成功（碎片来自「分解」）', 18, { weight: 800 }));
-      const qs = QUALITIES.filter(q => itemCount('shard_' + q) > 0);
-      if (!qs.length) R.add(text(this, 0, 20, '还没有碎片', 16, { color: C.muted }));
-      qs.slice(0, 3).forEach((q, i) => {
-        const need = shardSynthCost(q), y = 25 + i * 84;
-        R.add(text(this, 0, y, `${qualityName(q)}色碎片 ${itemCount('shard_' + q)} / ${need} → 1 件${qualityName(q)}色装备　选部位：`, 16, { weight: 800, color: itemCount('shard_' + q) >= need ? C.ink : C.muted }));
-        (Object.keys(SLOT_ZH) as Slot[]).forEach((slot, j) => R.add(new Button(this, (j - 2.5) * 92, y + 38, { label: SLOT_ZH[slot], kind: 'alt', w: 84, h: 42, size: 16, onClick: async () => {
-          const r = synthesizeShards(s, q, slot, rng);
-          if (!r.ok) { toast(this, r.why!, 'bad'); return; }
-          commit();
-          if (r.success) { confetti(this); await showEquipCard(this, s, r.item!, `⚗️ 合成成功！${qualityName(q)}色碎片 ×${need} 变成了 ${equipName(r.item!)}（${qualityName(r.item!.quality)}色 · ${SLOT_ZH[slot]}）`); }
-          restart();
-        } })));
-      });
+      R.add(text(this, 0, -20, '碎片：' + QUALITIES.map(q => `${qualityName(q)} ${itemCount('shard_' + q)}`).join('　'), 17, { weight: 800, color: C.muted }));
+      R.add(text(this, 0, 20, `要几个碎片看 3 件的平均等级：${[1, 8, 16].map(l => `${l} 级 ${synthShardsFor([l])} 个`).join('、')}……碎片来自「分解」，颜色越好、等级越高分得越多。`, 15, { color: C.muted, wrap: 600 }));
     }
 
     if (tab === 'salvage') {
@@ -131,7 +118,7 @@ export class ForgeScene extends Phaser.Scene {
       const worn = Object.values(s.inventory.equipped).includes(e.uid), n = shardsFor(e);
       R.add([equipArt(this, 0, -170, e.base, 80), text(this, 0, -100, `${equipName(e)}（${qualityName(e.quality)}）`, 28, { display: true, color: qualityColor(e.quality) }),
         text(this, 0, -40, `分解后得到 ${qualityName(e.quality)}色碎片 ×${n}`, 24, { weight: 800 }),
-        text(this, 0, 0, '碎片可以在「合成」里换一件同品质的装备。分解后装备就没有了。', 15, { color: C.muted, wrap: 560 })]);
+        text(this, 0, 0, `${qualityName(e.quality)}色本身 ${G().common.qualities.find(q => q.id === e.quality)?.shards ?? 1} 个，再加等级每 ${cfg().salvageLevelStep} 级多 1 个。合成同色装备时要用。分解后装备就没有了。`, 15, { color: C.muted, wrap: 560 })]);
       R.add(new Button(this, 0, 120, { label: worn ? '穿着的不能分解' : '🧩 分解', kind: worn ? 'ghost' : 'go', w: 280, h: 72, onClick: async () => {
         if ((await dialog(this, `把「${equipName(e)}」分解成 ${n} 个碎片吗？`, ['分解', '算了'])) !== 0) return;
         const r = salvage(s, e.uid);

@@ -4,9 +4,10 @@
      1. beginRound: statuses tick, then the acting order for this round is rolled
         (speed × a small random wobble, shown to the child before choosing).
      2. The player gives one command to the hero (skill / potion / summon) and one to the pet
-        (attack / pet skill / defend / swap in another pet), each with a target.
-     3. A hero skill or a potion needs the round's question: right = everyone does what they were told; wrong = it
-        fizzles (the potion stays in the bag) and that player's hero AND pet only defend this round (their other commands are dropped).
+        (attack / pet skill / potion / defend / swap in another pet), each with a target. Hero and pet share the bag.
+     3. A hero skill or a potion (from the hero or the pet) needs the round's question — one question a round: right =
+        everyone does what they were told; wrong = it fizzles (the potions stay in the bag) and that player's hero AND
+        pet only defend this round (their other commands are dropped).
      4. runRound: every living unit acts in the rolled order. Defend works from the start of the round.
    Skills have no cooldowns: hero skills cost the hero's MP, pet skills the pet's own MP (both regain mpRegen a round).
    HP and MP come in from the save and go back to it afterwards (progress/vitals.ts).
@@ -23,6 +24,8 @@ import { counter, heroStats, petInstStats, weaponType } from '../stats/stats';
 import { heroAvatar, type SaveData } from '../progress/save';
 import { heroNow, petMaxMp, petNow, potionOf } from '../progress/vitals';
 import type { Rng } from '../rng';
+import { petName } from '../progress/pets';
+import { petSkillIds, usableClass } from '../progress/classes';
 
 export interface Unit {
   key: string; id: string; side: 'ally' | 'enemy'; role: 'hero' | 'pet' | 'monster'; owner: string;
@@ -31,7 +34,8 @@ export interface Unit {
   shield: number; shieldTurns: number; stun: number; defUp: number; guard: boolean;
   atkDown: number; atkDownTurns: number; burn: number; burnTurns: number;
   charged: number; intent: Intent | null; aim: string; monster?: MonsterDef; phase: number; alive: boolean;
-  skill?: SkillDef; cd: number; uid?: string;
+  /** a pet's skills: one per form on its evolution path (GDD §8.1); `skill` = the first, kept for old callers */
+  skill?: SkillDef; skills?: SkillDef[]; cd: number; uid?: string;
 }
 /** kept for older imports */
 export type Fighter = Unit;
@@ -67,7 +71,7 @@ export interface Battle {
 export type Command =
   | { kind: 'skill'; skill: string; target?: string }
   | { kind: 'attack'; target?: string }
-  | { kind: 'petSkill'; target?: string }
+  | { kind: 'petSkill'; target?: string; skill?: string }
   | { kind: 'defend' }
   | { kind: 'item'; item: string; target?: string }
   | { kind: 'summon'; pet: string };
@@ -97,14 +101,14 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
   const pets: Record<string, Unit> = {};
   for (const p of bag) {
     const ps = petInstStats(p), now = petNow(p);
-    pets[p.uid] = { ...blank(), key: `${owner}:pet:${p.uid}`, id: p.base, uid: p.uid, side: 'ally', role: 'pet', owner, name: ps.def.name, emoji: ps.def.emoji,
-      element: ps.def.element, level: p.level, maxHp: ps.stats.hp, hp: now.hp, maxMp: petMaxMp(p.level), mp: now.mp, stats: ps.stats, skill: SK(ps.def.skill) };
+    pets[p.uid] = { ...blank(), key: `${owner}:pet:${p.uid}`, id: p.base, uid: p.uid, side: 'ally', role: 'pet', owner, name: petName(p), emoji: ps.def.emoji,
+      element: ps.def.element, level: p.level, maxHp: ps.stats.hp, hp: now.hp, maxMp: petMaxMp(p.level), mp: now.mp, stats: ps.stats, skill: SK(ps.def.skill), skills: petSkillIds(p.base).map(SK) };
   }
   const first = bag[0] ? pets[bag[0].uid] : null;
   const party: Party = {
     owner, hero: hero.key, pet: first?.key ?? null, pets, bag: bag.map(p => p.uid), entered: first ? [first.uid!] : [], summons: 0, streak: 0,
     // a skill's level (raised with study points) adds cfg.skillLevelPower per level
-    skills: save.skills.loadout.map(SK).filter(Boolean).map(s => ({ ...s, power: s.power * (1 + C().skillLevelPower * ((save.skills.owned[s.id] ?? 1) - 1)) })),
+    skills: save.skills.loadout.map(SK).filter(s => usableClass(save, s)).map(s => ({ ...s, power: s.power * (1 + C().skillLevelPower * ((save.skills.owned[s.id] ?? 1) - 1)) })),
     weapon: weaponType(save),
     items: Object.fromEntries(Object.entries(save.inventory.items).filter(([id]) => G().common.items[id]?.kind === 'potion')),
   };
@@ -143,9 +147,18 @@ export const canSummon = (b: Battle, owner = ME) => summonsLeft(b, owner) > 0 &&
 /** a weapon skill needs the matching weapon in hand; magic skills ('' weapon) work with any */
 export const weaponOk = (b: Battle, s: SkillDef, owner = ME) => !s.weapon || s.weapon === partyOf(b, owner).weapon;
 export function canUse(b: Battle, s: SkillDef, owner = ME) { return weaponOk(b, s, owner) && heroOf(b, owner).mp >= s.mpCost; }
-export const petSkillReady = (u?: Unit) => !!u && u.alive && !!u.skill && u.mp >= u.skill.mpCost;
-/** hero skills and potions ask the learning question */
+/** a pet's skill by id (or its first one) */
+export const petSkill = (u: Unit | undefined, id?: string) => (u?.skills ?? (u?.skill ? [u.skill] : [])).find(s => !id || s.id === id);
+export const petSkillReady = (u?: Unit, id?: string) => { const s = petSkill(u, id); return !!u && u.alive && !!s && u.mp >= s.mpCost; };
+/** hero skills and potions (hero's or pet's) ask the learning question */
 export const needsQuestion = (c?: Command) => c?.kind === 'skill' || c?.kind === 'item';
+/** does this party's round ask the question? (the hero's command, or a potion for the pet) */
+export const roundAsks = (b: Battle, cmds: Commands, owner = ME) => { const p = partyOf(b, owner); return needsQuestion(cmds[p.hero]) || (!!p.pet && cmds[p.pet]?.kind === 'item'); };
+/** potions of `id` still free this round: the bag minus one already given to the hero or the pet */
+export const potionsLeft = (b: Battle, cmds: Commands, id: string, owner = ME, except?: string) => {
+  const p = partyOf(b, owner);
+  return (p.items[id] ?? 0) - [p.hero, p.pet].filter(k => k && k !== except && cmds[k]?.kind === 'item' && (cmds[k] as { item: string }).item === id).length;
+};
 
 /* ---- intents ---- */
 function rollIntent(b: Battle, e: Unit, rng: Rng) {
@@ -169,11 +182,13 @@ export function intentText(i: Intent | null) {
     case 'status': return '削弱（降低攻击）';
     case 'heal': return '回血';
     case 'summon': return '召唤帮手';
+    case 'sweep': return '横扫（打所有人）';
+    case 'drain': return '吸血攻击（打一个人，自己回血）';
   }
 }
-export const intentEmoji = (i: Intent | null) => !i ? '' : i.kind === 'attack' ? (i.skill === 'heavy' ? '💢' : '⚔️') : ({ charge: '⏫', howl: '📣', defend: '🛡️', status: '🌀', heal: '💚', summon: '📯' } as Record<string, string>)[i.kind];
+export const intentEmoji = (i: Intent | null) => !i ? '' : i.kind === 'attack' ? (i.skill === 'heavy' ? '💢' : '⚔️') : ({ charge: '⏫', howl: '📣', defend: '🛡️', status: '🌀', heal: '💚', summon: '📯', sweep: '🌪️', drain: '🩸' } as Record<string, string>)[i.kind];
 /** does this intent hit someone on our side? (the screen shows "→ name") */
-export const intentAims = (i: Intent | null) => !!i && (i.kind === 'attack' || i.kind === 'status' || i.kind === 'charge' || i.kind === 'howl');
+export const intentAims = (i: Intent | null) => !!i && (i.kind === 'attack' || i.kind === 'status' || i.kind === 'charge' || i.kind === 'howl' || i.kind === 'drain');
 function aimOf(b: Battle, e: Unit, rng: Rng) {
   const a = b.allies.find(u => u.key === e.aim && u.alive);
   if (a) return a;
@@ -208,17 +223,21 @@ export function streakMul(b: Battle, u: Unit) {
   const p = b.parties.find(x => x.owner === u.owner);
   return 1 + (u.stats.streak_dmg ?? 0) * Math.min(p?.streak ?? 0, cfg().streakMax ?? 5);
 }
-function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, skill: string, rng: Rng, opt: { pierce?: number; canCounter?: boolean } = {}): BEvent[] {
+/** opt: pierce = forced defence ignore; crit / combo = extra chance for this hit; multi = split into that many hits */
+function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, skill: string, rng: Rng, opt: { pierce?: number; canCounter?: boolean; crit?: number; combo?: number; multi?: number } = {}): BEvent[] {
   const s = from.stats, forcePierce = opt.pierce ?? 0, w = spreadOf(s), sm = streakMul(b, from);
   const pierce = forcePierce > 0 || rng.chance(s.pierce_rate ?? 0);
   const depth = Math.min(0.95, Math.max(forcePierce, s.pierce_depth ?? 0));
   const { base, ctr, elem } = damageCore(from, to, power, element, pierce ? depth : 0);
   const out: BEvent[] = [];
-  const hits = 1 + (rng.chance(s.combo_rate ?? 0) ? Math.max(1, Math.round(s.combo_count ?? 1)) : 0);
+  // 多段 skills split the damage into equal hits; otherwise a combo may add hits (weaker each)
+  const multi = Math.max(1, Math.round(opt.multi ?? 1));
+  const hits = multi > 1 ? multi : 1 + (rng.chance(Math.min(1, (s.combo_rate ?? 0) + (opt.combo ?? 0))) ? Math.max(1, Math.round(s.combo_count ?? 1)) : 0);
   let dealt = 0;
   for (let h = 0; h < hits && to.alive; h++) {
-    const crit = rng.chance(s.crit_rate ?? 0);
-    let amount = Math.max(1, Math.round(base * elem * (crit ? s.crit_dmg ?? 1.5 : 1) * (1 - w + rng() * 2 * w) * sm * (h ? cfg().comboHitMul : 1)));
+    const crit = rng.chance(Math.min(1, (s.crit_rate ?? 0) + (opt.crit ?? 0)));
+    const part = multi > 1 ? 1 / multi : h ? cfg().comboHitMul : 1;
+    let amount = Math.max(1, Math.round(base * elem * (crit ? s.crit_dmg ?? 1.5 : 1) * (1 - w + rng() * 2 * w) * sm * part));
     let absorbed = 0;
     if (to.shield > 0) { absorbed = Math.min(to.shield, amount); to.shield -= absorbed; amount -= absorbed; }
     to.hp = Math.max(0, to.hp - amount); dealt += amount;
@@ -226,6 +245,7 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
     if (to.hp <= 0) out.push(...kill(b, to));
     else if (to.monster?.boss && to.phase === 1 && to.monster.phase2At && to.hp <= to.maxHp * to.monster.phase2At) {
       to.phase = 2; out.push({ k: 'phase', who: to.key });
+      out.push(...callHelper(b, to, rng)); // a hurt boss calls a helper straight away
       if (!to.charged) rollIntent(b, to, rng);
     }
   }
@@ -279,6 +299,7 @@ export function beginRound(b: Battle, rng: Rng): BEvent[] {
       if (a.shieldTurns > 0 && --a.shieldTurns === 0) a.shield = 0;
       if (a.atkDownTurns > 0 && --a.atkDownTurns === 0) a.atkDown = 0;
     }
+    for (const e of b.enemies) if (e.atkDownTurns > 0 && --e.atkDownTurns === 0) e.atkDown = 0; // 潮汐 skills' 降攻
     for (const u of [...living(b), ...livingAllies(b)]) if (u.burnTurns > 0) {
       const amount = Math.max(1, Math.round(u.maxHp * u.burn));
       u.hp = Math.max(0, u.hp - amount); u.burnTurns--;
@@ -310,13 +331,14 @@ export function runRound(b: Battle, cmds: Commands, correct: Record<string, bool
   const ev: BEvent[] = [];
   cmds = { ...cmds };
   for (const p of b.parties) {
-    const hc = cmds[p.hero];
-    if (!needsQuestion(hc)) continue;
+    const hc = cmds[p.hero], pc = p.pet ? cmds[p.pet] : undefined;
+    if (!roundAsks(b, cmds, p.owner)) continue;
     b.answered++;
     if (correct[p.owner] ?? true) { b.correct++; p.streak++; continue; }
     p.streak = 0;
-    // wrong answer: the spell fizzles and the whole party falls back to guarding
-    ev.push({ k: 'fizzle', who: p.hero, skill: hc!.kind === 'skill' ? hc!.skill : '', item: hc!.kind === 'item' ? hc!.item : undefined });
+    // wrong answer: the spell / potion fizzles and the whole party falls back to guarding
+    if (needsQuestion(hc)) ev.push({ k: 'fizzle', who: p.hero, skill: hc!.kind === 'skill' ? hc!.skill : '', item: hc!.kind === 'item' ? hc!.item : undefined });
+    if (pc?.kind === 'item') ev.push({ k: 'fizzle', who: p.pet!, skill: '', item: pc.item });
     cmds[p.hero] = { kind: 'defend' };
     if (p.pet) cmds[p.pet] = { kind: 'defend' };
   }
@@ -341,7 +363,7 @@ function allyAct(b: Battle, u: Unit, cmd: Command | undefined, correct: boolean,
   const ev: BEvent[] = [];
   if (u.stun > 0) { u.stun--; return [{ k: 'stunned', who: u.key }]; }
   const p = partyOf(b, u.owner);
-  if (u.role === 'pet' && (!cmd || cmd.kind === 'skill' || cmd.kind === 'item')) cmd = { kind: 'attack' };
+  if (u.role === 'pet' && (!cmd || cmd.kind === 'skill')) cmd = { kind: 'attack' };
   if (!cmd || cmd.kind === 'defend') return ev;
   ev.push({ k: 'turn', who: u.key });
   switch (cmd.kind) {
@@ -360,9 +382,10 @@ function allyAct(b: Battle, u: Unit, cmd: Command | undefined, correct: boolean,
       break;
     }
     case 'petSkill': {
-      if (!petSkillReady(u)) { const t = enemyTarget(b, cmd.target); if (t) ev.push({ k: 'cast', who: u.key, fx: 'pounce', element: u.element, targets: [t.key] }, ...hit(b, u, t, C().petAttackPower, u.element, 'attack', rng, { canCounter: true })); break; }
-      u.mp -= u.skill!.mpCost;
-      ev.push(...useSkill(b, u, u.skill!, cmd.target, rng));
+      const ps = petSkill(u, cmd.skill);
+      if (!ps || !petSkillReady(u, ps.id)) { const t = enemyTarget(b, cmd.target); if (t) ev.push({ k: 'cast', who: u.key, fx: 'pounce', element: u.element, targets: [t.key] }, ...hit(b, u, t, C().petAttackPower, u.element, 'attack', rng, { canCounter: true })); break; }
+      u.mp -= ps.mpCost;
+      ev.push(...useSkill(b, u, ps, cmd.target, rng));
       break;
     }
     case 'item': {
@@ -416,7 +439,8 @@ function summon(b: Battle, p: Party, uid: string, by: string, rng: Rng): BEvent[
 
 function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined, rng: Rng): BEvent[] {
   const ev: BEvent[] = [];
-  const pierce = s.effects.find(e => e.kind === 'pierce')?.value ?? 0;
+  const eff = (k: string) => s.effects.find(e => e.kind === k)?.value ?? 0;
+  const pierce = eff('pierce');
   const attacks = (s.target === 'single' || s.target === 'all') && s.power > 0;
   const one = enemyTarget(b, target);
   const targets = !attacks ? [] : s.target === 'all' ? living(b) : one ? [one] : [];
@@ -424,12 +448,13 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
   ev.push({ k: 'cast', who: from.key, fx: s.fx || 'slash', element: s.element, targets: (attacks ? targets : [friend]).map(t => t.key) });
   if (attacks) {
     for (const t of targets) {
-      ev.push(...hit(b, from, t, s.power, s.element, s.id, rng, { pierce, canCounter: s.target === 'single' }));
+      ev.push(...hit(b, from, t, s.power, s.element, s.id, rng, { pierce, canCounter: s.target === 'single', crit: eff('crit'), combo: eff('combo'), multi: eff('multi') }));
       if (!t.alive) continue;
       for (const fx of s.effects) {
         if (fx.chance !== undefined && !rng.chance(fx.chance)) continue;
         if (fx.kind === 'stun') { t.stun = fx.turns ?? 1; ev.push({ k: 'status', to: t.key, what: 'stun', turns: t.stun }); }
         if (fx.kind === 'burn') { t.burn = fx.value; t.burnTurns = fx.turns ?? 2; ev.push({ k: 'status', to: t.key, what: 'burn', turns: t.burnTurns }); }
+        if (fx.kind === 'atkDown') { t.atkDown = fx.value; t.atkDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: t.key, what: 'atkDown', turns: fx.turns ?? 2 }); }
       }
     }
   }
@@ -452,6 +477,7 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
   ev.push({ k: 'turn', who: e.key });
   if (i.kind === 'attack' || i.kind === 'status') ev.push({ k: 'cast', who: e.key, fx: i.kind === 'status' ? 'curse' : i.skill === 'heavy' ? 'heavy' : 'claw', element: e.element, targets: [t.key], heavy: i.skill === 'heavy' });
   if (i.kind === 'heal') ev.push({ k: 'cast', who: e.key, fx: 'heal', element: e.element, targets: [e.key] });
+  if (i.kind === 'drain') ev.push({ k: 'cast', who: e.key, fx: 'claw', element: e.element, targets: [t.key] });
   switch (i.kind) {
     case 'attack': ev.push(...hit(b, e, t, i.power, e.element, i.skill ?? 'attack', rng, { canCounter: true })); e.charged = 0; break;
     case 'charge': case 'howl': e.charged = i.power; ev.push({ k: 'status', to: e.key, what: i.kind }); break;
@@ -461,13 +487,33 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
       if (t.alive) { t.atkDown = i.value ?? 0.2; t.atkDownTurns = 2; ev.push({ k: 'status', to: t.key, what: 'atkDown', turns: 2 }); }
       break;
     case 'heal': { const amt = Math.min(e.maxHp - e.hp, Math.round(e.maxHp * i.power)); e.hp += amt; ev.push({ k: 'heal', to: e.key, amount: amt }); break; }
+    case 'sweep': {
+      const all = livingAllies(b);
+      ev.push({ k: 'cast', who: e.key, fx: 'crack', element: e.element, targets: all.map(a => a.key) });
+      for (const a of all) if (a.alive && !b.result) ev.push(...hit(b, e, a, i.power, e.element, 'sweep', rng));
+      e.charged = 0; break;
+    }
+    case 'drain': {
+      const before = t.hp;
+      ev.push(...hit(b, e, t, i.power, e.element, 'drain', rng, { canCounter: true }));
+      const amt = Math.min(e.maxHp - e.hp, Math.round((before - t.hp) * (i.value ?? 0.5)));
+      if (e.alive && amt > 0) { e.hp += amt; ev.push({ k: 'heal', to: e.key, amount: amt }); }
+      e.charged = 0; break;
+    }
     case 'summon':
-      if (living(b).length < 3 && i.summon) { const n = enemy(b, i.summon); rollIntent(b, n, rng); b.enemies.push(n); ev.push({ k: 'summon', who: n.key, by: e.key }); }
+      if (living(b).length < 3 && i.summon) ev.push(...callHelper(b, e, rng, i.summon));
       else ev.push({ k: 'cast', who: e.key, fx: 'claw', element: e.element, targets: [t.key] }, ...hit(b, e, t, 1, e.element, 'attack', rng, { canCounter: true }));
       break;
   }
   if (e.alive) rollIntent(b, e, rng);
   return ev;
+}
+
+/** a monster calls a helper (its own `summon`, or the first summon among its moves) while fewer than 3 enemies stand */
+function callHelper(b: Battle, e: Unit, rng: Rng, id = e.monster?.intents.find(x => x.kind === 'summon' && x.summon)?.summon): BEvent[] {
+  if (!id || living(b).length >= 3) return [];
+  const n = enemy(b, id); rollIntent(b, n, rng); b.enemies.push(n);
+  return [{ k: 'summon', who: n.key, by: e.key }];
 }
 
 function checkEnd(b: Battle, rng: Rng): BEvent[] {

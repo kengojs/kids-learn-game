@@ -1,7 +1,9 @@
 /* Quests, learning progress, world map, and the paywall. */
 import Phaser from 'phaser';
 import { C, W, H, Button, Bar, art, text, cardShape, chip } from '../ui/kit';
-import { enter, go, topBar, toast, gainsText, paged } from './common';
+import { enter, go, topBar, toast, gainsText, paged, MENU_BOX } from './common';
+import { hdBg } from '../ui/hdart';
+import { PIXEL } from '../ui/pixel';
 import { rewardText } from './Npc';
 import { G, region, knowledgeItem, findMonster, bandIdx } from '../core/data/content';
 import { S, commit, regionState, nowMs } from '../core/progress/save';
@@ -118,7 +120,13 @@ export class WorldScene extends Phaser.Scene {
     enter(this, { region: false });
     topBar(this, { label: '← 村子', to: 'Hub' });
     const s = S();
-    text(this, W / 2, 120, '🗺️ 语灵大陆 · 勇者冒险日记', 34, { display: true });
+    // the painted world map (hdart.ts) inside the window, faded so the region cards stay easy to read
+    const map = PIXEL ? hdBg(this, 'world') : '';
+    if (map) {
+      const iw = MENU_BOX.w - 52, ih = MENU_BOX.h - 52, tex = this.textures.get(map).getSourceImage(), k = iw / tex.width, ch = ih / k;
+      this.add.image(MENU_BOX.x, MENU_BOX.y, map).setCrop(0, (tex.height - ch) / 2, tex.width, ch).setScale(k).setAlpha(0.55);
+    }
+    text(this, W / 2, 120, '🗺️ 语灵大陆 · 勇者冒险日记', 34, { display: true }).setStroke('#fff1d2', 8); // readable over the map
     G().regions.forEach((r, i) => {
       const open = regionOpen(s, r.id), rs = regionState(r.id), here = s.currentRegion === r.id;
       const x = W / 2 + (i - (G().regions.length - 1) / 2) * 420;

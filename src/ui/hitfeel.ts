@@ -5,7 +5,7 @@
       damage number bouncing out sideways.
    The layered sound is sfx.hit / crit / hurt (synth.ts). */
 import Phaser from 'phaser';
-import { C, text } from './kit';
+import { C, text, W, H } from './kit';
 
 export interface HitOpts {
   /** the hit unit's container (moved for knockback) and body (flashed white) */
@@ -99,7 +99,7 @@ export function landHit(scene: Phaser.Scene, x: number, y: number, o: HitOpts): 
   whiteFlash(scene, o.body, stop + 50);
   hitStop(scene, stop);
   if (o.strong) { // a faint full-screen flash for the big ones
-    const r = scene.add.rectangle(scene.scale.width / 2, scene.scale.height / 2, scene.scale.width, scene.scale.height, 0xffffff, 0.35).setDepth(1002);
+    const r = scene.add.rectangle(W / 2, H / 2, W, H, 0xffffff, 0.35).setDepth(1002);
     scene.time.delayedCall(stop, () => scene.tweens.add({ targets: r, alpha: 0, duration: 160, onComplete: () => r.destroy() }));
   }
   return new Promise(res => scene.time.delayedCall(stop, () => {

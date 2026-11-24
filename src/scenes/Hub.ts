@@ -7,17 +7,20 @@ import { enter, go, topBar, toast, dialog } from './common';
 import { lookOf } from '../ui/scenery';
 import { villageTexture, NPC_SPOTS, SIGN_Y, signX } from '../ui/village';
 import { showCheckin } from '../ui/checkin';
+import { chooseClassDialog } from '../ui/classpick';
+import { classDue } from '../core/progress/classes';
 import { showReview } from '../ui/review';
 import { music } from '../core/audio';
 import { canCheckIn } from '../core/progress/checkin';
 import { today } from '../core/progress/save';
 
+let classAsked = false; // the class choice pops up at most once per run of the game
 let autoCheckinDay = -1; // the sign-in panel opens by itself once a day, the first time the village is shown
 import { region, findBattle, cfg } from '../core/data/content';
 import { S, regionState, commit, nowMs } from '../core/progress/save';
-import { currentChapter, chapterStep, chapterScene, reviewable, grantStoryPet } from '../story/story';
+import { currentChapter, chapterStep, chapterScene, reviewable, grantStoryPet, fieldOpen, fieldUnlockChapter, bossRematch } from '../story/story';
 import { showStoryPet } from '../ui/storypet';
-import { questStatus, rollCommissions } from '../core/progress/quests';
+import { questStatus, rollCommissions, dueBondScene } from '../core/progress/quests';
 import { daysLeft } from '../core/progress/subscription';
 import { forgeUnlocked } from '../core/forge/forge';
 import { queue } from '../core/learn/engine';
@@ -25,12 +28,14 @@ import { DEV, day, now, shiftDays, api } from '../app';
 import { refreshSubscription, locked } from '../core/progress/subscription';
 import { charArt, setPose } from '../ui/actor';
 import { tileVillageTexture, TILE_K } from '../ui/tilemap';
+import { hdBg, bgScale } from '../ui/hdart';
 
 export class HubScene extends Phaser.Scene {
   constructor() { super('Hub'); }
   create(d: { review?: boolean } = {}) {
-    const tiled = PIXEL ? tileVillageTexture(this) : '';
-    enter(this, tiled ? { backdrop: false } : { stage: true });
+    const painted = PIXEL ? hdBg(this, S().currentRegion + '_village') : ''; // the painted village (hdart.ts) first
+    const tiled = PIXEL && !painted ? tileVillageTexture(this) : '';
+    enter(this, tiled || painted ? { backdrop: false } : { stage: true });
     const s = S(), r = region(s.currentRegion), rs = regionState(r.id);
     rollCommissions(s);
     topBar(this);
@@ -40,7 +45,8 @@ export class HubScene extends Phaser.Scene {
       if (i === 0) go(this, 'Placement', { next: 'Hub' }); else { s.learn.placed = true; commit(); }
     });
     const look = lookOf(r.themeTags);
-    if (tiled) this.add.image(0, 0, tiled).setOrigin(0, 0).setScale(TILE_K).setDepth(-8);
+    if (painted) this.add.image(W / 2, H / 2, painted).setScale(bgScale(S().currentRegion + '_village')).setDepth(-8);
+    else if (tiled) this.add.image(0, 0, tiled).setOrigin(0, 0).setScale(TILE_K).setDepth(-8);
     else this.add.image(0, 0, villageTexture(this, look)).setOrigin(0, 0).setDepth(-8);
 
     // the region name on a ribbon
@@ -60,11 +66,11 @@ export class HubScene extends Phaser.Scene {
       main.add(text(this, -200, -6, ch.title, 24, { display: true, align: 'left' }).setOrigin(0, 0.5));
       const ex = step === 'explore' ? r.explores[ch.explore] : null;
       main.add(text(this, -200, 26, ex ? `去探索：${ex.title}` : step === 'read' ? '新的故事在等你' : `挑战：${b?.name}（推荐 ${b?.recLevel} 级）`, 14, { color: C.ink, align: 'left', wrap: 230 }).setOrigin(0, 0.5));
-      main.add(new Button(this, 130, 4, {
-        label: ex ? '🔍 去探索' : step === 'read' ? '📜 看故事' : '⚔️ 挑战', w: 150, h: 58, size: 22, pulse: true,
+      main.add(new Button(this, 130, step === 'battle' ? -8 : 4, {
+        label: ex ? '🔍 去探索' : step === 'read' ? '📜 看故事' : '⚔️ 挑战', w: 150, h: step === 'battle' ? 52 : 58, size: 22, pulse: true,
         onClick: () => { const n = chapterScene(r.id); go(this, n.key, n.data); },
       }));
-      if (step === 'battle') main.add(new Button(this, 130, 46, { label: '再看一遍', kind: 'ghost', w: 110, h: 28, size: 14, onClick: () => go(this, 'Story', { knot: ch.knot }) }));
+      if (step === 'battle') main.add(new Button(this, 130, 40, { label: '再看一遍', kind: 'ghost', w: 120, h: 30, size: 15, onClick: () => go(this, 'Story', { knot: ch.knot }) }));
     } else {
       main.add(text(this, -70, -18, rs.cleared ? '🎉 本区域已通关！' : '主线完成', 22, { display: true }));
       main.add(text(this, -70, 16, '去世界地图看看新地方吧', 15, { color: C.muted }));
@@ -78,33 +84,54 @@ export class HubScene extends Phaser.Scene {
     }
     // 魔法试炼: the child's own learning items played as little scene games
     new Button(this, 340, 272, { label: '✨ 魔法试炼', kind: 'go', w: 190, h: 46, size: 19, onClick: () => go(this, 'Trial', { back: 'Hub' }) });
+    // the boss again (GDD §10.1): once the story's boss is beaten it can be fought here as often as the child likes;
+    // a boss drops better colours than other monsters
+    const fb = r.battles[r.finalBattle];
+    if (fb) {
+      const again = bossRematch(r.id);
+      new Button(this, 232, 328, { label: again ? `👑 再战首领` : '👑 再战首领 🔒', kind: again ? 'alt' : 'ghost', w: 405, h: 46, size: 19, onClick: async () => {
+        if (!again) { toast(this, `先在故事里打赢「${fb.name.replace(/^Boss：/, '')}」，之后就能在这里一次次再挑战`, 'bad'); return; }
+        const boss = fb.waves.flat().map(id => r.monsters[id]).find(m => m?.boss);
+        const k = await dialog(this, `再挑战 ${boss?.emoji ?? ''} ${boss?.name ?? fb.name}（推荐 ${fb.recLevel} 级）
+首领会横扫、吸血、叫帮手，和故事里那次一样难。
+首领掉的装备更容易是蓝色、紫色，还有机会掉它的传说装备。`, ['开打', '算了'], { title: '👑 再战首领' });
+        if (k === 0) go(this, 'Battle', { battle: fb.id });
+      } });
+    }
 
     // fields: wooden signposts on the hills behind the village
     const fields = Object.values(r.battles).filter(b => b.field);
     fields.forEach((b, i) => {
       const lv = s.adventure.level, ok = lv >= b.recLevel - 2;
+      // fields open with the story (GDD §10.1): a locked sign is greyed and cannot start a battle
+      const open = fieldOpen(r.id, b.id), at = fieldUnlockChapter(r, b), atNo = at ? r.chapters.indexOf(at) + 1 : 0;
       const sign = this.add.container(signX(i, fields.length), SIGN_Y);
       const g = this.add.graphics();
       g.fillStyle(0x17323a, 0.15).fillEllipse(0, 2, 40, 10);
       g.fillStyle(0x9a6237, 1).fillRect(-5, -60, 10, 62);
       if (PIXEL) {
         g.fillStyle(0x17323a, 0.15); pxBox(g, -70, -96 + 8, 140, 64, 12);
-        pxFrame(g, -70, -96, 140, 64, 12, ok ? 0xe6bb83 : 0xd2c2ad, 0x7a4a26);
+        pxFrame(g, -70, -96, 140, 64, 12, !open ? 0xb9ada0 : ok ? 0xe6bb83 : 0xd2c2ad, 0x7a4a26);
         g.fillStyle(0xffffff, 0.3).fillRect(-58, -88, 116, 4);
         g.fillStyle(0x7a4a26, 1).fillRect(-62, -88, 4, 4).fillRect(58, -88, 4, 4);
       } else {
         g.fillStyle(0x17323a, 0.15).fillRoundedRect(-70, -96 + 6, 140, 64, 12);
-        g.fillStyle(ok ? 0xe6bb83 : 0xd2c2ad, 1).fillRoundedRect(-70, -96, 140, 64, 12);
+        g.fillStyle(!open ? 0xb9ada0 : ok ? 0xe6bb83 : 0xd2c2ad, 1).fillRoundedRect(-70, -96, 140, 64, 12);
         g.fillStyle(0xffffff, 0.25).fillRoundedRect(-62, -92, 124, 12, 6);
         g.lineStyle(3, 0x9a6237, 1).strokeRoundedRect(-70, -96, 140, 64, 12);
         g.fillStyle(0x7a4a26, 1).fillCircle(-60, -86, 3).fillCircle(60, -86, 3);
       }
       sign.add([g, text(this, 0, -76, b.name, 19, { display: true, color: 0x4a2c14 }),
-        text(this, 0, -50, `${ok ? '' : '🔒'}${b.recLevel}级 ${[...new Set(b.waves.flat())].map(m => r.monsters[m]?.emoji ?? '').join('')}`, 13, { weight: 800, color: 0x6b4426 })]);
+        text(this, 0, -50, open ? `${b.recLevel}级 ${[...new Set(b.waves.flat())].map(m => r.monsters[m]?.emoji ?? '').join('')}` : `🔒 第 ${atNo} 章后开放`, 13, { weight: 800, color: open ? 0x6b4426 : 0x5a5048 })]);
+      if (!open) sign.setAlpha(0.8);
       sign.setSize(150, 110).setInteractive({ useHandCursor: true, hitArea: new Phaser.Geom.Rectangle(0, -55, 150, 110), hitAreaCallback: Phaser.Geom.Rectangle.Contains });
       this.tweens.add({ targets: sign, angle: { from: -1.5, to: 1.5 }, duration: 1800 + i * 200, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
       sign.on('pointerover', () => sign.setScale(1.06)).on('pointerout', () => sign.setScale(1))
-        .on('pointerup', () => { if (!ok) toast(this, `${b.name} 推荐 ${b.recLevel} 级，现在去会很难哦（也可以试试）`); go(this, 'Battle', { battle: b.id }); });
+        .on('pointerup', () => {
+          if (!open) { toast(this, `${b.name} 还没开放：读完第 ${atNo} 章「${at?.title ?? ''}」的故事就能来这里战斗`, 'bad'); return; }
+          if (!ok) toast(this, `${b.name} 推荐 ${b.recLevel} 级，现在去会很难哦（也可以试试）`);
+          go(this, 'Battle', { battle: b.id });
+        });
       sign.setScale(0); this.tweens.add({ targets: sign, scale: 1, duration: 320, ease: 'Back.out', delay: 100 + i * 70 });
     });
 
@@ -112,7 +139,9 @@ export class HubScene extends Phaser.Scene {
     Object.values(r.npcs).filter(n => n.knot).forEach((n, i) => { // story-only characters (no knot) are not in the village
       const spot = NPC_SPOTS[i % NPC_SPOTS.length];
       const qs = Object.values(r.quests).filter(q => q.giver === n.id).map(q => questStatus(s, r.id, q));
-      const mark = qs.includes('ready') ? '✅' : qs.includes('available') ? '❗' : '';
+      // a bond scene waiting (GDD §10.8) shows a speech bubble; tapping the villager then plays it
+      const scene = dueBondScene(r.id, n.id);
+      const mark = qs.includes('ready') ? '✅' : scene ? '💬' : qs.includes('available') ? '❗' : '';
       const c = this.add.container(spot.x, spot.y - 50).setDepth(spot.y);
       const face = charArt(this, 0, 0, n.id, n.emoji, 84);
       const name = text(this, 0, 0, n.name, 17, { weight: 800, color: n.companion ? C.dust : C.ink });
@@ -128,7 +157,7 @@ export class HubScene extends Phaser.Scene {
       c.setSize(120, 170).setInteractive({ useHandCursor: true })
         .on('pointerover', () => this.tweens.add({ targets: c, scale: 1.08, duration: 120 }))
         .on('pointerout', () => this.tweens.add({ targets: c, scale: 1, duration: 120 }))
-        .on('pointerup', () => { this.tweens.add({ targets: face, y: -24, duration: 120, yoyo: true }); this.time.delayedCall(140, () => go(this, 'Npc', { npc: n.id })); });
+        .on('pointerup', () => { this.tweens.add({ targets: face, y: -24, duration: 120, yoyo: true }); this.time.delayedCall(140, () => mark === '💬' ? go(this, 'Story', { knot: scene, back: 'Hub' }) : go(this, 'Npc', { npc: n.id })); });
       c.setScale(0.5).setAlpha(0);
       this.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 320, ease: 'Back.out', delay: 200 + i * 70 });
     });
@@ -149,6 +178,8 @@ export class HubScene extends Phaser.Scene {
     // a finished tale gives its own pet (also for saves that finished it earlier); the sign-in waits for the next visit
     const storyPet = s.profile ? grantStoryPet(s, r.id) : null;
     if (storyPet) { commit(); this.time.delayedCall(450, () => showStoryPet(this, storyPet, r.name, () => this.scene.restart({}))); }
+    // the class choice opens by itself once per visit to the game when the level is reached and none is picked (GDD §5)
+    else if (s.profile && classDue(s) && !classAsked) this.time.delayedCall(700, async () => { classAsked = true; if (await chooseClassDialog(this)) this.scene.restart({}); }); // marked only once it really shows
     else if (can && s.profile && autoCheckinDay !== today()) { autoCheckinDay = today(); this.time.delayedCall(500, () => showCheckin(this, () => this.scene.restart({}))); }
 
     // menu
@@ -161,7 +192,7 @@ export class HubScene extends Phaser.Scene {
       const b = new Button(this, 90 + i * 157, H - 50, { label, emoji, kind: hot ? 'go' : 'alt', w: 148, h: 64, size: 18, onClick: () => go(this, key) });
       b.y = H + 60; this.tweens.add({ targets: b, y: H - 50, duration: 360, ease: 'Back.out', delay: 60 + i * 35 });
     });
-    if (DEV) new Button(this, W - 50, 680, { label: '🛠', kind: 'ghost', w: 70, h: 44, onClick: () => this.debug() });
+    if (DEV) new Button(this, W - 40, 616, { label: '🛠', kind: 'ghost', w: 56, h: 40, onClick: () => this.debug() });
   }
 
   /** a pixel villager now and then walks a few steps to one side of its spot, then stands (breathing) again */

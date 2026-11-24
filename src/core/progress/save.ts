@@ -1,9 +1,10 @@
 /* The save file: one versioned JSON object. Migrations upgrade old saves step by step, so a save written
    by any earlier build still loads. The rule layer mutates `S()` directly; callers persist with commit(). */
-import type { EquipSlot, Quality, Stats } from '../data/types';
+import type { EquipSlot, HeroClass, Quality, Stats } from '../data/types';
 import { cfg, G } from '../data/content';
+import { newPlayerId } from './names';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 5;
 
 /** 迷雾森林 (misty_forest) was retired in save version 3; its gear moved to three_pigs, so owned pieces stay valid */
 const RETIRED_REGION = 'misty_forest', RETIRED_COMMISSIONS = ['c_shroom', 'c_bat', 'c_turtle'];
@@ -25,8 +26,9 @@ export interface EquipInstance { uid: string; base: string; quality: Quality; en
   roll?: Record<string, number>;
   /** bought in a shop: the standard piece, base stats exactly ×1 (never rolled) */
   shop?: boolean }
-/** apt = this pet's own multipliers on the species' starting stats and growth (cfg.petStatRoll / petGrowthRoll); story pets have none (×1) */
-export interface PetInstance { uid: string; base: string; level: number; exp: number; apt?: { stats: Record<string, number>; growth: Record<string, number> }; /** HP/MP left after the last battle; missing = full */ vit?: { hp: number; mp: number };
+/** apt = this pet's own aptitude (pets.ts): stats = share of the species' starting stats (cfg.petStatRoll), rate = growth rate
+   (cfg.petGrowthRoll; old saves have one multiplier per stat in `growth` instead); story pets have none (full). name = its own name */
+export interface PetInstance { uid: string; base: string; level: number; exp: number; apt?: { stats: Record<string, number>; rate?: number; growth?: Record<string, number> }; name?: string; /** HP/MP left after the last battle; missing = full */ vit?: { hp: number; mp: number };
   /** attribute points spent, by stat (cfg.pointStats); missing = none */ alloc?: Record<string, number> }
 export interface RegionState { chapter: number; quests: Record<string, 'active' | 'ready' | 'done'>; questProgress: Record<string, number>; bond: Record<string, number>; cleared: boolean; flags: Record<string, boolean>; wins: Record<string, number>;
   /** the story's own variables (Ink VARs: what the child chose), carried from one chapter to the next */
@@ -35,7 +37,8 @@ export interface RegionState { chapter: number; quests: Record<string, 'active' 
 export interface SaveData {
   version: number;
   savedAt: number;
-  profile: { heroName: string; avatar: string; createdAt: number } | null;
+  /** the hero: name and look (changeable later for gold, GDD §5.0); playerId = who this player is, for online play later */
+  profile: { heroName: string; avatar: string; createdAt: number; playerId: string } | null;
   adventure: { level: number; exp: number; rebirth: number; awakened: boolean; bonus: Stats; bestLevel: number;
     /** hero HP/MP left after the last battle (null = full); pool = 回春葫芦 points stored for refills */
     vit: { hp: number; mp: number } | null; pool: number;
@@ -47,7 +50,8 @@ export interface SaveData {
   learn: { grade: string; band: string; placed: boolean; checkDay: number; checks: number };
   rank: number;
   inventory: { items: Record<string, number>; equipment: EquipInstance[]; equipped: Partial<Record<EquipSlot, string>> };
-  skills: { owned: Record<string, number>; loadout: string[]; slots: number };
+  /** cls: the class picked at cfg.classLevel ('' = not yet; GDD §5 职业) */
+  skills: { owned: Record<string, number>; loadout: string[]; slots: number; cls: HeroClass };
   pets: PetInstance[];
   activePet: string | null;
   regions: Record<string, RegionState>;
@@ -70,7 +74,7 @@ export function newSave(now = Date.now()): SaveData {
     currencies: { gold: 50, points: 0 },
     knowledge: {}, learn: { grade: '', band: 'p1', placed: false, checkDay: -1, checks: 0 }, rank: 0,
     inventory: { items: {}, equipment: [], equipped: {} },
-    skills: { owned: { strike: 1 }, loadout: ['strike'], slots: 3 },
+    skills: { owned: { strike: 1 }, loadout: ['strike'], slots: 3, cls: '' },
     pets: [], activePet: null,
     regions: {}, currentRegion: 'xinxin_meadow',
     daily: { day: -1, commissions: [] },
@@ -103,6 +107,30 @@ const migrations: Record<number, (d: Record<string, unknown>) => void> = {
     const daily = d.daily as { commissions?: { id: string }[] } | undefined;
     if (daily?.commissions) daily.commissions = daily.commissions.filter(c => !RETIRED_COMMISSIONS.includes(c.id));
   },
+  // the 2026-11-21 skill redesign: the old hero skills become the class school skill that replaced them (levels kept);
+  // skills that are pets' only now leave the hero. Class skills wait in the bag of skills until the class is picked.
+  3: d => {
+    const sk = d.skills as { owned?: Record<string, number>; loadout?: string[] } | undefined;
+    if (!sk?.owned) return;
+    for (const [old, to] of Object.entries(SKILL_MAP)) {
+      const lv = sk.owned[old];
+      if (lv === undefined) continue;
+      delete sk.owned[old];
+      if (to) sk.owned[to] = Math.max(lv, sk.owned[to] ?? 0);
+    }
+    sk.loadout = (sk.loadout ?? []).filter(id => !(id in SKILL_MAP));
+    if (!sk.loadout.length) sk.loadout = ['strike'];
+  },
+  // the 2026-11-24 name pass: every hero gets a player id (for online play later); its name is claimed on the next load
+  4: d => {
+    const p = d.profile as { playerId?: string } | null | undefined;
+    if (p && !p.playerId) p.playerId = newPlayerId();
+  },
+};
+/** old hero skill → the class skill that replaced it ('' = gone from the hero) */
+export const SKILL_MAP: Record<string, string> = {
+  sword_slash: 'w_sword1', blade_flurry: 'w_blade1', hammer_quake: 'w_hammer2', arrow_rain: 'w_bow2',
+  spark: 'm_thunder1', splash: 'm_water2', wind_gust: 'm_wind2', leaf_blade: 'm_wind1', break_spell: '', vine_bind: '',
 };
 
 export function migrate(raw: unknown): SaveData {

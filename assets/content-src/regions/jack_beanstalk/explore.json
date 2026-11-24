@@ -1,0 +1,273 @@
+{
+  "jack_kitchen": {
+    "title": "杰克家的厨房",
+    "look": "indoor",
+    "intro": [
+      "勇者冒险日记又翻到了新的一页。书页上画着一座小房子和一头奶牛，可是颜色全都褪掉了。",
+      "一阵风吹过，你被吸进了故事书里……",
+      "This is Jack's house. It is small and old. ｜ 这是杰克的家，又小又旧。",
+      "@jack Come in! Look around. ｜ 请进！四处看看吧。"
+    ],
+    "objects": [
+      { "id": "window", "emoji": "🪟", "x": 330, "y": 250, "size": 96, "en": "window", "zh": "窗户", "word": "w:window" },
+      { "id": "door", "emoji": "🚪", "x": 1080, "y": 360, "size": 130, "en": "door", "zh": "门", "word": "w:door" },
+      { "id": "bed", "emoji": "🛏️", "x": 180, "y": 450, "size": 130, "en": "bed", "zh": "床", "word": "w:bed" },
+      { "id": "chair", "emoji": "🪑", "x": 880, "y": 500, "size": 90, "en": "chair", "zh": "椅子", "word": "w:chair" },
+      { "id": "pot", "emoji": "🍲", "x": 600, "y": 300, "size": 80, "en": "pot", "zh": "锅", "word": "w:pot" },
+      { "id": "bowl", "emoji": "🥣", "x": 560, "y": 520, "size": 70, "en": "bowl", "zh": "碗", "word": "w:bowl" },
+      { "id": "milk", "emoji": "🥛", "x": 700, "y": 540, "size": 56, "en": "milk", "zh": "牛奶", "word": "w:milk", "hidden": "🧺" },
+      { "id": "bread", "emoji": "🍞", "x": 400, "y": 580, "size": 56, "en": "bread", "zh": "面包", "word": "w:bread" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@jack Look! Our bowl is empty. Find the bowl. ｜ 看！我们的碗是空的，找到那只碗。", "answer": ["bowl"], "word": "w:bowl", "hint": "桌子上的小碗 🥣。" },
+      { "kind": "find", "say": "We have only a little milk. Find the milk. ｜ 我们只剩一点点牛奶，找到牛奶。", "answer": ["milk"], "word": "w:milk", "hint": "牛奶藏在篮子 🧺 后面。" },
+      { "kind": "choose", "say": "@jack Grrr… my tummy is talking. How am I? ｜ 咕噜噜……我的肚子在说话。我怎么了？", "options": [
+        { "en": "Hungry", "zh": "饿了", "emoji": "😋" },
+        { "en": "Happy", "zh": "高兴", "emoji": "😀" },
+        { "en": "Sleepy", "zh": "困了", "emoji": "😴" }
+      ], "answer": 0, "word": "w:hungry", "hint": "肚子咕咕叫，就是 hungry，饿了。" },
+      { "kind": "spell", "say": "@mom We need bread for dinner. Can you spell it? ｜ 晚饭要有面包。你会拼它吗？", "spell": "bread", "extra": "ot", "word": "w:bread", "hint": "面包的英文是 bread，按顺序点字母。" }
+    ],
+    "outro": [
+      "@mom Jack, our cow is our last hope. ｜ 杰克，我们的奶牛是最后的希望了。",
+      "@jack Don't worry, Mom. I will go to the market. ｜ 别担心，妈妈，我去集市。"
+    ],
+    "reward": { "gold": 60, "items": { "potion_m": 1 } }
+  },
+
+  "village_market": {
+    "title": "热闹的集市",
+    "look": "meadow",
+    "intro": [
+      "The market is full of people. It is loud and happy. ｜ 集市里挤满了人，又热闹又开心。",
+      "@baker Fresh bread! Hot bread! ｜ 新鲜的面包！热腾腾的面包！",
+      "@jack Milky, stay close to me. ｜ 小白，紧紧跟着我。"
+    ],
+    "objects": [
+      { "id": "cow", "emoji": "🐄", "x": 180, "y": 500, "size": 120, "en": "cow", "zh": "奶牛", "word": "w:cow" },
+      { "id": "bread", "emoji": "🍞", "x": 560, "y": 330, "size": 64, "en": "bread", "zh": "面包", "word": "w:bread" },
+      { "id": "a1", "emoji": "🍎", "x": 760, "y": 360, "size": 52, "en": "red apple", "zh": "红苹果", "word": "w:apple" },
+      { "id": "a2", "emoji": "🍎", "x": 840, "y": 400, "size": 52, "en": "red apple", "zh": "红苹果", "word": "w:red" },
+      { "id": "a3", "emoji": "🍎", "x": 920, "y": 360, "size": 52, "en": "red apple", "zh": "红苹果", "word": "w:red" },
+      { "id": "hat", "emoji": "👒", "x": 1090, "y": 330, "size": 58, "en": "hat", "zh": "帽子", "word": "w:hat" },
+      { "id": "shoes", "emoji": "👟", "x": 1150, "y": 450, "size": 52, "en": "shoes", "zh": "鞋子", "word": "w:shoes" },
+      { "id": "bell", "emoji": "🔔", "x": 420, "y": 250, "size": 50, "en": "bell", "zh": "铃铛", "word": "w:bell" },
+      { "id": "coin", "emoji": "🪙", "x": 640, "y": 570, "size": 50, "en": "coin", "zh": "硬币", "word": "w:coin", "hidden": "🧺" },
+      { "id": "sign", "emoji": "🪧", "x": 330, "y": 330, "size": 80, "en": "sign", "zh": "牌子", "word": "w:sign" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@jack Where is Milky? Find the cow! ｜ 小白在哪儿？找到奶牛！", "answer": ["cow"], "word": "w:cow", "hint": "左下角那头 🐄 就是小白。" },
+      { "kind": "find", "say": "@baker I sell red apples. Find three red apples! ｜ 我卖红苹果，找出三个红苹果！", "answer": ["a1", "a2", "a3"], "word": "w:apple", "hint": "red 是红色。找红色的苹果 🍎，一共三个。" },
+      { "kind": "find", "say": "Somebody dropped a coin. Find the coin! ｜ 有人掉了一枚硬币，找到它！", "answer": ["coin"], "word": "w:coin", "hint": "硬币藏在篮子 🧺 后面。" },
+      { "kind": "choose", "say": "Mom said: Sell the cow for ten gold coins. How much? ｜ 妈妈说：卖十个金币。是多少？", "options": [
+        { "en": "Ten gold coins", "zh": "十个金币", "emoji": "🔟" },
+        { "en": "One gold coin", "zh": "一个金币", "emoji": "1️⃣" },
+        { "en": "Three gold coins", "zh": "三个金币", "emoji": "3️⃣" }
+      ], "answer": 0, "word": "w:ten", "hint": "ten 是十。" }
+    ],
+    "outro": [
+      "@jack Ten gold coins. I will remember. ｜ 十个金币，我会记住的。"
+    ],
+    "reward": { "gold": 60, "items": { "ether": 1 } }
+  },
+
+  "beanstalk_foot": {
+    "title": "大豆藤脚下",
+    "look": "meadow",
+    "intro": [
+      "The little sprouts are quiet now. ｜ 小豆苗安静下来了。",
+      "@jack Look at the beanstalk! It goes up to the sky. ｜ 看这棵豆藤！它一直长到天上。"
+    ],
+    "objects": [
+      { "id": "stalk", "emoji": "🌱", "x": 640, "y": 400, "size": 300, "en": "beanstalk", "zh": "大豆藤" },
+      { "id": "l1", "emoji": "🍃", "x": 520, "y": 330, "size": 62, "en": "green leaf", "zh": "绿叶子", "word": "w:green" },
+      { "id": "l2", "emoji": "🍃", "x": 760, "y": 290, "size": 62, "en": "green leaf", "zh": "绿叶子", "word": "w:leaf" },
+      { "id": "l3", "emoji": "🍃", "x": 700, "y": 460, "size": 62, "en": "green leaf", "zh": "绿叶子", "word": "w:green" },
+      { "id": "cloud", "emoji": "☁️", "x": 640, "y": 232, "size": 120, "en": "cloud", "zh": "云", "word": "w:cloud" },
+      { "id": "bird", "emoji": "🐦", "x": 960, "y": 300, "size": 54, "en": "bird", "zh": "鸟", "word": "w:bird" },
+      { "id": "house", "emoji": "🏠", "x": 180, "y": 400, "size": 150, "en": "house", "zh": "房子", "word": "w:house" },
+      { "id": "sun", "emoji": "☀️", "x": 1120, "y": 250, "size": 80, "en": "sun", "zh": "太阳", "word": "w:sun" },
+      { "id": "flower", "emoji": "🌼", "x": 1000, "y": 540, "size": 52, "en": "flower", "zh": "花", "word": "w:flower" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "Three green leaves grow on the beanstalk. Find them! ｜ 豆藤上长着三片绿叶子，把它们都找出来！", "answer": ["l1", "l2", "l3"], "word": "w:green", "hint": "green 是绿色。找绿色的叶子 🍃，一共三片。" },
+      { "kind": "find", "say": "@jack The top is in the clouds. Find the cloud! ｜ 豆藤的顶在云里。找到那朵云！", "answer": ["cloud"], "word": "w:cloud", "hint": "最上面的白云 ☁️。" },
+      { "kind": "choose", "say": "@jack Hold on tight! What do we do now? ｜ 抓紧了！我们现在要做什么？", "options": [
+        { "en": "Climb up", "zh": "往上爬", "emoji": "⬆️" },
+        { "en": "Go home", "zh": "回家", "emoji": "🏠" },
+        { "en": "Sleep", "zh": "睡觉", "emoji": "😴" }
+      ], "answer": 0, "word": "w:climb", "hint": "要去云上，就要 climb up，往上爬。" },
+      { "kind": "spell", "say": "Can you spell the word? We climb, climb, climb! ｜ 你会拼这个词吗？我们爬呀，爬呀，爬！", "spell": "climb", "extra": "ot", "word": "w:climb", "hint": "爬的英文是 climb，按顺序点字母。" }
+    ],
+    "outro": [
+      "@jack Let's go up! ｜ 我们往上爬吧！"
+    ],
+    "reward": { "gold": 70, "items": { "potion_m": 1 } }
+  },
+
+  "cloud_road": {
+    "title": "云上的小路",
+    "look": "meadow",
+    "intro": [
+      "At last, the beanstalk ends. You step out onto a soft, white road. ｜ 终于，豆藤到了尽头。你们踏上了一条软软的白色小路。",
+      "@jack We are on a cloud! ｜ 我们站在云上了！"
+    ],
+    "objects": [
+      { "id": "castle", "emoji": "🏰", "x": 1010, "y": 300, "size": 220, "en": "castle", "zh": "城堡", "word": "w:castle" },
+      { "id": "s1", "emoji": "🐑", "x": 230, "y": 500, "size": 74, "en": "white sheep", "zh": "白色的羊", "word": "w:sheep", "hidden": "☁️" },
+      { "id": "s2", "emoji": "🐑", "x": 560, "y": 540, "size": 74, "en": "white sheep", "zh": "白色的羊", "word": "w:white" },
+      { "id": "s3", "emoji": "🐑", "x": 800, "y": 480, "size": 74, "en": "white sheep", "zh": "白色的羊", "word": "w:sheep", "hidden": "☁️" },
+      { "id": "c1", "emoji": "☁️", "x": 330, "y": 280, "size": 110, "en": "cloud", "zh": "云", "word": "w:cloud" },
+      { "id": "sun", "emoji": "☀️", "x": 640, "y": 230, "size": 80, "en": "sun", "zh": "太阳", "word": "w:sun" },
+      { "id": "sign", "emoji": "🪧", "x": 880, "y": 540, "size": 84, "en": "sign", "zh": "路牌", "word": "w:sign" },
+      { "id": "bird", "emoji": "🐦", "x": 120, "y": 340, "size": 48, "en": "bird", "zh": "鸟", "word": "w:bird" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "Look at the hill. Find the big castle! ｜ 看那座山坡。找到那座大城堡！", "answer": ["castle"], "word": "w:castle", "hint": "右上角最大的建筑 🏰。" },
+      { "kind": "find", "say": "Three white sheep are hiding in the clouds. Find them! ｜ 三只白色的羊藏在云里，把它们找出来！", "answer": ["s1", "s2", "s3"], "word": "w:sheep", "hint": "white 是白色，sheep 是羊。有两只躲在云朵后面。" },
+      { "kind": "choose", "say": "The sign says: Castle, up the hill. Which way? ｜ 路牌上写着：城堡，在山上。该往哪边走？", "options": [
+        { "en": "Up the hill", "zh": "往山上走", "emoji": "⬆️" },
+        { "en": "Down the hill", "zh": "往山下走", "emoji": "⬇️" },
+        { "en": "Go home", "zh": "回家", "emoji": "🏠" }
+      ], "answer": 0, "word": "w:hill", "hint": "城堡在山上，up the hill，往山上走。" },
+      { "kind": "spell", "say": "Can you spell this soft, white thing? ｜ 你会拼这个软软的白东西吗？", "spell": "cloud", "extra": "sy", "word": "w:cloud", "hint": "云的英文是 cloud，按顺序点字母。" }
+    ],
+    "outro": [
+      "@jack Quick! The castle is near. ｜ 快！城堡就在前面。"
+    ],
+    "reward": { "gold": 70, "items": { "ether": 1 } }
+  },
+
+  "castle_gate": {
+    "title": "城堡大门",
+    "look": "meadow",
+    "intro": [
+      "The castle gate is as tall as ten houses. ｜ 城堡大门像十座房子那么高。",
+      "@jack I hear footsteps. Be very quiet. ｜ 我听见脚步声了，要非常小声。"
+    ],
+    "objects": [
+      { "id": "gate", "emoji": "🚪", "x": 700, "y": 380, "size": 300, "en": "big door", "zh": "大门", "word": "w:big" },
+      { "id": "small", "emoji": "🚪", "x": 1130, "y": 480, "size": 84, "en": "small door", "zh": "小门", "word": "w:small" },
+      { "id": "bell", "emoji": "🔔", "x": 900, "y": 250, "size": 60, "en": "bell", "zh": "铃铛", "word": "w:bell" },
+      { "id": "fp1", "emoji": "🐾", "x": 250, "y": 590, "size": 56, "en": "footprint", "zh": "脚印", "word": "w:three", "clue": true },
+      { "id": "fp2", "emoji": "🐾", "x": 420, "y": 530, "size": 56, "en": "footprint", "zh": "脚印" },
+      { "id": "fp3", "emoji": "🐾", "x": 590, "y": 580, "size": 56, "en": "footprint", "zh": "脚印" },
+      { "id": "sign", "emoji": "🪧", "x": 170, "y": 410, "size": 90, "en": "sign", "zh": "牌子", "word": "w:sign" },
+      { "id": "flower", "emoji": "🌼", "x": 1060, "y": 590, "size": 48, "en": "flower", "zh": "花", "word": "w:flower" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "There are big footprints on the road. Tap all three! ｜ 路上有大大的脚印，三个都点一下！", "answer": ["fp1", "fp2", "fp3"], "word": "w:three", "hint": "🐾 就是脚印，沿着小路一个一个找。" },
+      { "kind": "find", "say": "@jack Look at the big door. Now find the small door. ｜ 看那扇大门。现在找到那扇小门。", "answer": ["small"], "word": "w:small", "hint": "大门右边有一扇很小的门。" },
+      { "kind": "choose", "say": "How big is the gate? ｜ 大门有多大？", "options": [
+        { "en": "Very big", "zh": "非常大", "emoji": "🏰" },
+        { "en": "Very small", "zh": "非常小", "emoji": "🐭" },
+        { "en": "Round", "zh": "圆圆的", "emoji": "⚪" }
+      ], "answer": 0, "word": "w:big", "hint": "大门像十座房子那么高，是 very big。" },
+      { "kind": "spell", "say": "The sign says: Who lives here? ｜ 牌子上写着：谁住在这里？", "spell": "giant", "extra": "oe", "word": "w:giant", "hint": "巨人的英文是 giant，按顺序点字母。" }
+    ],
+    "outro": [
+      "Click! A small door opens a little. ｜ 咔哒！小门开了一条缝。"
+    ],
+    "reward": { "gold": 80, "items": { "potion_m": 1 } }
+  },
+
+  "jack_yard": {
+    "title": "杰克家的院子",
+    "look": "meadow",
+    "intro": [
+      "You and Jack slide down the beanstalk fast and fall into the yard. The pot is gone. ｜ 你和杰克顺着豆藤飞快地滑下来，摔进了院子里。汤锅不见了。",
+      "@jack Mom! I am home! ｜ 妈妈！我回来了！"
+    ],
+    "objects": [
+      { "id": "house", "emoji": "🏠", "x": 200, "y": 380, "size": 170, "en": "house", "zh": "房子", "word": "w:house" },
+      { "id": "bag", "emoji": "👜", "x": 620, "y": 480, "size": 80, "en": "bag", "zh": "口袋", "word": "w:bag" },
+      { "id": "coin", "emoji": "🪙", "x": 700, "y": 540, "size": 52, "en": "gold coin", "zh": "金币", "word": "w:gold" },
+      { "id": "bread", "emoji": "🍞", "x": 440, "y": 560, "size": 60, "en": "bread", "zh": "面包", "word": "w:bread" },
+      { "id": "milk", "emoji": "🥛", "x": 520, "y": 330, "size": 56, "en": "milk", "zh": "牛奶", "word": "w:milk", "hidden": "🌿" },
+      { "id": "shoes", "emoji": "👟", "x": 900, "y": 500, "size": 60, "en": "shoes", "zh": "鞋子", "word": "w:shoes" },
+      { "id": "hat", "emoji": "👒", "x": 1010, "y": 420, "size": 56, "en": "hat", "zh": "帽子", "word": "w:hat" },
+      { "id": "stalk", "emoji": "🌱", "x": 1120, "y": 340, "size": 220, "en": "beanstalk", "zh": "大豆藤" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@mom Look! A bag of gold coins! Find the bag. ｜ 看！一袋金币！找到那只口袋。", "answer": ["bag"], "word": "w:bag", "hint": "地上那个小口袋 👜。" },
+      { "kind": "find", "say": "Now we can buy food. Find the bread and the milk! ｜ 现在我们能买吃的了。找到面包和牛奶！", "answer": ["bread", "milk"], "word": "w:milk", "hint": "牛奶藏在草丛后面。" },
+      { "kind": "choose", "say": "@mom I want new shoes for Jack. Which are shoes? ｜ 我想给杰克买一双新鞋。哪个是鞋子？", "options": [
+        { "en": "Shoes", "zh": "鞋子", "emoji": "👟" },
+        { "en": "Hat", "zh": "帽子", "emoji": "👒" },
+        { "en": "Bread", "zh": "面包", "emoji": "🍞" }
+      ], "answer": 0, "word": "w:shoes", "hint": "穿在脚上的是 shoes。" },
+      { "kind": "spell", "say": "The coins are shiny. What color are they? ｜ 金币亮闪闪的。它们是什么颜色？", "spell": "gold", "extra": "ie", "word": "w:gold", "hint": "金色的英文是 gold，按顺序点字母。" }
+    ],
+    "outro": [
+      "For many days, the house is full of food. But money goes fast… ｜ 好多天里，家里堆满了吃的。可是钱花得很快……"
+    ],
+    "reward": { "gold": 80, "items": { "potion_m": 1 } }
+  },
+
+  "giant_hall": {
+    "title": "巨人的大厅",
+    "look": "indoor",
+    "intro": [
+      "You go in through the small door. The wife leads you to the big hall. ｜ 你们从小门走进去，巨人太太领着你们来到大厅。",
+      "@wife Be very quiet. The giant is out, but he will be home soon. ｜ 要很安静。巨人出去了，不过很快就回来。",
+      "@wife Today, he has a hen. She lays golden eggs! ｜ 今天他带了一只母鸡，她会下金蛋！"
+    ],
+    "objects": [
+      { "id": "table", "emoji": "🍽️", "x": 640, "y": 440, "size": 170, "en": "table", "zh": "桌子", "word": "w:table" },
+      { "id": "chair", "emoji": "🪑", "x": 960, "y": 440, "size": 150, "en": "chair", "zh": "椅子", "word": "w:chair" },
+      { "id": "spoon", "emoji": "🥄", "x": 560, "y": 370, "size": 60, "en": "spoon", "zh": "勺子", "word": "w:spoon" },
+      { "id": "e1", "emoji": "🥚", "x": 200, "y": 540, "size": 50, "en": "golden egg", "zh": "金蛋", "word": "w:golden" },
+      { "id": "e2", "emoji": "🥚", "x": 340, "y": 590, "size": 50, "en": "golden egg", "zh": "金蛋", "word": "w:egg" },
+      { "id": "e3", "emoji": "🥚", "x": 820, "y": 590, "size": 50, "en": "golden egg", "zh": "金蛋", "word": "w:golden", "hidden": "🧺" },
+      { "id": "window", "emoji": "🪟", "x": 360, "y": 250, "size": 110, "en": "window", "zh": "窗户", "word": "w:window" },
+      { "id": "stairs", "emoji": "🪜", "x": 1130, "y": 330, "size": 130, "en": "stairs", "zh": "楼梯", "word": "w:stairs" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "The giant's spoon is as big as a boat. Find the spoon! ｜ 巨人的勺子像小船一样大。找到那把勺子！", "answer": ["spoon"], "word": "w:spoon", "hint": "桌子上那把 🥄。" },
+      { "kind": "find", "say": "Three golden eggs are on the floor. Tap them! ｜ 地上有三个金蛋，点一点！", "answer": ["e1", "e2", "e3"], "word": "w:egg", "hint": "🥚 就是蛋，有一个藏在篮子 🧺 后面。" },
+      { "kind": "choose", "say": "@wife The hen is on the ___. ｜ 母鸡站在……上面。", "options": [
+        { "en": "Table", "zh": "桌子", "emoji": "🍽️" },
+        { "en": "Bed", "zh": "床", "emoji": "🛏️" },
+        { "en": "Tree", "zh": "树", "emoji": "🌳" }
+      ], "answer": 0, "word": "w:table", "hint": "巨人的母鸡站在大桌子 table 上。" },
+      { "kind": "spell", "say": "What does the hen lay? Spell it! ｜ 母鸡下的是什么？拼出来！", "spell": "egg", "extra": "ox", "word": "w:egg", "hint": "蛋的英文是 egg，按顺序点字母。" }
+    ],
+    "outro": [
+      "@wife I hear him! Quick, he is coming! ｜ 我听见他了！快，他来了！"
+    ],
+    "reward": { "gold": 90, "items": { "ether": 1 } }
+  },
+
+  "harp_room": {
+    "title": "小房间里的竖琴",
+    "look": "indoor",
+    "intro": [
+      "A few days later, you climb the beanstalk for the third time. ｜ 几天以后，你们第三次爬上了豆藤。",
+      "This time, the gate is quiet. The wife leads you up the stairs to a little room. ｜ 这一次，大门静悄悄的。巨人太太领着你们爬上楼梯，来到一个小房间。",
+      "@wife The harp is in this room. Please be very quiet. ｜ 竖琴就在这个房间里，请一定要很安静。"
+    ],
+    "objects": [
+      { "id": "harp", "emoji": "🎶", "x": 640, "y": 380, "size": 130, "en": "golden harp", "zh": "金竖琴", "word": "w:golden" },
+      { "id": "table", "emoji": "🍽️", "x": 640, "y": 500, "size": 130, "en": "table", "zh": "桌子", "word": "w:table" },
+      { "id": "n1", "emoji": "🎵", "x": 450, "y": 300, "size": 52, "en": "music note", "zh": "音符", "word": "w:music" },
+      { "id": "n2", "emoji": "🎵", "x": 830, "y": 280, "size": 52, "en": "music note", "zh": "音符", "word": "w:song" },
+      { "id": "window", "emoji": "🪟", "x": 200, "y": 270, "size": 110, "en": "window", "zh": "窗户", "word": "w:window" },
+      { "id": "key", "emoji": "🔑", "x": 1010, "y": 560, "size": 50, "en": "key", "zh": "钥匙", "word": "w:key", "hidden": "🧸" },
+      { "id": "bell", "emoji": "🔔", "x": 1100, "y": 300, "size": 56, "en": "bell", "zh": "铃铛", "word": "w:bell" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "Something is shining on the table. Find the golden harp! ｜ 桌子上有东西在发光。找到金竖琴！", "answer": ["harp"], "word": "w:golden", "hint": "正中间那把亮闪闪的 🎶。" },
+      { "kind": "find", "say": "The harp is singing. Find two music notes! ｜ 竖琴在唱歌。找到两个音符！", "answer": ["n1", "n2"], "word": "w:music", "hint": "🎵 就是音符，在竖琴的左右两边。" },
+      { "kind": "choose", "say": "What does the harp do? ｜ 竖琴会做什么？", "options": [
+        { "en": "It sings", "zh": "它会唱歌", "emoji": "🎶" },
+        { "en": "It runs", "zh": "它会跑", "emoji": "🏃" },
+        { "en": "It sleeps", "zh": "它在睡觉", "emoji": "😴" }
+      ], "answer": 0, "word": "w:sing", "hint": "竖琴发出好听的声音，它 sings，会唱歌。" },
+      { "kind": "spell", "say": "The harp sings a ___. Spell it! ｜ 竖琴唱着一首……拼出来！", "spell": "song", "extra": "ae", "word": "w:song", "hint": "歌的英文是 song，按顺序点字母。" }
+    ],
+    "outro": [
+      "@harp La, la, la… ｜ 啦，啦，啦……"
+    ],
+    "reward": { "gold": 100, "items": { "potion_l": 1 } }
+  }
+}

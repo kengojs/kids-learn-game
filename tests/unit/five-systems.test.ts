@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
 import { gainExp, expNeed, rebirth, petNeed, petGainExp, givePet, newEquip } from '../../src/core/progress/adventure';
 import { heroPointsFree, heroPointsTotal, allocHero, allocPet, petPointsFree, resetPoints } from '../../src/core/progress/points';
-import { enhance, failLevel, salvage, shardsFor, reroll, synthBases, synthesizeShards, shardSynthCost, synthLost } from '../../src/core/forge/forge';
+import { enhance, failLevel, salvage, shardsFor, reroll, synthBases, synthLost } from '../../src/core/forge/forge';
 import { heroStats, petInstStats, weaponType, enhanceMul } from '../../src/core/stats/stats';
 import { createBattle, canUse, partyOf, weaponOk } from '../../src/core/battle/battle';
 import { migrate } from '../../src/core/progress/save';
@@ -27,13 +27,14 @@ describe('level milestones (§2.2)', () => {
     for (const [k, n] of Object.entries(want)) expect(s.inventory.items[k]).toBe(n);
     expect(s.currencies.gold - gold0).toBe(gold);
     expect(G().common.levelRewards.filter(r => r.level % 5 === 0 && r.level >= 5).length).toBe(20); // 5, 10 … 100
-    expect(s.skills.owned.heal_song).toBe(1); // the level-16 skill still comes
+    expect(Object.keys(s.skills.owned)).toEqual(['strike']); // level rewards give no skills since the 2026-11-21 class pass (GDD §5)
   });
   it('a level-up reports its items, gold and points', () => {
     const s = freshSave(); toLevel(s, 4);
     const lu = gainExp(s, expNeed(4, 0))!;
     expect(lu.to).toBe(5);
-    expect(lu.items).toEqual(G().common.levelRewards.find(r => r.level === 5)!.items);
+    // the table's items, plus the every-5-levels elite egg (monster-eggs.test.ts)
+    expect(lu.items).toEqual({ ...G().common.levelRewards.find(r => r.level === 5)!.items, egg_angry_bee: 1 });
     expect(lu.points).toBe(cfg().pointsPerLevel);
   });
 });
@@ -88,11 +89,11 @@ describe('weapon types (§5.5, §7.1)', () => {
     expect(types.size).toBe(5);
     expect(weaponType(freshSave())).toBe('staff');
   });
-  it('a weapon skill needs the matching weapon; magic works with any', () => {
-    const s = freshSave(); s.adventure.level = 5;
-    s.skills.owned.sword_slash = 1; s.skills.owned.fireball = 1; s.skills.loadout = ['sword_slash', 'fireball'];
+  it('a weapon skill needs the matching weapon; 通用 magic works with any', () => {
+    const s = freshSave(); s.adventure.level = 12; s.skills.cls = 'warrior';
+    s.skills.owned.w_sword1 = 1; s.skills.owned.fireball = 1; s.skills.loadout = ['w_sword1', 'fireball'];
     let b = createBattle(s, 'f_grass', makeRng(1));
-    const slash = G().common.skills.sword_slash, fire = G().common.skills.fireball;
+    const slash = G().common.skills.w_sword1, fire = G().common.skills.fireball;
     expect(weaponOk(b, slash)).toBe(false); expect(canUse(b, slash)).toBe(false); expect(canUse(b, fire)).toBe(true);
     wear(s, 'wood_sword');
     b = createBattle(s, 'f_grass', makeRng(1));
@@ -118,7 +119,7 @@ describe('forge (§7.2–7.5)', () => {
   it('salvage gives shards; a worn piece cannot be salvaged', () => {
     const s = freshSave(), e = newEquip(s, 'straw_hat', 'blue', makeRng(2)); e.enhance = 7; s.inventory.equipment.push(e);
     const n = shardsFor(e);
-    expect(n).toBe(G().common.qualities.find(q => q.id === 'blue')!.shards + Math.floor(7 / cfg().shardPerEnhance));
+    expect(n).toBe(G().common.qualities.find(q => q.id === 'blue')!.shards); // the colour's base at level 1, whatever its +N
     s.inventory.equipped.head = e.uid;
     expect(salvage(s, e.uid).ok).toBe(false);
     delete s.inventory.equipped.head;
@@ -131,10 +132,6 @@ describe('forge (§7.2–7.5)', () => {
       expect(bases.length).toBeGreaterThan(0);
       expect(bases.every(b => !Object.keys(b.special).length)).toBe(true);
     }
-    const s = freshSave(); s.inventory.items.shard_green = 99;
-    let made = 0;
-    for (let i = 0; i < 40; i++) { const r = synthesizeShards(s, 'green', 'acc', makeRng(i)); if (r.ok && 'item' in r && r.item) { made++; expect(r.item.roll).toBeTruthy(); expect(G().common.equipment[r.item.base].special).toEqual({}); } if (s.inventory.items.shard_green! < shardSynthCost('green')) s.inventory.items.shard_green = 99; }
-    expect(made).toBeGreaterThan(0);
     expect(synthLost()).toBe(1);
   });
   it('reroll never gives two affixes of the same attribute', () => {

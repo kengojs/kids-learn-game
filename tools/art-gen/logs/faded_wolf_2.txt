@@ -1,0 +1,37 @@
+Reading prompt from stdin...
+OpenAI Codex v0.169.0
+--------
+workdir: C:\Users\admin\Documents\ChatGPT\kids-game-learn\tools\art-gen
+model: gpt-6-luna
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: low
+reasoning summaries: none
+session id: 01a1f37a-a2ba-71f3-a5e5-e336c4e979fb
+--------
+user
+Use your image generation tool to create ONE image. You do not need to save or copy it anywhere; just generate it once and reply 'done'.
+
+The attached picture is the STYLE REFERENCE for a cosy kids' fantasy RPG. Draw a NEW character in exactly the same style:
+- same pixel size (each square art pixel as big as in the reference), same dark 1-pixel outline, same cel shading with 3-4 tones per colour,
+  warm highlights and cool purple-blue shadows, same saturation and limited palette, same cute-but-not-too-chibi proportions;
+- crisp square pixels on a strict grid, no anti-aliasing, no blur, no gradients, no dithering noise, no text, no watermark, no ground shadow;
+- full body, facing the viewer at a slight three-quarter angle like the reference, whole figure visible with space around it, centred;
+- size: the figure about about 143% of the height of the boy in the reference;
+- background: one flat solid pure green colour (#00FF00) filling the whole image, nothing else in the background
+  (do not use that green anywhere on the character);
+- original design; do not copy any existing game's character.
+
+Character: an evolved big wolf pet, now a loyal friendly companion: dusky purple-grey fur, wisps of night shadow along its back, head raised in a howl, glowing violet eyes, not scary.
+
+The SECOND attached picture is this creature's earlier form. Keep it clearly the same creature (same species, face and main
+colours) but evolved as described, drawn in the style of the FIRST picture.
+
+codex
+I’ll use the image generator to create the evolved wolf once, using the first image for pixel-art style and the second for the creature’s identity.
+codex
+done
+tokens used
+5,872
+done

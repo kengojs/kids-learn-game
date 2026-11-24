@@ -26,10 +26,12 @@ describe('retired misty forest', () => {
     expect(s.inventory.equipped.weapon).toBe('e_1');
     expect(G().common.equipment.owl_staff).toBeDefined();
   });
-  it('every forest piece still exists, and the white ones are sold by the mason', () => {
+  it('every forest piece still exists: the plain white ones are sold by the mason, the set pieces drop in 三只小猪', () => {
     for (const id of FOREST_GEAR) expect(G().common.equipment[id], id).toBeDefined();
-    const mason = region('three_pigs').npcs.mason.shop;
-    for (const id of FOREST_GEAR.filter(x => G().common.equipment[x].quality === 'white')) expect(mason).toContain('equip:' + id);
+    const mason = region('three_pigs').npcs.mason.shop, sets = new Set(Object.values(G().common.sets).flatMap(x => x.pieces));
+    const drops = new Set(Object.values(region('three_pigs').monsters).flatMap(m => m.drops.map(d => d.item)));
+    for (const id of FOREST_GEAR.filter(x => G().common.equipment[x].quality === 'white'))
+      expect(sets.has(id) ? drops : mason, id).toContain('equip:' + id);
   });
   it('the forest ranger\'s potions are sold by the farmer', () => {
     const farmer = region('three_pigs').npcs.farmer.shop;

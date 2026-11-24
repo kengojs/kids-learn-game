@@ -3,16 +3,23 @@
    Bilingual lines are written "English ｜ 中文": the English is shown large and read aloud (🔊 replays it),
    the Chinese sits underneath and can be hidden with the 中文 switch (remembered in settings.storyZh).
    Branching (GDD §10.5): a beat tagged "# fail: why" is a wrong turn. The scene shows why and offers to redo the part
-   from the last checkpoint, or the whole chapter; a chapter finished without a wrong turn earns a ⭐ toast. */
+   from the last checkpoint, or the whole chapter; a chapter finished without a wrong turn earns a ⭐ toast.
+   Cutscenes (GDD §10.8): a line's stage tags (# stage, # walk, # emote, # tap, # timing …) are played on the wide stage
+   (ui/stage.ts) before the line is shown; while a stage is open the dialogue box moves to the top and the speaker is
+   marked on the stage. A hero line tagged # speak waits for the child to read its English aloud (ui/speech.ts). */
 import Phaser from 'phaser';
 import { C, W, H, Button, text, roundRect, cardShape } from '../ui/kit';
-import { enter, go, toast, gainsText } from './common';
+import { enter, go, toast, gainsText, paintedBackdrop } from './common';
 import { StoryRun, applyTags, speakerInfo, currentChapter, finishReading, failOf, type Beat } from '../story/story';
-import { S, commit } from '../core/progress/save';
+import { S, commit, regionState } from '../core/progress/save';
 import { region, findBattle } from '../core/data/content';
 import { rng } from '../app';
 import { sfx, say, stopVoice } from '../core/audio';
 import { charArt } from '../ui/actor';
+import { Stage, stopStage } from '../ui/stage';
+import { directionsOf, speakVerdict } from '../story/stage';
+import { listen, stopListening } from '../ui/speech';
+import { bondSceneSeen } from '../core/progress/quests';
 
 /** "English ｜ 中文" → both halves; a line without the bar is Chinese only */
 export function splitLine(s: string): { en: string; zh: string } {
@@ -37,18 +44,32 @@ export class StoryScene extends Phaser.Scene {
   private choicesMade = 0;
   /** a wrong turn written on a line with text: shown after that line */
   private pendingFail: string | null = null;
+  /** the region was already cleared when this story began (then the clear animation is not played again) */
+  private wasCleared = false;
+  /** the cutscene stage (hidden until a # stage tag opens it) */
+  private stage!: Stage;
+  private titleText?: Phaser.GameObjects.Text;
+  private knot = '';
 
   create(d: { knot?: string; back?: string; backData?: object } = {}) {
     enter(this);
     this.ended = false;
     this.fails = 0; this.choicesMade = 0; this.pendingFail = null;
     this.regionId = S().currentRegion;
+    this.wasCleared = regionState(this.regionId).cleared;
     this.back = d.back ?? 'Hub'; this.backData = d.backData;
     const ch = currentChapter(this.regionId);
     this.isChapter = !d.knot;
     const knot = d.knot ?? ch?.knot;
     if (!knot) { go(this, 'Hub'); return; }
-    if (this.isChapter && ch) text(this, W / 2, 60, `${region(this.regionId).name} · ${ch.title}`, 30, { display: true });
+    this.knot = knot;
+    // the chapter's painted scene (hdart.ts): this knot's picture, else the picture of the chapter it belongs to
+    const chapters = region(this.regionId).chapters ?? [];
+    const own = chapters.find(c => c.knot === knot) ?? chapters.find(c => knot.startsWith(c.knot + '_'));
+    paintedBackdrop(this, `story_${this.regionId}_${own?.knot ?? knot}`, -11);
+    if (this.isChapter && ch) this.titleText = text(this, W / 2, 60, `${region(this.regionId).name} · ${ch.title}`, 30, { display: true }).setStroke('#fff1d2', 8);
+    this.stage = new Stage(this, this.regionId, S, open => this.titleText?.setVisible(!open));
+    this.events.once('shutdown', () => stopListening());
     new Button(this, W - 100, 50, { label: '跳过 ⏭', kind: 'ghost', w: 140, h: 48, onClick: () => this.skip() }).setDepth(100); // above the tap-to-continue area
     this.zhButton();
     this.layer = this.add.container(0, 0);
@@ -72,13 +93,19 @@ export class StoryScene extends Phaser.Scene {
 
   private cur: Beat | null = null;
 
-  private step() {
+  private async step() {
     const b = this.run.next();
     this.layer.removeAll(true);
     stopVoice();
     this.cur = null;
     if (!b) { this.end(); return; }
     this.apply(b);
+    // the stage directions on this line play first (a cutscene); the line's text comes after them
+    const ds = directionsOf(b.tags);
+    if (ds.length) {
+      await this.stage.run(ds);
+      if (this.ended || !this.scene.isActive()) return;
+    }
     const why = failOf(b);
     if (why !== null && (b.kind !== 'line' || !b.text)) { this.failCard(why); return; }
     if (why !== null) this.pendingFail = why;
@@ -95,14 +122,22 @@ export class StoryScene extends Phaser.Scene {
   private line(b: Extract<Beat, { kind: 'line' }>, speak: boolean) {
     const who = speakerInfo(this.regionId, b.speaker, S());
     const L = this.layer;
-    if (who) {
+    const staged = this.stage.open;
+    this.stage.focus(b.speaker);
+    if (who && !staged) {
       const face = charArt(this, b.speaker === 'hero' ? W - 220 : 220, 330, who.id, who.emoji, 200);
       L.add(face);
       this.tweens.add({ targets: face, y: 318, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     }
-    const box = this.add.container(W / 2, H - 170);
-    box.add(cardShape(this, 1160, 230, 30, C.surface, C.line, { strokeW: 3 }));
-    if (who) box.add(this.add.container(-480, -110, [roundRect(this, 180, 50, 25, C.sun), text(this, 0, 0, who.name, 24, { display: true, color: C.sunInk })]));
+    // on a stage the characters stand at the bottom, so the dialogue box goes to the top
+    const box = this.add.container(W / 2, staged ? 195 : H - 170);
+    box.add(cardShape(this, 1160, staged ? 200 : 230, 30, C.surface, C.line, { strokeW: 3 }));
+    if (who) {
+      const chip = this.add.container(-480, staged ? -100 : -110, [roundRect(this, 180, 50, 25, C.sun), text(this, 0, 0, who.name, 24, { display: true, color: C.sunInk })]);
+      // someone talking who is not on the stage gets a small face next to the name
+      if (staged && !this.stage.has(b.speaker!)) chip.add(charArt(this, 130, -4, who.id, who.emoji, 64));
+      box.add(chip);
+    }
     const { en, zh } = splitLine(b.text), color = who ? C.ink : C.muted;
     if (en) {
       const both = showZh() && zh;
@@ -114,8 +149,10 @@ export class StoryScene extends Phaser.Scene {
         if (speak) say(voice);
       }
     } else box.add(text(this, 0, 0, zh, 28, { wrap: 1060, color }));
-    box.add(text(this, 520, 90, '点一下继续 ▶', 16, { color: C.muted }));
+    const readAloud = !!en && !!spoken(en) && b.tags.some(t => t.tag === 'speak');
+    if (!readAloud) box.add(text(this, 520, staged ? 80 : 90, '点一下继续 ▶', 16, { color: C.muted }));
     L.add(box);
+    if (readAloud) { this.speakCard(spoken(en), box.y + (staged ? 175 : -235)); return; }
     const hit = this.add.rectangle(W / 2, H / 2, W, H, 0, 0.001).setInteractive();
     hit.on('pointerup', () => {
       sfx.page();
@@ -126,11 +163,49 @@ export class StoryScene extends Phaser.Scene {
     L.bringToTop(box);
   }
 
+  /** read aloud (# speak): the child says the English line into the microphone. Lenient: half the words heard is
+     enough, and after two tries it counts anyway; with no recogniser (or the microphone refused) an "I said it" button. */
+  private speakCard(line: string, y: number) {
+    const card = this.add.container(W / 2, y);
+    card.add(cardShape(this, 620, 120, 28, C.goldSoft, C.sunShade, { strokeW: 4, shadow: 6 }));
+    const msg = text(this, 60, -22, '🎤 轮到你说啦！', 26, { display: true });
+    const sub = text(this, 60, 22, '点话筒，大声读出上面的英文', 18, { color: C.muted, weight: 800 });
+    card.add([msg, sub]);
+    this.layer.add(card);
+    let tries = 0, busy = false;
+    const next = () => { if (!this.ended) { this.layer.removeAll(true); this.step(); } };
+    const said = (ok: boolean) => {
+      sfx.good();
+      msg.setText(ok ? '说得真好！⭐' : '很棒！继续加油！');
+      sub.setText('');
+      this.time.delayedCall(900, next);
+    };
+    const mic = new Button(this, -230, 0, { emoji: '🎤', kind: 'mic', w: 96, h: 96, pulse: true, onClick: async () => {
+      if (busy) return;
+      busy = true; stopVoice();
+      msg.setText('我在听…'); sub.setText(line);
+      const heard = await listen();
+      busy = false;
+      if (this.ended || !card.active) return;
+      if (heard === null) { // this browser cannot listen: let the child say it and go on
+        msg.setText('读出来了吗？').setX(90); sub.setText('这台设备听不见，读完点左边').setX(90);
+        mic.destroy();
+        card.add(new Button(this, -200, 0, { label: '我读完了 ✓', w: 180, h: 64, size: 20, onClick: () => said(true) }));
+        return;
+      }
+      const v = speakVerdict(line, heard, ++tries);
+      if (v === 'retry') { sfx.bad(); msg.setText('再说一次吧！'); sub.setText(heard[0] ? `我听到：${heard[0]}` : '我没听清，大声一点点'); say(line); return; }
+      said(v === 'ok');
+    } });
+    card.add(mic);
+    card.setScale(0.85); this.tweens.add({ targets: card, scale: 1, duration: 220, ease: 'Back.out' });
+  }
+
   private choices(options: string[]) {
     options.forEach((o, i) => {
       const { en, zh } = splitLine(o);
       const label = en ? (showZh() && zh ? `${en}　${zh}` : en) : zh;
-      this.layer.add(new Button(this, W / 2, H - 260 + i * 90 - (options.length - 1) * 30, {
+      this.layer.add(new Button(this, W / 2, (this.stage.open ? 200 : H - 260) + i * 90 - (options.length - 1) * (this.stage.open ? 0 : 30), {
         label, kind: 'alt', w: 860, h: 72, size: 24, onClick: () => { this.choicesMade++; this.run.choose(i); this.step(); },
       }));
     });
@@ -157,6 +232,7 @@ export class StoryScene extends Phaser.Scene {
 
   private skip() {
     if (this.ended) return;
+    stopStage(this.stage); stopListening();
     // skipping takes the first choice each time, and never a wrong turn: on one it goes back and takes the next option
     for (let i = 0; i < 600; i++) {
       const b = this.run.next();
@@ -173,12 +249,17 @@ export class StoryScene extends Phaser.Scene {
     if (this.ended) return;
     this.ended = true;
     this.layer.removeAll(true);
-    if (!this.isChapter) { go(this, this.back, this.backData); return; }
+    if (!this.isChapter) {
+      if (this.knot.startsWith('bond_')) { bondSceneSeen(this.regionId, this.knot); commit(); } // a bond scene plays once (GDD §10.8)
+      go(this, this.back, this.backData); return;
+    }
     const ch = currentChapter(this.regionId);
     this.run.saveVars(); // what the child chose carries on into the next chapters
     finishReading(this.regionId);
     commit();
     if (this.choicesMade > 0 && this.fails === 0) toast(this, '一次都没走偏！⭐', 'ok');
+    // the tale was just finished: its 5-second clear animation, then the village (GDD §10.7)
+    if (!this.wasCleared && regionState(this.regionId).cleared) { go(this, 'Clear', { region: this.regionId }); return; }
     if (ch?.battle) {
       const b = findBattle(ch.battle).battle;
       const box = this.add.container(W / 2, H / 2, [cardShape(this, 760, 300, 30, C.surface, C.line, { strokeW: 3 }),

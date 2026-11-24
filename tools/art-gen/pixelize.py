@@ -26,7 +26,10 @@ px = im.load()
 
 # background: flood fill from every edge pixel that is close to the average corner colour
 corners = [px[0, 0], px[w - 1, 0], px[0, h - 1], px[w - 1, h - 1]]
-bg = tuple(sum(c[i] for c in corners) // 4 for i in range(3))
+# the corners most of the others agree with (an object touching one corner must not spoil the background colour)
+d = lambda c, e: abs(c[0] - e[0]) + abs(c[1] - e[1]) + abs(c[2] - e[2])
+agree = max(([e for e in corners if d(c, e) <= a.tol] for c in corners), key=len)
+bg = tuple(sum(c[i] for c in agree) // len(agree) for i in range(3))
 near = lambda c: abs(c[0] - bg[0]) + abs(c[1] - bg[1]) + abs(c[2] - bg[2]) <= a.tol
 seen = bytearray(w * h)
 q = deque()

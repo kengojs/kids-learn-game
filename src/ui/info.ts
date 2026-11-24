@@ -8,7 +8,6 @@ import type { SaveData, EquipInstance } from '../core/progress/save';
 import { heroStats, equipStats, enhanceMul, fmt, attr, setOf, setProgress, wornBases } from '../core/stats/stats';
 import { expectedDamage, type Combatant } from '../core/battle/battle';
 import { skillPowerMul } from '../core/progress/shop';
-import { gateText } from '../core/learn/engine';
 import { dialog } from '../scenes/common';
 
 const EL = (id: string) => G().common.elements.find(e => e.id === id);
@@ -48,6 +47,9 @@ export function skillLines(s: SkillDef, level: number, from: Combatant & { maxHp
     if (f.kind === 'atkDown') lines.push(`${chance}降低敌人攻击 ${pct(f.value)}，${f.turns ?? 2} 回合`);
     if (f.kind === 'defUp') lines.push(`防御提高 ${pct(f.value)}，${f.turns ?? 1} 回合`);
     if (f.kind === 'mp') lines.push(`回复 ${f.value} 魔力`);
+    if (f.kind === 'combo') lines.push(`连击：多砍一刀的几率 +${pct(f.value)}`);
+    if (f.kind === 'multi') lines.push(`多段：分 ${f.value} 下打，每下都能暴击（总伤害不变）`);
+    if (f.kind === 'crit') lines.push(`暴击率 +${pct(f.value)}`);
   }
   if (s.desc) lines.push(s.desc);
   return lines;
@@ -73,7 +75,7 @@ export function itemText(save: SaveData, it: ItemDef, count?: number) {
   if (it.kind === 'potion') lines.push(v.cure || v.revive ? '只能在战斗里用，要先答对一道题；可以给自己或宠物用' : '战斗里喝要先答对一道题（答错药水留在包里）；可以给自己或宠物用');
   if (typeof v.protectTo === 'number') lines.push(v.protectTo >= 9999 ? '强化任何等级失败时，装备都不会碎' : `强化到 +${v.protectTo} 以内失败时，装备不会碎`);
   if (typeof v.skill === 'string') { const s = G().common.skills[v.skill]; if (s) lines.push(`学会技能「${s.emoji}${s.name}」：`, heroSkillText(save, s, 1)); }
-  if (typeof v.pet === 'string') { const p = G().common.pets[v.pet]; if (p) lines.push(`孵出宠物「${p.emoji}${p.name}」${p.require ? '：' + gateText(p.require) : ''}`); }
+  if (it.kind === 'egg') lines.push('🥚 里面是谁？孵出来才知道！'); // a mystery egg never names its pet (GDD §8)
   if (!lines.some(l => l.includes(it.desc))) lines.push(it.desc);
   const price = [it.price ? `🪙${it.price}` : '', it.points ? `📖${it.points}` : ''].filter(Boolean).join(' 或 ');
   if (price) lines.push(`商店价格：${price}`);
@@ -129,6 +131,10 @@ export function skillSummary(save: SaveData, s: SkillDef) {
     if (f.kind === 'stun') bits.push(`${f.chance !== undefined && f.chance < 1 ? Math.round(f.chance * 100) + '% ' : ''}晕 ${f.turns ?? 1} 回合`);
     if (f.kind === 'burn') bits.push(`点燃 ${f.turns ?? 2} 回合`);
     if (f.kind === 'pierce') bits.push(`无视 ${pct(f.value)} 防御`);
+    if (f.kind === 'atkDown') bits.push(`${f.chance !== undefined && f.chance < 1 ? Math.round(f.chance * 100) + '% ' : ''}降攻`);
+    if (f.kind === 'combo') bits.push(`连击 +${pct(f.value)}`);
+    if (f.kind === 'multi') bits.push(`${f.value} 段`);
+    if (f.kind === 'crit') bits.push(`暴击 +${pct(f.value)}`);
   }
   return bits.length ? bits.join(' · ') : s.desc;
 }

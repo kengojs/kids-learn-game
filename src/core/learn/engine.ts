@@ -253,6 +253,17 @@ export function masteredCount(save: SaveData, gate: { kind?: Kind; tag?: string;
   }
   return n;
 }
+/** words learnt in this game: through the learning ladder (or further), never the ones only checked or assumed as
+   already known from the placement. Skill gates count this number only, never particular words (GDD §5), so a child
+   who starts at a higher band is not held back or pushed ahead by which words that band already covers. */
+export function learntWords(save: SaveData) {
+  let n = 0;
+  for (const [id, st] of Object.entries(save.knowledge)) {
+    if (st.assumed || !(st.ladderDone || st.review || st.mastered)) continue;
+    if (knowledgeItem(id)?.kind === 'word') n++;
+  }
+  return n;
+}
 export function rankIndex(save: SaveData) {
   const w = masteredCount(save, { kind: 'word' }, true), s = masteredCount(save, { kind: 'sentence' }, true), g = masteredCount(save, { kind: 'grammar' }, true);
   let r = 0;

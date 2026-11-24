@@ -5,7 +5,7 @@
    itself and the answer glows. Clues found go into the clue bag. At the end: the reward, then the story. */
 import Phaser from 'phaser';
 import { C, W, H, Button, Card, art, text, cardShape, darker, groundShadow } from '../ui/kit';
-import { enter, go, toast, gainsText, backButton } from './common';
+import { enter, go, toast, gainsText, backButton, paintedBackdrop } from './common';
 import { splitLine } from './Story';
 import { scenery } from '../ui/scenery';
 import { burst, floatText } from '../ui/fx';
@@ -44,6 +44,7 @@ export class ExploreScene extends Phaser.Scene {
   private lineIdx = 0;
   private busy = false;
   private hit!: Phaser.GameObjects.Rectangle;
+  private exploreId = '';
   private replay = false; // opened from the story review: ends back in the village, not in the chapter's story
 
   create(d: { id: string; replay?: boolean }) {
@@ -52,6 +53,7 @@ export class ExploreScene extends Phaser.Scene {
     const def = region(this.regionId).explores?.[d.id];
     if (!def) { enter(this); go(this, 'Hub'); return; }
     this.def = def;
+    this.exploreId = d.id;
     this.run = new ExploreRun(def);
     this.views.clear(); this.phase = 'intro'; this.lineIdx = 0; this.busy = false; this.bubble = undefined;
     enter(this, { backdrop: false });
@@ -78,6 +80,7 @@ export class ExploreScene extends Phaser.Scene {
 
   /* ---------- the place ---------- */
   private drawPlace() {
+    if (paintedBackdrop(this, `ex_${this.regionId}_${this.exploreId}`, -10)) return; // the painted place (hdart.ts)
     const tiled = !PIXEL ? '' : this.def.look === 'indoor' ? tileRoomTexture(this) : tileFieldTexture(this, this.def.look === 'forest' ? 'forest' : 'meadow', 'explore');
     if (tiled) { this.add.image(0, 0, tiled).setOrigin(0, 0).setScale(TILE_K).setDepth(-10); return; }
     if (this.def.look !== 'indoor') { const [t, b] = LOOK_BG[this.def.look]; scenery(this, t, b, this.def.look, true); return; }

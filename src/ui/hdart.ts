@@ -1,0 +1,83 @@
+/* The high-detail UI art made with an image model (tools/art-gen/gen_hd.py, export_hd.py; list in art-hd.ts):
+   96 x 96 icons that replace emoji pictures, nine-slice frames for panels, cards and buttons, and painted
+   backgrounds. Loaded once in Boot (pixel look only); every helper returns null / '' when its picture is missing, so
+   the code-drawn look stays as the fallback. */
+import Phaser from 'phaser';
+import { ICONS_HD, FRAMES_HD, BGS_HD } from './art-hd';
+
+/** how many canvas pixels one game pixel gets (main.ts renders the 1280 x 800 game at this many times its size on
+   sharp screens, so pictures with more pixels than their game size show them) */
+export const RES = (() => {
+  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('res') : null;
+  if (q === '1' || q === '2') return Number(q);
+  if (typeof window === 'undefined') return 1;
+  const fit = Math.min(window.innerWidth / 1280, window.innerHeight / 800);
+  return (window.devicePixelRatio || 1) * fit > 1.1 ? 2 : 1;
+})();
+
+const plain = (e: string) => e.replace(/️/g, '');
+const iconImages = new Map<string, HTMLImageElement>();
+let ready = false;
+
+/** queue every icon, frame and background on the loader and wait for them (a missing file is skipped) */
+export function loadHdArt(scene: Phaser.Scene): Promise<void> {
+  if (ready) return Promise.resolve();
+  for (const n of new Set(Object.values(ICONS_HD))) scene.load.image('hdi:' + n, 'assets/hd/icon/' + n + '.png');
+  for (const n of Object.keys(FRAMES_HD)) scene.load.image('hdf:' + n, 'assets/hd/frame/' + n + '.png');
+  for (const n of Object.keys(BGS_HD)) scene.load.image('hdb:' + n, 'assets/hd/bg/' + n + '.png');
+  return new Promise<void>(res => {
+    scene.load.once('complete', () => {
+      ready = true;
+      for (const n of new Set(Object.values(ICONS_HD))) {
+        const k = 'hdi:' + n;
+        if (scene.textures.exists(k)) iconImages.set(n, scene.textures.get(k).getSourceImage() as HTMLImageElement);
+      }
+      for (const n of [...Object.keys(FRAMES_HD).map(n => 'hdf:' + n), ...Object.keys(BGS_HD).map(n => 'hdb:' + n)])
+        if (scene.textures.exists(n)) scene.textures.get(n).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      res();
+    });
+    scene.load.start();
+  });
+}
+
+/** emoji → the texture key of its high-detail icon, for every loaded icon (both with and without U+FE0F) */
+export function hdIconKeys(scene: Phaser.Scene): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [e, n] of Object.entries(ICONS_HD)) if (scene.textures.exists('hdi:' + n)) { out[e] = 'hdi:' + n; out[e + '️'] = 'hdi:' + n; }
+  return out;
+}
+
+/** the icon picture for an emoji written inside text, or null */
+export function hdIconImage(emoji: string): HTMLImageElement | null {
+  const n = ICONS_HD[plain(emoji)];
+  return (n && iconImages.get(n)) || null;
+}
+
+/** the key of a painted background ('' when it is not loaded); show it with setScale(bgScale(name)) */
+export function hdBg(scene: Phaser.Scene, name: string): string {
+  return ready && scene.textures.exists('hdb:' + name) ? 'hdb:' + name : '';
+}
+/** the scale that makes a background cover the 1280 x 800 screen */
+export const bgScale = (name: string) => { const s = BGS_HD[name]; return s ? Math.max(1280 / s[0], 800 / s[1]) : 1; };
+
+/** A frame as a nine-slice w × h game pixels, centred on (0, 0); `border` is about how thick its rim is drawn (game
+   px). The scale is a whole number of canvas pixels per texture pixel, so the frame's pixels stay square and sharp.
+   null when the frame is not loaded. */
+export function hdFrame(scene: Phaser.Scene, name: string, w: number, h: number, border: number): Phaser.GameObjects.NineSlice | null {
+  const f = FRAMES_HD[name];
+  if (!f || !ready || !scene.textures.exists('hdf:' + name)) return null;
+  const [, , l, r, t, b] = f, rim = Math.max(l, r, t, b);
+  let s = Math.max(1, Math.round((border * RES) / rim)) / RES;
+  while (s > 1 / RES && ((l + r) * s > w * 0.9 || (t + b) * s > h * 0.9)) s -= 1 / RES; // thin boxes get a thinner rim
+  return scene.add.nineslice(0, 0, 'hdf:' + name, undefined, w / s, h / s, l, r, t, b).setScale(s);
+}
+
+/** a painted background cut to a w × h window (centred, covering it), for small stages such as the hero portrait;
+   null when it is not loaded */
+export function hdBgBox(scene: Phaser.Scene, name: string, w: number, h: number): Phaser.GameObjects.Image | null {
+  const key = hdBg(scene, name);
+  if (!key) return null;
+  const src = scene.textures.get(key).getSourceImage(), k = Math.max(w / src.width, h / src.height);
+  const cw = w / k, ch = h / k;
+  return scene.add.image(0, 0, key).setCrop((src.width - cw) / 2, (src.height - ch) / 2, cw, ch).setScale(k);
+}

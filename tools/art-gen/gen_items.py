@@ -58,6 +58,16 @@ ITEMS = {
     'bunny_charm': 'a cute charm on a string: a round white bunny face with pink ears.',
     'fox_ring': 'a gold ring with a small orange gem glowing with a tiny fox-fire flame.',
     'red_basket': 'a legendary wicker basket with a red-and-white checked cloth on top, a little cake peeking out, a soft golden glow.',
+    # 杰克与魔豆 (jack_beanstalk)
+    'leaf_cap': 'a soft cap made of one big green bean leaf with a curly vine tendril on top.',
+    'bean_staff': 'a magic staff of twisted green beanstalk with leaves along it and a glowing green magic bean at the top.',
+    'vine_vest': 'a vest woven from green vines and leaves with small bean-pod buttons, laid out flat.',
+    'pod_bow': 'a bow shaped like a long green bean pod with a bowstring, with one arrow beside it.',
+    'cloud_boots': 'a pair of fluffy white boots made of cloud with light blue soles and tiny wing tufts.',
+    'jack_axe': "a small woodcutter's axe with a steel head and a wooden handle wrapped in green cloth.",
+    'cloud_dagger': 'a slim dagger with a pale sky-blue blade and a fluffy white cloud-shaped guard.',
+    'spoon_hammer': "a giant's huge wooden spoon used as a hammer, with a big round bowl and a long handle, iron band on the handle.",
+    'harp_pendant': 'a legendary pendant on a gold chain: a tiny golden harp with sparkling strings and a small light-yellow gem, a soft golden glow.',
     'mist_lantern': 'a legendary small hanging lantern of dark wood and brass with pale blue mist swirling and glowing inside.',
 }
 

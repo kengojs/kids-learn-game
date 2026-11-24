@@ -3,7 +3,7 @@
    (# clear) or gate the chapter on a battle (# battle: id). Chapter progress lives in the save. */
 import { Story } from 'inkjs';
 import { G, region } from '../core/data/content';
-import type { ChapterDef } from '../core/data/types';
+import type { ChapterDef, RegionDef, BattleDef } from '../core/data/types';
 import { regionState, heroAvatar, type SaveData } from '../core/progress/save';
 import { grant, givePet, type Gains } from '../core/progress/adventure';
 import type { Rng } from '../core/rng';
@@ -151,6 +151,25 @@ export function finishReading(regionId: string) {
   if (rs.chapter >= region(regionId).chapters.length) rs.cleared = true; // safety net next to the # clear tag
 }
 /** a won battle: moves the chapter on if it was this chapter's gate */
+/** The chapter a field battle opens with: the first chapter whose recommended level reaches the field's (the last
+   chapter for a field above them all). GDD §10.1: fields open with the story, not just by level. */
+export function fieldUnlockChapter(r: Pick<RegionDef, 'chapters'>, b: Pick<BattleDef, 'recLevel'>): ChapterDef | null {
+  return r.chapters.find(c => c.recLevel >= b.recLevel) ?? r.chapters[r.chapters.length - 1] ?? null;
+}
+/** true when the field can be fought: the region is cleared, or its chapter is passed or its story has been read */
+export function fieldOpen(regionId: string, battleId: string): boolean {
+  const r = region(regionId), b = r.battles[battleId], rs = regionState(regionId);
+  if (!b || rs.cleared) return !!b;
+  const c = fieldUnlockChapter(r, b);
+  if (!c) return true;
+  return r.chapters.indexOf(c) < rs.chapter || !!rs.flags['read:' + c.knot];
+}
+/** the boss battle the village offers again and again (GDD §10.1): the region's final battle, once it has been won
+   (or the tale is cleared); null before that */
+export function bossRematch(regionId: string): BattleDef | null {
+  const r = region(regionId), b = r.battles[r.finalBattle], rs = regionState(regionId);
+  return b && (rs.wins[b.id] || rs.cleared) ? b : null;
+}
 export function storyBattleWon(regionId: string, battleId: string) {
   const r = region(regionId), rs = regionState(regionId), c = currentChapter(regionId);
   let advanced = false;
@@ -166,6 +185,17 @@ export function grantStoryPet(save: SaveData, regionId: string) {
   const r = region(regionId);
   if (!r.storyPet || !regionState(regionId).cleared) return null;
   return givePet(save, r.storyPet, save.adventure.level - 1);
+}
+/** who stands on the stage of a region's clear animation (GDD §10.7): the hero, the region's companion NPCs, then its
+   story pet. Example: clearCast('xinxin_meadow', save) → hero, lulu, pipi, red_hood */
+export function clearCast(regionId: string, save: SaveData): { id: string; emoji: string; name: string }[] {
+  const r = region(regionId);
+  const a = G().common.avatars.find(x => x.id === heroAvatar(save));
+  const cast = [{ id: heroAvatar(save), emoji: a?.emoji ?? '🧒', name: save.profile?.heroName ?? '勇者' }];
+  for (const n of Object.values(r.npcs)) if (n.companion) cast.push({ id: n.id, emoji: n.emoji, name: n.name });
+  const p = r.storyPet ? G().common.pets[r.storyPet] : undefined;
+  if (p) cast.push({ id: r.storyPet, emoji: p.emoji, name: p.name });
+  return cast;
 }
 /** the region whose tale gives this pet, if it is a story pet */
 export const storyPetRegion = (petId: string) => G().regions.find(r => r.storyPet === petId) ?? null;

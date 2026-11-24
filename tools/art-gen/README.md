@@ -36,6 +36,7 @@ python sheet.py                 # 全部结果拼成 out/_sheet.png
 - Codex 有时不能自己把图复制出来，`gen.py` 会从 `~/.codex/generated_images/<会话 id>/` 里取。日志在 `logs/<id>.txt`。
 - 统一像素格：`pixelize.py … --grid 6 --up 2`（所有角色都按 6 px 一格缩回、再放大 2 倍），保证每张图的像素一样大。
 - 47 张一共约 10 分钟（4 个同时跑）。
+- 进化形态（2026-11-19）：`EVOS` 里每个形态写「前一个形态的图 id + 描述」，出图时多带一张参考图（前一个形态的 `out/<id>_raw.png`），让新形态一看就是同一只长大了；大小按初始形态每阶 +10%（最多 150%）。前一个形态还没画时这一张先跳过（`WAIT`），所以先跑全部二阶再跑三阶。
 
 ## 4. 放进游戏
 
@@ -67,3 +68,16 @@ python export.py                # 导出成 public/assets/chars/<id>@walk1.png /
 - 参考图是每个村民自己的原图，只让腿和手臂换成迈步的样子，脸、衣服、拿的东西、大小和站位都不变。
 - `export.py` 把每张迈步图左右挪动，让头（身体最上面 35%）和站立图对齐，走路时头不晃。
 - 游戏里走路动画按「walk1 → 站 → walk2 → 站」播放；新村民在 `gen_walk.py` 的 `NPCS` 加上它的图 id。
+
+## 7. 高清界面美术：图标、边框、背景（2026-11-19）
+
+```bash
+python gen_hd.py --jobs 5       # 全部（已有的跳过）；也可以写种类 icon / equip / frame / bg，或单个 id 如 icon:coin、bg:world
+python export_hd.py             # 导出到 public/assets/hd/ 和 public/assets/equip/，并生成 src/ui/art-hd.ts
+```
+
+- 图标 `ICONS`（emoji → 文件名 + 描述）和装备（`gen_items.ITEMS` 的描述）：约 96×96 的细像素，参考图是确认过的 `out/hd/icon/coin_raw.png`（第一张，自己不带参考图）。导出 96×96、48 色、居中。
+- 边框 `FRAMES`：一张空的九宫格边框；`export_hd.py` 抠掉绿底、裁到边框，从中心颜色往外量出四边的边框宽度，写进 `art-hd.ts`。
+- 背景 `BGS`：3:2 的大图，裁成 16:10，缩回模型自己的像素格（约 640×400）；游戏里放大 2 倍。图里不画人物。
+- 新增图标：在 `ICONS` 加一行 emoji，`python gen_hd.py icon:<名字>`，再 `python export_hd.py`。新区域：在 `BGS` 加 `<区域 id>_scenery` / `_battle` / `_village`。
+- `export.py` 遇到已有高清原图的装备会跳过，不会把 96×96 图标覆盖回 48×48。

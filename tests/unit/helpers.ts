@@ -10,7 +10,7 @@ export function loadTestContent() {
 }
 export function freshSave(): SaveData {
   const s = newSave(0);
-  s.profile = { heroName: '测试', avatar: 'avatar_01', createdAt: 0 };
+  s.profile = { heroName: '测试', avatar: 'avatar_01', createdAt: 0, playerId: 'p_test' };
   setSave(s);
   return s;
 }

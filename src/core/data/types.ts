@@ -15,13 +15,27 @@ export const WEAPON_TYPES: WeaponType[] = ['staff', 'sword', 'blade', 'hammer', 
 export interface AttributeDef { id: string; name: string; kind: 'flat' | 'percent'; min: number; max: number; cap: number; group: string; score: number; card: string }
 export interface ElementDef { id: Element; name: string; emoji: string; beats: Element[] }
 export interface RankDef { id: string; name: string; words: number; sentences: number; grammar: number; reward: string }
-export interface SkillEffect { kind: 'shield' | 'stun' | 'pierce' | 'heal' | 'defUp' | 'atkDown' | 'burn' | 'mp'; value: number; turns?: number; chance?: number }
+/** what a skill does besides its damage. combo: extra chance of a second hit; multi: the damage split into `value`
+   hits (each can crit); crit: extra crit chance for this skill; atkDown: lowers the target's attack for `turns` */
+export interface SkillEffect { kind: 'shield' | 'stun' | 'pierce' | 'heal' | 'defUp' | 'atkDown' | 'burn' | 'mp' | 'combo' | 'multi' | 'crit'; value: number; turns?: number; chance?: number }
+/** the hero's class (GDD §5 职业), chosen at cfg.classLevel; '' = not chosen yet */
+export type HeroClass = '' | 'warrior' | 'mage';
+/** a school of class skills: four tiers (1 单体小, 2 全体小, 3 单体高, 4 全体高) */
+export interface SkillSchool { id: string; cls: 'warrior' | 'mage'; name: string; emoji: string; weapon: WeaponType; element: Element; trait: string }
 export interface SkillDef {
   /** weapon type the hero must hold to use it ('' = any weapon; magic skills) */
   weapon: WeaponType | '';
   id: string; name: string; emoji: string; element: Element; target: 'single' | 'all' | 'self' | 'ally';
   power: number; mpCost: number; cooldown: number; effects: SkillEffect[];
   unlockRank: string; unlockLevel: number; desc: string; pointsPerLevel: number; fx: string;
+  /** study points to learn it at 书爷爷 (shop entry `skill:<id>`); 0 = not taught in a shop */
+  learnPoints: number;
+  /** '' = 通用 (everyone), warrior / mage = that class's school skill, pet = a pet's skill (never taught to the hero) */
+  cls: '' | 'warrior' | 'mage' | 'pet';
+  /** the school (class skills) or element (pet tier skills); tier 1–4 inside it (0 = 通用) */
+  school: string; tier: number;
+  /** words learnt in the game (never placement-assumed ones, never particular words) needed to learn it */
+  words: number;
 }
 export interface ItemDef { id: string; name: string; emoji: string; kind: 'potion' | 'refill' | 'material' | 'gem' | 'key' | 'egg' | 'book' | 'memento' | 'seed'; price: number; points: number; value: Record<string, unknown>; desc: string;
   /** for the bag's order and colour bar (items table `quality`, default white) */
@@ -40,6 +54,8 @@ export interface PetDef {
   id: string; name: string; emoji: string; element: Element; stats: Stats; growth: Stats; passive: Stats;
   /** require: the knowledge an egg needs to hatch (evolution steps are in petEvolutions) */
   skill: string; require: KnowledgeGate | null; desc: string;
+  /** art: whose picture this form borrows until it has its own (an evolved monster form), '' = its own */
+  art?: string;
 }
 /** one evolution step (GDD §8.1): rows with the same `from` are branches; `line` names the branch */
 export interface PetEvolution { id: string; from: string; to: string; level: number; rebirth: number; items: Record<string, number>; gold: number; points: number; line: string; desc: string }
@@ -54,6 +70,14 @@ export interface Config {
   stageUp: number; dailyCap: number; decay: number[]; fallback: number; masteryDays: number; requireStage: number;
   points: { new: number; learning: number; review: number; nodeBase: number; mastered: number; rankUp: number };
   loadoutMax: number; forgeUnlockLevel: number; trialDays: number;
+  /** selling bag items (GDD §7.4): share of the gold price; the price of items with no gold price, by quality; kinds that never sell */
+  itemSellRate: number; itemSellByQuality: Record<string, number>; noSellKinds: string[];
+  /** salvage gives quality.shards + floor(level / salvageLevelStep); synthesis needs synthShards + floor(average level / synthLevelStep) */
+  salvageLevelStep: number; synthLevelStep: number;
+  /** quality weights of a plain piece a boss drops (better than dropQuality) */
+  bossDropQuality: Partial<Record<Quality, number>>;
+  /** a pet point's gain per stat is pointStats × the pet's own starting-stat shape, kept inside [min, max] */
+  petPointMul: [number, number];
   expBase: number; expPow: number; rebirthExpMul: number; baseCap: number; rebirthCapAdd: number; rebirthsBeforeAwaken: number; awakenCapAdd: number;
   rebirthBonus: Stats; rebirthRes: number;
   /** random ranges: equipment base stats, and the starting stats / growth of pets that are not story pets */
@@ -69,10 +93,24 @@ export interface Config {
   affixQualityStep: number;
   /** salvage gives the quality's shards + floor(enhance / shardPerEnhance) */
   shardPerEnhance: number;
+  /** shards of the three pieces' colour one synthesis costs (GDD §7.4) */
+  synthShards: number;
   /** quality weights of a dropped white-table piece */
   dropQuality: Partial<Record<Quality, number>>;
   /** pet exp to the next level = petExpBase · level^petExpPow; a pet can be petLevelLead levels above the hero; an egg hatches at hero level × eggLevelRatio */
   petExpBase: number; petExpPow: number; petLevelLead: number; eggLevelRatio: number;
+  /** eggs: chance per monster beaten (bosses eggDropRateBoss); hatching asks hatchQuestions questions, all must be right */
+  eggDropRate: number; eggDropRateBoss: number; hatchQuestions: number;
+  /** level at which the hero picks a class; study points to change it later */
+  classLevel: number; classChangePoints: number;
+  classes: { id: 'warrior' | 'mage'; name: string; emoji: string; desc: string }[];
+  skillSchools: SkillSchool[];
+  /** every levelEggEvery hero levels: an elite egg of the map ahead (adventure.levelEggFor) */
+  levelEggEvery: number;
+  /** how many pets can be kept (the same species more than once is fine); a pet's own name: at most petNameMax characters */
+  petMax: number; petNameMax: number;
+  /** hero names (GDD §5.0): length in characters; gold for a new name / a new look after creation */
+  nameMin: number; nameMax: number; renameGold: number; avatarChangeGold: number;
   /** attribute points per level (hero, each pet), what one point adds, the share kept at rebirth */
   pointsPerLevel: number; petPointsPerLevel: number; pointStats: Stats; rebirthPointKeep: number;
   /** a point reset costs gold and study points × the character's level, plus these items */
@@ -89,7 +127,8 @@ export interface Config {
   /** how many "probably known" items (below the start band) are checked a day */
   checkPerDay: number;
   blessLevel: number; petMpBase: number; petMpPerLevel: number; faintHp: number;
-  expDecay: number; expFloor: number; petExpRate: number;
+  /** exp: no cut while the receiver is at most expGrace levels above the source, then ×expDecay per level, floor expFloor */
+  expGrace: number; expDecay: number; expFloor: number; petExpRate: number;
   spdWobble: number; petAimChance: number; summonMax: number; counterPower: number; petAttackPower: number;
 }
 
@@ -112,6 +151,8 @@ export interface Common {
   petEvolutions: PetEvolution[];
   sets: Record<string, SetDef>;
   avatars: { id: string; emoji: string; name: string }[];
+  /** hero names: random names are adj + noun; banned = words a name may not contain; taken = names the mock backend treats as used */
+  names: { adj: string[]; noun: string[]; banned: string[]; taken: string[] };
   plans: { id: string; name: string; days: number; price: string }[];
 }
 
@@ -141,7 +182,9 @@ export type KnowledgeDef = WordDef | SentenceDef | GrammarDef;
 export interface Knowledge { bands: BandDef[]; words: WordDef[]; sentences: SentenceDef[]; grammar: GrammarDef[] }
 
 /* ---- regions ---- */
-export interface Intent { kind: 'attack' | 'charge' | 'defend' | 'status' | 'heal' | 'summon' | 'howl'; skill?: string; power: number; weight: number; value?: number; summon?: string; phase?: number }
+/** a monster's move. Boss moves (2026-11-19): `sweep` hits everyone on our side at `power`; `drain` hits one and heals
+   the boss by `value` × the damage; `summon` calls `summon` (bosses also call one helper the moment phase 2 starts) */
+export interface Intent { kind: 'attack' | 'charge' | 'defend' | 'status' | 'heal' | 'summon' | 'howl' | 'sweep' | 'drain'; skill?: string; power: number; weight: number; value?: number; summon?: string; phase?: number }
 export interface MonsterDef {
   id: string; name: string; emoji: string; element: Element; level: number;
   stats: Stats; res: Stats; intents: Intent[]; drops: { item: string; rate: number; min?: number; max?: number }[];
@@ -177,12 +220,16 @@ export interface RegionDef {
   themeTags: string[]; bg: [number, number]; finalBattle: string;
   /** the fairy tale's own pet, given once the region's story is finished ('' = none) */
   storyPet: string;
+  /** no longer used: every monster drops its own egg (GDD §8); kept empty */
+  eggs: string[];
   chapters: ChapterDef[]; monsters: Record<string, MonsterDef>; battles: Record<string, BattleDef>;
   npcs: Record<string, NpcDef>; quests: Record<string, QuestDef>; commissions: { id: string; target: string; min: number; max: number; reward: Reward }[];
   equipment: Record<string, EquipDef>; items: Record<string, ItemDef>;
   ink: unknown; voices: Record<string, string>;
   /** the story's VARs (except hero): remembered between chapters, so a choice can change later chapters */
   inkVars: string[];
+  /** bond scenes (GDD §10.8): Ink knots named bond_<npc>_<bond level>, played once each when that bond level is reached */
+  bondScenes?: { knot: string; npc: string; level: number }[];
   explores: Record<string, ExploreDef>;
 }
 export interface Manifest { version: string; regions: { id: string; version: string; url: string; size: number }[]; knowledgeVersion: string }

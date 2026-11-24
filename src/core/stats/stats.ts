@@ -4,8 +4,9 @@
    Pet: base + growth × (level − 1) + its own passive (反击 / 连击 / 吸血 …); the pet fights beside the hero. */
 import { G, cfg } from '../data/content';
 import type { Element, EquipSlot, Stats, WeaponType } from '../data/types';
-import { pointBonus } from '../progress/points';
+import { pointBonus, petPointBonus } from '../progress/points';
 import type { EquipInstance, PetInstance, SaveData } from '../progress/save';
+import { aptStat, growthRate } from '../progress/pets';
 
 export const ELEMENTS: Element[] = ['fire', 'water', 'thunder', 'wind', 'earth', 'light', 'dark'];
 export const attr = (id: string) => G().common.attributes.find(a => a.id === id);
@@ -57,10 +58,10 @@ export const baseSlot = (s: EquipSlot) => (s === 'acc1' || s === 'acc2' ? 'acc' 
 /** one pet's battle stats */
 export function petInstStats(p: PetInstance) {
   const def = G().common.pets[p.base];
-  const st = p.apt?.stats, gr = p.apt?.growth, s: Stats = {};
-  for (const [k, v] of Object.entries(def.stats)) s[k] = v * (st?.[k] ?? 1);
-  for (const [k, v] of Object.entries(def.growth)) s[k] = (s[k] ?? 0) + v * (gr?.[k] ?? 1) * (p.level - 1);
-  add(s, pointBonus(p.alloc));
+  const rate = growthRate(p), s: Stats = {};
+  for (const [k, v] of Object.entries(def.stats)) s[k] = v * aptStat(p, k);
+  for (const [k, v] of Object.entries(def.growth)) s[k] = (s[k] ?? 0) + v * rate * (p.level - 1);
+  add(s, petPointBonus(p));
   add(s, def.passive);
   s.hp = Math.round(s.hp ?? 1); s.atk = Math.round(s.atk ?? 1); s.def = Math.round(s.def ?? 0); s.spd = Math.round(s.spd ?? 1);
   return { def, inst: p, stats: clampStats(s) };

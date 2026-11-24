@@ -9,6 +9,7 @@ import ExcelJS from 'exceljs';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { Compiler } from 'inkjs/compiler/Compiler';
 import { Story } from 'inkjs';
+import { parseDirection, namesIn } from '../../src/story/stage.ts'; // cutscene stage directions (GDD §10.8)
 
 const errors = [];
 const fail = m => errors.push(m);
@@ -89,7 +90,7 @@ const common = {
   reviewSchedule: {},
   levelStats: Object.fromEntries(cb.level_stats.map(r => [r.stat, { base: r.base, perLevel: r.perLevel }])),
   levelRewards: cb.level_rewards.map(r => ({ level: Number(r.level), skill: r.skill ?? '', slots: Number(r.slots || 0), items: r.items ?? {}, gold: Number(r.gold || 0) })),
-  skills: byId(cb.skills.map(s => ({ ...s, effects: s.effects ?? [], weapon: s.weapon ?? '' })), 'skills'),
+  skills: byId(cb.skills.map(s => ({ ...s, effects: s.effects ?? [], weapon: s.weapon ?? '', learnPoints: s.learnPoints ?? 0 })), 'skills'),
   items: byId(cb.items.map(i => ({ ...i, value: i.value ?? {}, quality: i.quality || 'white' })), 'items'),
   equipment: byId(cb.equipment.map(e => equipRow(e, 1)), 'equipment'),
   qualities: cb.qualities.map(q => ({ ...q, color: hex(q.color) })),
@@ -103,8 +104,13 @@ const common = {
   // equipment sets: bonus {"pieces worn": stats} (GDD §7.1)
   sets: byId((cb.sets ?? []).map(s => ({ id: s.id, name: s.name, emoji: s.emoji ?? '', pieces: s.pieces ?? [], bonus: s.bonus ?? {}, desc: s.desc ?? '' })), 'sets'),
   avatars: cb.avatars,
+  // hero names (GDD §5.0): random-name parts, banned words, names the mock backend counts as taken
+  names: Object.fromEntries(['adj', 'noun', 'banned', 'taken'].map(k => [k, (cb.names ?? []).filter(r => r.kind === k).map(r => String(r.text))])),
   plans: cb.plans,
 };
+for (const k of ['adj', 'noun']) if (!common.names[k].length) fail(`names: no ${k} rows (random names need both)`);
+for (const k of ['nameMin', 'nameMax', 'renameGold', 'avatarChangeGold']) if (typeof config[k] !== 'number') fail(`config: ${k} missing`);
+for (const a of common.names.adj) for (const n of common.names.noun) if ([...a + n].length > config.nameMax) fail(`names: random name ${a + n} is longer than nameMax`);
 for (const r of cb.review_schedule) (common.reviewSchedule[r.kind] ??= [])[r.node - 1] = r.gapDays;
 for (const r of cb.forge_rates) common.forgeRates[r.level] = r.rate;
 common.forgeRates[0] = 1;
@@ -224,6 +230,14 @@ for (const dir of readdirSync('assets/content-src/regions')) {
   Object.entries(meta.voice ?? {}).forEach(([k, v]) => { voices[k] = v; });
   Object.assign(speechVoices, voices);
   for (const raw of inkSrc.split(/\r?\n/)) {
+    // the English of a cutscene instruction (# tap / # drag / # timing) is read aloud too
+    for (const t of raw.matchAll(/#\s*(tap|drag|timing)\s*:?\s*([^\n#]*)/g)) {
+      let d = null;
+      try { d = parseDirection({ tag: t[1], arg: t[2].trim() }); } catch { /* reported by the tag checks below */ }
+      const en = d && 'prompt' in d && d.prompt.includes('｜') ? d.prompt.split('｜')[0].trim() : '';
+      if (en) storySpeech.push([en, voices.narrator ?? 'af_heart']);
+    }
+    if (raw.trim().startsWith('#')) continue;
     const line = raw.trim().replace(/^[-*]\s*\[?/, '').replace(/\]\s*$/, '');
     const m = line.match(/^(?:@(\w+)\s+)?(.+?)\s*｜/);
     if (!m || line.startsWith('//') || m[2].includes('{')) continue; // lines with the hero's name are spoken by the device voice
@@ -234,7 +248,7 @@ for (const dir of readdirSync('assets/content-src/regions')) {
   const region = {
     id: meta.id, name: meta.name, emoji: meta.emoji, order: meta.order, desc: meta.desc,
     recLevel: meta.recLevel, unlockAfter: meta.unlockAfter || '', themeTags: String(meta.themeTags ?? '').split('|').filter(Boolean),
-    bg: (meta.bg ?? ['0xbfe6ff', '0xcdeccf']).map(hex), finalBattle: meta.finalBattle, storyPet: meta.storyPet || '',
+    bg: (meta.bg ?? ['0xbfe6ff', '0xcdeccf']).map(hex), finalBattle: meta.finalBattle, storyPet: meta.storyPet || '', eggs: String(meta.eggs ?? '').split('|').filter(Boolean),
     chapters: rb.chapters.map(c => {
       const tags = tagsOf(c.knot);
       return { knot: c.knot, title: c.title, recLevel: c.recLevel, battle: tags.find(t => t.tag === 'battle')?.arg ?? '', explore: tags.find(t => t.tag === 'explore')?.arg ?? '', tags: tags.map(t => t.tag) };
@@ -249,6 +263,7 @@ for (const dir of readdirSync('assets/content-src/regions')) {
     items: byId((rb.items ?? []).map(i => ({ ...i, value: i.value ?? {}, quality: i.quality || 'white' })), `${dir} items`),
     ink, voices,
     inkVars: [...inkSrc.matchAll(/^VAR\s+(\w+)/gm)].map(m => m[1]).filter(v => v !== 'hero'),
+    bondScenes: Object.keys(knots).map(k => k.match(/^bond_(\w+)_(\d+)$/)).filter(Boolean).map(m => ({ knot: m[0], npc: m[1], level: Number(m[2]) })),
     explores: existsSync(`${base}/explore.json`) ? JSON.parse(readFileSync(`${base}/explore.json`, 'utf8')) : {},
   };
   for (const [id, e] of Object.entries(region.explores)) {
@@ -276,6 +291,7 @@ const checkReward = (r, where) => {
   (r?.skill ?? []).forEach(s => skillIds.has(s) || fail(`${where}: reward skill ${s} unknown`));
   if (r?.pet && !common.pets[r.pet]) fail(`${where}: reward pet ${r.pet} unknown`);
 };
+const setPieceIds = new Set(Object.values(common.sets ?? {}).flatMap(x => x.pieces));
 const shopRef = (s, where) => (s.startsWith('equip:') ? equipOk(s.slice(6)) : itemOk(s)) || fail(`${where}: ${s} unknown`);
 
 for (const s of Object.values(common.skills)) {
@@ -330,11 +346,14 @@ for (const { region: r, knots, tagsOf } of regions) {
   if (r.unlockAfter && !regionIds.has(r.unlockAfter)) fail(`${w}: unlockAfter ${r.unlockAfter} is not a region`);
   if (!r.battles[r.finalBattle]) fail(`${w}: finalBattle ${r.finalBattle} unknown`);
   if (r.storyPet && !common.pets[r.storyPet]) fail(`${w}: storyPet ${r.storyPet} is not a pet`);
+  // eggs a region's monsters drop: egg items only, so only this map's pets (GDD §8)
+  (r.eggs ?? []).forEach(e => common.items[e]?.kind === 'egg' || fail(`${w} eggs: ${e} is not an egg item`));
   for (const m of Object.values(r.monsters)) {
     if (!elIds.has(m.element)) fail(`${w} monster ${m.id}: unknown element`);
     checkStats(m.res, `${w} monster ${m.id} res`);
     if (!m.intents.length) fail(`${w} monster ${m.id}: needs at least one intent`);
     m.intents.forEach(i => { if (i.kind === 'summon' && !allMonsters[i.summon]) fail(`${w} monster ${m.id}: summons unknown ${i.summon}`); });
+    m.intents.forEach(i => ['attack', 'charge', 'defend', 'status', 'heal', 'summon', 'howl', 'sweep', 'drain'].includes(i.kind) || fail(`${w} monster ${m.id}: unknown move ${i.kind}`));
     m.drops.forEach(d => d.item === 'gold' || shopRef(d.item, `${w} monster ${m.id} drop`));
   }
   for (const b of Object.values(r.battles)) {
@@ -351,7 +370,11 @@ for (const { region: r, knots, tagsOf } of regions) {
   }
   for (const n of Object.values(r.npcs)) {
     if (n.knot && !knots[n.knot]) fail(`${w} npc ${n.id}: knot ${n.knot} not in story.ink`);
-    n.shop.forEach(s => shopRef(s, `${w} npc ${n.id} shop`));
+    // a shop can also teach a skill (skill:<id>, priced by skills.learnPoints); set gear is never sold (GDD §7.4)
+    n.shop.forEach(s => s.startsWith('skill:')
+      ? (common.skills[s.slice(6)]?.learnPoints > 0 || fail(`${w} npc ${n.id} shop: ${s} unknown or has no learnPoints`))
+      : shopRef(s, `${w} npc ${n.id} shop`));
+    n.shop.forEach(s => s.startsWith('equip:') && setPieceIds.has(s.slice(6)) && fail(`${w} npc ${n.id} shop: ${s} is set gear (drops only)`));
   }
   for (const q of Object.values(r.quests)) {
     if (!r.npcs[q.giver]) fail(`${w} quest ${q.id}: giver ${q.giver} unknown`);
@@ -388,6 +411,29 @@ for (const { region: r, knots, tagsOf } of regions) {
     if (tag === 'pet' && !common.pets[a]) fail(`${w} ink ${k}: # pet ${a} unknown`);
     if (tag === 'give' && !itemOk(a)) fail(`${w} ink ${k}: # give ${a} unknown`);
     if (tag === 'equip' && !equipOk(a)) fail(`${w} ink ${k}: # equip ${a} unknown`);
+  }
+  // cutscene stage directions (GDD §10.8): well formed, known characters, a stage picture, things to tap that exist
+  for (const k of Object.keys(knots)) {
+    const props = new Set(tagsOf(k).filter(t => t.tag === 'prop').map(t => t.arg.split(/\s+/)[0]));
+    const isWho = x => x === 'hero' || !!r.npcs[x] || !!r.monsters[x]; // monsters can act on a stage too
+    for (const t of tagsOf(k)) {
+      let d;
+      try { d = parseDirection(t); } catch (e) { fail(`${w} ink ${k}: ${e.message}`); continue; }
+      if (!d) continue;
+      const n = namesIn(d);
+      for (const x of n.who) if (!isWho(x)) fail(`${w} ink ${k}: # ${t.tag} ${x} is not an npc (or hero)`);
+      for (const x of n.props) if (!props.has(x)) fail(`${w} ink ${k}: # ${t.tag} prop ${x} is never put down with # prop`);
+      if (d.op === 'tap' && !isWho(d.target) && !props.has(d.target)) fail(`${w} ink ${k}: # tap ${d.target} is neither a character nor a prop`);
+      if (d.op === 'drag' && !isWho(d.target)) fail(`${w} ink ${k}: # drag target ${d.target} is not a character`);
+      if (d.op === 'stage' && !existsSync(`public/assets/hd/bg/stage_${r.id}_${d.name}.png`)) fail(`${w} ink ${k}: # stage ${d.name} has no picture public/assets/hd/bg/stage_${r.id}_${d.name}.png`);
+    }
+  }
+  // every chapter is a cutscene (GDD §10.2, from 2026-11-24): it opens a # stage and the child does something in it
+  for (const c of r.chapters) {
+    if (!knots[c.knot]) continue;
+    const ts = tagsOf(c.knot);
+    if (!ts.some(t => t.tag === 'stage')) fail(`${w} ink ${c.knot}: a chapter needs a cutscene: add a # stage (GDD §10.8)`);
+    if (!ts.some(t => ['tap', 'drag', 'timing', 'speak'].includes(t.tag))) fail(`${w} ink ${c.knot}: a chapter needs at least one # tap / # drag / # timing or a hero # speak line`);
   }
   // speakers
   for (const k of Object.keys(knots)) for (const m of knots[k].matchAll(/^\s*[*+-]?\s*(?:\[[^\]]*\])?\s*@(\w+)/gm))
