@@ -173,6 +173,7 @@ The Tin Woodman gets more rusty. Now he cannot even say "mmm". ｜ 铁皮人锈�
 === z5 ===
 # stage: yellow_road
 # enter: dorothy 680
+# enter: toto 600
 # enter: straw_man 820
 # enter: tin_man 960
 # enter: hero 540
@@ -190,6 +191,7 @@ The Tin Woodman gets more rusty. Now he cannot even say "mmm". ｜ 铁皮人锈�
 # place: tin_man 960 right
 # place: lion_friend 1100 left
 # place: hero 540 right
+# place: toto 600 right
 @lion_friend Can Oz give me courage? ｜ 奥兹能给我勇气吗？
 * [Ha ha! A lion who is afraid! ｜ 哈哈！一头害怕的狮子！]
   -> laugh_lion
@@ -412,6 +414,7 @@ The monkeys take Dorothy and Toto to the witch's castle. ｜ 飞猴把多萝西�
 # stage: throne_room
 # place: oz_wizard 1200 left
 # enter: dorothy 680
+# enter: toto 600
 # enter: straw_man 820
 # enter: tin_man 960
 # enter: lion_friend 1100
@@ -419,7 +422,7 @@ The monkeys take Dorothy and Toto to the witch's castle. ｜ 飞猴把多萝西�
 After the battle, Dorothy threw the water. The witch got smaller and smaller, and ran away with a squeak! ｜ 打完这一仗，多萝西把水泼了过去。女巫越变越小，「吱」的一声逃走了！
 They come back to the Emerald City with the golden cap. ｜ 他们带着金帽子回到了翡翠城。
 @oz_wizard I am Oz, the Great and… ｜ 我是奥兹，伟大又……
-# run: toto 1150
+# run: toto 1360
 # shake
 Toto knocks over a screen. Behind it, there is a little old man! ｜ 托托撞倒了一扇屏风，后面站着一个矮小的老头！
 @oz_wizard Oh dear. You found me. I am not a great wizard. I am just an ordinary man. ｜ 哎呀，被你们发现了。我不是什么大魔法师，只是一个普通人。
@@ -430,6 +433,7 @@ Toto knocks over a screen. Behind it, there is a little old man! ｜ 托托撞�
 # place: tin_man 960 right
 # place: lion_friend 1100 right
 # place: hero 540 right
+# place: toto 1360 left
 @dorothy You tricked us! ｜ 你骗了我们！
 * [Everybody makes mistakes. Can you help us now? ｜ 谁都会犯错。现在你能帮我们吗？]
   ~ kind = kind + 1

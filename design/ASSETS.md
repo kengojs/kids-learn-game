@@ -185,7 +185,7 @@
 - 装备图标 9 件：`munchkin_hat`、`emerald_wand`、`gingham_dress`、`straw_staff`、`silver_shoes`、`tin_axe`、`oil_hammer`、`lion_sword`、`golden_cap`。
 - 高清背景：区域三张 `wizard_oz_scenery` / `_battle` / `_village`，章节画 `story_wizard_oz_z1` … `z12`，探索场景 `ex_wizard_oz_kansas_farm` / `corn_field` / `yellow_road` / `emerald_city` / `witch_castle`，结尾画 `clear_wizard_oz`，舞台 9 张 `stage_wizard_oz_kansas_farm` / `munchkin_land` / `corn_field` / `yellow_road` / `poppy_field` / `emerald_city` / `throne_room` / `west_land` / `witch_castle`（出图前先用占位图）。
 - 探索物件和道具的高清图标 18 个：龙卷风、红心、脚、国王、油罐、黄砖、猴子、脑子、王冠、腿、热气球、盆栽、小黑狗、银鞋子、宝宝、农夫、雨云、风。
-- 原图在 `tools/art-gen/out/`，出图批处理 `tools/art-gen/oz-batch.sh`；第六到第十本第一次出图时 Codex 图片额度用完，很多图没画出来，`tools/art-gen/redo-books.sh` 把五本的批处理重跑一遍（已经画好的会跳过）再导出。
+- 原图在 `tools/art-gen/out/`，出图批处理 `tools/art-gen/oz-batch.sh`；第六到第十本第一次出图时 Codex 图片额度用完，很多图没画出来，`tools/art-gen/redo-books.sh` 把五本的批处理重跑一遍（已经画好的会跳过）再导出（2026-11-24 22:05 起重画，一轮补齐，五本没有缺图）。之后逐张核对了朝向：往左看的人物、怪物和进化形态都记在 `export.py` 的 FACES_LEFT（date_monkey、great_shark、ali、houyi 往右看，不在里面：两次核对对比过，ali 和 houyi 看走路帧往右迈；frozen_pike_3、spark_hog_3、wind_mouse_2、wind_mouse_3 也往右看），`tests/unit/story-stage-actors.test.ts` 钉住了这些朝向。对照图 `production/qa/evidence/story-qa-fixes/dispute_*.png`。
 
 **迷雾森林删除后暂时不用的图（2026-11-18，故事 001）**：区域删了，图先留着（以后的童话区域可以拿来用）：村民蘑蘑 `momo`、护林员阿杉 `ranger`、木匠爷爷 `tinker`（含 `@walk1/@walk2` 走路帧），怪物雾蘑菇 `mist_shroom`、火蝙蝠 `ember_bat`、溪水獭 `river_otter`、石壳龟 `stone_turtle`、雷羽枭 `storm_owl`、影子熊 `shadow_cub`、回声树精 `echo_treant`（都在 `public/assets/chars/`）。森林的 7 件装备图标仍在用（装备搬到了三只小猪）。
 

@@ -344,6 +344,7 @@ The chief runs back to the cave. Everybody runs after him. ｜ 首领逃回了�
 
 = deep_cave
 @hero Run deep into the cave. ｜ 往山洞深处跑。
+# shake
 Boom! The rock closes. It is dark, and the chief laughs outside. ｜ 轰！石头关上了，里面一片漆黑，首领在外面哈哈大笑。
 # fail: 跑进山洞深处，门一关就出不去了！要守住门口，不让它关上。
 -> DONE

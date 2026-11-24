@@ -200,8 +200,8 @@ Trip, trap, trip, trap. Little Horn walks onto the bridge. ｜ 嗒嗒，嗒嗒�
 # walk: goat_s 1780
 # jump: goat_s
 @goat_s I did it! I am on the other side! ｜ 我过来了！我到对岸了！
-# exit: troll right
 # emote: troll 💢
+# exit: troll right
 @troll Grrr. And stop all that trip-trap! I want to sleep! ｜ 哼。还有，别再嗒嗒嗒地吵了！我要睡觉！
 # enter: pebble_imp 1300 right
 # enter: ember_fly 1500 right

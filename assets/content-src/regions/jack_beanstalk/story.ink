@@ -168,8 +168,8 @@ He opens his hand. There are five small beans in it. ｜ 他张开手，手心�
   @hero It is a magic trade. Say yes, Jack! ｜ 这是一场魔法交易。答应吧，杰克！
   @jack OK! It is a trade. ｜ 好！成交。
   # unprop: beans
-  # exit: cow right
   # emote: cow ♥
+  # exit: cow right
   Milky walks away with the old man. She looks back and says: Moo! ｜ 小白跟着老爷爷走了，她回过头，哞地叫了一声。
 * [Say no. Go home with the cow. ｜ 拒绝：牵着奶牛回家。]
   -> go_home

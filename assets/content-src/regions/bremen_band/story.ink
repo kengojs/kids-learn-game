@@ -332,10 +332,10 @@ The robbers are many. They jump up, and the band has to run away. ｜ 强盗好�
 
 === m8 ===
 # stage: cottage_room
-# place: donkey 900 right
-# place: dog 1100 left
-# place: cat 600 right
-# place: rooster 1300 left
+# place: donkey 1180 right
+# place: dog 900 left
+# place: cat 620 right
+# place: rooster 1460 left
 # enter: hero 400
 The robbers run away into the forest. The band eats the food and goes to sleep. ｜ 强盗们逃进了林子里。乐队吃饱了饭，各自去睡觉。
 @cat I sleep by the warm fire. ｜ 我睡在暖暖的炉火边。
@@ -346,10 +346,10 @@ In the middle of the night, a dark shape comes back to the cottage. ｜ 半夜�
 # enter: raccoon_boss 1850 left
 @raccoon_boss The house is quiet now. I want my gold back. ｜ 屋里现在很安静。我要把我的金子拿回来。
 # checkpoint
-# place: donkey 900 right
-# place: dog 1100 left
-# place: cat 600 right
-# place: rooster 1300 left
+# place: donkey 1180 right
+# place: dog 900 left
+# place: cat 620 right
+# place: rooster 1460 left
 # place: hero 400 right
 # place: raccoon_boss 1850 left
 @hero The robber chief is back! What do we do? ｜ 强盗头子回来了！我们怎么办？
@@ -366,9 +366,10 @@ In the middle of the night, a dark shape comes back to the cottage. ｜ 半夜�
   @rooster Cock-a-doodle-doo! ｜ 喔喔喔——！
 - # emote: raccoon_boss 💧
   @raccoon_boss A witch! A ghost! A giant! Oh, no, no, no! ｜ 有巫婆！有鬼！有巨人！不要，不要，不要！
-# prop: candle 🕯️ 1500
+# prop: candle 🕯️ 1640
 @hero Light the candle. Let him see who we are. ｜ 点亮蜡烛，让他看看我们是谁。
 # drag: candle raccoon_boss Bring the candle to the robber chief. ｜ 把蜡烛拿到强盗头子面前。
+# emote: raccoon_boss !
 # unprop: candle
 @raccoon_boss Oh! You are just animals… and a child. Then I will not run! ｜ 哦！原来你们只是几只动物……还有一个小孩。那我就不跑了！
 # shake

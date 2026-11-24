@@ -35,7 +35,21 @@ FACES_LEFT = {# the hero avatars (all but hero_04) and their weapon pictures loo
               'huff_pup_2', 'giant_hound_2', 'gold_hen_2', 'gold_hen_3', 'vine_snake_2', 'vine_snake_3', 'stick_bug_2', 'road_goat_2',
               # 三只山羊过桥: the goats (and their walk frames), the animals drawn looking left
               'goat_s', 'goat_m', 'big_goat', 'big_goat_2', 'bird', 'grass_locust', 'grass_locust_2', 'ember_fly', 'ember_fly_2',
-              'river_pike', 'river_pike_2', 'stone_ram', 'stone_ram_2', 'stone_ram_3'}
+              'river_pike', 'river_pike_2', 'stone_ram', 'stone_ram_2', 'stone_ram_3',
+              # books 4–10 after the 2026-11-24 redraw, checked picture by picture (2026-11-25, compared with a second pass; date_monkey, great_shark, ali, houyi
+              # look right). Story characters and their walk frames:
+              'spark_hog', 'donkey_bard', 'dog', 'cat', 'wild_boar', 'raccoon_thief', 'oil_merchant',
+              'grey_duckling', 'white_swan', 'little_swan', 'cottage_hen', 'fairy_snail', 'toto', 'field_crow',
+              # monsters and their evolved forms
+              'sun_lizard', 'sun_lizard_2', 'sun_lizard_3', 'bully_turkey', 'bully_turkey_2', 'bully_turkey_3',
+              'mud_eel', 'mud_eel_2', 'mud_eel_3', 'frozen_pike', 'frozen_pike_2',
+              'crack_turtle', 'crack_turtle_2', 'crack_turtle_3', 'frost_fox', 'frost_fox_2', 'frost_fox_3',
+              'coin_magpie', 'coin_magpie_2', 'winged_monkey', 'winged_monkey_2', 'spark_hog_2',
+              'donkey_bard_2', 'donkey_bard_3', 'wild_boar_2', 'wild_boar_3', 'raccoon_thief_2', 'raccoon_thief_3',
+              'little_swan_2', 'little_swan_3', 'kunlun_tiger', 'kunlun_tiger_2', 'kunlun_tiger_3',
+              'flame_bird', 'flame_bird_2', 'flame_bird_3', 'storm_ox', 'storm_ox_2', 'wood_termite', 'wood_termite_2',
+              'wood_termite_3', 'wind_mouse', 'field_crow_2', 'field_crow_3',
+              'black_bee', 'black_bee_2'}
 
 ids = ['hero'] + list(CHARS)
 table = {}

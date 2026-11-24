@@ -182,7 +182,9 @@ In a dark forest, there is a little white house. A fairy with blue hair lives he
 @hero Say: I lost them. ｜ 说：我弄丢了。
 @pinocchio I… I lost them. ｜ 我……我弄丢了。
 # prop: nose 🥕 800
+# emote: pinocchio !
 # shake
+# emote: pinocchio 💧
 Pinocchio's nose grows longer, and longer, and LONGER! He cannot move his head. ｜ 皮诺乔的鼻子变长了，越来越长，越来越长！他的头都转不动了。
 # unprop: nose
 # fail: 一说谎，鼻子就变长！金币是被狐狸和猫骗走的 —— 要说真话（tell the truth）。
