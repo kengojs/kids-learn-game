@@ -41,6 +41,12 @@ describe('field battles open with the story', () => {
 
   it('a field above every chapter belongs to the last chapter', () => {
     const r = region(R);
-    expect(fieldUnlockChapter(r, { ...r.battles.jf_road, recLevel: 99 })?.knot).toBe(r.chapters[r.chapters.length - 1].knot);
+    expect(fieldUnlockChapter(r, { ...r.battles.jf_road, recLevel: 99, opensAt: '' })?.knot).toBe(r.chapters[r.chapters.length - 1].knot);
+  });
+  it('a field with opensAt opens at that chapter, whatever its level (3-level books share levels across chapters)', () => {
+    const r = region(R);
+    expect(r.battles.jf_cloud.recLevel).toBe(r.battles.jf_stalk.recLevel);
+    expect(fieldUnlockChapter(r, r.battles.jf_cloud)?.knot).toBe('j5');
+    expect(fieldUnlockChapter(r, { ...r.battles.jf_cloud, opensAt: '' })?.knot).toBe('j3');
   });
 });

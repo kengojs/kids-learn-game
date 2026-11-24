@@ -1,0 +1,160 @@
+{
+  "pond_nest": {
+    "title": "鸭妈妈的池塘",
+    "look": "meadow",
+    "intro": [
+      "勇者冒险日记又翻到了新的一页。书页上画着一个池塘、一只灰灰的小鸭子和一群白天鹅，可是颜色全都褪掉了。",
+      "一阵风吹过，你被吸进了故事书里……",
+      "It is summer by the pond. ｜ 池塘边，正是夏天。",
+      "@mama_duck Quack! Can you help me look after my babies? ｜ 嘎！你能帮我照看一下宝宝们吗？"
+    ],
+    "objects": [
+      { "id": "nest", "emoji": "🪺", "x": 220, "y": 470, "size": 120, "en": "nest", "zh": "鸟窝", "word": "w:nest" },
+      { "id": "e1", "emoji": "🥚", "x": 420, "y": 600, "size": 54, "en": "egg", "zh": "蛋", "word": "w:egg", "hidden": "🌿" },
+      { "id": "e2", "emoji": "🥚", "x": 800, "y": 610, "size": 54, "en": "egg", "zh": "蛋", "word": "w:egg" },
+      { "id": "e3", "emoji": "🥚", "x": 1120, "y": 580, "size": 54, "en": "egg", "zh": "蛋", "word": "w:egg", "hidden": "🍃" },
+      { "id": "frog", "emoji": "🐸", "x": 640, "y": 470, "size": 90, "en": "frog", "zh": "青蛙", "word": "w:frog" },
+      { "id": "flower", "emoji": "🌼", "x": 960, "y": 450, "size": 80, "en": "flower", "zh": "花", "word": "w:flower" },
+      { "id": "sun", "emoji": "☀️", "x": 1120, "y": 250, "size": 100, "en": "sun", "zh": "太阳", "word": "w:sun" },
+      { "id": "fish", "emoji": "🐟", "x": 500, "y": 380, "size": 70, "en": "fish", "zh": "鱼", "word": "w:fish" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@mama_duck Some eggs rolled away! Find three eggs! ｜ 有几个蛋滚走了！找出三个蛋！", "answer": ["e1", "e2", "e3"], "word": "w:egg", "hint": "🥚 是 egg。一个藏在草后面，一个藏在叶子下面。" },
+      { "kind": "find", "say": "@mama_duck Put them back in the… find the nest! ｜ 把它们放回……找到鸟窝！", "answer": ["nest"], "word": "w:nest", "hint": "🪺 是 nest，鸟窝。在最左边。" },
+      { "kind": "choose", "say": "@mama_duck The sun is hot, the days are long. What season is it? ｜ 太阳很晒，白天很长。这是什么季节？", "options": [
+        { "en": "Summer", "zh": "夏天", "emoji": "☀️" },
+        { "en": "Winter", "zh": "冬天", "emoji": "❄️" },
+        { "en": "Autumn", "zh": "秋天", "emoji": "🍂" }
+      ], "answer": 0, "word": "w:summer", "hint": "又晒又热的是 summer，夏天。" },
+      { "kind": "spell", "say": "@mama_duck I am a mother… ｜ 我是一只鸭妈妈，我是……", "spell": "duck", "extra": "ao", "word": "w:duck", "hint": "鸭子：duck。" }
+    ],
+    "outro": [
+      "@mama_duck Thank you! Now, let's go and see the farm. ｜ 谢谢你！现在，我们去农场看看吧。"
+    ],
+    "reward": { "gold": 210, "items": { "potion_l": 1 } }
+  },
+  "night_reeds": {
+    "title": "黑夜里的水边",
+    "look": "forest",
+    "intro": [
+      "It is dark by the water. ｜ 水边黑乎乎的。",
+      "@grey_duckling I am scared of the dark. Can you look around with me? ｜ 我怕黑。你能陪我四处看看吗？"
+    ],
+    "objects": [
+      { "id": "moon", "emoji": "🌙", "x": 1100, "y": 240, "size": 100, "en": "moon", "zh": "月亮", "word": "w:moon" },
+      { "id": "tree", "emoji": "🌲", "x": 200, "y": 400, "size": 160, "en": "tree", "zh": "树", "word": "w:tree" },
+      { "id": "boat", "emoji": "🛶", "x": 640, "y": 560, "size": 120, "en": "boat", "zh": "小船", "word": "w:boat" },
+      { "id": "f1", "emoji": "🪶", "x": 400, "y": 600, "size": 54, "en": "feather", "zh": "羽毛", "word": "w:feather", "hidden": "🌿" },
+      { "id": "f2", "emoji": "🪶", "x": 900, "y": 610, "size": 54, "en": "feather", "zh": "羽毛", "word": "w:feather" },
+      { "id": "owl", "emoji": "🦉", "x": 300, "y": 300, "size": 80, "en": "bird", "zh": "鸟", "word": "w:bird" },
+      { "id": "star", "emoji": "⭐", "x": 760, "y": 230, "size": 60, "en": "star", "zh": "星星", "word": "w:star" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@grey_duckling It is so dark. What is that light in the sky? Find the moon! ｜ 好黑啊。天上那个亮亮的是什么？找到月亮！", "answer": ["moon"], "word": "w:moon", "hint": "🌙 是 moon，月亮。在右上边。" },
+      { "kind": "find", "say": "@grey_duckling I lost two feathers on the way. Find them! ｜ 我路上掉了两根羽毛。找到它们！", "answer": ["f1", "f2"], "word": "w:feather", "hint": "🪶 是 feather。一根藏在草后面。" },
+      { "kind": "find", "say": "@grey_duckling Can we cross the water? Find the boat! ｜ 我们能过河吗？找到小船！", "answer": ["boat"], "word": "w:boat", "hint": "🛶 是 boat，小船。" },
+      { "kind": "choose", "say": "@grey_duckling I have no friends, and I am all alone. I feel… ｜ 我没有朋友，只有我一个。我觉得……", "options": [
+        { "en": "Lonely", "zh": "孤单", "emoji": "😔" },
+        { "en": "Happy", "zh": "开心", "emoji": "😄" },
+        { "en": "Hungry", "zh": "饿了", "emoji": "😋" }
+      ], "answer": 0, "word": "w:lonely", "hint": "一个人、没有朋友的感觉是 lonely，孤单。" },
+      { "kind": "spell", "say": "@grey_duckling Ducks and swans love it. We swim in the… ｜ 鸭子和天鹅都喜欢它，我们在……里游泳", "spell": "pond", "extra": "ea", "word": "w:pond", "hint": "池塘：pond。" }
+    ],
+    "outro": [
+      "@grey_duckling With you here, the night is not so dark. ｜ 有你在，黑夜就没那么黑了。"
+    ],
+    "reward": { "gold": 215, "items": { "ether": 1 } }
+  },
+  "old_cottage": {
+    "title": "老婆婆的小屋",
+    "look": "indoor",
+    "intro": [
+      "Inside the little old cottage. ｜ 旧旧的小屋里面。",
+      "@cottage_cat Purr. You can stay, if you help with the work. ｜ 呼噜。你可以留下来，不过要帮忙干活。"
+    ],
+    "objects": [
+      { "id": "fire", "emoji": "🔥", "x": 220, "y": 440, "size": 110, "en": "fire", "zh": "炉火", "word": "w:fire" },
+      { "id": "scarf", "emoji": "🧣", "x": 480, "y": 380, "size": 80, "en": "scarf", "zh": "围巾", "word": "w:scarf" },
+      { "id": "cup", "emoji": "☕", "x": 700, "y": 450, "size": 70, "en": "cup", "zh": "杯子", "word": "w:cup" },
+      { "id": "y1", "emoji": "🧶", "x": 380, "y": 610, "size": 54, "en": "wool", "zh": "毛线", "word": "w:wool", "hidden": "🧺" },
+      { "id": "y2", "emoji": "🧶", "x": 980, "y": 600, "size": 54, "en": "wool", "zh": "毛线", "word": "w:wool" },
+      { "id": "window", "emoji": "🪟", "x": 1100, "y": 280, "size": 100, "en": "window", "zh": "窗户", "word": "w:window" },
+      { "id": "cat", "emoji": "🐈", "x": 860, "y": 470, "size": 90, "en": "cat", "zh": "猫", "word": "w:cat" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@cottage_cat My favourite place is by the… find the fire! ｜ 我最喜欢待的地方是……找到炉火！", "answer": ["fire"], "word": "w:fire", "hint": "🔥 是 fire，炉火。在左边。" },
+      { "kind": "find", "say": "@cottage_cat Granny is knitting. Find two balls of wool! ｜ 婆婆在织毛衣。找出两团毛线！", "answer": ["y1", "y2"], "word": "w:wool", "hint": "🧶 是 wool，毛线。有一团在篮子里。" },
+      { "kind": "find", "say": "@cottage_cat Winter is coming. Find the scarf for your neck! ｜ 冬天要来了。找到围在脖子上的围巾！", "answer": ["scarf"], "word": "w:scarf", "hint": "🧣 是 scarf，围巾。" },
+      { "kind": "choose", "say": "@cottage_cat The leaves are red and yellow, and they fall down. What season is it? ｜ 叶子变红变黄，往下掉。这是什么季节？", "options": [
+        { "en": "Autumn", "zh": "秋天", "emoji": "🍂" },
+        { "en": "Spring", "zh": "春天", "emoji": "🌸" },
+        { "en": "Summer", "zh": "夏天", "emoji": "☀️" }
+      ], "answer": 0, "word": "w:autumn", "hint": "落叶的季节是 autumn，秋天。" },
+      { "kind": "spell", "say": "@cottage_cat Meow! I am a… ｜ 喵！我是一只……", "spell": "cat", "extra": "ou", "word": "w:cat", "hint": "猫：cat。" }
+    ],
+    "outro": [
+      "@cottage_cat Hmm, outside the window, the leaves are dancing… ｜ 嗯，窗外的叶子在跳舞……"
+    ],
+    "reward": { "gold": 220, "items": { "potion_l": 1 } }
+  },
+  "frozen_lake": {
+    "title": "结冰的湖",
+    "look": "meadow",
+    "intro": [
+      "Everything is white with snow. ｜ 到处都被雪盖得白白的。",
+      "@beaver_carpenter Brr! Let's find what we need for the cold. ｜ 呼——好冷！我们来找找过冬要用的东西。"
+    ],
+    "objects": [
+      { "id": "snowman", "emoji": "⛄", "x": 220, "y": 430, "size": 140, "en": "snowman", "zh": "雪人", "word": "w:snowman" },
+      { "id": "i1", "emoji": "🧊", "x": 460, "y": 600, "size": 60, "en": "ice", "zh": "冰", "word": "w:ice" },
+      { "id": "i2", "emoji": "🧊", "x": 760, "y": 610, "size": 60, "en": "ice", "zh": "冰", "word": "w:ice", "hidden": "❄️" },
+      { "id": "i3", "emoji": "🧊", "x": 1100, "y": 590, "size": 60, "en": "ice", "zh": "冰", "word": "w:ice" },
+      { "id": "tree", "emoji": "🌲", "x": 1080, "y": 380, "size": 150, "en": "tree", "zh": "树", "word": "w:tree" },
+      { "id": "fish", "emoji": "🐟", "x": 640, "y": 450, "size": 70, "en": "fish", "zh": "鱼", "word": "w:fish" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@beaver_carpenter I need ice for my house. Find three pieces of ice! ｜ 我盖房子要用冰。找出三块冰！", "answer": ["i1", "i2", "i3"], "word": "w:ice", "hint": "🧊 是 ice。一块藏在雪花后面。" },
+      { "kind": "find", "say": "@beaver_carpenter Who made this? Find the snowman! ｜ 这是谁堆的？找到雪人！", "answer": ["snowman"], "word": "w:snowman", "hint": "⛄ 是 snowman，雪人。" },
+      { "kind": "choose", "say": "@beaver_carpenter Snow and ice everywhere. How is the weather? ｜ 到处都是雪和冰。天气怎么样？", "options": [
+        { "en": "Cold", "zh": "冷", "emoji": "🥶" },
+        { "en": "Hot", "zh": "热", "emoji": "🥵" },
+        { "en": "Rainy", "zh": "下雨", "emoji": "🌧️" }
+      ], "answer": 0, "word": "w:cold", "hint": "冰天雪地是 cold，冷。" },
+      { "kind": "spell", "say": "@beaver_carpenter White and soft, it falls from the sky in winter. It is… ｜ 白白软软的，冬天从天上落下来。它是……", "spell": "snow", "extra": "ai", "word": "w:snow", "hint": "雪：snow。" }
+    ],
+    "outro": [
+      "@beaver_carpenter The wind is getting stronger. Hurry! ｜ 风越来越大了，快走！"
+    ],
+    "reward": { "gold": 225, "items": { "ether": 1 } }
+  },
+  "snow_field": {
+    "title": "暴风雪过后的雪地",
+    "look": "meadow",
+    "intro": [
+      "The snowstorm is over. The sun is shining on the snow. ｜ 暴风雪停了，太阳照在雪地上。",
+      "@grey_duckling Look! Something is coming out of the snow. ｜ 快看！雪里有东西冒出来了。"
+    ],
+    "objects": [
+      { "id": "f1", "emoji": "🌷", "x": 300, "y": 600, "size": 60, "en": "flower", "zh": "花", "word": "w:flower", "hidden": "❄️" },
+      { "id": "f2", "emoji": "🌷", "x": 700, "y": 610, "size": 60, "en": "flower", "zh": "花", "word": "w:flower" },
+      { "id": "f3", "emoji": "🌷", "x": 1080, "y": 590, "size": 60, "en": "flower", "zh": "花", "word": "w:flower", "hidden": "❄️" },
+      { "id": "sun", "emoji": "☀️", "x": 1100, "y": 240, "size": 100, "en": "sun", "zh": "太阳", "word": "w:sun" },
+      { "id": "bird", "emoji": "🐦", "x": 500, "y": 330, "size": 70, "en": "bird", "zh": "鸟", "word": "w:bird" },
+      { "id": "leaf", "emoji": "🌱", "x": 860, "y": 460, "size": 70, "en": "grass", "zh": "小草", "word": "w:grass" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@grey_duckling The snow is melting. Find three little flowers! ｜ 雪在化。找出三朵小花！", "answer": ["f1", "f2", "f3"], "word": "w:flower", "hint": "🌷 是 flower。有两朵还藏在雪花下面。" },
+      { "kind": "find", "say": "@grey_duckling Who is singing? Find the bird! ｜ 谁在唱歌？找到小鸟！", "answer": ["bird"], "word": "w:bird", "hint": "🐦 是 bird，鸟。" },
+      { "kind": "choose", "say": "@grey_duckling The snow melts, and flowers open. What season is coming? ｜ 雪化了，花开了。什么季节要来了？", "options": [
+        { "en": "Spring", "zh": "春天", "emoji": "🌸" },
+        { "en": "Winter", "zh": "冬天", "emoji": "❄️" },
+        { "en": "Autumn", "zh": "秋天", "emoji": "🍂" }
+      ], "answer": 0, "word": "w:spring", "hint": "冰雪融化、花开了是 spring，春天。" },
+      { "kind": "spell", "say": "@grey_duckling The big white bird with a long neck is a… ｜ 脖子长长的大白鸟是……", "spell": "swan", "extra": "eo", "word": "w:swan", "hint": "天鹅：swan。" }
+    ],
+    "outro": [
+      "@grey_duckling Something is happening to me… my feathers feel different! ｜ 我身上有点不一样了……我的羽毛感觉变了！"
+    ],
+    "reward": { "gold": 230, "items": { "potion_l": 1 } }
+  }
+}

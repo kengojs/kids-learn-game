@@ -1,12 +1,13 @@
 /* 地宫挑战 (GDD §5.8): floors, scaling, the 3-in-a-row climb, endless runs, and that fights pay like normal battles. */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
-import { cfg, findMonster } from '../../src/core/data/content';
+import { cfg, findMonster, G } from '../../src/core/data/content';
 import { makeRng } from '../../src/core/rng';
 import {
-  type DungeonRun, floorLevel, floorRoster, scaleMonster, dungeonBattle, dungeonWin, dungeonOf, topFloor, floorOpen, dungeonUnlocked, enemiesOn, bossFloor,
+  type DungeonRun, floorLevel, floorRoster, scaleMonster, dungeonBattle, dungeonWin, dungeonOf, topFloor, floorOpen, dungeonUnlocked, enemiesRange, bossFloor,
+  dungeonMonster, floorMonster, ownFloors, floorCycle,
 } from '../../src/core/progress/dungeon';
-import { createBattle, battleMonster } from '../../src/core/battle/battle';
+import { createBattle, battleMonster, beginRound, runRound, heroOf, livingAllies } from '../../src/core/battle/battle';
 import { battleRewards } from '../../src/core/progress/adventure';
 
 beforeAll(loadTestContent);
@@ -18,20 +19,33 @@ describe('dungeon floors', () => {
     for (let f = 2; f <= cfg().dungeon.floors; f++) expect(floorLevel(f)).toBeGreaterThanOrEqual(floorLevel(f - 1));
     expect(floorLevel(999)).toBeGreaterThan(floorLevel(1));
   });
-  it('gives every floor the same roster each time, and a boss on boss floors only', () => {
-    for (const f of [1, 9, 10, 500, 999]) {
-      const a = floorRoster(f), b = floorRoster(f);
-      expect(a).toEqual(b);
-      expect(a.monsters.length).toBe(cfg().dungeon.rosterSize);
-      a.monsters.forEach(id => expect(findMonster(id).boss).toBe(false));
+  it('gives every floor its own 3 monsters (the same each time), and a boss on boss floors only', () => {
+    const top = ownFloors(), seen = new Set<string>();
+    expect(top).toBeGreaterThanOrEqual(100);
+    for (let f = 1; f <= top; f++) {
+      const a = floorRoster(f);
+      expect(a).toEqual(floorRoster(f));
+      expect(a.monsters.length).toBe(3);
+      expect(new Set(a.monsters.map(id => G().common.dungeonMonsters[id].element)).size).toBe(3);
+      a.monsters.forEach(id => { expect(seen.has(id)).toBe(false); seen.add(id); });
       expect(!!a.boss).toBe(bossFloor(f));
       if (a.boss) expect(findMonster(a.boss).boss).toBe(true);
     }
+    // past the table the monsters come round again
+    expect(floorRoster(top + 1).monsters).toEqual(floorRoster(1).monsters);
+    expect(floorRoster(999).monsters.length).toBe(3);
   });
-  it('puts more monsters in a fight on higher floors, up to the cap', () => {
-    const d = cfg().dungeon;
-    expect(enemiesOn(1)).toBe(d.enemiesBase);
-    expect(enemiesOn(999)).toBe(d.enemiesMax);
+  it('puts 2-3 monsters in every fight, with a fresh roll each fight', () => {
+    const [lo, hi] = enemiesRange(), rng = makeRng(5), sizes = new Set<number>();
+    expect([lo, hi]).toEqual([2, 3]);
+    for (let n = 0; n < 60; n++) {
+      const f = 1 + (n * 17) % 999, w = dungeonBattle({ mode: 'climb', floor: f, wins: n % 2 }, rng).waves[0];
+      expect(w.length).toBeGreaterThanOrEqual(lo); expect(w.length).toBeLessThanOrEqual(hi);
+      expect(new Set(w).size).toBe(w.length);
+      w.forEach(id => expect(floorRoster(f).monsters).toContain(id));
+      sizes.add(w.length);
+    }
+    expect(sizes).toEqual(new Set([2, 3]));
   });
   it('opens at the unlock level, and only up to one floor past the highest cleared', () => {
     const s = freshSave();
@@ -61,6 +75,38 @@ describe('monster scaling', () => {
   });
 });
 
+describe('地宫 monsters', () => {
+  it('fight at the floor level with stats on the level curve, attack-only moves and a skill of their own', () => {
+    for (const f of [1, 50, 100]) for (const id of floorRoster(f).monsters) {
+      const m = dungeonMonster(id, f), d = G().common.dungeonMonsters[id];
+      expect(m.level).toBe(floorLevel(f));
+      expect(m.element).toBe(d.element);
+      expect(m.res['res_' + d.element]).toBe(cfg().dungeon.ownRes);
+      for (const k of ['hp', 'atk', 'def', 'spd']) expect(m.stats[k]).toBeGreaterThan(0);
+      m.intents.forEach(i => expect(['attack', 'skill', 'sweep', 'drain']).toContain(i.kind));
+      expect(m.intents.some(i => i.kind === 'skill' && !!i.name)).toBe(true);
+      expect(m.exp).toBeGreaterThan(0); expect(m.gold).toBeGreaterThan(0);
+      expect(m.tint).toBeUndefined();
+      m.drops.filter(x => x.item.startsWith('equip:')).forEach(x => expect(G().common.equipment[x.item.slice(6)].level).toBeLessThanOrEqual(m.level));
+    }
+    expect(dungeonMonster(floorRoster(60).monsters[0], 60).stats.hp).toBeGreaterThan(dungeonMonster(floorRoster(10).monsters[0], 10).stats.hp);
+  });
+  it('come round again past the table: new name prefix and colour, stronger skills', () => {
+    const top = ownFloors(), id = floorRoster(1).monsters[0], a = dungeonMonster(id, 1), b = dungeonMonster(id, top + 1);
+    expect(floorCycle(top + 1)).toBe(1);
+    const round = cfg().dungeon.rounds[0];
+    expect(b.name).toBe(round.prefix + a.name);
+    expect(b.tint).toBe(round.tint);
+    const sa = a.intents.find(i => i.kind === 'skill')!, sb = b.intents.find(i => i.kind === 'skill')!;
+    expect(sb.power).toBeGreaterThan(sa.power);
+    expect(b.level).toBeGreaterThan(a.level);
+  });
+  it('no monster anywhere defends, waits or heals: only attacks and skill attacks', () => {
+    for (const r of G().regions) for (const m of Object.values(r.monsters)) m.intents.forEach(i => expect(['attack', 'skill', 'sweep', 'drain']).toContain(i.kind));
+    expect(floorMonster(floorRoster(10).boss!, 10).level).toBe(floorLevel(10));
+  });
+});
+
 describe('climb and endless runs', () => {
   it('climb: winsPerFloor wins clear the floor once; the last fight of a boss floor is its boss', () => {
     const s = freshSave(), per = cfg().dungeon.winsPerFloor, bf = cfg().dungeon.bossEvery;
@@ -72,7 +118,9 @@ describe('climb and endless runs', () => {
     expect(dungeonWin(s, run).firstClear).toBe(false); // clearing it again changes nothing
     const rng = makeRng(1);
     const bossFight = dungeonBattle({ mode: 'climb', floor: bf, wins: per - 1 }, rng);
-    expect(bossFight.waves[0]).toEqual([floorRoster(bf).boss]);
+    expect(bossFight.waves[0][0]).toBe(floorRoster(bf).boss);
+    expect(bossFight.waves[0].length).toBeGreaterThanOrEqual(2);
+    bossFight.waves[0].slice(1).forEach(id => expect(floorRoster(bf).monsters).toContain(id));
     const first = dungeonBattle({ mode: 'climb', floor: bf, wins: 0 }, rng);
     first.waves[0].forEach(id => expect(floorRoster(bf).monsters).toContain(id));
   });
@@ -92,7 +140,7 @@ describe('a dungeon fight is a normal battle', () => {
     s.adventure.level = 30;
     const floor = 25, def = dungeonBattle({ mode: 'climb', floor, wins: 0 }, rng);
     const b = createBattle(s, def.id, rng, [], { def, floor });
-    expect(b.enemies.length).toBe(enemiesOn(floor));
+    expect(b.enemies.length).toBeGreaterThanOrEqual(2);
     b.enemies.forEach(e => { expect(e.level).toBe(floorLevel(floor)); expect(e.maxHp).toBe(battleMonster(b, e.id).stats.hp); });
     // pretend every monster fell
     for (const e of b.enemies) b.kills[e.id] = (b.kills[e.id] ?? 0) + 1;
@@ -102,5 +150,35 @@ describe('a dungeon fight is a normal battle', () => {
     expect(g.exp).toBeGreaterThan(0);
     expect(s.currencies.gold).toBeGreaterThan(gold);
     expect(JSON.stringify(s.regions)).toBe(regions);
+  });
+});
+
+describe('skill attacks', () => {
+  const setup = () => {
+    const s = freshSave(), rng = makeRng(11); s.adventure.level = 10;
+    const def = dungeonBattle({ mode: 'climb', floor: 5, wins: 0 }, rng), b = createBattle(s, def.id, rng, [], { def, floor: 5 });
+    beginRound(b, rng);
+    const e = b.enemies[0], h = heroOf(b);
+    b.enemies.slice(1).forEach(x => { x.alive = false; x.hp = 0; });
+    h.maxHp = h.hp = 99999; e.stats.spd = 999;
+    return { b, rng, e, h };
+  };
+  it('a one-target skill hits several times, burns and stuns its target', () => {
+    const { b, rng, e, h } = setup();
+    e.intent = { kind: 'skill', name: '火焰连击', power: 1, weight: 1, hits: 3, burn: 0.04, burnTurns: 2, chance: 1, stun: 1 }; e.aim = h.key;
+    const ev = runRound(b, {}, { me: true }, rng);
+    expect(ev.filter(x => x.k === 'hit' && x.from === e.key && x.to === h.key).length).toBeGreaterThanOrEqual(3);
+    expect(h.burn).toBeGreaterThan(0);
+    expect(h.stun).toBe(1);
+  });
+  it('a skill on everyone hits each ally, and a draining skill heals the monster', () => {
+    const { b, rng, e } = setup();
+    e.hp = Math.round(e.maxHp / 2);
+    const before = e.hp;
+    e.intent = { kind: 'skill', name: '暗影横扫', power: 1, weight: 1, all: true, drain: 0.5 };
+    const ev = runRound(b, {}, { me: true }, rng);
+    const hitTo = new Set(ev.filter(x => x.k === 'hit' && x.from === e.key).map(x => (x as { to: string }).to));
+    expect(hitTo.size).toBe(livingAllies(b).length || hitTo.size);
+    expect(e.hp).toBeGreaterThan(before);
   });
 });

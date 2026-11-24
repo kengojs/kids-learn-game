@@ -9,16 +9,16 @@ import Phaser from 'phaser';
 import { C, W, H, Button, Bar, text, groundShadow, roundRect, cardShape, chip } from '../ui/kit';
 import { floatText, flash, burst, impact } from '../ui/fx';
 import { landHit } from '../ui/hitfeel';
-import { actorBody, act, charArt } from '../ui/actor';
+import { actorBody, act, charArt, tintBody } from '../ui/actor';
 import { playFx } from '../ui/skillfx';
 import { askQuestion } from '../ui/question';
 import { enter, go, toast, dialog, WEAPON_ZH } from './common';
 import {
-  createBattle, expectedDamage, streakMul, beginRound, runRound, canUse, weaponOk, petSkillReady, intentText, intentEmoji, intentAims, unit, heroOf, petOf, partyOf, bench,
+  createBattle, expectedDamage, streakMul, beginRound, runRound, canUse, weaponOk, petSkillReady, intentText, intentEmoji, intentAims, skillWords, unit, heroOf, petOf, partyOf, bench,
   canSummon, summonsLeft, faintedPets, roundAsks, potionsLeft, living, livingAllies, type Battle, type BEvent, type Unit, type Command, type Commands,
 } from '../core/battle/battle';
 import { nextQuestion } from '../core/learn/engine';
-import { G, cfg, findMonster } from '../core/data/content';
+import { G, cfg } from '../core/data/content';
 import type { SkillDef, WeaponType } from '../core/data/types';
 import { S, commit, heroAvatar } from '../core/progress/save';
 import { battleRewards } from '../core/progress/adventure';
@@ -26,11 +26,11 @@ import { afterBattle, potionOf } from '../core/progress/vitals';
 import { recordAnswer } from './learning';
 import { recordBattle } from '../core/progress/quests';
 import { storyBattleWon } from '../story/story';
-import { dungeonBattle, dungeonWin, type DungeonRun } from '../core/progress/dungeon';
+import { dungeonBattle, dungeonWin, floorRoster, claimFloorReward, type DungeonRun } from '../core/progress/dungeon';
 import { day, now, rng } from '../app';
 import { music, sfx } from '../core/audio';
 import { weakTo } from '../core/stats/stats';
-import { PIXEL } from '../ui/pixel';
+import { PIXEL, queueDmonArt, adoptDmonArt } from '../ui/pixel';
 import { lookOf } from '../ui/scenery';
 import { region } from '../core/data/content';
 import { tileFieldTexture, battleKind, TILE_K } from '../ui/tilemap';
@@ -40,7 +40,7 @@ import { dungeonBackground, dungeonArtReady } from '../ui/dungeonbg';
 const TUTORIAL: Record<string, string> = {
   answer: '新手教学：选一个技能，然后回答古语题。答对 = 咒语放出来；答错 = 这回合放不出来。',
   element: '新手教学：属性克制！火克风。迷糊羊是风属性的，用 🔥 火球术，伤害 ×1.5。宠物也会一起战斗哦！',
-  intent: '新手教学：看敌人头上的图标和箭头。它「蓄力」打谁，谁就要小心——打你就用 🛡️ 岩石护盾，打宠物就让宠物防御！',
+  intent: '新手教学：看敌人头上的图标和箭头。它要用 💥 技能打谁，谁就要小心——打你就用 🛡️ 岩石护盾，打宠物就让宠物防御！',
 };
 const EL = (id: string) => G().common.elements.find(e => e.id === id);
 /* the fight fills the top ~460 px; the command panel and the question sit low and short underneath */
@@ -66,7 +66,14 @@ export class BattleScene extends Phaser.Scene {
 
   /** run: a 地宫 fight (GDD §5.8) — the line-up comes from the floor, and the end screen offers the next fight */
   private run?: DungeonRun;
+  private heroDownSaid = false;
+  /** a 地宫 fight: fetch the floor's monster pictures first (they are not loaded at start-up) */
+  preload() {
+    const run = (this.sys.settings.data as { run?: DungeonRun } | undefined)?.run;
+    if (run) queueDmonArt(this, floorRoster(run.floor).monsters);
+  }
   create(d: { battle?: string; run?: DungeonRun }) {
+    adoptDmonArt(this);
     this.run = d.run;
     const ddef = d.run ? dungeonBattle(d.run, rng) : null, battleId = ddef?.id ?? d.battle!;
     // the dungeon is the boss den's dark tiles; elsewhere the painted field (hdart.ts) first
@@ -77,10 +84,11 @@ export class BattleScene extends Phaser.Scene {
     if (cave) dungeonBackground(this, d.run!.floor, { wallH: 230, keepClear: [[HERO_POS.x - 90, PET_POS.x + 80]] });
     if (painted) this.add.image(W / 2, H / 2, painted).setScale(bgScale(S().currentRegion + '_battle')).setDepth(-8);
     else if (field) this.add.image(0, 0, field).setOrigin(0, 0).setScale(TILE_K).setDepth(-8);
+    this.heroDownSaid = false;
     this.views = {}; this.busy = false; this.lastItem = undefined; this.cmds = {}; this.step = 'wait';
     this.b = createBattle(S(), battleId, rng, [], ddef ? { def: ddef, floor: d.run!.floor } : undefined);
     if (ddef && !cave) this.add.rectangle(W / 2, H / 2, W, H, 0x140c26, 0.45).setDepth(-7); // no pieces: dim den tiles
-    music.play(this.b.def.waves.flat().some(id => findMonster(id)?.boss) ? 'boss' : 'battle');
+    music.play(this.b.enemies.some(e => e.monster?.boss) ? 'boss' : 'battle');
     text(this, W / 2, 28, this.b.def.name, 28, { display: true }).setStroke('#ffffff', 6);
     this.roundTxt = text(this, W / 2, 60, '', 17, { color: C.muted }).setStroke('#ffffff', 4);
     new Button(this, 90, 36, { label: '撤退', kind: 'ghost', w: 130, h: 46, onClick: () => this.flee() });
@@ -152,6 +160,7 @@ export class BattleScene extends Phaser.Scene {
       const ring = this.add.graphics();
       const size = e.monster?.boss ? 160 : 104;
       const body = actorBody(this, e.id, e.emoji, size, { flip: true });
+      if (e.monster?.tint !== undefined) tintBody(body, e.monster.tint); // a 地宫 monster in a later round (floor 101+) changes colour
       const bob = this.add.container(0, 0, [body]);
       const el = EL(e.element);
       c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, bob, text(this, 0, -112, `${e.name}  Lv ${e.level}`, 17, { weight: 800 }).setStroke('#ffffff', 5),
@@ -198,6 +207,7 @@ export class BattleScene extends Phaser.Scene {
         if (u.shield > 0) st.push(`🛡️${u.shield}`);
         if (u.guard) st.push('防御中');
         if (u.atkDown > 0) st.push('🌀攻↓');
+        if (u.atkDown < 0) st.push('⚔️攻↑');
         if (u.stun > 0) st.push('💫');
         if (u.burnTurns > 0) st.push('🔥');
         v.status.setText(st.join(' '));
@@ -206,11 +216,17 @@ export class BattleScene extends Phaser.Scene {
         v.c.list.filter(o => o.name === 'intent').forEach(o => o.destroy());
         if (u.alive) {
           const aim = intentAims(u.intent) ? unit(b, u.aim) : undefined;
-          const it = u.stun > 0 ? '💫 眩晕中' : `${intentEmoji(u.intent)} ${intentText(u.intent)}${aim?.alive ? ` → ${aim.emoji}` : ''}`;
+          // a skill attack: its name and target on top, what it does in small letters under (so 2–3 bubbles fit side by side)
+          const sk = u.stun > 0 ? null : u.intent?.kind === 'skill' ? u.intent : null;
+          const it = u.stun > 0 ? '💫 眩晕中' : `${intentEmoji(u.intent)} ${sk ? sk.name ?? '技能' : intentText(u.intent)}${aim?.alive ? ` → ${aim.emoji}` : ''}`;
           const extra = u.defUp ? '  🛡️防御中' : '';
-          const danger = u.intent?.skill === 'heavy' || ['charge', 'howl', 'sweep', 'drain'].includes(u.intent?.kind ?? ''); // big hits and boss moves show in red
-          const t = text(this, 0, -148, it + extra, 16, { weight: 800, color: danger ? C.coral : C.ink });
-          v.c.add(this.add.container(0, 0, [roundRect(this, t.width + 26, 38, 19, C.surface, danger ? C.coral : C.line, 2).setPosition(0, -148), t]).setName('intent'));
+          const danger = u.intent?.skill === 'heavy' || ['skill', 'charge', 'howl', 'sweep', 'drain'].includes(u.intent?.kind ?? ''); // big hits and boss moves show in red
+          const y0 = sk ? -154 : -148, t = text(this, 0, y0, it + extra, 16, { weight: 800, color: danger ? C.coral : C.ink });
+          const sub = sk ? text(this, 0, -134, skillWords(sk), 12, { weight: 800, color: C.muted }) : null;
+          const w = Math.max(t.width, sub?.width ?? 0) + 26, h = sk ? 52 : 38;
+          const dx = Math.min(0, W - 8 - (v.c.x + w / 2)); // the rightmost monster's bubble stays on the screen
+          const bub = this.add.container(dx, 0, [roundRect(this, w, h, 19, C.surface, danger ? C.coral : C.line, 2).setPosition(0, sk ? -146 : -148), t, ...(sub ? [sub] : [])]);
+          v.c.add(bub.setName('intent'));
         }
       }
     }
@@ -225,6 +241,8 @@ export class BattleScene extends Phaser.Scene {
     this.drawOrder();
     this.refresh();
     const h = heroOf(this.b);
+    // a fallen hero sits the rounds out; the pet fights on (the battle is lost only when both are down)
+    if (!h.alive) { if (!this.heroDownSaid) { this.heroDownSaid = true; toast(this, `${h.name} 倒下了！宠物还在战斗——宠物也倒下才算输`, 'bad'); } this.toPet(); return; }
     if (h.stun > 0) { toast(this, `${h.name} 晕住了，这回合动不了`, 'info'); this.toPet(); return; }
     this.heroPanel();
   }
@@ -258,6 +276,8 @@ export class BattleScene extends Phaser.Scene {
     const sh = s.effects.find(f => f.kind === 'shield'), he = s.effects.find(f => f.kind === 'heal');
     if (sh) return ` · 护盾 ${Math.round(from.maxHp * sh.value)}`;
     if (he) return ` · 回血 ${Math.round(from.maxHp * he.value * (1 + (from.stats.heal_bonus ?? 0)))}`;
+    const up = s.effects.find(f => f.kind === 'atkUp');
+    if (up) return ` · 攻击 +${Math.round(up.value * 100)}%`;
     return '';
   }
 
@@ -269,7 +289,7 @@ export class BattleScene extends Phaser.Scene {
     const items = party.skills.map(s => {
       const el = EL(s.element);
       const hot = !!tgt && (s.target === 'single' || s.target === 'all') && !!el && el.beats.includes(tgt.element);
-      const who = s.target === 'ally' ? ' · 选队友' : s.target === 'all' ? ' · 全体' : '';
+      const who = s.target === 'ally' ? ' · 选队友' : s.target === 'all' ? (s.power > 0 ? ' · 全体' : ' · 全队') : '';
       return { label: `${s.emoji} ${s.name}`, sub: `${s.mpCost ? '🔷' + s.mpCost : '不耗魔力'}${who}${this.numbers(h, s, tgt)}${hot ? ' · 克制！' : ''}`, ok: canUse(b, s), hot,
         ...(weaponOk(b, s) ? {} : { sub: `要拿${WEAPON_ZH[s.weapon as WeaponType]}才能用` }),
         on: () => void this.pickHero(s.target === 'ally' ? 'ally' : 'enemy', t => ({ kind: 'skill', skill: s.id, target: t })) };
@@ -353,7 +373,7 @@ export class BattleScene extends Phaser.Scene {
     const skillRows = (pet.skills ?? (pet.skill ? [pet.skill] : [])).map(sk => {
       const el = EL(sk.element), ready = petSkillReady(pet, sk.id);
       const hot = !!tgt && (sk.target === 'single' || sk.target === 'all') && !!el && el.beats.includes(tgt.element);
-      return { label: `${sk.emoji} ${sk.name}`, sub: `🔷${sk.mpCost}（剩 ${pet.mp}）` + (ready ? (sk.target === 'ally' ? ' · 选队友' : sk.target === 'all' ? ' · 全体' : '') + this.numbers(pet, sk, tgt) + (hot ? ' · 克制！' : '') : ' · 魔力不够'), ok: ready, hot,
+      return { label: `${sk.emoji} ${sk.name}`, sub: `🔷${sk.mpCost}（剩 ${pet.mp}）` + (ready ? (sk.target === 'ally' ? ' · 选队友' : sk.target === 'all' ? (sk.power > 0 ? ' · 全体' : ' · 全队') : '') + this.numbers(pet, sk, tgt) + (hot ? ' · 克制！' : '') : ' · 魔力不够'), ok: ready, hot,
         on: async () => {
           if (sk.target !== 'ally') return set({ kind: 'petSkill', target: this.target, skill: sk.id });
           const allies = livingAllies(b);
@@ -367,7 +387,7 @@ export class BattleScene extends Phaser.Scene {
       { label: '🛡️ 防御', sub: '这回合受到的伤害大减', ok: true, on: () => set({ kind: 'defend' }) },
       { label: '🔄 换宠物', sub: canSummon(b) ? `还能换 ${summonsLeft(b)} 次` : bench(b).length ? '次数用完了' : '没有别的宠物', ok: canSummon(b), on: () => void this.pickSummon(set) },
     ]);
-    P.add(new Button(this, 170, PANEL.top + PANEL.h - 42, { label: '← 重选勇者', kind: 'ghost', w: 200, h: 42, size: 17, onClick: () => { if (!this.busy) { delete this.cmds[heroOf(b).key]; this.heroPanel(); } } }));
+    if (heroOf(b).alive && heroOf(b).stun <= 0) P.add(new Button(this, 170, PANEL.top + PANEL.h - 42, { label: '← 重选勇者', kind: 'ghost', w: 200, h: 42, size: 17, onClick: () => { if (!this.busy) { delete this.cmds[heroOf(b).key]; this.heroPanel(); } } }));
     // the pet can use a potion from the same bag (what the hero already took this round is not offered again)
     const left = Object.keys(partyOf(b).items).reduce((a, id) => a + Math.max(0, potionsLeft(b, this.cmds, id, undefined, pet.key)), 0);
     if (left > 0) P.add(new Button(this, 420, PANEL.top + PANEL.h - 42, { label: `🧪 药水（${left} 瓶）`, kind: 'alt', w: 240, h: 42, size: 17, onClick: () => { if (!this.busy) this.potionPanel('pet'); } }));
@@ -465,7 +485,7 @@ export class BattleScene extends Phaser.Scene {
         case 'counter': { const p = posOf(e.who); floatText(this, p.x, p.y - 60, '↩️ 反击！', C.dust); ms = 200; break; }
         case 'status': {
           const p = posOf(e.to);
-          const label = { stun: '💫 眩晕', burn: '🔥 点燃', atkDown: '🌀 攻击降低', defend: '🛡️ 防御', charge: '⏫ 蓄力！', howl: '📣 嚎叫！' }[e.what];
+          const label = { stun: '💫 眩晕', burn: '🔥 点燃', atkDown: '🌀 攻击降低', atkUp: '⚔️ 攻击提升', defend: '🛡️ 防御', charge: '⏫ 蓄力！', howl: '📣 嚎叫！' }[e.what];
           floatText(this, p.x, p.y - 40, label, C.dust);
           if (e.what === 'charge' || e.what === 'howl') sfx.charge(); else if (e.what === 'defend') sfx.shield(); else sfx.debuff();
           break;
@@ -512,9 +532,10 @@ export class BattleScene extends Phaser.Scene {
       recordBattle(s, b);
       const advanced = this.run ? false : storyBattleWon(b.regionId, b.def.id);
       const dg = this.run ? dungeonWin(s, this.run) : undefined;
+      const floorPrize = dg?.firstClear ? claimFloorReward(s, this.run!.floor, rng) : null; // first 闯关 clear of a floor
       commit();
       music.stop();
-      this.time.delayedCall(600, () => go(this, 'BattleEnd', { win: true, gains, vit, battle: b.def.id, advanced, answered: b.answered, correct: b.correct, run: dg?.run, dungeon: dg }));
+      this.time.delayedCall(600, () => go(this, 'BattleEnd', { win: true, gains, vit, battle: b.def.id, advanced, answered: b.answered, correct: b.correct, run: dg?.run, dungeon: dg ? { ...dg, prize: floorPrize } : undefined }));
     } else {
       commit();
       music.stop();

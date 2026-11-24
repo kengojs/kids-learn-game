@@ -12,10 +12,13 @@ import { heroMax, heroNow, type AfterBattle } from '../core/progress/vitals';
 import { cfg } from '../core/data/content';
 import type { DungeonRun } from '../core/progress/dungeon';
 
+/** what a won 地宫 fight did: floor cleared (first time?), endless record, and the floor's clear reward */
+type DungeonResult = { cleared: boolean; firstClear: boolean; record: boolean; prize?: { name: string; emoji: string; gains: Gains } | null };
+
 export class BattleEndScene extends Phaser.Scene {
   constructor() { super('BattleEnd'); }
   /** run / dungeon: a 地宫 fight (GDD §5.8) — run is the state after this fight, dungeon what the win did */
-  create(d: { win: boolean; gains?: Gains; vit?: AfterBattle; battle: string; advanced?: boolean; answered: number; correct: number; run?: DungeonRun; dungeon?: { cleared: boolean; firstClear: boolean; record: boolean } }) {
+  create(d: { win: boolean; gains?: Gains; vit?: AfterBattle; battle: string; advanced?: boolean; answered: number; correct: number; run?: DungeonRun; dungeon?: DungeonResult }) {
     enter(this);
     music.stop();
     if (d.win) sfx.win(); else sfx.lose();
@@ -86,7 +89,7 @@ export class BattleEndScene extends Phaser.Scene {
       buttons.push(new Button(this, 170, 0, { label: '再试一次', kind: 'alt', w: 240, h: 74, onClick: () => go(this, 'Battle', { run: { ...d.run!, wins: 0 } }) }));
     } else {
       if (vitLine) line(vitLine);
-      line(text(this, 0, 0, '不会损失金币和物品。\n可以去野外修炼升级、换上更好的装备，\n或者去「学习」里复习一下古语再来！\n小提示：看清敌人的意图，蓄力时先举护盾，用克制它的属性。', 22, { wrap: 800 }));
+      line(text(this, 0, 0, '不会损失金币和物品。\n可以去野外修炼升级、换上更好的装备，\n或者去「学习」里复习一下古语再来！\n小提示：看清敌人的意图，它要放技能打你时先举护盾，用克制它的属性。', 22, { wrap: 800 }));
       buttons.push(new Button(this, -170, 0, { label: '回村子', w: 240, h: 74, onClick: () => go(this, 'Hub') }));
       buttons.push(new Button(this, 170, 0, { label: '再试一次', kind: 'alt', w: 240, h: 74, onClick: () => go(this, 'Battle', { battle: d.battle }) }));
     }
@@ -103,10 +106,11 @@ export class BattleEndScene extends Phaser.Scene {
   }
 
   /** after a won 地宫 fight: the run's progress, then 下一战 / 撤退 (or the next floor once a floor is cleared) */
-  private dungeonButtons(run: DungeonRun, res: { cleared: boolean; firstClear: boolean; record: boolean }, line: (t: Phaser.GameObjects.Text) => void, buttons: Button[]) {
+  private dungeonButtons(run: DungeonRun, res: DungeonResult, line: (t: Phaser.GameObjects.Text) => void, buttons: Button[]) {
     const dc = cfg().dungeon, f = run.floor;
     if (run.mode === 'climb' && res.cleared) {
       line(text(this, 0, 0, `🎉 第 ${f} 层通关！` + (res.firstClear && f < dc.floors ? `　第 ${f + 1} 层打开了` : f >= dc.floors ? '　你走到了地宫的最深处！' : ''), 26, { display: true, color: C.leaf }));
+      if (res.prize) line(text(this, 0, 0, `${res.prize.emoji} 通关奖励：${gainsText(res.prize.gains)}`, 22, { weight: 800, color: C.sunInk, wrap: 820 }));
       if (f < dc.floors) buttons.push(new Button(this, -170, 0, { label: `⬇️ 挑战第 ${f + 1} 层`, w: 280, h: 74, pulse: true, onClick: () => go(this, 'Battle', { run: { mode: 'climb', floor: f + 1, wins: 0 } }) }));
       buttons.push(new Button(this, f < dc.floors ? 170 : 0, 0, { label: '回地宫', kind: 'alt', w: 240, h: 74, onClick: () => go(this, 'Dungeon', { floor: Math.min(dc.floors, f + 1) }) }));
       return;

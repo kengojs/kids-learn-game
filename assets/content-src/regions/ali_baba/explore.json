@@ -1,0 +1,162 @@
+{
+  "treasure_cave": {
+    "title": "宝藏山洞",
+    "look": "indoor",
+    "intro": [
+      "勇者冒险日记又翻到了新的一页。书页上画着一座石头山、一扇石头门和四十个大罐子，可是颜色全都褪掉了。",
+      "一阵风吹过，你被吸进了故事书里……",
+      "Inside the cave, everything shines. ｜ 山洞里，什么都闪闪发光。",
+      "@ali So much treasure! Help me look around. ｜ 好多宝藏！帮我四处看看。"
+    ],
+    "objects": [
+      { "id": "box", "emoji": "🧰", "x": 220, "y": 440, "size": 130, "en": "box", "zh": "箱子", "word": "w:box" },
+      { "id": "g1", "emoji": "🪙", "x": 420, "y": 590, "size": 54, "en": "coin", "zh": "金币", "word": "w:coin", "hidden": "🪨" },
+      { "id": "g2", "emoji": "🪙", "x": 760, "y": 610, "size": 54, "en": "coin", "zh": "金币", "word": "w:coin" },
+      { "id": "g3", "emoji": "🪙", "x": 1110, "y": 570, "size": 54, "en": "coin", "zh": "金币", "word": "w:coin", "hidden": "🧺" },
+      { "id": "ring", "emoji": "💍", "x": 600, "y": 380, "size": 70, "en": "ring", "zh": "戒指", "word": "w:ring" },
+      { "id": "lamp", "emoji": "🪔", "x": 940, "y": 330, "size": 80, "en": "lamp", "zh": "油灯", "word": "w:lamp" },
+      { "id": "sword", "emoji": "🗡️", "x": 1150, "y": 380, "size": 90, "en": "sword", "zh": "剑", "word": "w:sword" },
+      { "id": "cup", "emoji": "🏆", "x": 380, "y": 330, "size": 80, "en": "cup", "zh": "杯子", "word": "w:cup" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@ali It is dark in the corner. Find the lamp! ｜ 角落里好黑，找到油灯！", "answer": ["lamp"], "word": "w:lamp", "hint": "🪔 是 lamp，油灯。在右上边。" },
+      { "kind": "find", "say": "@ali I only take a little. Find three gold coins! ｜ 我只拿一点点。找出三枚金币！", "answer": ["g1", "g2", "g3"], "word": "w:coin", "hint": "🪙 是 coin。一枚在石头下面，一枚在篮子里。" },
+      { "kind": "find", "say": "@ali The thieves keep their gold in a big… ｜ 大盗把金子放在一个大……里", "answer": ["box"], "word": "w:box", "hint": "🧰 是 box，箱子。" },
+      { "kind": "choose", "say": "@ali This treasure is not mine. How much do I take? ｜ 这些宝藏不是我的。我拿多少呢？", "options": [
+        { "en": "A little", "zh": "一点点", "emoji": "🤏" },
+        { "en": "All of it", "zh": "全部", "emoji": "💰" },
+        { "en": "Two big bags", "zh": "两大袋", "emoji": "🛍️" }
+      ], "answer": 0, "hint": "阿里巴巴不贪心，只拿 a little，一点点。" },
+      { "kind": "spell", "say": "@ali It is round and small. You wear it on your finger. It is a… ｜ 圆圆的、小小的，戴在手指上。它是……", "spell": "ring", "extra": "ae", "word": "w:ring", "hint": "戴在手指上的是 ring，戒指。" }
+    ],
+    "outro": [
+      "@ali Camels! The thieves are coming back! ｜ 骆驼声！大盗们回来了！",
+      "@hero Quick, let's go home! ｜ 快，我们回家！"
+    ],
+    "reward": { "gold": 180, "items": { "potion_l": 1 } }
+  },
+  "town_market": {
+    "title": "城里的集市",
+    "look": "meadow",
+    "intro": [
+      "The market is full of people. ｜ 集市上全是人。",
+      "@kasim I want to buy a big bag for all my gold. But first, help me shop! ｜ 我要买个大口袋装金子。不过先帮我买东西！"
+    ],
+    "objects": [
+      { "id": "bread", "emoji": "🫓", "x": 200, "y": 430, "size": 100, "en": "bread", "zh": "面包", "word": "w:bread" },
+      { "id": "rice", "emoji": "🍚", "x": 420, "y": 460, "size": 90, "en": "rice", "zh": "米饭", "word": "w:rice" },
+      { "id": "tea", "emoji": "🍵", "x": 640, "y": 440, "size": 80, "en": "tea", "zh": "茶", "word": "w:tea" },
+      { "id": "bowl", "emoji": "🥣", "x": 840, "y": 470, "size": 80, "en": "bowl", "zh": "碗", "word": "w:bowl" },
+      { "id": "camel", "emoji": "🐫", "x": 1080, "y": 400, "size": 140, "en": "camel", "zh": "骆驼", "word": "w:camel" },
+      { "id": "o1", "emoji": "🫒", "x": 300, "y": 610, "size": 50, "en": "oil", "zh": "油", "word": "w:oil", "hidden": "🧺" },
+      { "id": "o2", "emoji": "🫒", "x": 960, "y": 610, "size": 50, "en": "oil", "zh": "油", "word": "w:oil" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@kasim I am hungry. Find the bread! ｜ 我饿了，找到面包！", "answer": ["bread"], "word": "w:bread", "hint": "🫓 是 bread，面包。在最左边。" },
+      { "kind": "find", "say": "@kasim It carries bags across the desert. Find the camel! ｜ 它驮着口袋穿过沙漠。找到骆驼！", "answer": ["camel"], "word": "w:camel", "hint": "有驼峰的 🐫 就是 camel，骆驼。" },
+      { "kind": "find", "say": "@kasim My lamp needs oil. Find two olives for oil! ｜ 我的灯要油。找两颗做油的橄榄！", "answer": ["o1", "o2"], "word": "w:oil", "hint": "🫒 橄榄可以榨 oil。一颗藏在篮子里。" },
+      { "kind": "choose", "say": "@kasim I drink it hot, in a little cup. What is it? ｜ 我用小杯子喝，热乎乎的。它是什么？", "options": [
+        { "en": "Tea", "zh": "茶", "emoji": "🍵" },
+        { "en": "Rice", "zh": "米饭", "emoji": "🍚" },
+        { "en": "Bread", "zh": "面包", "emoji": "🫓" }
+      ], "answer": 0, "word": "w:tea", "hint": "热乎乎、用杯子喝的是 tea，茶。" },
+      { "kind": "spell", "say": "@kasim You can buy everything here. This is the… ｜ 这儿什么都能买到。这是……", "spell": "market", "extra": "o", "word": "w:market", "hint": "买东西的地方：market，集市。" }
+    ],
+    "outro": [
+      "@kasim Now… where is that cave again? ｜ 现在……那个山洞在哪儿来着？"
+    ],
+    "reward": { "gold": 185, "items": { "ether": 1 } }
+  },
+  "town_street": {
+    "title": "画满记号的大街",
+    "look": "meadow",
+    "intro": [
+      "Every house on the street looks the same. ｜ 大街上每座房子看起来都一样。",
+      "@marjana The thief came here in the night. Let's look for clues! ｜ 大盗夜里来过这儿。我们来找找线索！"
+    ],
+    "objects": [
+      { "id": "d1", "emoji": "🚪", "x": 180, "y": 400, "size": 120, "en": "door", "zh": "门", "word": "w:door" },
+      { "id": "d2", "emoji": "🚪", "x": 460, "y": 400, "size": 120, "en": "door", "zh": "门", "word": "w:door" },
+      { "id": "d3", "emoji": "🚪", "x": 740, "y": 400, "size": 120, "en": "door", "zh": "门", "word": "w:door" },
+      { "id": "d4", "emoji": "🚪", "x": 1020, "y": 400, "size": 120, "en": "door", "zh": "门", "word": "w:door" },
+      { "id": "chalk", "emoji": "✏️", "x": 600, "y": 610, "size": 56, "en": "chalk", "zh": "粉笔", "word": "w:chalk", "hidden": "🪣" },
+      { "id": "white", "emoji": "⚪", "x": 300, "y": 580, "size": 50, "en": "white", "zh": "白色", "word": "w:white" },
+      { "id": "window", "emoji": "🪟", "x": 1160, "y": 270, "size": 90, "en": "window", "zh": "窗户", "word": "w:window" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@marjana The thief drew with something white. Find the chalk! ｜ 大盗用白色的东西画了记号。找到粉笔！", "answer": ["chalk"], "word": "w:chalk", "hint": "✏️ 是 chalk，粉笔。藏在水桶后面。" },
+      { "kind": "find", "say": "@marjana Now we mark every door. Find all four doors! ｜ 现在我们给每扇门画记号。找出全部四扇门！", "answer": ["d1", "d2", "d3", "d4"], "word": "w:door", "hint": "🚪 是 door，门。一共四扇，排成一排。" },
+      { "kind": "choose", "say": "@marjana What color is the mark? ｜ 记号是什么颜色的？", "options": [
+        { "en": "White", "zh": "白色", "emoji": "⚪" },
+        { "en": "Red", "zh": "红色", "emoji": "🔴" },
+        { "en": "Black", "zh": "黑色", "emoji": "⚫" }
+      ], "answer": 0, "word": "w:white", "hint": "粉笔画的记号是 white，白色。" },
+      { "kind": "spell", "say": "@marjana A little sign on the door is a… ｜ 门上的小符号叫……", "spell": "mark", "extra": "eo", "word": "w:mark", "hint": "记号：mark。" }
+    ],
+    "outro": [
+      "@marjana Now every door has a mark. Which is ours? Nobody knows! ｜ 现在每扇门都有记号了，哪扇是我们家的？谁也不知道！"
+    ],
+    "reward": { "gold": 190, "items": { "potion_l": 1 } }
+  },
+  "jar_yard": {
+    "title": "摆满大罐子的院子",
+    "look": "meadow",
+    "intro": [
+      "Big jars stand in rows in the yard. ｜ 院子里一排排站着大罐子。",
+      "@marjana Shh… let's check the jars, very quietly. ｜ 嘘……我们悄悄地检查一下这些罐子。"
+    ],
+    "objects": [
+      { "id": "j1", "emoji": "🏺", "x": 200, "y": 440, "size": 110, "en": "jar", "zh": "罐子", "word": "w:jar" },
+      { "id": "j2", "emoji": "🏺", "x": 420, "y": 460, "size": 110, "en": "jar", "zh": "罐子", "word": "w:jar" },
+      { "id": "j3", "emoji": "🏺", "x": 640, "y": 440, "size": 110, "en": "jar", "zh": "罐子", "word": "w:jar" },
+      { "id": "oil", "emoji": "🫗", "x": 860, "y": 470, "size": 90, "en": "oil", "zh": "油", "word": "w:oil" },
+      { "id": "camel", "emoji": "🐫", "x": 1100, "y": 400, "size": 140, "en": "camel", "zh": "骆驼", "word": "w:camel" },
+      { "id": "rope", "emoji": "🪢", "x": 520, "y": 620, "size": 60, "en": "rope", "zh": "绳子", "word": "w:rope", "hidden": "🧺" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@marjana Only one jar has oil. Find the oil! ｜ 只有一个罐子里有油。找到油！", "answer": ["oil"], "word": "w:oil", "hint": "倒出来的 🫗 就是 oil。" },
+      { "kind": "find", "say": "@marjana Count the front row with me: find three jars! ｜ 跟我一起数第一排：找出三个罐子！", "answer": ["j1", "j2", "j3"], "word": "w:jar", "hint": "🏺 是 jar，罐子。" },
+      { "kind": "find", "say": "@marjana We can tie the lids down. Find the rope! ｜ 我们可以把盖子绑紧。找到绳子！", "answer": ["rope"], "word": "w:rope", "hint": "🪢 是 rope，绳子，藏在篮子后面。" },
+      { "kind": "choose", "say": "@marjana Ten, twenty, thirty… ｜ 十、二十、三十……", "options": [
+        { "en": "Forty", "zh": "四十", "emoji": "4️⃣" },
+        { "en": "Fifty", "zh": "五十", "emoji": "5️⃣" },
+        { "en": "Twelve", "zh": "十二", "emoji": "🔢" }
+      ], "answer": 0, "word": "w:forty", "hint": "十个十个地数：ten, twenty, thirty, forty。" },
+      { "kind": "spell", "say": "@marjana This big pot for oil is a… ｜ 装油的大罐子叫……", "spell": "jar", "extra": "eo", "word": "w:jar", "hint": "罐子：jar。" }
+    ],
+    "outro": [
+      "@marjana Every jar is closed. Now, to the feast! ｜ 每个罐子都盖好了。现在，去宴会！"
+    ],
+    "reward": { "gold": 195, "items": { "ether": 1 } }
+  },
+  "cave_inside": {
+    "title": "山洞最深处",
+    "look": "indoor",
+    "intro": [
+      "The deepest part of the cave. ｜ 山洞的最深处。",
+      "@marjana The chief hid the town's treasure here. Let's find it all! ｜ 首领把城里的宝藏藏在这儿了。我们全找出来！"
+    ],
+    "objects": [
+      { "id": "s1", "emoji": "🥈", "x": 260, "y": 590, "size": 56, "en": "silver", "zh": "银子", "word": "w:silver", "hidden": "🪨" },
+      { "id": "s2", "emoji": "🥈", "x": 880, "y": 610, "size": 56, "en": "silver", "zh": "银子", "word": "w:silver" },
+      { "id": "gold", "emoji": "🪙", "x": 560, "y": 440, "size": 80, "en": "gold", "zh": "金子", "word": "w:gold" },
+      { "id": "box", "emoji": "🧰", "x": 1080, "y": 450, "size": 120, "en": "box", "zh": "箱子", "word": "w:box" },
+      { "id": "lamp", "emoji": "🪔", "x": 200, "y": 300, "size": 80, "en": "lamp", "zh": "油灯", "word": "w:lamp" },
+      { "id": "rock", "emoji": "🪨", "x": 760, "y": 330, "size": 110, "en": "rock", "zh": "石头", "word": "w:rock" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@marjana Find two pieces of silver! ｜ 找出两块银子！", "answer": ["s1", "s2"], "word": "w:silver", "hint": "🥈 是 silver。一块压在石头底下。" },
+      { "kind": "find", "say": "@ali The yellow, shiny one is… find the gold! ｜ 黄黄亮亮的那个……找到金子！", "answer": ["gold"], "word": "w:gold", "hint": "🪙 是 gold，金子。" },
+      { "kind": "choose", "say": "@marjana The rock must not close on us. What must the door be? ｜ 石门不能把我们关在里面。门要怎么样？", "options": [
+        { "en": "Open", "zh": "开着", "emoji": "🚪" },
+        { "en": "Closed", "zh": "关着", "emoji": "🔒" },
+        { "en": "Dark", "zh": "黑的", "emoji": "🌑" }
+      ], "answer": 0, "word": "w:open", "hint": "门要 open，开着，我们才出得去。" },
+      { "kind": "spell", "say": "@ali Say it with me: Sesame… ｜ 跟我一起说：芝麻……", "spell": "open", "extra": "ae", "word": "w:open", "hint": "芝麻开门：Open Sesame！open 是打开。" }
+    ],
+    "outro": [
+      "@marjana The chief is coming! Get ready! ｜ 首领来了！准备好！"
+    ],
+    "reward": { "gold": 200, "items": { "potion_l": 1 } }
+  }
+}

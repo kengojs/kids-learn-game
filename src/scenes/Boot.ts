@@ -9,7 +9,11 @@ import { initFsrs } from '../core/learn/fsrs';
 import { startSave } from '../core/progress/sync';
 import { refreshSubscription, locked } from '../core/progress/subscription';
 import { initAudio, warmAudio } from '../core/audio';
-import { api, kv } from '../app';
+import { api, kv, day, now } from '../app';
+import { queue } from '../core/learn/engine';
+
+/** how many upcoming learning items get their voice clips decoded ahead after boot */
+const WARM_ITEMS = 30;
 import { S, commit } from '../core/progress/save';
 import { rollCommissions } from '../core/progress/quests';
 import { usePixelEmoji, installEmojiText, pixelizeEffects, loadCharArt, borrowArt } from '../ui/pixel';
@@ -44,7 +48,8 @@ export class Boot extends Phaser.Scene {
     try {
       const m = await fetch('audio/knowledge/manifest.json').then(r => (r.ok ? r.json() : {}));
       initAudio(this.game, m, 'audio/knowledge/');
-      setTimeout(() => void warmAudio(), 2500);
+      // only what the child will hear soon: every text of the next WARM_ITEMS items in the learning queue
+      setTimeout(() => void warmAudio(queue(S(), day(), now()).slice(0, WARM_ITEMS).flatMap(p => Object.values(p.item).filter((v): v is string => typeof v === 'string'))), 2500);
     } catch { initAudio(this.game, {}, ''); }
     await refreshSubscription(api);
     // a hero made before names were unique (save version 5): take its name now; a clash only waits for the real server

@@ -72,9 +72,11 @@ describe('economy and quests', () => {
     expect(s.rank).toBe(0);
     expect(equip(s, e.uid).ok).toBe(true);           // level 1 gear: any quality, no rank needed
     const h = newEquip(s, 'brick_helm', 'white', makeRng(4)); s.inventory.equipment.push(h);
-    s.adventure.level = 9;
-    expect(equipCheck(s, h.uid).ok).toBe(false);     // brick_helm needs level 10
-    s.adventure.level = 10;
+    const need = G().common.equipment.brick_helm.level;
+    expect(need).toBeGreaterThan(1);
+    s.adventure.level = need - 1;
+    expect(equipCheck(s, h.uid).ok).toBe(false);     // brick_helm needs its own level
+    s.adventure.level = need;
     expect(equip(s, h.uid).ok).toBe(true);
   });
   it('each piece rolls its base stats inside cfg.equipRoll; old pieces without a roll stay standard', () => {
@@ -108,7 +110,7 @@ describe('economy and quests', () => {
     for (let i = 0; i < 2; i++) { const b = createBattle(s, 'f_mud', rng); b.kills = { mud_pig: 2 }; b.result = 'win'; recordBattle(s, b); }
     expect(questStatus(s, rid, region(rid).quests.q_chief_pigs)).toBe('ready');
     const g = turnIn(s, rid, 'q_chief_pigs', rng)!;
-    expect(g.gold).toBe(120);
+    expect(g.gold).toBe(region(rid).quests.q_chief_pigs.reward.gold);
     expect(regionState(rid).quests.q_chief_pigs).toBe('done');
   });
   it('commissions are stable within a day and change the next day', () => {
@@ -149,13 +151,13 @@ describe('battle exp by level gap', () => {
     b.parties[0].entered = s.pets.map(p => p.uid); // both pets went onto the field
     b.kills = { angry_bunny: 1 }; b.result = 'win';
     regionState('xinxin_meadow').wins.f_grass = 1; // not a first clear
-    const m = findMonster('angry_bunny'), bonus = region('xinxin_meadow').battles.f_grass.reward.exp ?? 0;
+    const m = findMonster('angry_bunny'), fb = region('xinxin_meadow').battles.f_grass, bonus = fb.reward.exp ?? 0;
     const g = battleRewards(s, b, rng);
-    expect(g.exp).toBe(Math.round(m.exp * expMul(5 - m.level) + bonus * expMul(5 - 2)));
+    expect(g.exp).toBe(Math.round(m.exp * expMul(5 - m.level) + bonus * expMul(5 - fb.recLevel)));
     expect(g.expFull).toBe(m.exp + bonus);
     const [low, high] = g.pets!;
     expect(low.exp).toBe(Math.round((m.exp + bonus) * cfg().petExpRate)); // level 1 = the bunny's level and under the battle's: full share
-    expect(high.exp).toBe(Math.round(m.exp * cfg().petExpRate * expMul(6 - m.level) + bonus * cfg().petExpRate * expMul(6 - 2)));
+    expect(high.exp).toBe(Math.round(m.exp * cfg().petExpRate * expMul(6 - m.level) + bonus * cfg().petExpRate * expMul(6 - fb.recLevel)));
     expect(high.exp).toBeLessThan(low.exp);
   });
   it('a first clear gives its battle exp in full', () => {

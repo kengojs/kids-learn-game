@@ -32,7 +32,10 @@ FACES_LEFT = {# the hero avatars (all but hero_04) and their weapon pictures loo
               'jack', 'baker', 'peddler', 'field_rat', 'road_goat', 'vine_snake', 'giant_hound', 'cow', 'gold_hen',
               # evolved monster / fairy-tale pet forms (gen.py EVOS) drawn looking left
               'firetail_fox_2', 'firetail_fox_3', 'thunder_bull_2', 'thunder_bull_3', 'faded_wolf_2', 'huff_wolf_2', 'huff_wolf_3',
-              'huff_pup_2', 'giant_hound_2', 'gold_hen_2', 'gold_hen_3', 'vine_snake_2', 'vine_snake_3', 'stick_bug_2', 'road_goat_2'}
+              'huff_pup_2', 'giant_hound_2', 'gold_hen_2', 'gold_hen_3', 'vine_snake_2', 'vine_snake_3', 'stick_bug_2', 'road_goat_2',
+              # 三只山羊过桥: the goats (and their walk frames), the animals drawn looking left
+              'goat_s', 'goat_m', 'big_goat', 'big_goat_2', 'bird', 'grass_locust', 'grass_locust_2', 'ember_fly', 'ember_fly_2',
+              'river_pike', 'river_pike_2', 'stone_ram', 'stone_ram_2', 'stone_ram_3'}
 
 ids = ['hero'] + list(CHARS)
 table = {}
@@ -49,7 +52,7 @@ for cid in ids:
     table[sid] = (name, 1.0 if cid == 'hero' else rel(CHARS[cid][0]), cid in FACES_LEFT)
 
 # story-only NPCs that are the same creature as a monster or pet: one picture, two ids
-SAME_AS = {'giant': 'sky_giant', 'hen': 'gold_hen'}
+SAME_AS = {'giant': 'sky_giant', 'hen': 'gold_hen', 'troll': 'bridge_troll', 'goat_b': 'big_goat', 'donkey': 'donkey_bard', 'raccoon_boss': 'raccoon_chief', 'jackal_boss': 'jackal_chief', 'young_swan': 'little_swan', 'farm_turkey': 'bully_turkey', 'snow_boss': 'blizzard_spirit', 'sun_boy': 'big_sun', 'moon_rabbit': 'jade_rabbit', 'cricket_friend': 'talking_cricket', 'shark_boss': 'great_shark', 'lion_friend': 'cowardly_lion', 'witch_boss': 'west_witch'}
 for sid, src in SAME_AS.items():
     if src in table: table[sid] = table[src]
 

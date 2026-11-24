@@ -109,16 +109,32 @@ const common = {
   // hero names (GDD §5.0): random-name parts, banned words, names the mock backend counts as taken
   names: Object.fromEntries(['adj', 'noun', 'banned', 'taken'].map(k => [k, (cb.names ?? []).filter(r => r.kind === k).map(r => String(r.text))])),
   plans: cb.plans,
+  // 地宫 monsters (GDD §5.8): 3 of their own per floor; stats come from the floor's level in the game
+  dungeonMonsters: byId((cb.dungeon_monsters ?? []).map(m => ({ id: m.id, floor: Number(m.floor), slot: Number(m.slot), name: m.name, emoji: m.emoji, element: m.element, creature: m.creature, shape: m.shape ?? {}, intents: m.intents ?? [], skill: m.skill ?? '', desc: m.desc ?? '' })), 'dungeon_monsters'),
 };
+{ // every floor up to the last one in the table has exactly 3 monsters; only attacks and skill attacks (GDD §5.8)
+  const dm = Object.values(common.dungeonMonsters), top = Math.max(0, ...dm.map(m => m.floor)), els = new Set(common.elements.map(e => e.id));
+  for (let f = 1; f <= top; f++) { const n = dm.filter(m => m.floor === f).length; if (n !== 3) fail(`dungeon_monsters: floor ${f} has ${n} monsters (needs 3)`); }
+  for (const m of dm) {
+    if (!els.has(m.element)) fail(`dungeon_monsters ${m.id}: unknown element ${m.element}`);
+    if (!m.intents.length || m.intents.some(i => !['attack', 'skill', 'sweep', 'drain'].includes(i.kind))) fail(`dungeon_monsters ${m.id}: moves must be attacks or skill attacks`);
+  }
+}
 for (const k of ['adj', 'noun']) if (!common.names[k].length) fail(`names: no ${k} rows (random names need both)`);
 if (common.checkinWeek.length !== 7) fail(`checkin: needs 7 days, has ${common.checkinWeek.length}`);
 for (const k of ['startGold', 'spreadMin', 'pierceCap', 'enemyMax', 'atkDownDefault', 'atkDownTurns', 'drainDefault', 'checkEvery', 'shortMasteredMul', 'placementPer', 'placementPass', 'fsrsRetention', 'fsrsMaxDays', 'sellRate', 'sellEnhanceStep', 'trialRounds', 'exploreHintAfter', 'speakPass', 'speakTries', 'dodgeMs', 'dodgeGreen'])
   if (typeof config[k] !== 'number') fail(`config: ${k} missing or not a number`);
 if (!config.monsterBaseStats || typeof config.monsterBaseStats !== 'object') fail('config: monsterBaseStats missing');
 // 地宫挑战 (GDD §5.8)
-for (const k of ['floors', 'unlockLevel', 'winsPerFloor', 'levelStart', 'levelPerFloor', 'rosterSize', 'enemiesBase', 'enemiesEvery', 'enemiesMax', 'bossEvery'])
+for (const k of ['floors', 'unlockLevel', 'winsPerFloor', 'levelStart', 'levelPerFloor', 'enemiesMin', 'enemiesMax', 'bossEvery', 'ownRes', 'expK', 'goldK', 'equipRate', 'roundPower'])
   if (typeof config.dungeon?.[k] !== 'number') fail(`config: dungeon.${k} missing or not a number`);
-if (config.dungeon.floors < 1 || config.dungeon.winsPerFloor < 1 || config.dungeon.enemiesMax < config.dungeon.enemiesBase) fail('config: dungeon numbers out of range');
+if (config.dungeon.floors < 1 || config.dungeon.winsPerFloor < 1 || config.dungeon.enemiesMin < 1 || config.dungeon.enemiesMax < config.dungeon.enemiesMin) fail('config: dungeon numbers out of range');
+if (typeof config.dungeon.statMul !== 'object' || !Array.isArray(config.dungeon.drops) || !Array.isArray(config.dungeon.rounds) || !config.dungeon.rounds.length || config.dungeon.rounds.some(r => !r.prefix || typeof r.tint !== 'number')) fail('config: dungeon.statMul / drops / rounds missing');
+if (!Array.isArray(config.dungeon.floorRewards) || !config.dungeon.floorRewards.some(r => r.every === 1)) fail('config: dungeon.floorRewards needs a tier with every 1');
+for (const r of config.dungeon.floorRewards ?? []) {
+  for (const id of Object.keys(r.items ?? {})) if (!common.items[id]) fail(`config: dungeon.floorRewards ${r.name}: unknown item ${id}`);
+  if (r.equip && !common.qualities.some(q => q.id === r.equip)) fail(`config: dungeon.floorRewards ${r.name}: unknown quality ${r.equip}`);
+}
 if (!Array.isArray(config.bondLevels) || config.bondLevels.some((v, i, a) => i && v <= a[i - 1])) fail('config: bondLevels must be a rising list');
 if (config.placementPass > config.placementPer) fail('config: placementPass is more than placementPer');
 for (const k of ['nameMin', 'nameMax', 'renameGold', 'avatarChangeGold']) if (typeof config[k] !== 'number') fail(`config: ${k} missing`);
@@ -266,7 +282,7 @@ for (const dir of readdirSync('assets/content-src/regions')) {
       return { knot: c.knot, title: c.title, recLevel: c.recLevel, battle: tags.find(t => t.tag === 'battle')?.arg ?? '', explore: tags.find(t => t.tag === 'explore')?.arg ?? '', tags: tags.map(t => t.tag) };
     }),
     monsters: byId(rb.monsters.map(m => ({ ...m, res: m.res ?? {}, intents: m.intents ?? [], drops: m.drops ?? [], boss: bool(m.boss), phase2At: m.phase2At || 0 })), `${dir} monsters`),
-    battles: byId(rb.battles.map(b => ({ ...b, firstReward: b.firstReward ?? {}, reward: b.reward ?? {}, repeatable: bool(b.repeatable), field: bool(b.field) })), `${dir} battles`),
+    battles: byId(rb.battles.map(b => ({ ...b, firstReward: b.firstReward ?? {}, reward: b.reward ?? {}, repeatable: bool(b.repeatable), field: bool(b.field), opensAt: b.opensAt ? String(b.opensAt).trim() : '' })), `${dir} battles`),
     npcs: byId(rb.npcs.map(n => ({ ...n, shop: n.shop ?? [], companion: bool(n.companion) })), `${dir} npcs`),
     quests: byId(rb.quests.map(q => ({ ...q, reward: q.reward ?? {}, bond: q.bond ?? {}, requires: q.requires || '' })), `${dir} quests`),
     commissions: rb.commissions ?? [],
@@ -354,6 +370,15 @@ Object.values(common.levelStats).length || fail('level_stats is empty');
 
 const allMonsters = Object.assign({}, ...regions.map(r => r.region.monsters));
 const regionIds = new Set(regions.map(r => r.region.id));
+// battles, quests, commissions, monsters, NPCs and explore scenes are looked up by id across every book (findBattle, the save's
+// quest and commission records), so an id may be used by one book only
+for (const kind of ['battles', 'quests', 'monsters', 'npcs', 'explores', 'commissions']) {
+  const seen = new Map();
+  for (const { region: r } of regions) {
+    const ids = Array.isArray(r[kind]) ? r[kind].map(x => x.id) : Object.keys(r[kind] ?? {});
+    for (const id of ids) seen.has(id) ? fail(`${kind} id ${id} is used by both ${seen.get(id)} and ${r.id}`) : seen.set(id, r.id);
+  }
+}
 for (const { region: r, knots, tagsOf } of regions) {
   const w = r.id;
   if (r.unlockAfter && !regionIds.has(r.unlockAfter)) fail(`${w}: unlockAfter ${r.unlockAfter} is not a region`);
@@ -366,12 +391,13 @@ for (const { region: r, knots, tagsOf } of regions) {
     checkStats(m.res, `${w} monster ${m.id} res`);
     if (!m.intents.length) fail(`${w} monster ${m.id}: needs at least one intent`);
     m.intents.forEach(i => { if (i.kind === 'summon' && !allMonsters[i.summon]) fail(`${w} monster ${m.id}: summons unknown ${i.summon}`); });
-    m.intents.forEach(i => ['attack', 'charge', 'defend', 'status', 'heal', 'summon', 'howl', 'sweep', 'drain'].includes(i.kind) || fail(`${w} monster ${m.id}: unknown move ${i.kind}`));
+    m.intents.forEach(i => ['attack', 'skill', 'sweep', 'drain'].includes(i.kind) || fail(`${w} monster ${m.id}: move ${i.kind} is not an attack (monsters only attack and use skill attacks, GDD §5.8)`));
     m.drops.forEach(d => d.item === 'gold' || shopRef(d.item, `${w} monster ${m.id} drop`));
   }
   for (const b of Object.values(r.battles)) {
     if (!Array.isArray(b.waves) || !b.waves.length) fail(`${w} battle ${b.id}: waves must be [[monster,...],...]`);
     else b.waves.flat().forEach(m => allMonsters[m] || fail(`${w} battle ${b.id}: unknown monster ${m}`));
+    if (b.opensAt && !r.chapters.some(c => c.knot === b.opensAt)) fail(`${w} battle ${b.id}: opensAt ${b.opensAt} is not a chapter`);
     checkReward(b.firstReward, `${w} battle ${b.id}`); checkReward(b.reward, `${w} battle ${b.id}`);
   }
   // a wrong turn in the story: "# fail: why" (shown to the child) ends the run; there must be a reason

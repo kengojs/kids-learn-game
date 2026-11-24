@@ -2,6 +2,7 @@
 // plus the pieces common.xlsx needs for it: the story pet 金蛋小母鸡 `gold_hen`, her skill 金蛋 `golden_egg`, the set 豆藤行者套.
 // The story is in story.ink and the exploration scenes in explore.json next to the workbook; designers edit those and the
 // workbook by hand from now on. Safe to run twice: the workbook is rewritten from this file, common.xlsx rows are upserted by id.
+// Levels: run node tools/content/patch-relevel.mjs after this — it moves the book onto its 3-level band (GDD §10.9).
 // usage: node tools/content/seed-jack-beanstalk.mjs
 import ExcelJS from 'exceljs';
 import { mkdirSync } from 'node:fs';

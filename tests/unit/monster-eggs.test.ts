@@ -73,26 +73,28 @@ describe('every 5 levels: an elite egg from the map ahead', () => {
     expect(levelEggFor(freshSave(), 4)).toBeNull();
     expect(levelEggFor(freshSave(), 7)).toBeNull();
   });
-  it('level 5 gives an egg of the strongest ordinary monster of the next map (三只小猪, levels 7+)', () => {
-    expect(levelEggFor(freshSave(), 5)).toBe('egg_angry_bee');
+  it('level 5 (in 三只小猪, 4–6) gives an egg of the strongest ordinary monster of the next map (杰克与魔豆, 7+)', () => {
+    expect(levelEggFor(freshSave(), 5)).toBe('egg_guard_goose');
   });
-  it('level 10 looks ahead to 杰克与魔豆 (levels 14+)', () => {
+  it('level 10 looks ahead to the first book starting above 10 (the last book when there is none)', () => {
     const e = levelEggFor(freshSave(), 10)!;
     const m = G().common.items[e].value.pet as string;
-    expect(Object.keys(region('jack_beanstalk').monsters)).toContain(m);
-    expect(region('jack_beanstalk').monsters[m].boss).toBe(false);
+    const byStart = [...G().regions].sort((a, b) => a.recLevel[0] - b.recLevel[0]);
+    const ahead = byStart.find(r => r.recLevel[0] > 10) ?? byStart[byStart.length - 1];
+    expect(Object.keys(ahead.monsters)).toContain(m);
+    expect(ahead.monsters[m].boss).toBe(false);
   });
   it('never a boss, and the next elite when the child already has the first', () => {
-    const s = freshSave(); givePet(s, 'angry_bee', 3);
+    const s = freshSave(); givePet(s, 'guard_goose', 3);
     const e = levelEggFor(s, 5)!;
-    expect(e).not.toBe('egg_angry_bee');
-    expect(region('three_pigs').monsters[G().common.items[e].value.pet as string].boss).toBe(false);
+    expect(e).not.toBe('egg_guard_goose');
+    expect(region('jack_beanstalk').monsters[G().common.items[e].value.pet as string].boss).toBe(false);
   });
   it('levelling up to 5 puts the egg in the bag', () => {
     const s = freshSave(); s.adventure.level = 4; s.adventure.exp = 0;
     const up = gainExp(s, expNeed(4, 0));
-    expect(up?.items.egg_angry_bee).toBe(1);
-    expect(s.inventory.items.egg_angry_bee).toBe(1);
+    expect(up?.items.egg_guard_goose).toBe(1);
+    expect(s.inventory.items.egg_guard_goose).toBe(1);
   });
   it('火花狐, 泡泡蛙 and 雾翅蛾 eggs are still given at 5-level rewards', () => {
     for (const egg of ['egg_ember', 'egg_puddle', 'egg_moth']) {

@@ -17,7 +17,8 @@ export interface ElementDef { id: Element; name: string; emoji: string; beats: E
 export interface RankDef { id: string; name: string; words: number; sentences: number; grammar: number; reward: string }
 /** what a skill does besides its damage. combo: extra chance of a second hit; multi: the damage split into `value`
    hits (each can crit); crit: extra crit chance for this skill; atkDown: lowers the target's attack for `turns` */
-export interface SkillEffect { kind: 'shield' | 'stun' | 'pierce' | 'heal' | 'defUp' | 'atkDown' | 'burn' | 'mp' | 'combo' | 'multi' | 'crit'; value: number; turns?: number; chance?: number }
+/** cleanse: clears stun, burn and lowered attack from the teammate; atkUp: raises its attack by `value` for `turns` (a negative atkDown) */
+export interface SkillEffect { kind: 'shield' | 'stun' | 'pierce' | 'heal' | 'defUp' | 'atkDown' | 'burn' | 'mp' | 'combo' | 'multi' | 'crit' | 'cleanse' | 'atkUp'; value: number; turns?: number; chance?: number }
 /** the hero's class (GDD §5 职业), chosen at cfg.classLevel; '' = not chosen yet */
 export type HeroClass = '' | 'warrior' | 'mage';
 /** a school of class skills: four tiers (1 单体小, 2 全体小, 3 单体高, 4 全体高) */
@@ -182,6 +183,8 @@ export interface Common {
   /** hero names: random names are adj + noun; banned = words a name may not contain; taken = names the mock backend treats as used */
   names: { adj: string[]; noun: string[]; banned: string[]; taken: string[] };
   plans: { id: string; name: string; days: number; price: string }[];
+  /** 地宫 monsters, 3 per floor (GDD §5.8) */
+  dungeonMonsters: Record<string, DungeonMonsterDef>;
 }
 
 /* ---- knowledge ---- */
@@ -212,11 +215,30 @@ export interface Knowledge { bands: BandDef[]; words: WordDef[]; sentences: Sent
 /* ---- regions ---- */
 /** a monster's move. Boss moves (2026-11-19): `sweep` hits everyone on our side at `power`; `drain` hits one and heals
    the boss by `value` × the damage; `summon` calls `summon` (bosses also call one helper the moment phase 2 starts) */
-export interface Intent { kind: 'attack' | 'charge' | 'defend' | 'status' | 'heal' | 'summon' | 'howl' | 'sweep' | 'drain'; skill?: string; power: number; weight: number; value?: number; summon?: string; phase?: number }
+/** a monster's move. 'skill' (GDD §5.8) is a named skill attack: `power` split over `hits`, on everyone when `all`,
+    ignoring `pierce` of the defence; then on each target hit: burn (`burn` of max HP for `burnTurns`), stun (chance
+    `stun`), weaken (`weaken` off attack); `drain` heals the monster by that part of the damage; `chance` gates the burn */
+export interface Intent {
+  kind: 'attack' | 'charge' | 'defend' | 'status' | 'heal' | 'summon' | 'howl' | 'sweep' | 'drain' | 'skill';
+  skill?: string; power: number; weight: number; value?: number; summon?: string; phase?: number;
+  name?: string; hits?: number; all?: boolean; pierce?: number; drain?: number; burn?: number; burnTurns?: number; chance?: number; stun?: number; weaken?: number;
+}
+/** a 地宫 monster row (common.dungeonMonsters, GDD §5.8): stats come from the floor's level (progress/dungeon.ts) */
+export interface DungeonMonsterDef {
+  id: string; floor: number; slot: number; name: string; emoji: string; element: Element; creature: string;
+  /** multipliers on the floor's stats (hp / atk / def / spd) */
+  shape: Stats; intents: Intent[];
+  /** the signature skill in words, for the dungeon page */
+  skill: string;
+  /** what the picture shows (English, the GPT prompt) */
+  desc: string;
+}
 export interface MonsterDef {
   id: string; name: string; emoji: string; element: Element; level: number;
   stats: Stats; res: Stats; intents: Intent[]; drops: { item: string; rate: number; min?: number; max?: number }[];
   exp: number; gold: number; boss: boolean; phase2At: number; desc: string;
+  /** a 地宫 monster past its first round of floors is drawn in this colour (GDD §5.8) */
+  tint?: number;
 }
 /** 地宫挑战 numbers (config key `dungeon`, GDD §5.8) */
 export interface DungeonConfig {
@@ -228,14 +250,26 @@ export interface DungeonConfig {
   winsPerFloor: number;
   /** floor N's monster level = levelStart + (N - 1) × levelPerFloor */
   levelStart: number; levelPerFloor: number;
-  /** kinds of monsters on one floor */
-  rosterSize: number;
-  /** monsters in one fight: enemiesBase, +1 every enemiesEvery floors, at most enemiesMax */
-  enemiesBase: number; enemiesEvery: number; enemiesMax: number;
+  /** monsters in one fight: enemiesMin..enemiesMax (rolled each fight) */
+  enemiesMin: number; enemiesMax: number;
+  /** a 地宫 monster's stats = the hero's levelStats at the floor level × statMul (× its own shape) */
+  statMul: Stats;
+  /** its own element resisted by this much */
+  ownRes: number;
+  /** exp = expK × level², gold = goldK × level */
+  expK: number; goldK: number;
+  /** drops of every 地宫 monster, plus 2 white equipment bases of about its level at equipRate each */
+  drops: { item: string; rate: number; min?: number; max?: number }[]; equipRate: number;
+  /** past the table's floors the monsters come round again: each round a name prefix and a colour, skills +roundPower */
+  rounds: { prefix: string; tint: number }[]; roundPower: number;
+  /** the first 闯关 clear of a floor: the first tier whose `every` divides the floor number (big / medium / small) */
+  floorRewards: { every: number; name: string; emoji: string; goldBase: number; goldPerFloor: number; items: Record<string, number>; equip?: string }[];
   /** every bossEvery floors the last fight of each set is a boss */
   bossEvery: number;
 }
-export interface BattleDef { id: string; name: string; waves: string[][]; recLevel: number; recRank: string; tutorial: string; firstReward: Reward; reward: Reward; repeatable: boolean; field: boolean }
+export interface BattleDef { id: string; name: string; waves: string[][]; recLevel: number; recRank: string; tutorial: string; firstReward: Reward; reward: Reward; repeatable: boolean; field: boolean;
+  /** a field battle: the chapter whose battle (or reading) opens it; empty = the first chapter at or above its level */
+  opensAt?: string }
 export interface NpcDef { id: string; name: string; emoji: string; role: string; shop: string[]; knot: string; companion: boolean }
 export interface QuestDef {
   id: string; type: 'main' | 'side' | 'daily'; giver: string; title: string; desc: string;

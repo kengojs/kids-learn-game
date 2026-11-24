@@ -4,9 +4,11 @@
      - 无尽 (endless): fight the floor's monsters again and again until the child retreats (or loses).
    Battles, rewards and HP/MP are the normal ones (battle.ts, adventure.battleRewards); only the monsters are made here.
    Everything is pure: a floor's roster comes from the floor number, a fight's line-up from the Rng passed in. */
-import { G, cfg } from '../data/content';
+import { G, cfg, findMonster } from '../data/content';
 import { makeRng, type Rng } from '../rng';
-import type { BattleDef, MonsterDef, Stats } from '../data/types';
+import type { BattleDef, MonsterDef, Stats, Quality } from '../data/types';
+import { grant, type Gains } from './adventure';
+import { newEquip } from '../forge/forge';
 import type { SaveData } from './save';
 
 export type DungeonMode = 'climb' | 'endless';
@@ -27,15 +29,47 @@ export const floorOpen = (save: SaveData, floor: number) => floor >= 1 && floor 
 /** floor N's monster level */
 export const floorLevel = (floor: number) => Math.max(1, Math.round(D().levelStart + (floor - 1) * D().levelPerFloor));
 export const bossFloor = (floor: number) => D().bossEvery > 0 && floor % D().bossEvery === 0;
-/** monsters in one ordinary fight on this floor */
-export const enemiesOn = (floor: number) => Math.min(D().enemiesMax, D().enemiesBase + Math.floor((floor - 1) / Math.max(1, D().enemiesEvery)));
+/** how many monsters one fight on this floor has: enemiesMin..enemiesMax, rolled each fight */
+export const enemiesRange = (): [number, number] => [Math.max(1, D().enemiesMin), Math.max(D().enemiesMin, D().enemiesMax)];
 
-const allMonsters = () => G().regions.flatMap(r => Object.values(r.monsters)).sort((a, b) => (a.id < b.id ? -1 : 1));
-/** the floor's own kinds of monsters (the same every visit) and, on a boss floor, its boss */
+/** floors that have monsters of their own (the table's last floor); floors past it reuse them round after round */
+export const ownFloors = () => Math.max(1, ...Object.values(G().common.dungeonMonsters).map(m => m.floor));
+/** which round of the monster table a floor is in (0 = the monsters' own floors, 1 = the first repeat, ...) */
+export const floorCycle = (floor: number) => Math.floor((floor - 1) / ownFloors());
+const bossPool = () => G().regions.flatMap(r => Object.values(r.monsters)).filter(m => m.boss).map(m => m.id).sort();
+/** the floor's 3 monsters (its own; past the table, those of the matching earlier floor) and, on a boss floor, its boss */
 export function floorRoster(floor: number): { monsters: string[]; boss: string | null } {
-  const r = makeRng(floor * 7919 + 17), all = allMonsters();
-  const normal = all.filter(m => !m.boss).map(m => m.id), bosses = all.filter(m => m.boss).map(m => m.id);
-  return { monsters: r.shuffle(normal).slice(0, Math.max(1, D().rosterSize)), boss: bossFloor(floor) && bosses.length ? r.pick(bosses) : null };
+  const base = ((floor - 1) % ownFloors()) + 1;
+  const monsters = Object.values(G().common.dungeonMonsters).filter(m => m.floor === base).sort((x, y) => x.slot - y.slot).map(m => m.id);
+  const bosses = bossPool();
+  return { monsters, boss: bossFloor(floor) && bosses.length ? bosses[Math.floor(floor / Math.max(1, D().bossEvery)) % bosses.length] : null };
+}
+
+/** a 地宫 monster as it fights on `floor`: the floor level's stats (levelStats × statMul × its shape), its element
+    resisted, its skill stronger and its name and colour changed in later rounds, exp ∝ level², gold ∝ level, and
+    drops: the config list plus white equipment of about its level */
+export function dungeonMonster(id: string, floor: number): MonsterDef {
+  const d = G().common.dungeonMonsters[id], c = D(), L = floorLevel(floor), cyc = floorCycle(floor);
+  const curve = G().common.levelStats, stats: Stats = {};
+  for (const k of ['hp', 'atk', 'def', 'spd']) {
+    const at = curve[k] ? curve[k].base + curve[k].perLevel * (L - 1) : 1;
+    stats[k] = Math.max(1, Math.round(at * (c.statMul[k] ?? 1) * (d.shape[k] ?? 1)));
+  }
+  const look = cyc > 0 ? c.rounds[(cyc - 1) % c.rounds.length] : null, up = 1 + c.roundPower * cyc;
+  const intents = d.intents.map(i => (i.kind === 'attack' ? i : { ...i, power: Math.round(i.power * up * 100) / 100, name: i.name && look ? look.prefix + i.name : i.name }));
+  const equip = Object.values(G().common.equipment).filter(e => e.quality === 'white' && e.level <= L).sort((a, b) => b.level - a.level || (a.id < b.id ? -1 : 1));
+  const r = makeRng(floor * 131 + d.slot), picks = r.shuffle(equip.slice(0, 6)).slice(0, 2);
+  return {
+    id, name: look ? look.prefix + d.name : d.name, emoji: d.emoji, element: d.element, level: L, stats,
+    res: d.element !== 'none' ? { ['res_' + d.element]: c.ownRes } : {}, intents,
+    drops: [...c.drops, ...picks.map(e => ({ item: 'equip:' + e.id, rate: c.equipRate }))],
+    exp: Math.max(1, Math.round(c.expK * L * L)), gold: Math.max(1, Math.round(c.goldK * L)), boss: false, phase2At: 0,
+    desc: d.skill, ...(look ? { tint: look.tint } : {}),
+  };
+}
+/** any monster as it fights on `floor`: a 地宫 monster, or a storybook one (the bosses) lifted to the floor's level */
+export function floorMonster(id: string, floor: number): MonsterDef {
+  return G().common.dungeonMonsters[id] ? dungeonMonster(id, floor) : scaleMonster(findMonster(id), floorLevel(floor));
 }
 
 /** a monster lifted (or lowered) to `level`: its stats follow the hero's level curve (levelStats), so each kind keeps
@@ -53,13 +87,40 @@ export function scaleMonster(m: MonsterDef, level: number): MonsterDef {
   return { ...m, level, stats, exp: Math.max(1, Math.round(m.exp * ratio * ratio)), gold: Math.max(1, Math.round(m.gold * ratio)) };
 }
 
-/** the n-th fight (1-based) of a run on this floor: on a boss floor every winsPerFloor-th fight is the boss alone */
+/** the n-th fight (1-based) of a run on this floor: 2–3 of the floor's monsters together (no kind twice); on a boss
+    floor every winsPerFloor-th fight is the boss with the rest of that number */
 export function dungeonBattle(run: DungeonRun, rng: Rng): BattleDef {
   const { floor } = run, n = run.wins + 1, per = D().winsPerFloor, roster = floorRoster(floor);
+  const [lo, hi] = enemiesRange(), count = rng.int(lo, hi);
   const isBoss = !!roster.boss && n % per === 0;
-  const wave = isBoss ? [roster.boss!] : Array.from({ length: enemiesOn(floor) }, () => rng.pick(roster.monsters));
+  const mates = rng.shuffle(roster.monsters);
+  const wave = isBoss ? [roster.boss!, ...mates.slice(0, count - 1)] : Array.from({ length: count }, (_, i) => mates[i % mates.length]);
   const name = run.mode === 'climb' ? `🏰 地宫 第 ${floor} 层 · 第 ${n}/${per} 战` : `♾️ 地宫 第 ${floor} 层 · 无尽第 ${n} 战`;
   return { id: `dungeon:${floor}`, name, waves: [wave], recLevel: floorLevel(floor), recRank: '', tutorial: '', firstReward: {}, reward: {}, repeatable: true, field: false };
+}
+
+/** the reward for first clearing a floor in 闯关: the first floorRewards tier whose `every` divides the floor
+    (every 10 floors 大奖励, every 5 中奖励, every floor 小奖励); gold grows with the floor */
+export function floorReward(floor: number) {
+  const t = D().floorRewards.find(r => r.every > 0 && floor % r.every === 0);
+  if (!t) return null;
+  return { tier: t, gold: Math.round(t.goldBase + t.goldPerFloor * floor), items: t.items, equip: (t.equip ?? null) as Quality | null };
+}
+/** the equipment base a floor's reward gives: one of the 3 highest-level bases not above the floor level */
+export function floorRewardBase(floor: number, rng: Rng): string | null {
+  const L = floorLevel(floor), all = Object.values(G().common.equipment).sort((a, b) => b.level - a.level || (a.id < b.id ? -1 : 1));
+  const fit = all.filter(e => e.level <= L);
+  const pool = (fit.length ? fit : all.slice(-3)).slice(0, 3);
+  return pool.length ? rng.pick(pool).id : null;
+}
+/** give the floor's clear reward to the save (gold, items, equipment of the tier's quality) and say what came */
+export function claimFloorReward(save: SaveData, floor: number, rng: Rng): { name: string; emoji: string; gains: Gains } | null {
+  const r = floorReward(floor);
+  if (!r) return null;
+  const gains = grant(save, { gold: r.gold, items: { ...r.items } }, rng);
+  const base = r.equip ? floorRewardBase(floor, rng) : null;
+  if (base && r.equip) { const e = newEquip(save, base, r.equip, rng); save.inventory.equipment.push(e); gains.equip.push(e); }
+  return { name: r.tier.name, emoji: r.tier.emoji, gains };
 }
 
 /** after a won fight: the run's new state, and whether this win cleared the floor (闯关) or set a new endless record */

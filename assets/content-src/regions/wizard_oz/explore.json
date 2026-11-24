@@ -1,0 +1,153 @@
+{
+  "kansas_farm": {
+    "title": "堪萨斯的农场",
+    "look": "meadow",
+    "intro": [
+      "勇者冒险日记又翻到了新的一页。书页上画着一条黄砖路、一座绿色的城和一双银鞋子，可是颜色全都褪掉了。",
+      "一阵风吹过，你被吸进了故事书里……",
+      "The cyclone is gone for now. The farm is a mess! ｜ 龙卷风暂时走了，农场里乱成一团！",
+      "@dorothy Help me find my things before the next wind! ｜ 下一阵风来之前，帮我把东西找回来！"
+    ],
+    "objects": [
+      { "id": "house", "emoji": "🏠", "x": 640, "y": 380, "size": 150, "en": "house", "zh": "房子", "word": "w:house" },
+      { "id": "dog", "emoji": "🐶", "x": 260, "y": 590, "size": 70, "en": "dog", "zh": "小狗", "word": "w:dog", "hidden": "🌾" },
+      { "id": "bucket", "emoji": "🪣", "x": 950, "y": 600, "size": 70, "en": "bucket", "zh": "水桶", "word": "w:bucket" },
+      { "id": "hat", "emoji": "👒", "x": 1120, "y": 540, "size": 70, "en": "hat", "zh": "帽子", "word": "w:hat", "hidden": "🪵" },
+      { "id": "apple", "emoji": "🍎", "x": 420, "y": 600, "size": 60, "en": "apple", "zh": "苹果", "word": "w:apple" },
+      { "id": "tree", "emoji": "🌳", "x": 1050, "y": 330, "size": 130, "en": "tree", "zh": "树", "word": "w:tree" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@dorothy Where is Toto? Find my dog! ｜ 托托呢？找到我的小狗！", "answer": ["dog"], "word": "w:dog", "hint": "🐶 是 dog，小狗。他藏在麦草后面。" },
+      { "kind": "find", "say": "@dorothy The wind took my hat. Find it! ｜ 风把我的帽子吹跑了。找到它！", "answer": ["hat"], "word": "w:hat", "hint": "👒 是 hat，帽子，在木头后面。" },
+      { "kind": "find", "say": "@dorothy Aunt Em needs the water bucket. Find it! ｜ 艾姆婶婶要用水桶。找到它！", "answer": ["bucket"], "word": "w:bucket", "hint": "🪣 是 bucket，水桶。" },
+      { "kind": "choose", "say": "@dorothy A very big wind that turns round and round is a… ｜ 一圈一圈转的超大的风叫……", "options": [
+        { "en": "storm", "zh": "风暴", "emoji": "🌪️" },
+        { "en": "rain", "zh": "雨", "emoji": "🌧️" },
+        { "en": "snow", "zh": "雪", "emoji": "❄️" }
+      ], "answer": 0, "word": "w:storm", "hint": "龙卷风是一种很大的 storm，风暴。" },
+      { "kind": "spell", "say": "@dorothy Kansas is my… ｜ 堪萨斯是我的……", "spell": "home", "extra": "ae", "word": "w:home", "hint": "家：home。" }
+    ],
+    "outro": ["@dorothy The sky is getting dark again… hold on to me! ｜ 天又黑下来了……抓紧我！"],
+    "reward": { "gold": 300, "items": { "potion_l": 1 } }
+  },
+  "corn_field": {
+    "title": "稻草人的玉米地",
+    "look": "meadow",
+    "intro": [
+      "A big field of corn by the yellow brick road. ｜ 黄砖路边的一大片玉米地。",
+      "@straw_man I have no brain, but I have good eyes. Let's play a game! ｜ 我没有脑子，可是眼睛很好。我们来玩个游戏吧！"
+    ],
+    "objects": [
+      { "id": "c1", "emoji": "🌽", "x": 300, "y": 560, "size": 80, "en": "corn", "zh": "玉米", "word": "w:corn" },
+      { "id": "c2", "emoji": "🌽", "x": 760, "y": 600, "size": 80, "en": "corn", "zh": "玉米", "word": "w:corn" },
+      { "id": "c3", "emoji": "🌽", "x": 1100, "y": 560, "size": 80, "en": "corn", "zh": "玉米", "word": "w:corn", "hidden": "🌾" },
+      { "id": "bird", "emoji": "🐦", "x": 980, "y": 260, "size": 70, "en": "bird", "zh": "鸟", "word": "w:bird" },
+      { "id": "hat", "emoji": "🎩", "x": 560, "y": 420, "size": 80, "en": "hat", "zh": "帽子", "word": "w:hat" },
+      { "id": "road", "emoji": "🟨", "x": 640, "y": 680, "size": 90, "en": "road", "zh": "路", "word": "w:road" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@straw_man Find three pieces of corn! ｜ 找出三根玉米！", "answer": ["c1", "c2", "c3"], "word": "w:corn", "hint": "🌽 是 corn，玉米。有一根藏在麦草后面。" },
+      { "kind": "find", "say": "@straw_man A bird is looking at the corn. Find it! ｜ 一只鸟在盯着玉米。找到它！", "answer": ["bird"], "word": "w:bird", "hint": "🐦 是 bird，鸟，在天上。" },
+      { "kind": "choose", "say": "@straw_man What color is the road? ｜ 这条路是什么颜色的？", "options": [
+        { "en": "yellow", "zh": "黄色", "emoji": "🟨" },
+        { "en": "green", "zh": "绿色", "emoji": "🟩" },
+        { "en": "blue", "zh": "蓝色", "emoji": "🟦" }
+      ], "answer": 0, "word": "w:yellow", "hint": "黄砖路是 yellow，黄色的。" },
+      { "kind": "choose", "say": "@straw_man You think with your… ｜ 你用什么想事情？", "options": [
+        { "en": "brain", "zh": "脑子", "emoji": "🧠" },
+        { "en": "foot", "zh": "脚", "emoji": "🦶" },
+        { "en": "ear", "zh": "耳朵", "emoji": "👂" }
+      ], "answer": 0, "word": "w:brain", "hint": "用 brain，脑子，想事情。" },
+      { "kind": "spell", "say": "@straw_man My head is not full of brains. It is full of… straw. And I want to… ｜ 我的脑袋里不是脑子，是稻草。我想学会……", "spell": "think", "extra": "ao", "word": "w:think", "hint": "思考、想：think。" }
+    ],
+    "outro": ["@straw_man The crows are coming back! Shoo, shoo! ｜ 乌鸦又回来了！去，去！"],
+    "reward": { "gold": 300, "items": { "ether": 1 } }
+  },
+  "yellow_road": {
+    "title": "森林里的黄砖路",
+    "look": "forest",
+    "intro": [
+      "The yellow brick road goes into a deep forest. ｜ 黄砖路伸进了一片深深的森林。",
+      "@tin_man Now I can move again! Let me help you find the way. ｜ 我又能动了！我来帮你们找路。"
+    ],
+    "objects": [
+      { "id": "oil", "emoji": "🛢️", "x": 280, "y": 600, "size": 70, "en": "oil", "zh": "油", "word": "w:oil", "hidden": "🌿" },
+      { "id": "t1", "emoji": "🌲", "x": 200, "y": 330, "size": 130, "en": "tree", "zh": "树", "word": "w:tree" },
+      { "id": "t2", "emoji": "🌲", "x": 1080, "y": 320, "size": 130, "en": "tree", "zh": "树", "word": "w:tree" },
+      { "id": "river", "emoji": "🌊", "x": 700, "y": 620, "size": 110, "en": "river", "zh": "河", "word": "w:river" },
+      { "id": "bridge", "emoji": "🌉", "x": 900, "y": 470, "size": 100, "en": "bridge", "zh": "桥", "word": "w:bridge" },
+      { "id": "flower", "emoji": "🌼", "x": 520, "y": 470, "size": 60, "en": "flower", "zh": "花", "word": "w:flower", "hidden": "🪨" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@tin_man Where is my oil can? Find the oil! ｜ 我的油罐呢？找到油！", "answer": ["oil"], "word": "w:oil", "hint": "🛢️ 是 oil，油，藏在草丛后面。" },
+      { "kind": "find", "say": "@tin_man I cut wood from trees. Find two trees! ｜ 我从树上砍木头。找出两棵树！", "answer": ["t1", "t2"], "word": "w:tree", "hint": "🌲 是 tree，树。" },
+      { "kind": "find", "say": "@tin_man We must cross the water. Find the bridge! ｜ 我们得过河。找到桥！", "answer": ["bridge"], "word": "w:bridge", "hint": "🌉 是 bridge，桥。" },
+      { "kind": "choose", "say": "@tin_man I want a… so I can love. ｜ 我想要一颗……，这样我就会爱了。", "options": [
+        { "en": "heart", "zh": "心", "emoji": "❤️" },
+        { "en": "hat", "zh": "帽子", "emoji": "🎩" },
+        { "en": "leg", "zh": "腿", "emoji": "🦵" }
+      ], "answer": 0, "word": "w:heart", "hint": "铁皮人想要一颗 heart，心。" },
+      { "kind": "spell", "say": "@tin_man The rain made my arm stiff. Now I can move my… ｜ 雨把我的胳膊淋僵了。现在我又能动我的……", "spell": "arm", "extra": "eo", "word": "w:arm", "hint": "胳膊：arm。" }
+    ],
+    "outro": ["@tin_man Water is jumping out of the stream! Watch out! ｜ 小溪里的水跳出来了！小心！"],
+    "reward": { "gold": 300, "items": { "reroll_stone": 1 } }
+  },
+  "emerald_city": {
+    "title": "翡翠城",
+    "look": "indoor",
+    "intro": [
+      "Everything in the Emerald City is green. ｜ 翡翠城里什么都是绿的。",
+      "@dorothy I want to bring a present to Oz. Let's look around! ｜ 我想给奥兹带一份礼物。我们四处看看吧！"
+    ],
+    "objects": [
+      { "id": "crown", "emoji": "👑", "x": 640, "y": 300, "size": 90, "en": "crown", "zh": "王冠", "word": "w:crown" },
+      { "id": "door", "emoji": "🚪", "x": 1100, "y": 420, "size": 120, "en": "door", "zh": "门", "word": "w:door" },
+      { "id": "key", "emoji": "🔑", "x": 300, "y": 600, "size": 60, "en": "key", "zh": "钥匙", "word": "w:key", "hidden": "🪴" },
+      { "id": "g1", "emoji": "💚", "x": 480, "y": 520, "size": 60, "en": "green", "zh": "绿色", "word": "w:green" },
+      { "id": "g2", "emoji": "💚", "x": 860, "y": 580, "size": 60, "en": "green", "zh": "绿色", "word": "w:green" },
+      { "id": "gold", "emoji": "🪙", "x": 220, "y": 360, "size": 60, "en": "gold", "zh": "金子", "word": "w:gold" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@dorothy The guard dropped his key. Find it! ｜ 守门人把钥匙弄掉了。找到它！", "answer": ["key"], "word": "w:key", "hint": "🔑 是 key，钥匙，藏在盆栽后面。" },
+      { "kind": "find", "say": "@dorothy Find two green hearts for Oz! ｜ 给奥兹找两颗绿色的心！", "answer": ["g1", "g2"], "word": "w:green", "hint": "💚 是 green，绿色。" },
+      { "kind": "find", "say": "@dorothy A king wears a… Find it! ｜ 国王戴着……找到它！", "answer": ["crown"], "word": "w:crown", "hint": "👑 是 crown，王冠。" },
+      { "kind": "choose", "say": "@dorothy The man who rules a land is the… ｜ 管理一个国家的人叫……", "options": [
+        { "en": "king", "zh": "国王", "emoji": "🤴" },
+        { "en": "farmer", "zh": "农夫", "emoji": "🧑‍🌾" },
+        { "en": "baby", "zh": "宝宝", "emoji": "👶" }
+      ], "answer": 0, "word": "w:king", "hint": "国王：king。" },
+      { "kind": "spell", "say": "@dorothy Oz lives in a big green… ｜ 奥兹住在一座绿色的大……里", "spell": "city", "extra": "ae", "word": "w:city", "hint": "城市：city。" }
+    ],
+    "outro": ["@gate_guard Wolves! I see wolves outside the gate! ｜ 狼！我看见城门外有狼！"],
+    "reward": { "gold": 315, "items": { "ether": 1 } }
+  },
+  "witch_castle": {
+    "title": "西方女巫的城堡",
+    "look": "indoor",
+    "intro": [
+      "The witch is gone. Her dark castle is quiet now. ｜ 女巫逃走了，她黑黑的城堡安静了下来。",
+      "@dorothy Let's find my other shoe and free everybody! ｜ 我们去找回我的另一只鞋，把大家都放出来！"
+    ],
+    "objects": [
+      { "id": "shoe", "emoji": "👠", "x": 900, "y": 600, "size": 70, "en": "shoe", "zh": "鞋子", "word": "w:shoe", "hidden": "🧺" },
+      { "id": "cap", "emoji": "👑", "x": 300, "y": 360, "size": 80, "en": "cap", "zh": "金帽子", "word": "w:cap" },
+      { "id": "bucket", "emoji": "🪣", "x": 640, "y": 560, "size": 80, "en": "bucket", "zh": "水桶", "word": "w:bucket" },
+      { "id": "door", "emoji": "🚪", "x": 1100, "y": 400, "size": 120, "en": "door", "zh": "门", "word": "w:door" },
+      { "id": "key", "emoji": "🗝️", "x": 460, "y": 620, "size": 60, "en": "key", "zh": "钥匙", "word": "w:key", "hidden": "🪨" },
+      { "id": "monkey", "emoji": "🐒", "x": 820, "y": 260, "size": 80, "en": "monkey", "zh": "猴子", "word": "w:monkey" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@dorothy Where is my silver shoe? Find it! ｜ 我的银鞋子在哪？找到它！", "answer": ["shoe"], "word": "w:shoe", "hint": "👠 是 shoe，鞋子，藏在篮子后面。" },
+      { "kind": "find", "say": "@dorothy Find the key to open the door for my friends! ｜ 找到钥匙，给朋友们开门！", "answer": ["key"], "word": "w:key", "hint": "🗝️ 是 key，钥匙，在石头后面。" },
+      { "kind": "find", "say": "@dorothy The golden cap calls the monkeys. Find it! ｜ 金帽子能叫来飞猴。找到它！", "answer": ["cap"], "word": "w:cap", "hint": "👑 是 golden cap，金帽子，在左上边。" },
+      { "kind": "choose", "say": "@dorothy What made the witch get smaller? ｜ 是什么让女巫变小的？", "options": [
+        { "en": "water", "zh": "水", "emoji": "💧" },
+        { "en": "fire", "zh": "火", "emoji": "🔥" },
+        { "en": "wind", "zh": "风", "emoji": "🌬️" }
+      ], "answer": 0, "word": "w:water", "hint": "一桶 water，水，让女巫缩小了。" },
+      { "kind": "spell", "say": "@lion_friend I was not afraid! Now I am… ｜ 我没有害怕！现在我很……", "spell": "brave", "extra": "io", "word": "w:brave", "hint": "勇敢：brave。" }
+    ],
+    "outro": ["@dorothy Now let's go back to the Emerald City and see Oz! ｜ 现在我们回翡翠城去见奥兹吧！"],
+    "reward": { "gold": 330, "items": { "forge_stone": 1 } }
+  }
+}

@@ -27,7 +27,7 @@ export const monsterCombatant = (m: MonsterDef): Combatant => ({ stats: { ...m.s
 /** one line per fact: power, damage numbers, effects. `from` = the caster's stats, `vs` = who it is measured against */
 export function skillLines(s: SkillDef, level: number, from: Combatant & { maxHp: number }, vs?: { c: Combatant; name: string; emoji: string; level?: number }): string[] {
   const el = EL(s.element), power = s.power * skillPowerMul(level);
-  const lines = [`${el?.emoji ?? ''}${el?.name ?? ''}属性 · ${s.target === 'all' ? '打全体敌人' : s.target === 'single' ? '打一个敌人' : s.target === 'ally' ? '给一个队友' : '给自己'} · ${s.mpCost ? `耗 ${s.mpCost} 魔力` : '不耗魔力'}${s.cooldown ? ` · 冷却 ${s.cooldown} 回合` : ''}`];
+  const lines = [`${el?.emoji ?? ''}${el?.name ?? ''}属性 · ${s.target === 'all' ? (s.power > 0 ? '打全体敌人' : '给全队每个人') : s.target === 'single' ? '打一个敌人' : s.target === 'ally' ? '给一个队友' : '给自己'} · ${s.mpCost ? `耗 ${s.mpCost} 魔力` : '不耗魔力'}${s.cooldown ? ` · 冷却 ${s.cooldown} 回合` : ''}`];
   const pierce = s.effects.find(f => f.kind === 'pierce')?.value ?? 0;
   if (s.power > 0 && (s.target === 'single' || s.target === 'all')) {
     lines.push(`威力 ${Math.round(power * 100)}%（攻击力 ${Math.round(from.stats.atk)} 的 ${power.toFixed(2)} 倍，再看对方防御）${level > 1 ? `　Lv${level} 威力 +${Math.round((skillPowerMul(level) - 1) * 100)}%` : ''}`);
@@ -46,6 +46,8 @@ export function skillLines(s: SkillDef, level: number, from: Combatant & { maxHp
     if (f.kind === 'heal') lines.push(`回复最大体力的 ${pct(f.value)} ≈ ${Math.round(from.maxHp * f.value * (1 + (from.stats.heal_bonus ?? 0)))} 点`);
     if (f.kind === 'atkDown') lines.push(`${chance}降低敌人攻击 ${pct(f.value)}，${f.turns ?? 2} 回合`);
     if (f.kind === 'defUp') lines.push(`防御提高 ${pct(f.value)}，${f.turns ?? 1} 回合`);
+    if (f.kind === 'cleanse') lines.push('解除眩晕、点燃和攻击降低');
+    if (f.kind === 'atkUp') lines.push(`攻击提高 ${pct(f.value)}，${f.turns ?? 2} 回合`);
     if (f.kind === 'mp') lines.push(`回复 ${f.value} 魔力`);
     if (f.kind === 'combo') lines.push(`连击：多砍一刀的几率 +${pct(f.value)}`);
     if (f.kind === 'multi') lines.push(`多段：分 ${f.value} 下打，每下都能暴击（总伤害不变）`);
@@ -135,6 +137,8 @@ export function skillSummary(save: SaveData, s: SkillDef) {
     if (f.kind === 'combo') bits.push(`连击 +${pct(f.value)}`);
     if (f.kind === 'multi') bits.push(`${f.value} 段`);
     if (f.kind === 'crit') bits.push(`暴击 +${pct(f.value)}`);
+    if (f.kind === 'cleanse') bits.push('解除负面状态');
+    if (f.kind === 'atkUp') bits.push(`攻击 +${pct(f.value)}`);
   }
   return bits.length ? bits.join(' · ') : s.desc;
 }

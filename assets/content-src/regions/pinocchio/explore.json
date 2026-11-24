@@ -1,0 +1,161 @@
+{
+  "wood_shop": {
+    "title": "老木匠的铺子",
+    "look": "indoor",
+    "intro": [
+      "勇者冒险日记又翻到了新的一页。书页上画着一个木偶、一条大鲨鱼和一位蓝头发的仙女，可是颜色全都褪掉了。",
+      "一阵风吹过，你被吸进了故事书里……",
+      "A little woodcarver's shop. ｜ 一间小小的木匠铺。",
+      "@geppetto My tools are everywhere! Can you help me find them? ｜ 我的工具到处都是！你能帮我找找吗？"
+    ],
+    "objects": [
+      { "id": "table", "emoji": "🍽️", "x": 600, "y": 470, "size": 130, "en": "table", "zh": "桌子", "word": "w:table" },
+      { "id": "hammer", "emoji": "🔨", "x": 260, "y": 590, "size": 70, "en": "hammer", "zh": "锤子", "word": "w:hammer", "hidden": "🧺" },
+      { "id": "w1", "emoji": "🪵", "x": 900, "y": 600, "size": 70, "en": "wood", "zh": "木头", "word": "w:wood" },
+      { "id": "w2", "emoji": "🪵", "x": 1120, "y": 560, "size": 70, "en": "wood", "zh": "木头", "word": "w:wood" },
+      { "id": "chair", "emoji": "🪑", "x": 1000, "y": 400, "size": 100, "en": "chair", "zh": "椅子", "word": "w:chair" },
+      { "id": "lamp", "emoji": "🪔", "x": 220, "y": 300, "size": 80, "en": "lamp", "zh": "油灯", "word": "w:lamp" },
+      { "id": "bed", "emoji": "🛏️", "x": 380, "y": 420, "size": 110, "en": "bed", "zh": "床", "word": "w:bed" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@geppetto Where is my hammer? Find it! ｜ 我的锤子呢？找到它！", "answer": ["hammer"], "word": "w:hammer", "hint": "🔨 是 hammer，锤子。藏在篮子后面。" },
+      { "kind": "find", "say": "@geppetto I need more wood. Find two pieces of wood! ｜ 我还要木头。找出两块木头！", "answer": ["w1", "w2"], "word": "w:wood", "hint": "🪵 是 wood，木头。" },
+      { "kind": "find", "say": "@geppetto It is dark. Find the lamp! ｜ 太黑了。找到油灯！", "answer": ["lamp"], "word": "w:lamp", "hint": "🪔 是 lamp，油灯，在左上边。" },
+      { "kind": "choose", "say": "@geppetto I made Pinocchio. I am his… ｜ 皮诺乔是我做的，我是他的……", "options": [
+        { "en": "Father", "zh": "爸爸", "emoji": "👴" },
+        { "en": "Teacher", "zh": "老师", "emoji": "🧑‍🏫" },
+        { "en": "Brother", "zh": "哥哥", "emoji": "👦" }
+      ], "answer": 0, "word": "w:father", "hint": "杰佩托是皮诺乔的 father，爸爸。" },
+      { "kind": "spell", "say": "@geppetto A wooden doll that moves on strings is a… ｜ 用线拉着动的木头娃娃叫……", "spell": "puppet", "extra": "ao", "word": "w:puppet", "hint": "木偶：puppet。" }
+    ],
+    "outro": [
+      "@geppetto Thank you! Now my shop is neat again. ｜ 谢谢你！我的铺子又整整齐齐的了。"
+    ],
+    "reward": { "gold": 270, "items": { "potion_l": 1 } }
+  },
+  "miracle_field": {
+    "title": "奇迹田",
+    "look": "meadow",
+    "intro": [
+      "The fox said this is the Field of Miracles. ｜ 狐狸说这里就是奇迹田。",
+      "@pinocchio Is it really magic? Let's look carefully. ｜ 真的有魔法吗？我们仔细看看。"
+    ],
+    "objects": [
+      { "id": "tree", "emoji": "🌳", "x": 220, "y": 400, "size": 170, "en": "tree", "zh": "树", "word": "w:tree" },
+      { "id": "c1", "emoji": "🪙", "x": 440, "y": 600, "size": 54, "en": "coin", "zh": "金币", "word": "w:coin", "hidden": "🪨" },
+      { "id": "c2", "emoji": "🪙", "x": 760, "y": 610, "size": 54, "en": "coin", "zh": "金币", "word": "w:coin" },
+      { "id": "c3", "emoji": "🪙", "x": 1100, "y": 580, "size": 54, "en": "coin", "zh": "金币", "word": "w:coin", "hidden": "🌿" },
+      { "id": "seed", "emoji": "🌰", "x": 600, "y": 470, "size": 60, "en": "seed", "zh": "种子", "word": "w:seed" },
+      { "id": "fox", "emoji": "🦊", "x": 960, "y": 420, "size": 100, "en": "fox", "zh": "狐狸", "word": "w:fox" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@pinocchio The fox hid the coins! Find three gold coins! ｜ 狐狸把金币藏起来了！找出三枚金币！", "answer": ["c1", "c2", "c3"], "word": "w:coin", "hint": "🪙 是 coin。一枚在石头下面，一枚在草后面。" },
+      { "kind": "find", "say": "@pinocchio What really grows into a tree? Find the seed! ｜ 什么才真的能长成树？找到种子！", "answer": ["seed"], "word": "w:seed", "hint": "🌰 是 seed，种子。" },
+      { "kind": "find", "say": "@pinocchio Who told the lie? Find the fox! ｜ 谁说了谎？找到狐狸！", "answer": ["fox"], "word": "w:fox", "hint": "🦊 是 fox，狐狸。" },
+      { "kind": "choose", "say": "@pinocchio The fox said coins grow on trees. Was it true? ｜ 狐狸说金币会长在树上。这是真的吗？", "options": [
+        { "en": "No, it was a lie", "zh": "不是，是谎话", "emoji": "🙅" },
+        { "en": "Yes, it is true", "zh": "是真的", "emoji": "🙆" },
+        { "en": "Only at night", "zh": "只在晚上", "emoji": "🌙" }
+      ], "answer": 0, "word": "w:lie", "hint": "金币不会长在树上，那是一句 lie，谎话。" },
+      { "kind": "spell", "say": "@pinocchio Seeds can… into big trees. ｜ 种子会……成大树。", "spell": "grow", "extra": "ae", "word": "w:grow", "hint": "长大：grow。" }
+    ],
+    "outro": [
+      "@pinocchio I will keep my coins for Father. ｜ 我要把金币留给爸爸。"
+    ],
+    "reward": { "gold": 275, "items": { "ether": 1 } }
+  },
+  "fairy_house": {
+    "title": "仙女的小白屋",
+    "look": "indoor",
+    "intro": [
+      "Inside the fairy's little white house. ｜ 仙女的小白屋里面。",
+      "@blue_fairy Rest here, little puppet. Can you help me tidy up? ｜ 在这儿歇一歇吧，小木偶。你能帮我收拾一下吗？"
+    ],
+    "objects": [
+      { "id": "bed", "emoji": "🛏️", "x": 220, "y": 440, "size": 120, "en": "bed", "zh": "床", "word": "w:bed" },
+      { "id": "medicine", "emoji": "🧪", "x": 520, "y": 400, "size": 70, "en": "medicine", "zh": "药", "word": "w:medicine" },
+      { "id": "s1", "emoji": "🍬", "x": 400, "y": 610, "size": 50, "en": "candy", "zh": "糖", "word": "w:candy", "hidden": "🧺" },
+      { "id": "s2", "emoji": "🍬", "x": 980, "y": 600, "size": 50, "en": "candy", "zh": "糖", "word": "w:candy" },
+      { "id": "window", "emoji": "🪟", "x": 1100, "y": 280, "size": 100, "en": "window", "zh": "窗户", "word": "w:window" },
+      { "id": "snail", "emoji": "🐌", "x": 760, "y": 520, "size": 70, "en": "snail", "zh": "蜗牛", "word": "w:snail" },
+      { "id": "glass", "emoji": "🥛", "x": 860, "y": 420, "size": 70, "en": "milk", "zh": "牛奶", "word": "w:milk" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@blue_fairy Find the medicine! ｜ 找到药！", "answer": ["medicine"], "word": "w:medicine", "hint": "🧪 是 medicine，药。" },
+      { "kind": "find", "say": "@blue_fairy After the medicine, a sweet. Find two sweets! ｜ 喝完药吃块糖。找出两块糖！", "answer": ["s1", "s2"], "word": "w:candy", "hint": "🍬 是 candy，糖。有一块在篮子里。" },
+      { "kind": "find", "say": "@blue_fairy My little helper is very slow. Find the snail! ｜ 我的小帮手走得好慢。找到蜗牛！", "answer": ["snail"], "word": "w:snail", "hint": "🐌 是 snail，蜗牛。" },
+      { "kind": "choose", "say": "@blue_fairy The medicine is not sweet. It is… ｜ 药不甜，它是……", "options": [
+        { "en": "Bitter", "zh": "苦的", "emoji": "😖" },
+        { "en": "Sweet", "zh": "甜的", "emoji": "😋" },
+        { "en": "Cold", "zh": "冷的", "emoji": "🥶" }
+      ], "answer": 0, "word": "w:bitter", "hint": "药是 bitter，苦的。" },
+      { "kind": "spell", "say": "@blue_fairy Tell the… and your nose stays small. ｜ 说……，鼻子就不会变长。", "spell": "truth", "extra": "ae", "word": "w:truth", "hint": "真话：truth。" }
+    ],
+    "outro": [
+      "@blue_fairy Rest now. But be careful of sweets that move! ｜ 好好休息吧。不过要小心会动的糖果！"
+    ],
+    "reward": { "gold": 280, "items": { "potion_l": 1 } }
+  },
+  "sea_shore": {
+    "title": "风暴后的海边",
+    "look": "meadow",
+    "intro": [
+      "The storm is over. The beach is full of things from the sea. ｜ 风暴停了，海滩上全是海里冲上来的东西。",
+      "@pinocchio Maybe Father's boat is here! Let's look. ｜ 爸爸的船也许在这儿！我们找找。"
+    ],
+    "objects": [
+      { "id": "boat", "emoji": "⛵", "x": 1080, "y": 420, "size": 140, "en": "boat", "zh": "船", "word": "w:boat" },
+      { "id": "sh1", "emoji": "🐚", "x": 300, "y": 600, "size": 54, "en": "shell", "zh": "贝壳", "word": "w:shell", "hidden": "🪨" },
+      { "id": "sh2", "emoji": "🐚", "x": 700, "y": 610, "size": 54, "en": "shell", "zh": "贝壳", "word": "w:shell" },
+      { "id": "fish", "emoji": "🐟", "x": 520, "y": 470, "size": 70, "en": "fish", "zh": "鱼", "word": "w:fish" },
+      { "id": "wave", "emoji": "🌊", "x": 260, "y": 380, "size": 130, "en": "wave", "zh": "海浪", "word": "w:wave" },
+      { "id": "hat", "emoji": "🎩", "x": 880, "y": 560, "size": 70, "en": "hat", "zh": "帽子", "word": "w:hat" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@pinocchio Is this Father's hat? Find the hat! ｜ 这是爸爸的帽子吗？找到帽子！", "answer": ["hat"], "word": "w:hat", "hint": "🎩 是 hat，帽子。" },
+      { "kind": "find", "say": "@pinocchio Find two shells on the sand! ｜ 在沙子上找出两个贝壳！", "answer": ["sh1", "sh2"], "word": "w:shell", "hint": "🐚 是 shell，贝壳。有一个压在石头下面。" },
+      { "kind": "find", "say": "@pinocchio We need a boat to go to sea. Find it! ｜ 出海要一条船。找到它！", "answer": ["boat"], "word": "w:boat", "hint": "⛵ 是 boat，船。" },
+      { "kind": "choose", "say": "@pinocchio Big, blue and full of fish. It is the… ｜ 又大又蓝，全是鱼。它是……", "options": [
+        { "en": "Sea", "zh": "大海", "emoji": "🌊" },
+        { "en": "Sky", "zh": "天空", "emoji": "☁️" },
+        { "en": "Field", "zh": "田野", "emoji": "🌾" }
+      ], "answer": 0, "word": "w:sea", "hint": "又大又蓝、全是鱼的是 sea，大海。" },
+      { "kind": "spell", "say": "@pinocchio A very, very big animal in the sea is a… ｜ 海里非常非常大的动物是……", "spell": "whale", "extra": "o", "word": "w:whale", "hint": "鲸鱼：whale。" }
+    ],
+    "outro": [
+      "@pinocchio Something huge is moving under the water… ｜ 水底下有个好大的东西在动……"
+    ],
+    "reward": { "gold": 285, "items": { "ether": 1 } }
+  },
+  "shark_belly": {
+    "title": "大鲨鱼的肚子里",
+    "look": "indoor",
+    "intro": [
+      "Inside the big shark, it is dark and wet. ｜ 大鲨鱼的肚子里又黑又湿。",
+      "@geppetto I kept some things from my boat. Help me find them! ｜ 我从船上留下了一些东西，帮我找找！"
+    ],
+    "objects": [
+      { "id": "candle", "emoji": "🕯️", "x": 220, "y": 320, "size": 80, "en": "candle", "zh": "蜡烛", "word": "w:candle" },
+      { "id": "table", "emoji": "🍽️", "x": 560, "y": 470, "size": 120, "en": "table", "zh": "桌子", "word": "w:table" },
+      { "id": "f1", "emoji": "🐟", "x": 380, "y": 600, "size": 60, "en": "fish", "zh": "鱼", "word": "w:fish", "hidden": "🌊" },
+      { "id": "f2", "emoji": "🐟", "x": 900, "y": 610, "size": 60, "en": "fish", "zh": "鱼", "word": "w:fish" },
+      { "id": "bottle", "emoji": "🍾", "x": 1080, "y": 440, "size": 80, "en": "bottle", "zh": "瓶子", "word": "w:bottle" },
+      { "id": "chair", "emoji": "🪑", "x": 760, "y": 400, "size": 90, "en": "chair", "zh": "椅子", "word": "w:chair" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@geppetto It is so dark. Find the candle! ｜ 好黑啊。找到蜡烛！", "answer": ["candle"], "word": "w:candle", "hint": "🕯️ 是 candle，蜡烛。" },
+      { "kind": "find", "say": "@geppetto We need food. Find two fish! ｜ 我们得吃东西。找出两条鱼！", "answer": ["f1", "f2"], "word": "w:fish", "hint": "🐟 是 fish。有一条藏在水里。" },
+      { "kind": "find", "say": "@geppetto I put my last water in a… find the bottle! ｜ 我把最后的水装在……里。找到瓶子！", "answer": ["bottle"], "word": "w:bottle", "hint": "🍾 是 bottle，瓶子。" },
+      { "kind": "choose", "say": "@geppetto The shark's mouth is open. We are inside. We want to go… ｜ 鲨鱼张着嘴，我们在里面。我们想去……", "options": [
+        { "en": "Out", "zh": "外面", "emoji": "🚪" },
+        { "en": "In", "zh": "里面", "emoji": "⬇️" },
+        { "en": "To sleep", "zh": "睡觉", "emoji": "😴" }
+      ], "answer": 0, "word": "w:out", "hint": "要逃出去：out，外面。" },
+      { "kind": "spell", "say": "@geppetto Pinocchio came to find me. He is a good… ｜ 皮诺乔来找我了，他是个好……", "spell": "boy", "extra": "ae", "word": "w:boy", "hint": "男孩：boy。" }
+    ],
+    "outro": [
+      "@geppetto The shark is waking up! Hold on! ｜ 鲨鱼要醒了！抓紧！"
+    ],
+    "reward": { "gold": 290, "items": { "potion_l": 1 } }
+  }
+}

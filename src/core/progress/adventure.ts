@@ -9,7 +9,7 @@ import { newEquip, rollStats, dropEquip } from '../forge/forge';
 import { hasPetLine } from './evolve';
 import { rollApt } from './pets';
 import { rebirthPoints } from './points';
-import { scaleMonster } from './dungeon';
+import { floorMonster } from './dungeon';
 export { newEquip, rollStats };
 import { heroStats } from '../stats/stats';
 
@@ -148,12 +148,15 @@ export function rollEgg(save: SaveData, monsterId: string, boss: boolean, rng: R
   return egg;
 }
 /** the egg given on reaching `level` (GDD §8): every cfg.levelEggEvery levels, an egg of the strongest ordinary
-   (non-boss) monster of the map ahead, the last map whose levels start within the next levelEggEvery levels.
-   One the child already has is skipped for the next strongest; when that map has nothing left, earlier maps. */
+   (non-boss) monster of the map ahead: the first book whose levels start above `level` (the last book once the
+   child is past them all). One the child already has is skipped for the next strongest; when that map has
+   nothing left, the maps before it. */
 export function levelEggFor(save: SaveData, level: number): string | null {
   const every = cfg().levelEggEvery;
   if (!every || level % every) return null;
-  const ahead = G().regions.filter(r => r.recLevel[0] <= level + every).sort((a, b) => b.recLevel[0] - a.recLevel[0]);
+  const byStart = [...G().regions].sort((a, b) => a.recLevel[0] - b.recLevel[0]);
+  const next = byStart.findIndex(r => r.recLevel[0] > level);
+  const ahead = byStart.slice(0, next < 0 ? byStart.length : next + 1).reverse();
   for (const r of ahead) {
     const pool = Object.values(r.monsters).filter(m => !m.boss).sort((a, b) => b.level - a.level || b.stats.hp - a.stats.hp);
     for (const m of pool) { const e = eggFor(m.id); if (eggWanted(save, e)) return e; }
@@ -187,7 +190,7 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng): Gains {
   if (useFirst) { g.exp += bonus; g.expFull = (g.expFull ?? 0) + bonus; for (const x of pets) { x.exp += bonus * c.petExpRate; x.full += bonus * c.petExpRate; } }
   else give(bonus, battle.recLevel);
   for (const [id, n] of Object.entries(b.kills)) {
-    const base = G().regions.flatMap(r => Object.values(r.monsters)).find(x => x.id === id)!, m = b.dungeon ? scaleMonster(base, b.dungeon.level) : base;
+    const m = b.dungeon ? floorMonster(id, b.dungeon.floor) : G().regions.flatMap(r => Object.values(r.monsters)).find(x => x.id === id)!;
     for (let i = 0; i < n; i++) {
       give(m.exp, m.level, true);
       const gold = Math.round(m.gold * goldMul);

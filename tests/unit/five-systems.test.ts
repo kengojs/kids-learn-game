@@ -34,7 +34,7 @@ describe('level milestones (§2.2)', () => {
     const lu = gainExp(s, expNeed(4, 0))!;
     expect(lu.to).toBe(5);
     // the table's items, plus the every-5-levels elite egg (monster-eggs.test.ts)
-    expect(lu.items).toEqual({ ...G().common.levelRewards.find(r => r.level === 5)!.items, egg_angry_bee: 1 });
+    expect(lu.items).toEqual({ ...G().common.levelRewards.find(r => r.level === 5)!.items, egg_guard_goose: 1 });
     expect(lu.points).toBe(cfg().pointsPerLevel);
   });
 });

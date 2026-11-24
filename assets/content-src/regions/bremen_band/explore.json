@@ -1,0 +1,172 @@
+{
+  "farm_barn": {
+    "title": "老农场的谷仓",
+    "look": "indoor",
+    "intro": [
+      "勇者冒险日记又翻到了新的一页。书页上画着一头老驴子、一条长长的大路和一座林中小屋，可是颜色全都褪掉了。",
+      "一阵风吹过，你被吸进了故事书里……",
+      "This is an old barn on a farm. ｜ 这是农场里一座旧谷仓。",
+      "@donkey Hee-haw! Can you help me look around? ｜ 咿——啊！你能帮我四处看看吗？"
+    ],
+    "objects": [
+      { "id": "door", "emoji": "🚪", "x": 180, "y": 360, "size": 150, "en": "door", "zh": "门", "word": "w:door" },
+      { "id": "horse", "emoji": "🐴", "x": 440, "y": 420, "size": 120, "en": "horse", "zh": "马", "word": "w:horse" },
+      { "id": "cow", "emoji": "🐄", "x": 700, "y": 440, "size": 120, "en": "cow", "zh": "奶牛", "word": "w:cow" },
+      { "id": "c1", "emoji": "🥕", "x": 360, "y": 580, "size": 56, "en": "carrot", "zh": "胡萝卜", "word": "w:carrot", "hidden": "🌾" },
+      { "id": "c2", "emoji": "🥕", "x": 900, "y": 600, "size": 56, "en": "carrot", "zh": "胡萝卜", "word": "w:carrot" },
+      { "id": "c3", "emoji": "🥕", "x": 1120, "y": 560, "size": 56, "en": "carrot", "zh": "胡萝卜", "word": "w:carrot", "hidden": "🪣" },
+      { "id": "milk", "emoji": "🥛", "x": 1000, "y": 360, "size": 80, "en": "milk", "zh": "牛奶", "word": "w:milk" },
+      { "id": "bag", "emoji": "👜", "x": 1150, "y": 330, "size": 90, "en": "bag", "zh": "口袋", "word": "w:bag" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@donkey I am so hungry. Find three carrots! ｜ 我好饿，找出三根胡萝卜！", "answer": ["c1", "c2", "c3"], "word": "w:carrot", "hint": "橙色的 🥕 就是 carrot。有一根藏在稻草下面，一根藏在水桶后面。" },
+      { "kind": "find", "say": "@donkey My old friend gives milk every day. Find the cow! ｜ 我的老朋友每天都产牛奶，找到奶牛！", "answer": ["cow"], "word": "w:cow", "hint": "黑白花的 🐄 就是 cow，奶牛。" },
+      { "kind": "choose", "say": "@donkey I worked for many years. Now I want to rest. How am I? ｜ 我干了好多年的活，现在想歇一歇。我怎么了？", "options": [
+        { "en": "Tired", "zh": "累了", "emoji": "😩" },
+        { "en": "Happy", "zh": "开心", "emoji": "😄" },
+        { "en": "Hungry", "zh": "饿了", "emoji": "😋" }
+      ], "answer": 0, "word": "w:tired", "hint": "干了很久想歇一歇，就是 tired，累了。" },
+      { "kind": "spell", "say": "@donkey I want to go to Bremen and sing a… ｜ 我要去不来梅唱一首……", "spell": "song", "extra": "na", "word": "w:song", "hint": "唱的是歌：song，按顺序拼出字母。" }
+    ],
+    "outro": [
+      "@donkey A song! Yes, I will be a musician! ｜ 一首歌！对，我要当乐手！",
+      "@donkey Bremen, here I come! ｜ 不来梅，我来啦！"
+    ],
+    "reward": { "gold": 140, "items": { "potion_l": 1 } }
+  },
+  "village_street": {
+    "title": "小村子的街上",
+    "look": "meadow",
+    "intro": [
+      "A small village with little houses. ｜ 一个有小房子的小村子。",
+      "@cat Meow~ I know every corner of this street. ｜ 喵~ 这条街的每个角落我都知道。"
+    ],
+    "objects": [
+      { "id": "house", "emoji": "🏠", "x": 220, "y": 320, "size": 150, "en": "house", "zh": "房子", "word": "w:house" },
+      { "id": "window", "emoji": "🪟", "x": 480, "y": 300, "size": 100, "en": "window", "zh": "窗户", "word": "w:window" },
+      { "id": "f1", "emoji": "🐟", "x": 640, "y": 580, "size": 56, "en": "fish", "zh": "鱼", "word": "w:fish", "hidden": "🧺" },
+      { "id": "f2", "emoji": "🐟", "x": 980, "y": 600, "size": 56, "en": "fish", "zh": "鱼", "word": "w:fish" },
+      { "id": "bread", "emoji": "🍞", "x": 820, "y": 430, "size": 80, "en": "bread", "zh": "面包", "word": "w:bread" },
+      { "id": "mouse", "emoji": "🐭", "x": 380, "y": 590, "size": 60, "en": "mouse", "zh": "老鼠", "word": "w:mouse", "hidden": "📦" },
+      { "id": "bell", "emoji": "🔔", "x": 1080, "y": 260, "size": 90, "en": "bell", "zh": "铃铛", "word": "w:bell" },
+      { "id": "tree", "emoji": "🌳", "x": 1160, "y": 420, "size": 140, "en": "tree", "zh": "树", "word": "w:tree" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@cat My tummy says: fish, fish! Find two fish. ｜ 我的肚子说：鱼，鱼！找出两条鱼。", "answer": ["f1", "f2"], "word": "w:fish", "hint": "🐟 就是 fish。有一条藏在篮子里。" },
+      { "kind": "find", "say": "@cat I used to catch them. Find the little mouse! ｜ 我以前最会抓它们了。找到那只小老鼠！", "answer": ["mouse"], "word": "w:mouse", "hint": "🐭 是 mouse，老鼠。它躲在纸箱后面。" },
+      { "kind": "find", "say": "@dog Ding, dong! Find the thing that rings. ｜ 叮，咚！找到会响的那个东西。", "answer": ["bell"], "word": "w:bell", "hint": "🔔 是 bell，铃铛。" },
+      { "kind": "choose", "say": "@cat At night, people are sleeping. How do we sing? ｜ 晚上大家在睡觉，我们怎么唱？", "options": [
+        { "en": "Quiet", "zh": "轻轻地", "emoji": "🤫" },
+        { "en": "Loud", "zh": "大声地", "emoji": "📢" },
+        { "en": "Fast", "zh": "快快地", "emoji": "💨" }
+      ], "answer": 0, "word": "w:quiet", "hint": "大家在睡觉，要 quiet，轻轻的。" },
+      { "kind": "spell", "say": "@donkey Donkey, dog and cat. Now we are a… ｜ 驴子、狗和猫，现在我们是一支……", "spell": "band", "extra": "do", "word": "w:band", "hint": "一起玩音乐的一群人：band，乐队。" }
+    ],
+    "outro": [
+      "@cat A band needs one more voice. A very loud one. ｜ 乐队还差一个声音，一个特别响的。",
+      "@dog Woof! Let's keep walking! ｜ 汪！我们接着走！"
+    ],
+    "reward": { "gold": 150, "items": { "ether": 1 } }
+  },
+  "night_forest": {
+    "title": "黑夜里的森林",
+    "look": "forest",
+    "intro": [
+      "It is night in the big forest. ｜ 大森林里，天黑了。",
+      "@rooster I can see far from the tree top. Let's look together! ｜ 我在树顶上看得远，我们一起找找！"
+    ],
+    "objects": [
+      { "id": "moon", "emoji": "🌙", "x": 1080, "y": 160, "size": 100, "en": "moon", "zh": "月亮", "word": "w:moon" },
+      { "id": "s1", "emoji": "⭐", "x": 300, "y": 140, "size": 50, "en": "star", "zh": "星星", "word": "w:star" },
+      { "id": "s2", "emoji": "⭐", "x": 620, "y": 110, "size": 50, "en": "star", "zh": "星星", "word": "w:star", "hidden": "☁️" },
+      { "id": "s3", "emoji": "⭐", "x": 860, "y": 180, "size": 50, "en": "star", "zh": "星星", "word": "w:star" },
+      { "id": "light", "emoji": "💡", "x": 1180, "y": 420, "size": 70, "en": "light", "zh": "灯光", "word": "w:light", "hidden": "🌲" },
+      { "id": "fox", "emoji": "🦊", "x": 260, "y": 520, "size": 100, "en": "fox", "zh": "狐狸", "word": "w:fox" },
+      { "id": "bear", "emoji": "🐻", "x": 560, "y": 500, "size": 120, "en": "bear", "zh": "熊", "word": "w:bear" },
+      { "id": "path", "emoji": "🟫", "x": 860, "y": 600, "size": 90, "en": "path", "zh": "小路", "word": "w:path" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@cat The sky is dark. Find three stars! ｜ 天好黑，找出三颗星星！", "answer": ["s1", "s2", "s3"], "word": "w:star", "hint": "⭐ 是 star。有一颗藏在云后面。" },
+      { "kind": "find", "say": "@rooster Far away, behind the trees, there is a little light. Find it! ｜ 远处树后面有一点亮光，找到它！", "answer": ["light"], "word": "w:light", "hint": "右边那棵松树后面藏着 💡 light，灯光。" },
+      { "kind": "find", "say": "@dog Which animal is big, brown and sleepy? ｜ 哪个动物又大又棕又爱睡？", "answer": ["bear"], "word": "w:bear", "hint": "🐻 是 bear，熊。" },
+      { "kind": "choose", "say": "@donkey The sun went down. It is very… ｜ 太阳落山了，天非常……", "options": [
+        { "en": "Dark", "zh": "黑", "emoji": "🌑" },
+        { "en": "Hot", "zh": "热", "emoji": "🔥" },
+        { "en": "Old", "zh": "旧", "emoji": "🧓" }
+      ], "answer": 0, "word": "w:dark", "hint": "太阳下山后天就 dark，黑了。" },
+      { "kind": "spell", "say": "@rooster Look up! The big round light in the night sky is the… ｜ 抬头看！夜空里又大又圆的亮光是……", "spell": "moon", "extra": "na", "word": "w:moon", "hint": "夜空里的 🌙 是 moon，月亮。" }
+    ],
+    "outro": [
+      "@rooster The light is a house. Let's go! ｜ 那亮光是一座房子，我们走！",
+      "@dog Quietly… quietly… ｜ 轻点……轻点……"
+    ],
+    "reward": { "gold": 150, "items": { "potion_l": 1 } }
+  },
+  "cottage_yard": {
+    "title": "林中小屋的院子",
+    "look": "forest",
+    "intro": [
+      "A little cottage in the forest. The windows are bright. ｜ 森林里的一座小木屋，窗户亮堂堂的。",
+      "@cat Shh… let's look around the yard first. ｜ 嘘……我们先在院子里看看。"
+    ],
+    "objects": [
+      { "id": "cottage", "emoji": "🛖", "x": 300, "y": 320, "size": 170, "en": "cottage", "zh": "小木屋", "word": "w:cottage" },
+      { "id": "window", "emoji": "🪟", "x": 560, "y": 300, "size": 100, "en": "window", "zh": "窗户", "word": "w:window" },
+      { "id": "roof", "emoji": "🔺", "x": 300, "y": 160, "size": 90, "en": "roof", "zh": "屋顶", "word": "w:roof" },
+      { "id": "k1", "emoji": "🗝️", "x": 820, "y": 590, "size": 56, "en": "key", "zh": "钥匙", "word": "w:key", "hidden": "🪵" },
+      { "id": "box", "emoji": "📦", "x": 1000, "y": 470, "size": 90, "en": "box", "zh": "箱子", "word": "w:box" },
+      { "id": "drum", "emoji": "🥁", "x": 720, "y": 460, "size": 80, "en": "drum", "zh": "鼓", "word": "w:drum" },
+      { "id": "guitar", "emoji": "🎸", "x": 1140, "y": 330, "size": 100, "en": "guitar", "zh": "吉他", "word": "w:guitar" },
+      { "id": "lamp", "emoji": "🪔", "x": 160, "y": 560, "size": 70, "en": "lamp", "zh": "灯", "word": "w:lamp" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@donkey The robbers lost a key in the yard. Find the key! ｜ 强盗在院子里丢了一把钥匙，找到它！", "answer": ["k1"], "word": "w:key", "hint": "🗝️ 是 key，钥匙。它藏在木头下面。" },
+      { "kind": "find", "say": "@dog Boom, boom! Find something to play music on. ｜ 咚，咚！找一样能玩音乐的东西。", "answer": ["drum", "guitar"], "need": 1, "word": "w:drum", "hint": "🥁 drum 鼓和 🎸 guitar 吉他都能玩音乐。" },
+      { "kind": "find", "say": "@rooster I will sleep on the top of the house. Find the roof! ｜ 我要睡在房子最上面。找到屋顶！", "answer": ["roof"], "word": "w:roof", "hint": "房子最上面的 🔺 是 roof，屋顶。" },
+      { "kind": "choose", "say": "@cat The robbers must not hear us yet. How do we walk? ｜ 现在还不能让强盗听见，我们怎么走？", "options": [
+        { "en": "Quietly", "zh": "轻轻地", "emoji": "🤫" },
+        { "en": "Loudly", "zh": "大声地", "emoji": "📢" },
+        { "en": "Sleepily", "zh": "迷迷糊糊地", "emoji": "😴" }
+      ], "answer": 0, "word": "w:quiet", "hint": "不能被听见，要 quiet，轻轻的。" },
+      { "kind": "spell", "say": "@donkey I will look in the… ｜ 我要从……往里看", "spell": "window", "extra": "ae", "word": "w:window", "hint": "🪟 是 window，窗户。" }
+    ],
+    "outro": [
+      "@donkey Lots of food on the table… and lots of robbers. ｜ 桌上好多吃的……也有好多强盗。",
+      "@rooster I have a plan! ｜ 我有一个办法！"
+    ],
+    "reward": { "gold": 160, "items": { "ether": 1 } }
+  },
+  "robber_room": {
+    "title": "强盗的屋子",
+    "look": "indoor",
+    "intro": [
+      "Inside the robbers' cottage. It is dark now. ｜ 强盗小屋里面，现在黑乎乎的。",
+      "@cat My eyes can see in the dark. Let's find what the robbers took. ｜ 我的眼睛在黑暗里也看得见。我们来找找强盗偷了什么。"
+    ],
+    "objects": [
+      { "id": "table", "emoji": "🍽️", "x": 560, "y": 470, "size": 130, "en": "table", "zh": "桌子", "word": "w:table" },
+      { "id": "cake", "emoji": "🎂", "x": 520, "y": 360, "size": 80, "en": "cake", "zh": "蛋糕", "word": "w:cake" },
+      { "id": "apple", "emoji": "🍎", "x": 640, "y": 370, "size": 60, "en": "apple", "zh": "苹果", "word": "w:apple" },
+      { "id": "g1", "emoji": "🪙", "x": 260, "y": 590, "size": 54, "en": "coin", "zh": "金币", "word": "w:coin", "hidden": "🧦" },
+      { "id": "g2", "emoji": "🪙", "x": 900, "y": 600, "size": 54, "en": "coin", "zh": "金币", "word": "w:coin" },
+      { "id": "g3", "emoji": "🪙", "x": 1120, "y": 560, "size": 54, "en": "coin", "zh": "金币", "word": "w:coin", "hidden": "🛏️" },
+      { "id": "candle", "emoji": "🕯️", "x": 200, "y": 300, "size": 80, "en": "candle", "zh": "蜡烛", "word": "w:candle" },
+      { "id": "chair", "emoji": "🪑", "x": 1000, "y": 400, "size": 100, "en": "chair", "zh": "椅子", "word": "w:chair" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@dog It is too dark. Find the candle first! ｜ 太黑了，先找到蜡烛！", "answer": ["candle"], "word": "w:candle", "hint": "🕯️ 是 candle，蜡烛。在左边墙上。" },
+      { "kind": "find", "say": "@cat The robbers hid the village gold. Find three gold coins! ｜ 强盗把村子的金子藏起来了。找出三枚金币！", "answer": ["g1", "g2", "g3"], "word": "w:coin", "hint": "🪙 是 coin。一枚在袜子里，一枚在床底下。" },
+      { "kind": "choose", "say": "@donkey The gold is not ours. What do we do with it? ｜ 这些金子不是我们的，怎么办？", "options": [
+        { "en": "Give it back", "zh": "还回去", "emoji": "🤲" },
+        { "en": "Keep it", "zh": "自己留着", "emoji": "💰" },
+        { "en": "Hide it", "zh": "藏起来", "emoji": "🙈" }
+      ], "answer": 0, "hint": "别人的东西要 give it back，还回去。" },
+      { "kind": "spell", "say": "@rooster The robbers love that yellow, shiny thing. It is… ｜ 强盗最爱那种黄黄的、亮亮的东西，它是……", "spell": "gold", "extra": "ae", "word": "w:gold", "hint": "黄黄亮亮的是 gold，金子。" }
+    ],
+    "outro": [
+      "@cat Footsteps! Somebody is coming back… ｜ 有脚步声！有人回来了……",
+      "@hero Everybody, get ready! ｜ 大家准备好！"
+    ],
+    "reward": { "gold": 170, "items": { "potion_l": 1 } }
+  }
+}

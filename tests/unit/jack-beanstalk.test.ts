@@ -26,11 +26,11 @@ function play(run: StoryRun, picks: string[]) {
 }
 
 describe('the region', () => {
-  it('comes third, after 三只小猪, for levels 14–22, with a long story ending on a two-phase boss', () => {
+  it('comes third, after 三只小猪, for levels 7–9, with a long story ending on a two-phase boss', () => {
     const r = region(R), order = G().regions.map(x => x.id);
     expect(order.slice(0, 3)).toEqual(['xinxin_meadow', 'three_pigs', R]);
     expect(r.unlockAfter).toBe('three_pigs');
-    expect(r.recLevel).toEqual([14, 22]);
+    expect(r.recLevel).toEqual([7, 9]);
     expect(r.chapters.length).toBeGreaterThanOrEqual(9);
     const boss = r.battles[r.finalBattle].waves.flat().map(id => r.monsters[id]);
     expect(boss).toHaveLength(1);
@@ -42,7 +42,8 @@ describe('the region', () => {
     const r = region(R), mons = Object.values(r.monsters);
     expect(mons.length).toBeGreaterThanOrEqual(6);
     expect(mons.length).toBeLessThanOrEqual(10);
-    expect(mons.filter(m => !m.boss && m.stats.hp >= 1000).length).toBeGreaterThanOrEqual(1);
+    const weakest = Math.min(...mons.map(m => m.stats.hp)); // an elite: an ordinary monster with at least 2.5× the weakest's hp
+    expect(mons.filter(m => !m.boss && m.stats.hp >= 2.5 * weakest).length).toBeGreaterThanOrEqual(1);
     expect(Object.values(r.npcs).filter(n => n.shop.length).length).toBeGreaterThanOrEqual(2);
     expect(Object.values(r.quests).length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeGreaterThanOrEqual(3);

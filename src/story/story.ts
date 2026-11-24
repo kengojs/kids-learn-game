@@ -151,9 +151,11 @@ export function finishReading(regionId: string) {
   if (rs.chapter >= region(regionId).chapters.length) rs.cleared = true; // safety net next to the # clear tag
 }
 /** a won battle: moves the chapter on if it was this chapter's gate */
-/** The chapter a field battle opens with: the first chapter whose recommended level reaches the field's (the last
+/** The chapter a field battle opens with: its `opensAt` chapter if set, else the first chapter whose recommended level reaches the field's (the last
    chapter for a field above them all). GDD §10.1: fields open with the story, not just by level. */
-export function fieldUnlockChapter(r: Pick<RegionDef, 'chapters'>, b: Pick<BattleDef, 'recLevel'>): ChapterDef | null {
+export function fieldUnlockChapter(r: Pick<RegionDef, 'chapters'>, b: Pick<BattleDef, 'recLevel' | 'opensAt'>): ChapterDef | null {
+  const named = b.opensAt ? r.chapters.find(c => c.knot === b.opensAt) : undefined;
+  if (named) return named;
   return r.chapters.find(c => c.recLevel >= b.recLevel) ?? r.chapters[r.chapters.length - 1] ?? null;
 }
 /** true when the field can be fought: the region is cleared, or its chapter is passed or its story has been read */

@@ -187,6 +187,7 @@ $RECYCLE.BIN/
 /test-results/
 
 # ===== 语灵勇者: exceptions to the template rules above (must stay last) =====
-# the image pipeline's pictures are sources for public/assets/chars, keep them
-!tools/art-gen/out/
-!tools/art-gen/logs/
+# the image pipeline's raw pictures and logs stay on this computer only (about 1.3 GB);
+# the exported game art in public/assets/ is what git keeps (design/ASSETS.md)
+tools/art-gen/out/
+tools/art-gen/logs/

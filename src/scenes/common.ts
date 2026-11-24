@@ -294,16 +294,19 @@ function eachInput(o: Phaser.GameObjects.GameObject, fn: (o: Phaser.GameObjects.
    not be clicked. A scrollbar shows on the right edge when there is more than fits. The offset is remembered per
    scene (and `key`) across restarts, so clicking an item keeps the place; `start` overrides that (e.g. 0 after a
    filter change). Inside a pop-up, pass `depth` (above the pop-up's card) so the list draws over it and only things
-   above that depth block it, and call `destroy()` when the pop-up closes. Returns the layer, the current offset and
+   above that depth block it, and call `destroy()` when the pop-up closes. `axis: 'x'` scrolls sideways instead (a
+   route laid out left to right; the bar then runs along the bottom edge). Returns the layer, the current offset and
    destroy. */
-export function scrollList<T>(scene: Phaser.Scene, items: T[], view: ScrollView, draw: (item: T, i: number, layer: Phaser.GameObjects.Container) => void, opts: { key?: string; start?: number; depth?: number } = {}) {
+export function scrollList<T>(scene: Phaser.Scene, items: T[], view: ScrollView, draw: (item: T, i: number, layer: Phaser.GameObjects.Container) => void, opts: { key?: string; start?: number; depth?: number; axis?: 'x' | 'y' } = {}) {
+  const X = opts.axis === 'x';
   const layer = scene.add.container(0, 0);
   if (opts.depth !== undefined) layer.setDepth(opts.depth);
   items.forEach((it, i) => draw(it, i, layer));
   const memKey = scene.scene.key + ':' + (opts.key ?? '');
-  // how far it can scroll: the lowest child's bottom (in layer space) past the view's bottom, plus a little air
-  const bottom = layer.list.reduce((m, c) => Math.max(m, (c as unknown as Phaser.GameObjects.Components.GetBounds).getBounds?.().bottom ?? 0), 0);
-  const max = Math.max(0, bottom + 12 - (view.y + view.h));
+  // how far it can scroll: the lowest (rightmost) child's edge (in layer space) past the view's, plus a little air
+  const bounds = (c: unknown) => (c as Phaser.GameObjects.Components.GetBounds).getBounds?.();
+  const far = layer.list.reduce((m, c) => Math.max(m, (X ? bounds(c)?.right : bounds(c)?.bottom) ?? 0), 0);
+  const max = Math.max(0, far + (X ? 40 : 12) - (X ? view.x + view.w : view.y + view.h));
   let offset = Phaser.Math.Clamp(opts.start ?? scrollMemory.get(memKey) ?? 0, 0, max);
   // the mask: only the view rectangle shows (a Phaser 4 filter mask, in screen space)
   const shape = new Phaser.GameObjects.Graphics(scene).fillStyle(0xffffff, 1).fillRect(view.x, view.y, view.w, view.h);
@@ -313,17 +316,22 @@ export function scrollList<T>(scene: Phaser.Scene, items: T[], view: ScrollView,
   if (opts.depth !== undefined) bar.setDepth(opts.depth + 1);
   const inView = (p: Phaser.Input.Pointer) => p.worldX >= view.x && p.worldX <= view.x + view.w && p.worldY >= view.y && p.worldY <= view.y + view.h; // world space: the camera may zoom (main.ts RES)
   const apply = () => {
-    layer.y = -offset;
+    if (X) layer.x = -offset; else layer.y = -offset;
     scrollMemory.set(memKey, offset);
     for (const c of layer.list) {
-      const b = (c as unknown as Phaser.GameObjects.Components.GetBounds).getBounds?.();
+      const b = bounds(c);
       if (!b) continue;
-      const on = b.bottom > view.y && b.top < view.y + view.h, mid = b.centerY > view.y && b.centerY < view.y + view.h;
+      const on = X ? b.right > view.x && b.left < view.x + view.w : b.bottom > view.y && b.top < view.y + view.h;
+      const mid = X ? b.centerX > view.x && b.centerX < view.x + view.w : b.centerY > view.y && b.centerY < view.y + view.h;
       (c as unknown as Phaser.GameObjects.Components.Visible).setVisible(on);
       eachInput(c, o => { o.input!.enabled = mid && !dragging; });
     }
     bar.clear();
-    if (max > 0) {
+    if (max > 0 && X) {
+      const tw = Math.max(60, view.w * view.w / (view.w + max)), tx = view.x + (view.w - tw) * offset / max;
+      bar.fillStyle(C.line, 0.5).fillRoundedRect(view.x, view.y + view.h - 8, view.w, 6, 3);
+      bar.fillStyle(C.sunShade, 0.9).fillRoundedRect(tx, view.y + view.h - 8, tw, 6, 3);
+    } else if (max > 0) {
       const th = Math.max(40, view.h * view.h / (view.h + max)), ty = view.y + (view.h - th) * offset / max;
       bar.fillStyle(C.line, 0.5).fillRoundedRect(view.x + view.w - 8, view.y, 6, view.h, 3);
       bar.fillStyle(C.sunShade, 0.9).fillRoundedRect(view.x + view.w - 8, ty, 6, th, 3);
@@ -333,15 +341,16 @@ export function scrollList<T>(scene: Phaser.Scene, items: T[], view: ScrollView,
   const blockAt = Math.max(1000, (opts.depth ?? 0) + 2);
   const blocked = (over: Phaser.GameObjects.GameObject[]) => over.some(o => ((o as unknown as { depth?: number }).depth ?? 0) >= blockAt);
   let startY: number | null = null, startOff = 0, dragging = false;
-  const down = (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => { if (max > 0 && inView(p) && !blocked(over)) { startY = p.worldY; startOff = offset; } };
+  const at = (p: Phaser.Input.Pointer) => (X ? p.worldX : p.worldY);
+  const down = (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => { if (max > 0 && inView(p) && !blocked(over)) { startY = at(p); startOff = offset; } };
   const move = (p: Phaser.Input.Pointer) => {
     if (startY === null || !p.isDown) return;
-    if (!dragging && Math.abs(p.worldY - startY) > 10) dragging = true;
-    if (dragging) { offset = Phaser.Math.Clamp(startOff - (p.worldY - startY), 0, max); apply(); }
+    if (!dragging && Math.abs(at(p) - startY) > 10) dragging = true;
+    if (dragging) { offset = Phaser.Math.Clamp(startOff - (at(p) - startY), 0, max); apply(); }
   };
   const up = () => { startY = null; if (dragging) scene.time.delayedCall(0, () => { dragging = false; apply(); }); };
-  const wheel = (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[], _dx: number, dy: number) => {
-    if (max > 0 && inView(p) && !blocked(over)) { offset = Phaser.Math.Clamp(offset + dy * 0.8, 0, max); apply(); }
+  const wheel = (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[], dx: number, dy: number) => {
+    if (max > 0 && inView(p) && !blocked(over)) { offset = Phaser.Math.Clamp(offset + (X && Math.abs(dx) > Math.abs(dy) ? dx : dy) * 0.8, 0, max); apply(); }
   };
   scene.input.on('pointerdown', down); scene.input.on('pointermove', move); scene.input.on('pointerup', up); scene.input.on('wheel', wheel);
   const off = () => { scene.input.off('pointerdown', down); scene.input.off('pointermove', move); scene.input.off('pointerup', up); scene.input.off('wheel', wheel); shape.destroy(); };

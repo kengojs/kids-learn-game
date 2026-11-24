@@ -129,10 +129,10 @@ The wolf runs away very fast. ｜ 大灰狼一溜烟跑掉了。
 # emote: smith !
 @smith Are you OK? I am the hunter. ｜ 你们没事吧？我是猎人。
 @smith The wolf made the bull angry. ｜ 是大灰狼把雷角牛惹生气的。
-@chief When the bull charges up, it hits hard next turn. ｜ 雷角牛「蓄力」以后，下一回合会狠狠撞过来。
+@chief When the bull uses its skill, it hits very hard. ｜ 雷角牛放技能「蓄力猛击」的时候，会狠狠撞过来。
 @chief Here is an earth word: Stone Wall. ｜ 这是土之古语——岩石护盾。
 # skill: stone_wall
-@chief Look at the icon over its head. When it charges, put up your shield! ｜ 看敌人头上的图标，看到它蓄力，就举起护盾！
+@chief Look at the icon over its head. When it aims a skill at you, put up your shield! ｜ 看敌人头上的图标，看到它要用技能打你，就举起护盾！
 # battle: b_tut3 # explore: crossroads
 -> DONE
 

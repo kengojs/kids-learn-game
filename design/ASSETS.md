@@ -88,6 +88,7 @@
 | 过场舞台宽背景 3 张（2026-11-23）：`stage_xinxin_meadow_forest`（森林小路、大橡树、野花丛）、`stage_xinxin_meadow_cottage_room`（外婆家一整间屋子：门、床、蓝色衣柜）、`stage_xinxin_meadow_village_green`（村子草地、树桩、栅栏、小山坡） | 自己生成：本机 Codex（ChatGPT 账号）出图；`tools/art-gen/gen_hd.py` 的 `STAGES`，导出 `export_hd.py` 从 3:2 原图中间切一条 2.4:1 的横条，存成 640×267，游戏里放大 3 倍成 1920×800（1.5 屏宽，镜头左右移动） | 自制，原创设计（先看过 CC0 包：Ninja Adventure 只有 16×16 地图块，拼不出这种画风的整幅童话场景） | `public/assets/hd/bg/stage_*.png`，清单 `src/ui/art-hd.ts`；原图 `tools/art-gen/out/hd/bg/stage_*_raw.png` | 小红帽第 3、4 章和皮皮羁绊小剧场的过场动画（`src/ui/stage.ts`，GDD §10.8）。表情气泡现在是代码画的白色小框 + 图标；Ninja Adventure 的 `Ui/Emote`（CC0，30 个）以后可以换上 |
 | 过场舞台宽背景又 16 张（2026-11-24）：小红帽 `home_lane`（家门口小路、红信箱）`meadow_path`（草地、小木桥、白桦）；三只小猪 `farm_road`（猪妈妈家、水井、路牌）`straw_house`（稻草人、草房子、草垛）`stick_house`（树枝房、柴堆）`brick_house`（苹果树、砖房）`brick_room`（砖房里：门、壁炉吊锅、饭桌）；杰克 `poor_farm`（破屋、空菜园、旧牛棚、土路）`market`（面包摊、水井、水果摊、帽子摊、大树长椅）`beanstalk_yard`（杰克家、豆藤、栅栏）`beanstalk_climb`（豆藤叶子上、脚下云和农田）`cloud_road`（云路、远处城堡）`giant_kitchen`（大橱柜、烤炉、大桌子、汤锅）`giant_hall`（壁炉、大桌子、大椅子、窗）`harp_room`（楼梯、月亮窗、小桌、警报铃）`happy_farm`（新房子、菜园、树桩、红谷仓、彩虹）；文件名都是 `stage_<区域>_<名字>` | 同上一行（Codex 出图，`gen_hd.py` 的 `STAGES`，`export_hd.py` 导出） | 自制，原创设计 | 同上一行 | 三个故事其余所有章节的过场动画（GDD §10.8「其余章节」） |
 | 地宫背景零件 9 张（2026-11-24）：可平铺的石砖墙、石板地（96×96，存成灰度，游戏里按主题染色），拱门（通往楼下的台阶）、石柱、墙上火把、挂旗、水晶簇、发光蘑菇、碎石堆（抠图） | 自己生成：本机 Codex（ChatGPT 账号）出图；`tools/art-gen/gen_dungeon.py`，导出 `export_dungeon.py`（贴图按模型的像素格缩小、转灰度；零件 `pixelize.py` 抠绿底、32 色）。一共约 49 KB | 自制，原创设计（先看过 CC0 包：Kenney Tiny Dungeon 和 Ninja Adventure 的地牢块都是 16×16，和现在的高清画风对不上） | `public/assets/dungeon/*.png`，尺寸表 `src/ui/dungeon-art.ts`；原图 `tools/art-gen/out/dungeon/`；对照图 `production/qa/evidence/dungeon-bg/0_gpt_pieces.png` | 地宫 999 层的战斗背景和地宫页背景：`src/ui/dungeonbg.ts` 用代码拼（墙和地面镜像平铺、零件按层号摆放、6 种主题染色、火光闪烁、水晶发光、浮尘、暗角），不存整张背景图（GDD §5.8） |
+| 地宫怪物 300 只（2026-11-24）：第 1–100 层每层 3 只独特怪物（56 种原创生物 × 7 种属性的组合，可爱又有点凶） | 自己生成：本机 Codex（ChatGPT 账号）出图，以主角图为画风参考，提示里要求原创、不像任何现有游戏或动画的怪物；`tools/art-gen/gen_dmon.py`，导出 `export_dmon.py`（`pixelize.py` 抠绿底、128×128、32 色）。约 300 × 15 KB | 自制，原创设计（先看过 CC0 包：没有和现在高清画风一致、数量够 300 只的怪物） | `public/assets/dmon/<id>.png`，列表 `src/ui/dmon-hd.ts`；原图 `tools/art-gen/out/dmon/`；对照图 `production/qa/evidence/dungeon-monsters/` | 地宫战斗和地宫页的怪物卡；只在打开那一层时加载（`pixel.ts` queueDmonArt）；101 层以后同一张图换颜色（GDD §5.8） |
 | 许可说明 | Ninja Adventure | CC0 | `public/CREDITS.txt` 里注明作者和 CC0 链接（包里的 `LICENSE.txt` 全文在 `assets/vendor/ninja-adventure/`；2026-11-18 起不再另外复制到 `public/assets/na/`） | 随游戏一起发布，注明出处 |
 
 **金色按钮、纸按钮两个九宫格边框（2026-11-19 起不再使用）**：按钮改成 `kit.ts` 代码画的简洁像素按钮（矮按钮上花边会压字），图片和清单条目保留没删。
@@ -99,6 +100,15 @@
 **宠物新技能的图标（2026-11-19）**：🌑 暗影咬、🌙 夜啸、🌩️ 雷暴 用 emoji 和现有特效（slash、mist、lightning）。宠物表 `art` 列（借图，代码 `borrowArt`，`src/ui/pixel.ts`）现在只是后备：形态有自己的图就用自己的。
 
 **还在用自己画或自动生成的**：新药品（2026-11-18，GDD §5.7）💖 大回复药、💧 魔力水、🍵 清心茶、🔔 复苏铃、🌈 彩虹药水，都是 emoji 自动转像素（没有新画图，以后可换成 Ninja Adventure `Items/` 里的药水图标）；🔹 碎片、⏳ 忘却沙漏、💎 进化石（2026-11-18 新增，emoji 自动转像素）、🧺 篮子、🧁 蛋糕、🐇（手绘）；（💚💙💜🧡 保护宝石已在 2026-11-18 删除）🌸 花开爆裂、🌱 种子、🥚 蛋。装备图标现在用上表的 AI 出图（26 件，手绘 48×48 留作后备）；村子里的 4 栋小屋已改成自己画的 48×48 高清像素（角色现在用上表的 AI 出图，48×48 手绘作为后备）（`px48.ts`、`px48-icons.ts`，见 GDD「高清像素」），地图上的小屋不再用 TilesetHouse 的房子（货箱、篮子、栅栏仍用）。「花开爆裂」「泡泡」两个技能特效仍用原来的画法（已经像素化）。
+
+## 原图不进 git，app 自带全部资源（2026-11-24）
+
+- `tools/art-gen/out/`（Codex 出图的 `*_raw.png` 原图和预览，约 1.3 GB）和 `tools/art-gen/logs/` 只留在本机，
+  不进 git（`.gitignore`）。git 里保存的是导出后的游戏用图 `public/assets/`。原图丢了也不影响游戏，
+  只是以后要重新导出或重画时得重新出图，所以要自己备份这个文件夹。
+- **上 app 的时候，静态资源都打包进 app 里**：`npm run build` 把 `public/` 下的图片、配音、内容表一起放进 `dist/`，
+  `npm run cap:sync` 再把 `dist/` 整个复制进 Android 工程。游戏运行时从 app 自己的包里读资源，
+  不需要把这些资源部署到服务器上。
 
 ## 清理掉的旧资产（2026-11-18）
 
@@ -113,6 +123,69 @@
 | `public/assets/na/LICENSE.txt` | — | CC0 全文的副本，署名改写在 `public/CREDITS.txt` |
 
 **第三区《杰克与魔豆》的图（2026-11-18，用 `tools/art-gen/` 的 Codex 出图，和其他角色同一画风）**：CC0 包里没有这些童话角色，所以按用户要求直接用 GPT 出图。角色和怪物 20 张：`jack`、`harp`、`baker`、`peddler`、`jack_mom`、`old_man`、`cow`、`gold_hen`、`lady`、`wife`、`sky_giant`，以及 `field_rat`、`road_goat`、`bean_sprout`、`vine_snake`、`cloud_lamb`、`storm_cloud`、`soup_pot`、`giant_hound`、`guard_goose`，放在 `public/assets/chars/<id>.png`。故事里的「巨人」(`giant`) 和「母鸡」(`hen`) 用 `sky_giant`、`gold_hen` 的同一张图（`export.py` 的 `SAME_AS`）。走路帧 6 张：`jack`、`baker`、`peddler` 各有 `@walk1` 和 `@walk2`；金竖琴是飘着的，所以没画走路帧。装备图标 9 张放在 `public/assets/equip/<id>.png`：`leaf_cap`、`bean_staff`、`vine_vest`、`pod_bow`、`cloud_boots`、`jack_axe`、`cloud_dagger`、`spoon_hammer`、`harp_pendant`。原图在 `tools/art-gen/out/`。杰克妈妈的 id 改成了 `jack_mom`，免得和主角妈妈 `mom` 共用一张图。
+
+**第四区《三只山羊过桥》的图（2026-11-24，故事 004，用 `tools/art-gen/` 的 Codex 出图，和其他角色同一画风）**：先查了 CC0 包（Ninja Adventure 等），里面没有山羊三兄弟、桥下巨怪这些童话角色，也没有合适的舞台宽图，所以照前三本的做法用 GPT 出图，不下载新东西。
+- 角色和怪物 16 张（`public/assets/chars/<id>.png`）：`goat_s`、`goat_m`、`big_goat`、`miller`、`ferryman`、`bird`、`bridge_troll`，以及 `grass_locust`、`river_crab`、`pebble_imp`、`ember_fly`、`spark_hog`、`mist_wisp`、`bridge_bat`、`river_pike`、`stone_ram`。故事里的大角 `goat_b` 和巨怪 `troll` 用 `big_goat`、`bridge_troll` 的同一张图（`export.py` 的 `SAME_AS`）。
+- 进化形态 22 张：上面 10 只怪和 `big_goat` 各有 `_2`、`_3`（`gen.py` 的 `EVOS`）。
+- 走路帧 8 张：`goat_s`、`goat_m`、`miller`、`ferryman` 各有 `@walk1` / `@walk2`。
+- 装备图标 9 件（`public/assets/equip/<id>.png`，48×48 和高清 96×96）：`horn_helm`、`shepherd_staff`、`wool_vest`、`reed_longbow`、`hoof_boots`、`troll_knife`、`river_hammer`、`horn_sword`、`bridge_bell`。
+- 高清背景（`public/assets/hd/bg/`）：区域三张 `billy_goats_scenery` / `_battle` / `_village`，章节画 `story_billy_goats_g1` … `g8`，探索场景 `ex_billy_goats_dry_hill` / `river_path` / `bridge_planks` / `under_bridge` / `troll_gate`，结尾画 `clear_billy_goats`，舞台 5 张 `stage_billy_goats_hillside` / `river_path` / `old_bridge` / `under_bridge` / `green_meadow`。
+- 探索物件的高清图标 14 个（`public/assets/hd/icon/`）：太阳、落叶、木桥、小船、鱼、鸟窝、芦苇、老鼠、绳子、床、画、灯、头盔、木板。
+- 原图在 `tools/art-gen/out/`，出图批处理 `tools/art-gen/goats-batch.sh`。
+
+**第五区《不来梅的城市乐队》的图（2026-11-24，故事 005，用 `tools/art-gen/` 的 Codex 出图，和其他角色同一画风）**：CC0 包里没有老驴子、浣熊强盗这些童话角色，也没有合适的舞台宽图，照前几本的做法用 GPT 出图，不下载新东西。
+- 角色和怪物 17 张（`public/assets/chars/<id>.png`）：`donkey_bard`、`dog`、`cat`、`rooster`、`old_farmer`、`bread_aunt`、`pot_tinker`、`raccoon_chief`，以及 `sack_mouse`、`straw_scare`、`lantern_moth`、`night_owl`、`wild_boar`、`thunder_drum`、`raccoon_thief`、`brass_horn`、`guard_bear`。故事里的老驴子 `donkey` 和强盗头子 `raccoon_boss` 用 `donkey_bard`、`raccoon_chief` 的同一张图（`SAME_AS`）。
+- 进化形态 22 张：10 只怪和 `donkey_bard` 各有 `_2`、`_3`。
+- 走路帧 8 张：`dog`、`cat`、`bread_aunt`、`pot_tinker` 各有 `@walk1` / `@walk2`。
+- 装备图标 9 件：`drum_hat`、`conductor_baton`、`band_coat`、`horn_bow`、`march_boots`、`cat_claw`、`bell_hammer`、`rooster_sword`、`golden_whistle`。
+- 高清背景：区域三张 `bremen_band_scenery` / `_battle` / `_village`，章节画 `story_bremen_band_m1` … `m9`，探索场景 `ex_bremen_band_farm_barn` / `village_street` / `night_forest` / `cottage_yard` / `robber_room`，结尾画 `clear_bremen_band`，舞台 7 张 `stage_bremen_band_farm_yard` / `country_road` / `village_fence` / `farm_gate` / `dark_forest` / `robber_cottage` / `cottage_room`。
+- 探索物件的高清图标 21 个：马、胡萝卜、水桶、纸箱、月亮、云、松树、狐狸、熊、小路、小木屋、屋顶、旧钥匙、鼓、吉他、油灯、椅子、桌子、蛋糕、袜子、蜡烛（已有同名图的直接沿用）。
+- 原图在 `tools/art-gen/out/`，出图批处理 `tools/art-gen/bremen-batch.sh`。
+
+**第六区《阿里巴巴与四十大盗》的图（2026-11-24，故事 006，用 `tools/art-gen/` 的 Codex 出图，和其他角色同一画风）**：CC0 包里没有这些童话角色和沙漠小城舞台，照前几本的做法用 GPT 出图，不下载新东西；造型全部自己设计，不用任何电影或动画的样子。
+- 角色和怪物 16 张：`marjana`、`ali`、`kasim`、`spice_granny`、`coppersmith`、`oil_merchant`、`jackal_chief`，以及 `sand_scorpion`、`dust_devil`、`date_monkey`、`sun_lizard`、`gem_beetle`、`angry_camel`、`jackal_thief`、`cave_golem`、`oil_jar`。故事里的首领 `jackal_boss` 用 `jackal_chief` 的同一张图（`SAME_AS`）。
+- 进化形态 22 张：10 只怪和 `marjana` 各有 `_2`、`_3`。
+- 走路帧 8 张：`ali`、`marjana`、`spice_granny`、`coppersmith` 各有 `@walk1` / `@walk2`。
+- 装备图标 9 件：`desert_hood`、`chalk_staff`、`merchant_robe`、`palm_bow`、`sand_sandals`、`curved_dagger`、`jar_hammer`、`scimitar`、`sesame_ring`。
+- 高清背景：区域三张 `ali_baba_scenery` / `_battle` / `_village`，章节画 `story_ali_baba_a1` … `a10`，探索场景 `ex_ali_baba_treasure_cave` / `town_market` / `town_street` / `jar_yard` / `cave_inside`，结尾画 `clear_ali_baba`，舞台 6 张 `stage_ali_baba_rocky_hill` / `cave_door` / `town_street` / `house_yard` / `feast_hall` / `treasure_cave`。
+- 探索物件的高清图标 12 个：宝箱、戒指、弯刀、圆面饼、米饭、骆驼、橄榄、粉笔、陶罐、倒油、银子、罐盖。
+- 原图在 `tools/art-gen/out/`，出图批处理 `tools/art-gen/ali-batch.sh`。
+
+**第七区《丑小鸭》的图（2026-11-24，故事 007，用 `tools/art-gen/` 的 Codex 出图，和其他角色同一画风）**：CC0 包里没有这些童话角色和四季湖边舞台，照前几本的做法用 GPT 出图，不下载新东西。
+- 角色和怪物 18 张：`little_swan`、`grey_duckling`、`mama_duck`、`cottage_cat`、`cottage_hen`、`cottage_granny`、`beaver_carpenter`、`white_swan`，以及 `pond_frog`、`bully_turkey`、`mud_eel`、`marsh_crane`、`autumn_leaf`、`rain_cloud`、`frost_fox`、`big_hound`、`frozen_pike`、`blizzard_spirit`。故事里的 `young_swan`、`farm_turkey`、`snow_boss` 用 `little_swan`、`bully_turkey`、`blizzard_spirit` 的同一张图（`SAME_AS`）。
+- 进化形态 22 张：10 只怪和 `little_swan` 各有 `_2`、`_3`。
+- 走路帧 8 张：`mama_duck`、`cottage_cat`、`cottage_granny`、`beaver_carpenter` 各有 `@walk1` / `@walk2`。
+- 装备图标 9 件：`feather_cap`、`reed_wand`、`down_vest`、`swan_bow`、`pond_boots`、`ice_dagger`、`frost_hammer`、`north_sword`、`swan_charm`。
+- 高清背景：区域三张 `ugly_duckling_scenery` / `_battle` / `_village`，章节画 `story_ugly_duckling_d1` … `d9`，探索场景 `ex_ugly_duckling_pond_nest` / `night_reeds` / `old_cottage` / `frozen_lake` / `snow_field`，结尾画 `clear_ugly_duckling`，舞台 9 张 `stage_ugly_duckling_pond_nest` / `duck_farm` / `night_reeds` / `marsh` / `old_cottage` / `autumn_lake` / `frozen_lake` / `snow_field` / `spring_lake`。
+- 探索物件的高清图标 11 个：青蛙、猫头鹰、围巾、茶杯、毛线、灰猫、雪人、冰块、雪花、郁金香、玉米。
+- 原图在 `tools/art-gen/out/`，出图批处理 `tools/art-gen/duck-batch.sh`。
+
+**第八区《后羿射日》的图（2026-11-24，故事 008，用 `tools/art-gen/` 的 Codex 出图，和其他角色同一画风）**：CC0 包里没有这些神话角色和古代中国村子舞台，照前几本的做法用 GPT 出图，不下载新东西；造型自己设计（简单的古代中国衣服）。
+- 角色和怪物 16 张：`jade_rabbit`、`houyi`、`change_e`、`herb_auntie`、`bow_smith`、`mountain_sage`、`big_sun`，以及 `cinder_sprite`、`crack_turtle`、`dust_mole`、`heat_mirage`、`flame_bird`、`storm_ox`、`thirst_bat`、`kunlun_tiger`、`gold_crow`。故事里的 `sun_boy`、`moon_rabbit` 用 `big_sun`、`jade_rabbit` 的同一张图（`SAME_AS`）。
+- 进化形态 22 张：10 只怪和 `jade_rabbit` 各有 `_2`、`_3`。
+- 走路帧 8 张：`houyi`、`change_e`、`herb_auntie`、`bow_smith` 各有 `@walk1` / `@walk2`。
+- 装备图标 9 件：`sun_hat`、`moon_staff`、`cloud_robe`、`red_bow`、`star_shoes`、`jade_knife`、`sky_hammer`、`sunset_sword`、`moon_pendant`。
+- 高清背景：区域三张 `houyi_suns_scenery` / `_battle` / `_village`，章节画 `story_houyi_suns_h1` … `h9`，探索场景 `ex_houyi_suns_dry_village` / `kunlun_path` / `star_sky` / `dry_field` / `mountain_top`，结尾画 `clear_houyi_suns`，舞台 7 张 `stage_houyi_suns_dry_village` / `houyi_home` / `kunlun_path` / `sun_hill` / `dry_field` / `mountain_top` / `moon_yard`。
+- 探索物件的高清图标 9 个：陶杯、团扇、老虎、高山、小河、落日、满月、兔子、月饼（已有同名图的直接沿用）。
+- 原图在 `tools/art-gen/out/`，出图批处理 `tools/art-gen/houyi-batch.sh`。
+
+**第九区《木偶奇遇记》的图（2026-11-24，故事 009，用 `tools/art-gen/` 的 Codex 出图，和其他角色同一画风）**：CC0 包里没有这些童话角色，照前几本的做法用 GPT 出图，不下载新东西；造型照 1883 年原书（面包皮帽子、花纸外衣），不用任何电影或动画的样子。
+- 角色和怪物 19 张：`talking_cricket`、`pinocchio`、`geppetto`、`fairy_snail`、`toy_maker`、`blue_fairy`、`liar_fox`、`liar_cat`、`real_boy`、`great_shark`，以及 `wood_termite`、`ink_blot`、`coin_magpie`、`wind_mouse`、`candy_imp`、`sea_crab`、`jelly_glow`、`show_marionette`、`candy_coach`。故事里的 `cricket_friend`、`shark_boss` 用 `talking_cricket`、`great_shark` 的同一张图（`SAME_AS`）。
+- 进化形态 22 张：10 只怪和 `talking_cricket` 各有 `_2`、`_3`。
+- 走路帧 8 张：`pinocchio`、`geppetto`、`fairy_snail`、`toy_maker` 各有 `@walk1` / `@walk2`。
+- 装备图标 9 件：`school_cap`、`pencil_wand`、`paper_coat`、`chestnut_bow`、`wooden_shoes`、`carving_knife`、`mallet_hammer`、`cricket_sword`、`truth_badge`。
+- 高清背景：区域三张 `pinocchio_scenery` / `_battle` / `_village`，章节画 `story_pinocchio_p1` … `p10`，探索场景 `ex_pinocchio_wood_shop` / `miracle_field` / `fairy_house` / `sea_shore` / `shark_belly`，结尾画 `clear_pinocchio`，舞台 8 张 `stage_pinocchio_wood_shop` / `puppet_theater` / `miracle_field` / `forest_path` / `fairy_house` / `toyland` / `sea_shore` / `shark_belly`。
+- 探索物件的高清图标 7 个：糖、蜗牛、帆船、贝壳、旧帽子、瓶子、驴耳朵。
+- 原图在 `tools/art-gen/out/`，出图批处理 `tools/art-gen/pino-batch.sh`。
+
+**第十区《绿野仙踪》的图（2026-11-24，故事 010，用 `tools/art-gen/` 的 Codex 出图，和其他角色同一画风）**：CC0 包里没有这些童话角色，照前几本的做法用 GPT 出图，不下载新东西；造型照 1900 年原书：多萝西穿**银鞋子**、蓝白格子裙，西方女巫只有一只眼、皮肤是普通颜色、拿伞，不用 1939 年电影或任何动画的样子（没有红宝石鞋、没有绿皮肤女巫）。
+- 角色和怪物 20 张：`cowardly_lion`、`dorothy`、`toto`、`straw_man`、`tin_man`、`north_witch`、`south_witch`、`oz_wizard`、`munchkin_cook`、`gate_guard`、`west_witch`，以及 `tornado_imp`、`field_crow`、`poppy_sprite`、`grey_wolf`、`black_bee`、`river_sprite`、`fighting_tree`、`kalidah`、`winged_monkey`。故事里的 `lion_friend`、`witch_boss` 用 `cowardly_lion`、`west_witch` 的同一张图（`SAME_AS`）。
+- 进化形态 22 张：10 只怪和 `cowardly_lion` 各有 `_2`、`_3`。
+- 走路帧 10 张：`dorothy`、`straw_man`、`tin_man`、`munchkin_cook`、`gate_guard` 各有 `@walk1` / `@walk2`。
+- 装备图标 9 件：`munchkin_hat`、`emerald_wand`、`gingham_dress`、`straw_staff`、`silver_shoes`、`tin_axe`、`oil_hammer`、`lion_sword`、`golden_cap`。
+- 高清背景：区域三张 `wizard_oz_scenery` / `_battle` / `_village`，章节画 `story_wizard_oz_z1` … `z12`，探索场景 `ex_wizard_oz_kansas_farm` / `corn_field` / `yellow_road` / `emerald_city` / `witch_castle`，结尾画 `clear_wizard_oz`，舞台 9 张 `stage_wizard_oz_kansas_farm` / `munchkin_land` / `corn_field` / `yellow_road` / `poppy_field` / `emerald_city` / `throne_room` / `west_land` / `witch_castle`（出图前先用占位图）。
+- 探索物件和道具的高清图标 18 个：龙卷风、红心、脚、国王、油罐、黄砖、猴子、脑子、王冠、腿、热气球、盆栽、小黑狗、银鞋子、宝宝、农夫、雨云、风。
+- 原图在 `tools/art-gen/out/`，出图批处理 `tools/art-gen/oz-batch.sh`；第六到第十本第一次出图时 Codex 图片额度用完，很多图没画出来，`tools/art-gen/redo-books.sh` 把五本的批处理重跑一遍（已经画好的会跳过）再导出。
 
 **迷雾森林删除后暂时不用的图（2026-11-18，故事 001）**：区域删了，图先留着（以后的童话区域可以拿来用）：村民蘑蘑 `momo`、护林员阿杉 `ranger`、木匠爷爷 `tinker`（含 `@walk1/@walk2` 走路帧），怪物雾蘑菇 `mist_shroom`、火蝙蝠 `ember_bat`、溪水獭 `river_otter`、石壳龟 `stone_turtle`、雷羽枭 `storm_owl`、影子熊 `shadow_cub`、回声树精 `echo_treant`（都在 `public/assets/chars/`）。森林的 7 件装备图标仍在用（装备搬到了三只小猪）。
 

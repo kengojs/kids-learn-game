@@ -34,6 +34,11 @@ function poseSprite(scene: Phaser.Scene, px: string, size: number) {
   return sp;
 }
 
+/** colour a body (its pixel picture or emoji art): the 地宫 monsters' later rounds (GDD §5.8) */
+export function tintBody(body: Phaser.GameObjects.Container, tint: number) {
+  body.each((o: Phaser.GameObjects.GameObject) => { const t = o as unknown as { setTint?: (c: number) => void }; t.setTint?.(tint); });
+}
+
 /** a picture of a character by id: its pixel sprite (breathing; still when small) in the pixel look, else its emoji art */
 export function charArt(scene: Phaser.Scene, x: number, y: number, id: string, emoji: string, size: number) {
   const px = pixelIdFor(id);

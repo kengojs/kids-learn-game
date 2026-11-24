@@ -1,0 +1,167 @@
+{
+  "dry_hill": {
+    "title": "光秃秃的山坡",
+    "look": "meadow",
+    "intro": [
+      "勇者冒险日记又翻到了新的一页。书页上画着一座小山坡、一条河和一座木桥，可是颜色全都褪掉了。",
+      "一阵风吹过，你被吸进了故事书里……",
+      "This is a small hill. There is no grass. ｜ 这是一座小山坡，上面一根草也没有。",
+      "@goat_s Baa! Can you help us look around? ｜ 咩！你能帮我们四处看看吗？"
+    ],
+    "objects": [
+      { "id": "sun", "emoji": "☀️", "x": 1080, "y": 200, "size": 100, "en": "sun", "zh": "太阳", "word": "w:sun" },
+      { "id": "tree", "emoji": "🌳", "x": 220, "y": 330, "size": 150, "en": "tree", "zh": "树", "word": "w:tree" },
+      { "id": "stone", "emoji": "🪨", "x": 520, "y": 520, "size": 90, "en": "stone", "zh": "石头", "word": "w:stone" },
+      { "id": "g1", "emoji": "🌿", "x": 760, "y": 560, "size": 56, "en": "grass", "zh": "草", "word": "w:grass", "hidden": "🪨" },
+      { "id": "g2", "emoji": "🌿", "x": 320, "y": 580, "size": 56, "en": "grass", "zh": "草", "word": "w:grass" },
+      { "id": "g3", "emoji": "🌿", "x": 1000, "y": 520, "size": 56, "en": "grass", "zh": "草", "word": "w:grass", "hidden": "🍂" },
+      { "id": "river", "emoji": "🌊", "x": 1150, "y": 420, "size": 110, "en": "river", "zh": "河", "word": "w:river" },
+      { "id": "bridge", "emoji": "🌉", "x": 880, "y": 380, "size": 110, "en": "bridge", "zh": "桥", "word": "w:bridge" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@goat_s Find three little bits of green grass! ｜ 找出三小撮绿色的草！", "answer": ["g1", "g2", "g3"], "word": "w:grass", "hint": "绿色的 🌿 就是 grass。有一撮藏在石头下面，一撮藏在落叶下面。" },
+      { "kind": "find", "say": "@goat_m Far away, there is a river. Find the river! ｜ 远处有一条河，找到那条河！", "answer": ["river"], "word": "w:river", "hint": "右边蓝色的 🌊 就是 river，河。" },
+      { "kind": "choose", "say": "@goat_s Grrr… my tummy is empty. How am I? ｜ 咕噜噜……我的肚子空空的。我怎么了？", "options": [
+        { "en": "Hungry", "zh": "饿了", "emoji": "😋" },
+        { "en": "Sleepy", "zh": "困了", "emoji": "😴" },
+        { "en": "Cold", "zh": "冷", "emoji": "🥶" }
+      ], "answer": 0, "word": "w:hungry", "hint": "肚子空空的，就是 hungry，饿了。" },
+      { "kind": "spell", "say": "@goat_b We must cross the river. What do we need? ｜ 我们得过河。需要什么呢？", "spell": "bridge", "extra": "ao", "word": "w:bridge", "hint": "过河要走桥，bridge，按顺序点字母。" }
+    ],
+    "outro": [
+      "@goat_m The green grass is over the river. ｜ 青草在河对岸。",
+      "@goat_s Let's go and see! ｜ 我们去看看吧！"
+    ],
+    "reward": { "gold": 120, "items": { "potion_l": 1 } }
+  },
+
+  "river_path": {
+    "title": "河边的小路",
+    "look": "meadow",
+    "intro": [
+      "The path goes down to the river. ｜ 小路一直通到河边。",
+      "@goat_s The water is so loud! ｜ 河水好响啊！"
+    ],
+    "objects": [
+      { "id": "river", "emoji": "🌊", "x": 640, "y": 470, "size": 140, "en": "river", "zh": "河", "word": "w:river" },
+      { "id": "boat", "emoji": "🛶", "x": 980, "y": 500, "size": 110, "en": "boat", "zh": "小船", "word": "w:boat" },
+      { "id": "fish", "emoji": "🐟", "x": 420, "y": 560, "size": 60, "en": "fish", "zh": "鱼", "word": "w:fish", "hidden": "🌊" },
+      { "id": "bird", "emoji": "🐦", "x": 1120, "y": 250, "size": 64, "en": "bird", "zh": "小鸟", "word": "w:bird" },
+      { "id": "nest", "emoji": "🪺", "x": 200, "y": 520, "size": 70, "en": "nest", "zh": "鸟窝", "word": "w:nest", "hidden": "🌾" },
+      { "id": "f1", "emoji": "🌼", "x": 300, "y": 330, "size": 50, "en": "yellow flower", "zh": "黄花", "word": "w:flower" },
+      { "id": "f2", "emoji": "🌼", "x": 820, "y": 300, "size": 50, "en": "yellow flower", "zh": "黄花", "word": "w:yellow" },
+      { "id": "tree", "emoji": "🌳", "x": 1180, "y": 380, "size": 140, "en": "tree", "zh": "树", "word": "w:tree" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@ferryman My boat has a hole. Find my boat! ｜ 我的船破了个洞，找到我的船！", "answer": ["boat"], "word": "w:boat", "hint": "岸边那只 🛶 就是 boat，小船。" },
+      { "kind": "find", "say": "@bird Tweet! Where is my nest? Please find it! ｜ 啾！我的窝在哪儿？请帮我找到它！", "answer": ["nest"], "word": "w:nest", "hint": "鸟窝 🪺 藏在芦苇后面。" },
+      { "kind": "find", "say": "Something is swimming in the river. Find the fish! ｜ 河里有东西在游，找到那条鱼！", "answer": ["fish"], "word": "w:fish", "hint": "点一点河水，鱼 🐟 就藏在浪花下面。" },
+      { "kind": "choose", "say": "The river is wide and fast. How do we cross it? ｜ 河又宽又急，我们怎么过河？", "options": [
+        { "en": "Walk on the bridge", "zh": "走桥过去", "emoji": "🌉" },
+        { "en": "Swim across", "zh": "游过去", "emoji": "🏊" },
+        { "en": "Jump over", "zh": "跳过去", "emoji": "🦘" }
+      ], "answer": 0, "word": "w:bridge", "hint": "急水不能游，太宽也跳不过去，要走桥 bridge。" }
+    ],
+    "outro": [
+      "@ferryman Walk up the river. The bridge is not far. ｜ 往上游走，桥不远了。"
+    ],
+    "reward": { "gold": 120, "items": { "ether": 1 } }
+  },
+
+  "bridge_planks": {
+    "title": "吱呀响的木桥",
+    "look": "forest",
+    "intro": [
+      "The old bridge is made of wood. Some boards are broken. ｜ 旧木桥是木头做的，有几块木板已经断了。",
+      "@miller Look where you step, dears. ｜ 看清楚脚下哦，孩子们。"
+    ],
+    "objects": [
+      { "id": "bridge", "emoji": "🌉", "x": 640, "y": 330, "size": 150, "en": "bridge", "zh": "桥", "word": "w:bridge" },
+      { "id": "bell", "emoji": "🔔", "x": 220, "y": 260, "size": 64, "en": "bell", "zh": "铃铛", "word": "w:bell" },
+      { "id": "mouse", "emoji": "🐭", "x": 330, "y": 560, "size": 44, "en": "mouse", "zh": "老鼠", "word": "w:mouse" },
+      { "id": "cow", "emoji": "🐄", "x": 1090, "y": 520, "size": 120, "en": "cow", "zh": "奶牛", "word": "w:cow" },
+      { "id": "s1", "emoji": "🪨", "x": 520, "y": 560, "size": 40, "en": "small stone", "zh": "小石头", "word": "w:small" },
+      { "id": "s2", "emoji": "🪨", "x": 700, "y": 540, "size": 110, "en": "big stone", "zh": "大石头", "word": "w:big" },
+      { "id": "rope", "emoji": "🪢", "x": 900, "y": 300, "size": 70, "en": "rope", "zh": "绳子", "word": "w:rope", "hidden": "🍃" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@goat_m Two stones. Find the small one! ｜ 两块石头，找出小的那块！", "answer": ["s1"], "word": "w:small", "hint": "small 是小。找小小的那块 🪨。" },
+      { "kind": "find", "say": "@goat_m Now find the big one! ｜ 现在找出大的那块！", "answer": ["s2"], "word": "w:big", "hint": "big 是大。找大大的那块 🪨。" },
+      { "kind": "choose", "say": "@goat_m A mouse, a goat and a cow. Which is the smallest? ｜ 老鼠、山羊和奶牛，谁最小？", "options": [
+        { "en": "The mouse", "zh": "老鼠", "emoji": "🐭" },
+        { "en": "The cow", "zh": "奶牛", "emoji": "🐄" },
+        { "en": "The goat", "zh": "山羊", "emoji": "🐐" }
+      ], "answer": 0, "word": "w:mouse", "hint": "老鼠最小，奶牛最大。" },
+      { "kind": "find", "say": "@miller I need a rope to fix the bridge. Find the rope! ｜ 修桥要用绳子，找到绳子！", "answer": ["rope"], "word": "w:rope", "hint": "绳子 🪢 藏在树叶下面。" },
+      { "kind": "spell", "say": "@goat_s Big Horn is not small. He is… ｜ 大角可不小，他是……", "spell": "big", "extra": "ou", "word": "w:big", "hint": "大的英文是 big，按顺序点字母。" }
+    ],
+    "outro": [
+      "@goat_m Small, big… and the troll is the biggest! ｜ 小的、大的……巨怪是最大的！"
+    ],
+    "reward": { "gold": 130, "items": { "potion_l": 1 } }
+  },
+
+  "under_bridge": {
+    "title": "桥下面",
+    "look": "indoor",
+    "intro": [
+      "Under the bridge it is dark and wet. ｜ 桥下面又黑又潮。",
+      "@goat_s Shh… let's be quiet. ｜ 嘘……我们小声点。"
+    ],
+    "objects": [
+      { "id": "bed", "emoji": "🛏️", "x": 260, "y": 470, "size": 130, "en": "bed", "zh": "床", "word": "w:bed" },
+      { "id": "leaf", "emoji": "🍃", "x": 420, "y": 560, "size": 56, "en": "leaf", "zh": "树叶", "word": "w:leaf" },
+      { "id": "picture", "emoji": "🖼️", "x": 640, "y": 260, "size": 100, "en": "picture", "zh": "画", "word": "w:picture" },
+      { "id": "lamp", "emoji": "🏮", "x": 900, "y": 230, "size": 70, "en": "lamp", "zh": "灯", "word": "w:lamp" },
+      { "id": "cup", "emoji": "🍵", "x": 860, "y": 540, "size": 56, "en": "cup", "zh": "杯子", "word": "w:cup", "hidden": "🪨" },
+      { "id": "door", "emoji": "🚪", "x": 1120, "y": 400, "size": 140, "en": "door", "zh": "门", "word": "w:door" },
+      { "id": "water", "emoji": "💧", "x": 560, "y": 420, "size": 50, "en": "water", "zh": "水", "word": "w:water" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@goat_s The troll sleeps here. Find his bed! ｜ 巨怪睡在这里。找到他的床！", "answer": ["bed"], "word": "w:bed", "hint": "左边那张 🛏️ 就是 bed，床。" },
+      { "kind": "find", "say": "There is a drawing on the wall. Find the picture! ｜ 墙上有一张画，找到那张画！", "answer": ["picture"], "word": "w:picture", "hint": "墙上那个 🖼️ 就是 picture，画。" },
+      { "kind": "find", "say": "Drip, drop! Find the water! ｜ 滴答，滴答！找到水滴！", "answer": ["water"], "word": "w:water", "hint": "桥上滴下来的 💧 就是 water。" },
+      { "kind": "choose", "say": "@goat_s The troll is alone. Nobody visits him. How is he? ｜ 巨怪一个人住，没人来看他。他觉得怎么样？", "options": [
+        { "en": "Sad", "zh": "难过", "emoji": "😢" },
+        { "en": "Happy", "zh": "开心", "emoji": "😀" },
+        { "en": "Hungry", "zh": "饿了", "emoji": "😋" }
+      ], "answer": 0, "word": "w:sad", "hint": "一个人很孤单，就会 sad，难过。" },
+      { "kind": "spell", "say": "@goat_s He needs a… ｜ 他需要一个……", "spell": "friend", "extra": "ao", "word": "w:friend", "hint": "朋友的英文是 friend，按顺序点字母。" }
+    ],
+    "outro": [
+      "@goat_s Maybe the troll is not bad. Maybe he is just lonely. ｜ 也许巨怪不坏，他只是孤单。"
+    ],
+    "reward": { "gold": 140, "items": { "ether": 1 } }
+  },
+
+  "troll_gate": {
+    "title": "桥头",
+    "look": "forest",
+    "intro": [
+      "The bridge shakes. The troll is waiting. ｜ 木桥在晃，巨怪在等着。",
+      "@goat_b Let me get ready. ｜ 让我准备一下。"
+    ],
+    "objects": [
+      { "id": "bridge", "emoji": "🌉", "x": 700, "y": 330, "size": 150, "en": "bridge", "zh": "桥", "word": "w:bridge" },
+      { "id": "helmet", "emoji": "⛑️", "x": 240, "y": 500, "size": 90, "en": "helmet", "zh": "头盔", "word": "w:helmet", "hidden": "🌾" },
+      { "id": "apple", "emoji": "🍎", "x": 460, "y": 560, "size": 54, "en": "apple", "zh": "苹果", "word": "w:apple" },
+      { "id": "bell", "emoji": "🔔", "x": 1080, "y": 260, "size": 64, "en": "bell", "zh": "铃铛", "word": "w:bell" },
+      { "id": "flower", "emoji": "🌼", "x": 960, "y": 540, "size": 50, "en": "flower", "zh": "花", "word": "w:flower" },
+      { "id": "stone", "emoji": "🪨", "x": 580, "y": 520, "size": 80, "en": "stone", "zh": "石头", "word": "w:stone" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@goat_b Find a helmet. Safety first! ｜ 找一顶头盔。安全第一！", "answer": ["helmet"], "word": "w:helmet", "hint": "头盔 ⛑️ 藏在草丛后面。" },
+      { "kind": "find", "say": "@miller Eat something first, dear. Find the apple! ｜ 先吃点东西吧，孩子。找到苹果！", "answer": ["apple"], "word": "w:apple", "hint": "地上那个红红的 🍎。" },
+      { "kind": "choose", "say": "@goat_b The bridge is old. Where do we stand? ｜ 桥很旧了。我们站在哪里？", "options": [
+        { "en": "On the strong end", "zh": "结实的桥头", "emoji": "💪" },
+        { "en": "On the broken boards", "zh": "断掉的木板上", "emoji": "🪵" },
+        { "en": "In the river", "zh": "河里", "emoji": "🌊" }
+      ], "answer": 0, "word": "w:strong", "hint": "strong 是结实。站在结实的地方才安全。" },
+      { "kind": "spell", "say": "@goat_b Be brave and be… ｜ 要勇敢，也要……", "spell": "kind", "extra": "ae", "word": "w:kind", "hint": "善良的英文是 kind，按顺序点字母。" }
+    ],
+    "outro": [
+      "@goat_b Strong and kind. I am ready! ｜ 又勇敢又善良，我准备好了！"
+    ],
+    "reward": { "gold": 150, "items": { "potion_l": 1 } }
+  }
+}

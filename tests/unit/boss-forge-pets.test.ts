@@ -63,12 +63,14 @@ describe('boss moves', () => {
     beginRound(b, rng);
     return { s, b, rng, boss: b.enemies[0] };
   };
-  it('every storybook boss has a sweep, a drain and helpers in both phases', () => {
+  it('every storybook boss only attacks: a sweep and a skill attack, a drain in phase 2, and a helper it calls at phase 2', () => {
     for (const id of ['xinxin_meadow', 'three_pigs', 'jack_beanstalk']) {
       const boss = Object.values(region(id).monsters).find(m => m.boss)!;
       const kinds = (p: number) => boss.intents.filter(i => (i.phase ?? 1) === p).map(i => i.kind);
-      expect(kinds(1)).toEqual(expect.arrayContaining(['sweep', 'summon']));
-      expect(kinds(2)).toEqual(expect.arrayContaining(['sweep', 'drain', 'summon']));
+      expect(kinds(1)).toEqual(expect.arrayContaining(['sweep', 'skill']));
+      expect(kinds(2)).toEqual(expect.arrayContaining(['sweep', 'drain']));
+      boss.intents.forEach(i => expect(['attack', 'skill', 'sweep', 'drain']).toContain(i.kind));
+      expect(boss.intents.some(i => !!i.summon)).toBe(true);
     }
   });
   it('a sweep hits the hero and the pet in one move', () => {
@@ -88,7 +90,7 @@ describe('boss moves', () => {
   it('a boss calls a helper the moment phase 2 starts', () => {
     const { b, rng, boss } = bossFight();
     boss.hp = Math.round(boss.maxHp * boss.monster!.phase2At) + 5;
-    boss.intent = { kind: 'defend', power: 0, weight: 1, value: 1 };
+    boss.intent = { kind: 'attack', power: 1, weight: 1 };
     const h = heroOf(b, 'me');
     h.stats.atk = 999; // one hit takes it under the line
     runRound(b, { [h.key]: { kind: 'attack', target: boss.key } }, { me: true }, rng);

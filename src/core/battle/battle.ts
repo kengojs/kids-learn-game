@@ -20,7 +20,7 @@
    Parties are keyed by owner, so friends can join later as extra parties without changing the rules. */
 import { cfg, G, findBattle, findMonster } from '../data/content';
 import type { BattleDef, Element, Intent, MonsterDef, SkillDef, Stats, WeaponType } from '../data/types';
-import { scaleMonster } from '../progress/dungeon';
+import { floorMonster } from '../progress/dungeon';
 import { counter, heroStats, petInstStats, weaponType } from '../stats/stats';
 import { heroAvatar, type SaveData } from '../progress/save';
 import { heroNow, petMaxMp, petNow, potionOf } from '../progress/vitals';
@@ -55,7 +55,7 @@ export type BEvent =
   | { k: 'fizzle'; who: string; skill: string; item?: string } | { k: 'shield'; to: string; amount: number } | { k: 'heal'; to: string; amount: number; why?: 'lifesteal' }
   | { k: 'mp'; to: string; amount: number }
   | { k: 'cure'; to: string } | { k: 'revive'; to: string; amount: number }
-  | { k: 'status'; to: string; what: 'stun' | 'burn' | 'atkDown' | 'defend' | 'charge' | 'howl'; turns?: number }
+  | { k: 'status'; to: string; what: 'stun' | 'burn' | 'atkDown' | 'atkUp' | 'defend' | 'charge' | 'howl'; turns?: number }
   | { k: 'stunned'; who: string } | { k: 'burn'; to: string; amount: number } | { k: 'counter'; who: string }
   | { k: 'die'; who: string } | { k: 'summon'; who: string; by: string } | { k: 'phase'; who: string } | { k: 'wave'; n: number }
   | { k: 'enter'; who: string; by: string } | { k: 'retreat'; who: string } | { k: 'turn'; who: string }
@@ -87,7 +87,7 @@ const C = cfg;
 const blank = () => ({ shield: 0, shieldTurns: 0, stun: 0, defUp: 0, guard: false, atkDown: 0, atkDownTurns: 0, burn: 0, burnTurns: 0, charged: 0, intent: null, aim: '', phase: 1, alive: true, cd: 0 });
 
 /** the monster as it fights here: in the dungeon lifted to the floor's level (summoned helpers too) */
-export const battleMonster = (b: Pick<Battle, 'dungeon'>, id: string): MonsterDef => (b.dungeon ? scaleMonster(findMonster(id), b.dungeon.level) : findMonster(id));
+export const battleMonster = (b: Pick<Battle, 'dungeon'>, id: string): MonsterDef => (b.dungeon ? floorMonster(id, b.dungeon.floor) : findMonster(id));
 function enemy(b: Battle, id: string): Unit {
   const m = battleMonster(b, id);
   const stats: Stats = { ...C().monsterBaseStats, ...m.stats, ...m.res };
@@ -189,11 +189,18 @@ export function intentText(i: Intent | null) {
     case 'summon': return '召唤帮手';
     case 'sweep': return '横扫（打所有人）';
     case 'drain': return '吸血攻击（打一个人，自己回血）';
+    case 'skill': return `${i.name ?? '技能'}（${skillWords(i)}）`;
   }
 }
-export const intentEmoji = (i: Intent | null) => !i ? '' : i.kind === 'attack' ? (i.skill === 'heavy' ? '💢' : '⚔️') : ({ charge: '⏫', howl: '📣', defend: '🛡️', status: '🌀', heal: '💚', summon: '📯', sweep: '🌪️', drain: '🩸' } as Record<string, string>)[i.kind];
+/** what a skill attack does, in a few words: who it hits, then its touches */
+export function skillWords(i: Intent) {
+  const who = i.all ? '打所有人' : (i.hits ?? 1) > 1 ? `连打 ${i.hits} 下` : '打一个人';
+  const bits = [who, ...(i.pierce ? ['破甲'] : []), ...(i.burn ? ['灼烧'] : []), ...(i.stun ? ['击晕'] : []), ...(i.weaken ? ['削弱'] : []), ...(i.drain ? ['吸血'] : [])];
+  return bits.join(' · ');
+}
+export const intentEmoji = (i: Intent | null) => !i ? '' : i.kind === 'skill' ? (i.all ? '🌪️' : '💥') : i.kind === 'attack' ? (i.skill === 'heavy' ? '💢' : '⚔️') : ({ charge: '⏫', howl: '📣', defend: '🛡️', status: '🌀', heal: '💚', summon: '📯', sweep: '🌪️', drain: '🩸' } as Record<string, string>)[i.kind];
 /** does this intent hit someone on our side? (the screen shows "→ name") */
-export const intentAims = (i: Intent | null) => !!i && (i.kind === 'attack' || i.kind === 'status' || i.kind === 'charge' || i.kind === 'howl' || i.kind === 'drain');
+export const intentAims = (i: Intent | null) => !!i && (i.kind === 'attack' || i.kind === 'status' || i.kind === 'charge' || i.kind === 'howl' || i.kind === 'drain' || (i.kind === 'skill' && !i.all));
 function aimOf(b: Battle, e: Unit, rng: Rng) {
   const a = b.allies.find(u => u.key === e.aim && u.alive);
   if (a) return a;
@@ -450,7 +457,9 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
   const one = enemyTarget(b, target);
   const targets = !attacks ? [] : s.target === 'all' ? living(b) : one ? [one] : [];
   const friend = s.target === 'ally' ? allyTarget(b, from, target) : from;
-  ev.push({ k: 'cast', who: from.key, fx: s.fx || 'slash', element: s.element, targets: (attacks ? targets : [friend]).map(t => t.key) });
+  // an 'all' skill with no power is a team support (白羽守护): its shield and heal land on every living teammate
+  const friends = s.target === 'all' && !attacks ? livingAllies(b) : [friend];
+  ev.push({ k: 'cast', who: from.key, fx: s.fx || 'slash', element: s.element, targets: (attacks ? targets : friends).map(t => t.key) });
   if (attacks) {
     for (const t of targets) {
       ev.push(...hit(b, from, t, s.power, s.element, s.id, rng, { pierce, canCounter: s.target === 'single', crit: eff('crit'), combo: eff('combo'), multi: eff('multi') }));
@@ -463,10 +472,13 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
       }
     }
   }
-  // support effects land on the caster, or on the chosen teammate for 'ally' skills
-  for (const fx of s.effects) {
+  // support effects land on the caster, on the chosen teammate for 'ally' skills, or on the whole team (see `friends`)
+  for (const fx of s.effects) for (const friend of friends) {
     if (fx.kind === 'shield') { friend.shield = Math.round(friend.maxHp * fx.value); friend.shieldTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'shield', to: friend.key, amount: friend.shield }); }
     if (fx.kind === 'heal') { const amt = Math.min(friend.maxHp - friend.hp, Math.round(friend.maxHp * fx.value * (1 + (from.stats.heal_bonus ?? 0)))); friend.hp += amt; ev.push({ k: 'heal', to: friend.key, amount: amt }); }
+    // 良心提醒: clear the bad states (as a cure tea does), then a raised attack, kept as a negative atkDown so it ticks the same way
+    if (fx.kind === 'cleanse') { friend.stun = 0; friend.burn = 0; friend.burnTurns = 0; if (friend.atkDown > 0) { friend.atkDown = 0; friend.atkDownTurns = 0; } ev.push({ k: 'cure', to: friend.key }); }
+    if (fx.kind === 'atkUp') { friend.atkDown = -fx.value; friend.atkDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: friend.key, what: 'atkUp', turns: fx.turns ?? 2 }); }
   }
   return ev;
 }
@@ -505,6 +517,24 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
       if (e.alive && amt > 0) { e.hp += amt; ev.push({ k: 'heal', to: e.key, amount: amt }); }
       e.charged = 0; break;
     }
+    case 'skill': {
+      // a named skill attack (GDD §5.8): on one target or everyone, maybe several hits, then its touches
+      const targets = i.all ? livingAllies(b) : [t];
+      ev.push({ k: 'cast', who: e.key, fx: i.all ? 'crack' : (i.hits ?? 1) > 1 ? 'claw' : 'heavy', element: e.element, targets: targets.map(a => a.key), heavy: !i.all && (i.hits ?? 1) <= 1 });
+      let dealt = 0;
+      for (const a of targets) {
+        if (!a.alive || b.result) continue;
+        const before = a.hp;
+        ev.push(...hit(b, e, a, i.power, e.element, i.name ?? 'skill', rng, { canCounter: !i.all, pierce: i.pierce ?? 0, multi: i.hits ?? 1 }));
+        dealt += Math.max(0, before - a.hp);
+        if (!a.alive) continue;
+        if (i.burn && (i.chance === undefined || rng.chance(i.chance))) { a.burn = i.burn; a.burnTurns = i.burnTurns ?? 2; ev.push({ k: 'status', to: a.key, what: 'burn', turns: a.burnTurns }); }
+        if (i.stun && rng.chance(i.stun)) { a.stun = 1; ev.push({ k: 'status', to: a.key, what: 'stun', turns: 1 }); }
+        if (i.weaken) { a.atkDown = i.weaken; a.atkDownTurns = C().atkDownTurns; ev.push({ k: 'status', to: a.key, what: 'atkDown', turns: C().atkDownTurns }); }
+      }
+      if (i.drain && e.alive && dealt > 0) { const amt = Math.min(e.maxHp - e.hp, Math.round(dealt * i.drain)); if (amt > 0) { e.hp += amt; ev.push({ k: 'heal', to: e.key, amount: amt }); } }
+      e.charged = 0; break;
+    }
     case 'summon':
       if (living(b).length < C().enemyMax && i.summon) ev.push(...callHelper(b, e, rng, i.summon));
       else ev.push({ k: 'cast', who: e.key, fx: 'claw', element: e.element, targets: [t.key] }, ...hit(b, e, t, 1, e.element, 'attack', rng, { canCounter: true }));
@@ -514,8 +544,8 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
   return ev;
 }
 
-/** a monster calls a helper (its own `summon`, or the first summon among its moves) while fewer than cfg.enemyMax enemies stand */
-function callHelper(b: Battle, e: Unit, rng: Rng, id = e.monster?.intents.find(x => x.kind === 'summon' && x.summon)?.summon): BEvent[] {
+/** a monster calls a helper (its own `summon`, or the first move that names one: a boss's phase-2 helper) while fewer than cfg.enemyMax enemies stand */
+function callHelper(b: Battle, e: Unit, rng: Rng, id = e.monster?.intents.find(x => x.summon)?.summon): BEvent[] {
   if (!id || living(b).length >= C().enemyMax) return [];
   const n = enemy(b, id); rollIntent(b, n, rng); b.enemies.push(n);
   return [{ k: 'summon', who: n.key, by: e.key }];
@@ -523,7 +553,8 @@ function callHelper(b: Battle, e: Unit, rng: Rng, id = e.monster?.intents.find(x
 
 function checkEnd(b: Battle, rng: Rng): BEvent[] {
   if (b.result) return [];
-  if (!b.parties.some(p => heroOf(b, p.owner).alive)) { b.result = 'lose'; return [{ k: 'end', result: 'lose' }]; }
+  // lost only when nobody of ours still stands on the field: a fallen hero's pet fights on (GDD §5.1)
+  if (!b.parties.some(p => heroOf(b, p.owner).alive || !!(p.pet && unit(b, p.pet)?.alive))) { b.result = 'lose'; return [{ k: 'end', result: 'lose' }]; }
   if (living(b).length) return [];
   if (b.wave + 1 < b.def.waves.length) {
     b.wave++;

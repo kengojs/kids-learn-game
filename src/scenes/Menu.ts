@@ -1,7 +1,7 @@
 /* Quests, learning progress, world map, and the paywall. */
 import Phaser from 'phaser';
 import { C, W, H, Button, Bar, art, text, cardShape, chip } from '../ui/kit';
-import { enter, go, topBar, toast, gainsText, paged, MENU_BOX } from './common';
+import { enter, go, topBar, toast, gainsText, paged, scrollList, MENU_BOX } from './common';
 import { hdBg } from '../ui/hdart';
 import { PIXEL } from '../ui/pixel';
 import { rewardText } from './Npc';
@@ -126,17 +126,67 @@ export class WorldScene extends Phaser.Scene {
       const iw = MENU_BOX.w - 52, ih = MENU_BOX.h - 52, tex = this.textures.get(map).getSourceImage(), k = iw / tex.width, ch = ih / k;
       this.add.image(MENU_BOX.x, MENU_BOX.y, map).setCrop(0, (tex.height - ch) / 2, tex.width, ch).setScale(k).setAlpha(0.55);
     }
-    text(this, W / 2, 120, '🗺️ 语灵大陆 · 勇者冒险日记', 34, { display: true }).setStroke('#fff1d2', 8); // readable over the map
-    G().regions.forEach((r, i) => {
-      const open = regionOpen(s, r.id), rs = regionState(r.id), here = s.currentRegion === r.id;
-      const x = W / 2 + (i - (G().regions.length - 1) / 2) * 420;
-      const c = this.add.container(x, 400, [cardShape(this, 380, 380, 30, open ? C.surface : C.bg, here ? C.sunShade : C.line, { strokeW: here ? 5 : 3 }), art(this, 0, -110, open ? r.emoji : '🔒', 100),
-        text(this, 0, -20, r.name, 30, { display: true }), text(this, 0, 20, `推荐 ${r.recLevel[0]}–${r.recLevel[1]} 级`, 17, { color: C.muted }),
-        text(this, 0, 70, open ? r.desc : `先通关「${region(r.unlockAfter).name}」`, 15, { color: C.muted, wrap: 330 })]);
-      if (rs.cleared) c.add(chip(this, 0, 130, '日记已写好 ✔', 'full'));
-      if (open && !here) c.add(new Button(this, 0, 150, { label: '前往', w: 180, h: 56, onClick: () => { s.currentRegion = r.id; commit(); go(this, 'Hub'); } }));
-      if (here) c.add(chip(this, 0, 160, '你在这里', 'gold'));
-    });
+    text(this, W / 2, 112, '🗺️ 语灵大陆 · 故事书之路', 34, { display: true }).setStroke('#fff1d2', 8); // readable over the map
+    text(this, W / 2, 152, '左右拖动看整条路，点一本书看看它的故事', 17, { color: C.muted }).setStroke('#fff1d2', 5);
+    // the route (GDD §10.9): one stop per storybook, left to right in story order, on a winding path that scrolls
+    // sideways; it opens on the book the child is in. The path is gold up to the last finished book. A stop at the end
+    // says more books are on the way. Tapping a stop shows that book in the card below, with 前往.
+    const regions = G().regions, STEP = 270, X0 = 170, view = { x: 20, y: 172, w: W - 40, h: 420 };
+    const pos = (i: number) => ({ x: X0 + i * STEP, y: view.y + 190 + (i % 2 ? 62 : -58) });
+    const hereI = Math.max(0, regions.findIndex(r => r.id === s.currentRegion));
+    const doneUpTo = regions.reduce((m, r, i) => (regionState(r.id).cleared ? i : m), -1);
+    const rings: Phaser.GameObjects.Arc[] = [];
+    const panel = this.add.container(W / 2, 700);
+    const show = (i: number) => {
+      rings.forEach((g, k) => g.setVisible(k === i));
+      panel.removeAll(true);
+      const r = regions[i], open = regionOpen(s, r.id), rs = regionState(r.id), here = i === hereI;
+      panel.add([cardShape(this, 1180, 176, 26, C.surface, here ? C.sunShade : C.line, { strokeW: here ? 5 : 3 }),
+        art(this, -510, 0, open ? r.emoji : '🔒', 84),
+        text(this, -440, -54, `第 ${i + 1} 本 · ${r.name}`, 30, { display: true }).setOrigin(0, 0.5),
+        text(this, -440, -16, `推荐 ${r.recLevel[0]}–${r.recLevel[1]} 级${rs.cleared ? '　· 日记已写好 ✔' : ''}`, 18, { color: rs.cleared ? C.leaf : C.muted }).setOrigin(0, 0.5),
+        text(this, -440, 34, open ? r.desc : `先通关「${region(r.unlockAfter).name}」才能打开这本书。`, 16, { color: C.muted, wrap: 760, align: 'left' }).setOrigin(0, 0.5)]);
+      if (here) panel.add(chip(this, 470, 0, '你在这里', 'gold'));
+      else if (open) panel.add(new Button(this, 470, 0, { label: '前往', w: 180, h: 64, pulse: true, onClick: () => { s.currentRegion = r.id; commit(); go(this, 'Hub'); } }));
+    };
+    const stops = [...regions.map((r, i) => ({ r, i })), null];
+    scrollList(this, stops, view, (stop, i, layer) => {
+      if (i === 0) { // the path under every stop, drawn once
+        const pts = stops.map((_, k) => new Phaser.Math.Vector2(pos(k).x, pos(k).y));
+        const curve = new Phaser.Curves.Spline([new Phaser.Math.Vector2(pos(0).x - 160, pos(0).y + 40), ...pts]);
+        const n = stops.length * 24, all = curve.getPoints(n);
+        const g = this.add.graphics();
+        g.lineStyle(26, 0x7f4220, 0.35).strokePoints(all);
+        g.lineStyle(18, 0xe8c98d, 1).strokePoints(all);
+        if (doneUpTo >= 0) g.lineStyle(18, C.gold, 1).strokePoints(all.slice(0, Math.round(((doneUpTo + 1) / stops.length) * n) + 1));
+        all.forEach((p, k) => { if (k % 4 === 0) g.fillStyle(0xffffff, 0.75).fillCircle(p.x, p.y, 3); });
+        layer.add(g);
+      }
+      const { x, y } = pos(i);
+      if (!stop) { // the end of the road, for now
+        layer.add(this.add.container(x, y, [this.add.circle(0, 0, 56, 0xffffff, 0.55).setStrokeStyle(4, C.line), art(this, 0, 0, '✨', 54),
+          text(this, 0, 92, '更多故事书', 22, { display: true }).setStroke('#fff1d2', 6), text(this, 0, 120, '正在写……', 16, { color: C.muted }).setStroke('#fff1d2', 4)]));
+        return;
+      }
+      const { r } = stop, open = regionOpen(s, r.id), rs = regionState(r.id), here = i === hereI;
+      const ring = this.add.circle(0, 0, 88).setStrokeStyle(6, C.sun, 1).setVisible(false);
+      rings[i] = ring;
+      this.tweens.add({ targets: ring, scale: 1.06, duration: 600, yoyo: true, repeat: -1 });
+      const disc = this.add.circle(0, 0, 70, !open ? 0xd8cdb6 : rs.cleared ? C.goldSoft : C.surface).setStrokeStyle(here ? 7 : 5, here ? C.sunShade : open ? C.line : 0xa89a80);
+      const c = this.add.container(x, y, [this.add.ellipse(0, 66, 130, 26, 0x3e1f0e, 0.18), ring, disc, art(this, 0, -2, open ? r.emoji : '🔒', 74),
+        text(this, 0, 100, r.name, 23, { display: true, color: open ? C.ink : C.muted }).setStroke('#fff1d2', 6),
+        text(this, 0, 128, `${r.recLevel[0]}–${r.recLevel[1]} 级`, 17, { color: C.muted }).setStroke('#fff1d2', 4),
+        text(this, -64, -62, String(i + 1), 20, { display: true, color: C.sunInk }).setStroke('#fff1d2', 6)]);
+      if (rs.cleared) c.add(art(this, 58, -56, '⭐', 34));
+      if (here) {
+        const pin = art(this, 0, -112, '📍', 48);
+        c.add(pin);
+        this.tweens.add({ targets: pin, y: -124, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      }
+      disc.setInteractive({ useHandCursor: true }).on('pointerup', () => show(i));
+      layer.add(c);
+    }, { key: 'world', axis: 'x', start: Math.max(0, pos(hereI).x - view.w / 2) });
+    show(hereI);
   }
 }
 

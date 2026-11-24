@@ -1,0 +1,158 @@
+{
+  "dry_village": {
+    "title": "晒干的村子",
+    "look": "meadow",
+    "intro": [
+      "勇者冒险日记又翻到了新的一页。书页上画着十个太阳、一张红弓和一轮圆圆的月亮，可是颜色全都褪掉了。",
+      "一阵风吹过，你被吸进了故事书里……",
+      "The village is hot and dry. ｜ 村子又热又干。",
+      "@herb_auntie Help me find what we need on a hot day! ｜ 帮我找找大热天要用的东西！"
+    ],
+    "objects": [
+      { "id": "tree", "emoji": "🌳", "x": 220, "y": 400, "size": 170, "en": "tree", "zh": "大树", "word": "w:tree" },
+      { "id": "well", "emoji": "🪣", "x": 560, "y": 470, "size": 100, "en": "well", "zh": "水井", "word": "w:well" },
+      { "id": "hat", "emoji": "👒", "x": 860, "y": 450, "size": 90, "en": "hat", "zh": "帽子", "word": "w:hat" },
+      { "id": "c1", "emoji": "🥤", "x": 400, "y": 610, "size": 54, "en": "cup", "zh": "杯子", "word": "w:cup", "hidden": "🧺" },
+      { "id": "c2", "emoji": "🥤", "x": 1100, "y": 600, "size": 54, "en": "cup", "zh": "杯子", "word": "w:cup" },
+      { "id": "sun", "emoji": "☀️", "x": 1100, "y": 240, "size": 100, "en": "sun", "zh": "太阳", "word": "w:sun" },
+      { "id": "fan", "emoji": "🪭", "x": 720, "y": 330, "size": 80, "en": "fan", "zh": "扇子", "word": "w:fan" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@herb_auntie Where is the shade? Find the big tree! ｜ 哪儿有阴凉？找到大树！", "answer": ["tree"], "word": "w:tree", "hint": "🌳 是 tree，大树。在最左边。" },
+      { "kind": "find", "say": "@herb_auntie Everybody is thirsty. Find two cups! ｜ 大家都渴了。找出两个杯子！", "answer": ["c1", "c2"], "word": "w:cup", "hint": "🥤 是 cup。有一个藏在篮子后面。" },
+      { "kind": "find", "say": "@herb_auntie Put this on your head in the sun. Find the hat! ｜ 晒太阳要戴这个。找到帽子！", "answer": ["hat"], "word": "w:hat", "hint": "👒 是 hat，帽子。" },
+      { "kind": "choose", "say": "@herb_auntie Ten suns in the sky! How is the weather? ｜ 天上有十个太阳！天气怎么样？", "options": [
+        { "en": "Hot", "zh": "热", "emoji": "🥵" },
+        { "en": "Cold", "zh": "冷", "emoji": "🥶" },
+        { "en": "Snowy", "zh": "下雪", "emoji": "🌨️" }
+      ], "answer": 0, "word": "w:hot", "hint": "十个太阳，当然是 hot，热！" },
+      { "kind": "spell", "say": "@herb_auntie Big, round and bright, it is in the sky in the day. It is the… ｜ 又大又圆又亮，白天在天上。它是……", "spell": "sun", "extra": "oa", "word": "w:sun", "hint": "太阳：sun。" }
+    ],
+    "outro": [
+      "@herb_auntie Go and find Houyi. He is the strongest man in the land. ｜ 去找后羿吧，他是这片土地上力气最大的人。"
+    ],
+    "reward": { "gold": 240, "items": { "potion_l": 1 } }
+  },
+  "kunlun_path": {
+    "title": "昆仑山的雪路",
+    "look": "forest",
+    "intro": [
+      "High on Kunlun Mountain, it is cold and white. ｜ 昆仑山高处，又冷又白。",
+      "@houyi It is so cold up here! Let's look around. ｜ 这上面好冷！我们四处看看。"
+    ],
+    "objects": [
+      { "id": "rock", "emoji": "🪨", "x": 220, "y": 470, "size": 130, "en": "rock", "zh": "石头", "word": "w:rock" },
+      { "id": "bow", "emoji": "🏹", "x": 620, "y": 420, "size": 110, "en": "bow", "zh": "弓", "word": "w:bow" },
+      { "id": "a1", "emoji": "🪶", "x": 420, "y": 610, "size": 54, "en": "arrow", "zh": "箭", "word": "w:arrow", "hidden": "❄️" },
+      { "id": "a2", "emoji": "🪶", "x": 860, "y": 600, "size": 54, "en": "arrow", "zh": "箭", "word": "w:arrow" },
+      { "id": "a3", "emoji": "🪶", "x": 1120, "y": 580, "size": 54, "en": "arrow", "zh": "箭", "word": "w:arrow", "hidden": "🪨" },
+      { "id": "snow", "emoji": "⛄", "x": 1060, "y": 400, "size": 120, "en": "snow", "zh": "雪", "word": "w:snow" },
+      { "id": "tiger", "emoji": "🐅", "x": 340, "y": 320, "size": 100, "en": "tiger", "zh": "老虎", "word": "w:tiger" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@houyi The magic bow! Find it! ｜ 神弓！找到它！", "answer": ["bow"], "word": "w:bow", "hint": "🏹 是 bow，弓。在中间。" },
+      { "kind": "find", "say": "@houyi A bow needs arrows. Find three arrows! ｜ 弓要配箭。找出三支箭！", "answer": ["a1", "a2", "a3"], "word": "w:arrow", "hint": "插着羽毛的 🪶 就是 arrow。一支在雪花下，一支在石头后面。" },
+      { "kind": "find", "say": "@houyi Who guards the bow? Find the tiger! ｜ 谁守着神弓？找到老虎！", "answer": ["tiger"], "word": "w:tiger", "hint": "🐅 是 tiger，老虎。在左上边。" },
+      { "kind": "choose", "say": "@houyi Snow everywhere up here. How is it? ｜ 这上面到处是雪。感觉怎么样？", "options": [
+        { "en": "Cold", "zh": "冷", "emoji": "🥶" },
+        { "en": "Hot", "zh": "热", "emoji": "🥵" },
+        { "en": "Dry", "zh": "干", "emoji": "🏜️" }
+      ], "answer": 0, "word": "w:cold", "hint": "有雪的地方是 cold，冷。" },
+      { "kind": "spell", "say": "@houyi Shoot it from a bow. It is an… ｜ 用弓射出去的东西叫……", "spell": "arrow", "extra": "eo", "word": "w:arrow", "hint": "箭：arrow。" }
+    ],
+    "outro": [
+      "@houyi Grrr… something big is behind us! ｜ 呜……我们后面有个大家伙！"
+    ],
+    "reward": { "gold": 245, "items": { "ether": 1 } }
+  },
+  "star_sky": {
+    "title": "新星星的夜空",
+    "look": "meadow",
+    "intro": [
+      "Night comes. The new stars are shining in the sky. ｜ 夜晚来了，新星星在天上闪闪发光。",
+      "@houyi Let's count the stars and the suns. ｜ 我们来数数星星和太阳。"
+    ],
+    "objects": [
+      { "id": "s1", "emoji": "⭐", "x": 260, "y": 260, "size": 60, "en": "star", "zh": "星星", "word": "w:star" },
+      { "id": "s2", "emoji": "⭐", "x": 540, "y": 220, "size": 60, "en": "star", "zh": "星星", "word": "w:star", "hidden": "☁️" },
+      { "id": "s3", "emoji": "⭐", "x": 860, "y": 280, "size": 60, "en": "star", "zh": "星星", "word": "w:star" },
+      { "id": "moon", "emoji": "🌙", "x": 1100, "y": 240, "size": 100, "en": "moon", "zh": "月亮", "word": "w:moon" },
+      { "id": "hill", "emoji": "⛰️", "x": 300, "y": 500, "size": 150, "en": "hill", "zh": "山", "word": "w:hill" },
+      { "id": "bird", "emoji": "🐦", "x": 760, "y": 480, "size": 70, "en": "bird", "zh": "鸟", "word": "w:bird" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@houyi Our new stars! Find three stars! ｜ 我们的新星星！找出三颗星星！", "answer": ["s1", "s2", "s3"], "word": "w:star", "hint": "⭐ 是 star。有一颗躲在云后面。" },
+      { "kind": "find", "say": "@houyi The cool light at night is the… find the moon! ｜ 晚上凉凉的光是……找到月亮！", "answer": ["moon"], "word": "w:moon", "hint": "🌙 是 moon，月亮。" },
+      { "kind": "choose", "say": "@houyi Ten suns. Three are stars now. How many suns are left? ｜ 十个太阳，三个变成了星星。还剩几个太阳？", "options": [
+        { "en": "Seven", "zh": "七个", "emoji": "7️⃣" },
+        { "en": "Nine", "zh": "九个", "emoji": "9️⃣" },
+        { "en": "Three", "zh": "三个", "emoji": "3️⃣" }
+      ], "answer": 0, "word": "w:seven", "hint": "十减三：ten, nine, eight, seven —— seven，七个。" },
+      { "kind": "spell", "say": "@houyi They twinkle all night. They are… ｜ 它们整夜一闪一闪的，它们是……", "spell": "star", "extra": "eo", "word": "w:star", "hint": "星星：star。" }
+    ],
+    "outro": [
+      "@houyi The suns are whispering. They are up to something… ｜ 太阳们在说悄悄话，它们在打什么主意……"
+    ],
+    "reward": { "gold": 250, "items": { "potion_l": 1 } }
+  },
+  "dry_field": {
+    "title": "干裂的稻田",
+    "look": "meadow",
+    "intro": [
+      "The rice fields are dry and cracked. ｜ 稻田又干又裂。",
+      "@herb_auntie Help me save what we can! ｜ 帮我救救还能救的东西！"
+    ],
+    "objects": [
+      { "id": "r1", "emoji": "🌾", "x": 220, "y": 470, "size": 100, "en": "rice", "zh": "稻子", "word": "w:rice" },
+      { "id": "r2", "emoji": "🌾", "x": 480, "y": 490, "size": 100, "en": "rice", "zh": "稻子", "word": "w:rice" },
+      { "id": "seed", "emoji": "🌰", "x": 720, "y": 610, "size": 54, "en": "seed", "zh": "种子", "word": "w:seed", "hidden": "🪨" },
+      { "id": "cloud", "emoji": "☁️", "x": 900, "y": 250, "size": 110, "en": "cloud", "zh": "云", "word": "w:cloud" },
+      { "id": "river", "emoji": "🏞️", "x": 1080, "y": 470, "size": 130, "en": "river", "zh": "河", "word": "w:river" },
+      { "id": "drop", "emoji": "💧", "x": 600, "y": 380, "size": 60, "en": "water", "zh": "水", "word": "w:water" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@herb_auntie Find the rice plants! There are two. ｜ 找到稻子！有两丛。", "answer": ["r1", "r2"], "word": "w:rice", "hint": "🌾 是 rice，稻子。" },
+      { "kind": "find", "say": "@herb_auntie We can plant again next year. Find the seed! ｜ 明年还能再种。找到种子！", "answer": ["seed"], "word": "w:seed", "hint": "🌰 是 seed，种子，藏在石头后面。" },
+      { "kind": "find", "say": "@herb_auntie Rain comes from a… find the cloud! ｜ 雨从……里来。找到云！", "answer": ["cloud"], "word": "w:cloud", "hint": "☁️ 是 cloud，云。" },
+      { "kind": "choose", "say": "@herb_auntie No water for days and days. The rice is… ｜ 好多天没有水了，稻子……", "options": [
+        { "en": "Dry", "zh": "干了", "emoji": "🏜️" },
+        { "en": "Wet", "zh": "湿了", "emoji": "💦" },
+        { "en": "Happy", "zh": "开心", "emoji": "😄" }
+      ], "answer": 0, "word": "w:dry", "hint": "没有水就是 dry，干。" },
+      { "kind": "spell", "say": "@herb_auntie Plants, people and animals all need it. It is… ｜ 植物、人和动物都需要它。它是……", "spell": "water", "extra": "o", "word": "w:water", "hint": "水：water。" }
+    ],
+    "outro": [
+      "@herb_auntie Look up! Only a few suns are left now. ｜ 抬头看！现在只剩几个太阳了。"
+    ],
+    "reward": { "gold": 255, "items": { "ether": 1 } }
+  },
+  "mountain_top": {
+    "title": "傍晚的山顶",
+    "look": "meadow",
+    "intro": [
+      "It is evening on the mountain top. The sky is orange and pink. ｜ 山顶上到了傍晚，天空橙橙的、粉粉的。",
+      "@houyi The sun is going down at last. Let's look at the sky. ｜ 太阳终于要下山了。我们看看天空。"
+    ],
+    "objects": [
+      { "id": "sun", "emoji": "🌅", "x": 1080, "y": 300, "size": 130, "en": "sun", "zh": "太阳", "word": "w:sun" },
+      { "id": "moon", "emoji": "🌕", "x": 240, "y": 240, "size": 100, "en": "moon", "zh": "月亮", "word": "w:moon", "hidden": "☁️" },
+      { "id": "rabbit", "emoji": "🐇", "x": 560, "y": 520, "size": 90, "en": "rabbit", "zh": "兔子", "word": "w:rabbit" },
+      { "id": "flower", "emoji": "🌸", "x": 820, "y": 560, "size": 70, "en": "flower", "zh": "花", "word": "w:flower" },
+      { "id": "star", "emoji": "⭐", "x": 640, "y": 220, "size": 60, "en": "star", "zh": "星星", "word": "w:star" }
+    ],
+    "steps": [
+      { "kind": "find", "say": "@houyi The moon is hiding. Find it! ｜ 月亮躲起来了。找到它！", "answer": ["moon"], "word": "w:moon", "hint": "🌕 是 moon，躲在左上角的云后面。" },
+      { "kind": "find", "say": "@houyi Something small and white is hopping. Find the rabbit! ｜ 有个小白白的东西在跳。找到兔子！", "answer": ["rabbit"], "word": "w:rabbit", "hint": "🐇 是 rabbit，兔子。" },
+      { "kind": "choose", "say": "@houyi The sun goes down. Is it day or night now? ｜ 太阳下山了。现在是白天还是夜晚？", "options": [
+        { "en": "Night", "zh": "夜晚", "emoji": "🌙" },
+        { "en": "Day", "zh": "白天", "emoji": "☀️" },
+        { "en": "Morning", "zh": "早上", "emoji": "🌄" }
+      ], "answer": 0, "word": "w:night", "hint": "太阳下山后是 night，夜晚。" },
+      { "kind": "spell", "say": "@houyi Round and bright, it comes out at night. It is the… ｜ 圆圆亮亮的，晚上出来。它是……", "spell": "moon", "extra": "ae", "word": "w:moon", "hint": "月亮：moon。" }
+    ],
+    "outro": [
+      "@houyi Tonight is a special night. Let's go home to Chang'e. ｜ 今晚是个特别的夜晚。我们回家找嫦娥吧。"
+    ],
+    "reward": { "gold": 260, "items": { "potion_l": 1 } }
+  }
+}

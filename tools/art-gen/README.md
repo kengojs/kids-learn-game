@@ -2,6 +2,8 @@
 
 用本机的 Codex CLI（已用 ChatGPT 账号登录，自带出图功能）生成图片，再用 `pixelize.py` 转成干净的像素图。
 
+> `out/`（原图）和 `logs/` 不进 git，只在本机，记得自己备份；git 里只有导出到 `public/assets/` 的游戏用图（见 `design/ASSETS.md`「原图不进 git」）。
+
 ## 1. 出图
 
 每张图写一个提示词文件放在 `prompts/`（参考 `prompts/hero.txt`：说明角色、姿势、像素风要求、纯绿色 #00FF00 背景、原创设计），然后：
@@ -94,3 +96,18 @@ python export_dungeon.py        # 导出到 public/assets/dungeon/，并生成 s
 - `prop`：单个物件、绿底；导出时抠图、裁边，按 `PROP_H` 定高度（零件尺寸是游戏里的一半，画面上放大 2 倍）。
 - 石头部分都画成浅灰，方便染色；火焰、木头、苔藓保留自己的颜色。
 - 加新零件：在 `PROPS` 加一行、`PROP_H` 写高度，`python gen_dungeon.py prop:<名字>`，再 `python export_dungeon.py`，然后在 `dungeonbg.ts` 里决定摆在哪。
+
+## 9. 地宫怪物（2026-11-24）
+
+每层 3 只、共 300 只（第 1–100 层），表在 `common.xlsx › dungeon_monsters`（`node tools/content/seed-dungeon-monsters.mjs` 生成，每行的 `desc` 就是画图提示）。
+
+```
+npm run content                       # 先把表编进 public/content/common.json
+python gen_dmon.py --floors 1-100 --jobs 6   # 画 out/dmon/<id>_raw.png（已画的跳过；--force 重画）
+python export_dmon.py                  # -> public/assets/dmon/<id>.png、src/ui/dmon-hd.ts 和对照图 out/dmon/_sheet.png
+```
+
+- 提示 = gen.py 的 STYLE（主角图做画风参考，约主角 70% 高）+ 生物和属性的外观 + 「原创、不像任何现有游戏或动画的怪物」。水属性的外观特意不要漩涡花纹（画出来太像别家的角色）。
+- 看对照图时，太像别家有名怪物的（火焰尾巴的橙色蜥蜴、小蓝恐龙、蓝企鹅、黄色闪电兔、橙色飞龙、金角紫色小龙）在 gen_dmon.py 的 `AVOID` 里加一句更明确的外观，再 `python gen_dmon.py <id...> --force` 重画。
+- 朝向由 export_dmon.py 按头的位置猜；猜错的 id 放进它的 `FLIP`。
+- 以后再画第 101 层以后：在 seed 脚本里加层（还剩没用过的生物 × 属性组合），重跑上面三步。

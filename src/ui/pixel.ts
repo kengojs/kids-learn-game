@@ -10,6 +10,7 @@ import { MEADOW, FOX_TAIL } from './pixel-meadow';
 import { packCanvas, packIconTextures } from './packart';
 import { px48Canvas, PX48 } from './px48';
 import { CHARS_HD } from './chars-hd';
+import { DMON_HD, DMON_REL } from './dmon-hd';
 import { EQUIP_HD } from './equip-hd';
 
 /** on by default; ?px=0 shows the old emoji / Spine bodies */
@@ -159,6 +160,25 @@ export function loadCharArt(scene: Phaser.Scene): Promise<void> {
     });
     scene.load.start();
   });
+}
+/** the 地宫 monsters' pictures (art-gen/export_dmon.py) are loaded only when a floor shows them. In a scene's preload():
+    queueDmonArt(this, ids) queues those not loaded yet; at the start of create(): adoptDmonArt(this) turns them into
+    high-detail pictures like CHARS_HD's (so actorBody draws them) */
+export function queueDmonArt(scene: Phaser.Scene, ids: string[]) {
+  if (!PIXEL) return;
+  for (const id of new Set(ids)) if (id in DMON_HD && !hdCanvases.has(id) && !scene.textures.exists('hdsrc:' + id)) scene.load.image('hdsrc:' + id, 'assets/dmon/' + id + '.png');
+}
+/** the ids among `ids` that have a 地宫 picture which is not ready to draw yet */
+export const dmonMissing = (ids: string[]) => ids.filter(id => id in DMON_HD && !hdCanvases.has(id));
+export function adoptDmonArt(scene: Phaser.Scene) {
+  for (const id of Object.keys(DMON_HD)) {
+    const k = 'hdsrc:' + id;
+    if (hdCanvases.has(id) || !scene.textures.exists(k)) continue;
+    const img = scene.textures.get(k).getSourceImage() as HTMLImageElement, c = canvas(img.width, img.height);
+    c.getContext('2d')!.drawImage(img, 0, 0);
+    CHARS_HD[id] = [id + '.png', DMON_REL, DMON_HD[id]];
+    hdCanvases.set(id, c);
+  }
 }
 /** how much to scale sprite `id` (an `h` px tall canvas) to show it about `size` big: whole numbers for the drawn
    sprites; for the high-detail pictures the size relative to the hero counts too (softened, so pets stay readable) */

@@ -130,7 +130,8 @@ describe('synthesis is fair: the result is no better than the three put in (§7.
     }
     expect(made).toBeGreaterThan(10);
     expect(synthBasesFor('weapon', [1, 1, 18]).every(b => b.level >= 1 && b.level <= 6)).toBe(true);
-    expect(synthBasesFor('weapon', [18, 18, 18]).map(b => b.id)).toEqual(['spoon_hammer']);
+    const top = Math.max(...Object.values(G().common.equipment).filter(e => e.slot === 'weapon' && e.quality === 'white').map(e => e.level));
+    expect(synthBasesFor('weapon', [top, top, top]).every(b => b.level === top)).toBe(true); // the highest white weapons only
     expect(synthBases('weapon', 0).length).toBeGreaterThan(0); // below every level: the lowest ones
   });
   it("costs one shard of the three pieces' colour, success or fail, and is refused without it", () => {

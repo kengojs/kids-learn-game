@@ -32,7 +32,14 @@ STRIDES = {
 NPCS = ['red_hood', 'chief', 'pipi', 'smith', 'grocer', 'grandma',  # xinxin_meadow
         'pig_hay', 'pig_twig', 'pig_brick', 'farmer', 'mason',      # three_pigs
         'momo', 'ranger', 'tinker',                                  # misty_forest (retired)
-        'jack', 'baker', 'peddler']                                  # jack_beanstalk (the harp floats: no walk frames)
+        'jack', 'baker', 'peddler',                                  # jack_beanstalk (the harp floats: no walk frames)
+        'goat_s', 'goat_m', 'miller', 'ferryman',                    # billy_goats
+        'dog', 'cat', 'bread_aunt', 'pot_tinker',                    # bremen_band
+        'ali', 'marjana', 'spice_granny', 'coppersmith',             # ali_baba
+        'mama_duck', 'cottage_cat', 'cottage_granny', 'beaver_carpenter',  # ugly_duckling
+        'houyi', 'change_e', 'herb_auntie', 'bow_smith',             # houyi_suns
+        'pinocchio', 'geppetto', 'fairy_snail', 'toy_maker',         # pinocchio
+        'dorothy', 'straw_man', 'tin_man', 'munchkin_cook', 'gate_guard']   # wizard_oz
 
 JOBS = {f'{c}@{w}': (os.path.join('out', f'{c}@{w}_raw.png'), f'out/{c}_raw.png', WALK_STYLE.format(stride=s))
         for c in NPCS for w, s in STRIDES.items()}

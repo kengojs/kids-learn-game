@@ -29,7 +29,8 @@ type Policy = (b: Battle, rng: Rng) => Commands;
 const smart: Policy = (b) => {
   const h = heroOf(b), pet = petOf(b), party = partyOf(b), out: Commands = {};
   const foes = living(b);
-  const heavyOn = (key?: string) => foes.some(e => e.intent?.skill === 'heavy' && e.aim === key);
+  // a big hit coming: a heavy attack or a one-target skill attack (💥) aimed at this one
+  const heavyOn = (key?: string) => foes.some(e => (e.intent?.skill === 'heavy' || (e.intent?.kind === 'skill' && !e.intent.all)) && e.aim === key);
   // focus the strongest enemy unless a weak one is about to fall
   const byHp = [...foes].sort((x, y) => x.hp - y.hp);
   const target = byHp[0].hp <= h.stats.atk * 1.2 ? byHp[0] : [...foes].sort((x, y) => y.maxHp - x.maxHp)[0];
@@ -205,8 +206,9 @@ describe('teaching battles and boss', () => {
     const smartR = rate(mk, 'b_tut3', smart);
     console.log('tut3', smartR); expect(smartR.win).toBeGreaterThan(0.85);
   });
-  it('boss at level 6: thoughtful play wins, mashing loses', () => {
-    const mk = () => hero(6, ['strike', 'stone_wall', 'break_spell', 'light_beam'], { pet: 4, potions: 4, gear: STARTER_GEAR });
+  it('boss at its recommended level: thoughtful play wins, mashing loses', () => {
+    const lv = G().regions[0].battles.b_boss.recLevel;
+    const mk = () => hero(lv, ['strike', 'stone_wall', 'break_spell', 'light_beam'], { pet: Math.max(1, lv - 1), potions: 4, gear: STARTER_GEAR });
     const s = rate(mk, 'b_boss', smart), m = rate(mk, 'b_boss', mash);
     console.log('boss smart', s, 'mash', m);
     expect(s.win).toBeGreaterThan(0.7);

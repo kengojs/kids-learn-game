@@ -1,6 +1,7 @@
 /* Voice clips (Kokoro mp3s listed in the audio manifest) and synthesized sound effects.
-   Clips are fetched and decoded on first use (and warmed in the background after boot), so the game does
-   not wait for 60 decodes before showing the map. say('a', 'b') plays clips one after another and cancels
+   Clips are fetched and decoded on first use; after boot only the clips of the next few items in the child's
+   learning queue are warmed (the bank has thousands of clips: warming them all kept the network and the dev
+   server busy for minutes and held every decoded clip in memory). say('a', 'b') plays clips one after another and cancels
    whatever was playing; lines without a clip fall back to the device's speech synthesis. */
 import Phaser from 'phaser';
 import { S } from './progress/save';
@@ -23,10 +24,10 @@ export function initAudio(g: Phaser.Game, m: Record<string, string>, folder: str
   game = g; manifest = m; base = folder;
   initSynth(ctx, muted, () => S().settings.music !== false);
 }
-/** decode every clip quietly, a few at a time, after the first screen is up */
-export async function warmAudio() {
-  const texts = Object.keys(manifest);
-  for (let i = 0; i < texts.length; i += 4) await Promise.all(texts.slice(i, i + 4).map(load));
+/** decode the clips for `texts` (those that have one) quietly, a few at a time, after the first screen is up */
+export async function warmAudio(texts: string[]) {
+  const have = [...new Set(texts)].filter(t => manifest[t]);
+  for (let i = 0; i < have.length; i += 4) await Promise.all(have.slice(i, i + 4).map(load));
 }
 function load(text: string): Promise<AudioBuffer | null> {
   let p = buffers.get(text);

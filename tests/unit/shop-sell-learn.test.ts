@@ -7,8 +7,8 @@ import { cfg, G, region } from '../../src/core/data/content';
 import { makeRng } from '../../src/core/rng';
 
 beforeAll(loadTestContent);
-const REGIONS = ['xinxin_meadow', 'three_pigs', 'jack_beanstalk'];
-const shops = () => REGIONS.flatMap(id => Object.values(region(id).npcs).flatMap(n => n.shop));
+const REGIONS = () => G().regions.map(r => r.id); // every storybook, new ones included
+const shops = () => REGIONS().flatMap(id => Object.values(region(id).npcs).flatMap(n => n.shop));
 const setPieces = () => new Set(Object.values(G().common.sets).flatMap(s => s.pieces));
 
 describe('selling bag items', () => {
@@ -71,7 +71,7 @@ describe('set gear comes from monsters', () => {
     for (const e of shops()) if (e.startsWith('equip:')) expect(sets.has(e.slice(6)), e).toBe(false);
   });
   it('every set piece drops from some monster', () => {
-    const drops = new Set(REGIONS.flatMap(id => Object.values(region(id).monsters).flatMap(m => m.drops.map(d => d.item))));
+    const drops = new Set(REGIONS().flatMap(id => Object.values(region(id).monsters).flatMap(m => m.drops.map(d => d.item))));
     for (const p of setPieces()) expect(drops.has('equip:' + p), p).toBe(true);
   });
 });

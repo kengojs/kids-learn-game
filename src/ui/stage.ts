@@ -41,8 +41,18 @@ export class Stage {
     scene.events.once('shutdown', () => { this.dead = true; });
   }
 
-  /** stop everything (skip, leaving) */
-  kill() { this.dead = true; this.clearPrompt(); }
+  /** clean-ups for the interaction now waiting on the child (its touch areas, hand, rings); run by kill() */
+  private onKill = new Set<() => void>();
+  /** run `fn` if the stage is killed while an interaction waits; returns the call that unregisters it */
+  private untilKill(fn: () => void) { this.onKill.add(fn); return () => { this.onKill.delete(fn); }; }
+
+  /** stop everything (skip, leaving): a waiting tap / drag / timing game is torn down too, so its full-screen
+     touch area never stays behind to swallow the next buttons */
+  kill() {
+    this.dead = true; this.clearPrompt();
+    const fs = [...this.onKill]; this.onKill.clear();
+    for (const f of fs) f();
+  }
 
   /** play directions one after another; resolves when the last has finished (interactive ones wait for the child) */
   async run(ds: Direction[]) {
@@ -241,7 +251,13 @@ export class Stage {
     this.scene.tweens.add({ targets: glow, alpha: 0.15, duration: 500, yoyo: true, repeat: -1 });
     const zone = this.scene.add.zone(t.x, t.y, 200, this.actors.has(target) ? SIZE + 40 : 160).setInteractive({ useHandCursor: true });
     this.root.add(zone);
-    await new Promise<void>(res => zone.once('pointerup', () => res()));
+    let off = () => {};
+    await new Promise<void>(res => {
+      zone.once('pointerup', () => res());
+      off = this.untilKill(() => { zone.destroy(); hand.destroy(); glow.destroy(); res(); });
+    });
+    off();
+    if (this.dead) return;
     sfx.good();
     zone.destroy(); hand.destroy(); glow.destroy(); this.clearPrompt();
     await this.tween({ targets: t, y: t.y - 30, duration: 140, yoyo: true, ease: 'Quad.out' });
@@ -261,6 +277,7 @@ export class Stage {
     // a screen-wide catcher: a press near the prop picks it up (hit-testing a small container nested in the sliding
     // stage missed real presses, so the grab is measured by distance instead)
     const catcher = s.add.zone(W / 2, H / 2, W, H).setInteractive({ useHandCursor: true }).setDepth(55);
+    let off = () => {};
     await new Promise<void>(res => {
       let held = false;
       const down = (ptr: Phaser.Input.Pointer) => {
@@ -280,8 +297,14 @@ export class Stage {
       catcher.on('pointerdown', down);
       s.input.on('pointermove', move); s.input.on('pointerup', up);
       s.events.once('shutdown', () => { s.input.off('pointermove', move); s.input.off('pointerup', up); });
+      off = this.untilKill(() => {
+        s.input.off('pointermove', move); s.input.off('pointerup', up);
+        catcher.destroy(); hand.destroy(); ring.destroy(); res();
+      });
     });
+    off();
     catcher.destroy();
+    if (this.dead) return;
     sfx.good();
     hand.destroy(); ring.destroy(); this.clearPrompt();
     this.props.delete(propId);
@@ -293,6 +316,7 @@ export class Stage {
   private screenTap(onTap: () => void) {
     const z = this.scene.add.zone(W / 2, H / 2, W, H).setInteractive().setDepth(55);
     z.on('pointerdown', onTap);
+    z.once('destroy', this.untilKill(() => z.destroy()));
     return z;
   }
 
@@ -327,6 +351,7 @@ export class Stage {
         } });
       });
       zone.destroy(); ring.destroy();
+      if (this.dead) { charge.stop(); return; }
       if (done === 'ok') {
         charge.stop();
         sfx.good();
@@ -366,10 +391,13 @@ export class Stage {
         else { this.subline(top > 0.4 ? '再高一点点！等跳到最高' : '等一等，跳到最高再点！'); sfx.tap(); }
       });
       s.events.once('shutdown', () => res());
+      const off = this.untilKill(() => res());
+      zone.once('destroy', off);
       // the star lights up near the top of every hop
       const ev = s.time.addEvent({ delay: 30, loop: true, callback: () => { if (!star.active) { ev.remove(); return; } star.setAlpha((y0 - a.c.y) / 110 >= 0.7 ? 1 : 0.35); } });
     });
     hop.stop(); star.destroy();
+    if (this.dead) return;
     sfx.good();
     this.clearPrompt();
     // up, a little flutter, and back down
