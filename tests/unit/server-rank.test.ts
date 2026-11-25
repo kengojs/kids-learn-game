@@ -80,24 +80,83 @@ describe('server ranks', () => {
     expect(store.getRank('dungeon', periodKeyDay(now), u.id)?.value).toBe(5);
     void id; void dayOf;
   });
-  it('same value: earlier at ranks higher; friends scope; me; backfill', async () => {
+  it('same value: earlier at ranks higher', async () => {
     const a = await login('13810000001');
     now += 61_000;
     const b = await login('13810000002');
     seed(a.userId, '榜甲', 10, 0);
     now += 1000;
     seed(b.userId, '榜乙', 10, 0);
-    store.addFriend(a.userId, b.userId, now);
     const all = await (await fetch(base + `/api/rank?board=dungeon&period=all&scope=all`, { headers: headers(a.token) })).json() as any;
-    expect(all.rows[0].player.playerId).toBe(a.userId); // earlier at
-    expect(all.me.rank).toBe(1);
+    expect(all.rows[0].player.playerId).toBe(a.userId);
+  });
+
+  it('friends scope only includes me and friends', async () => {
+    const a = await login('13810000011');
+    now += 61_000;
+    const b = await login('13810000012');
+    now += 61_000;
+    const c = await login('13810000013');
+    seed(a.userId, '友榜甲', 20, 0);
+    seed(b.userId, '友榜乙', 15, 0);
+    seed(c.userId, '友榜丙', 25, 0);
+    store.addFriend(a.userId, b.userId, now);
     const friends = await (await fetch(base + `/api/rank?board=dungeon&period=all&scope=friends`, { headers: headers(a.token) })).json() as any;
-    expect(friends.rows.length).toBe(2);
-    // backfill
-    const c = store.createUser('13910000003', now);
-    const data = newSave(now); data.dungeon = { cleared: 7, endlessBest: 2, endlessFloor: 0 };
-    store.putSave(c.id, { version: SAVE_VERSION, rev: 1, updatedAt: now, data });
+    const ids = friends.rows.map((r: any) => r.player.playerId);
+    expect(ids).toContain(a.userId);
+    expect(ids).toContain(b.userId);
+    expect(ids).not.toContain(c.userId);
+  });
+
+  it('me is returned even when outside top 50', async () => {
+    const me = await login('13810000014');
+    seed(me.userId, '末席', 1, 0);
+    for (let i = 0; i < 55; i++) {
+      const u = store.createUser('1392' + String(1000000 + i).slice(0, 7), now);
+      const data = newSave(now);
+      data.dungeon = { cleared: 100 - i, endlessBest: 0, endlessFloor: 0 };
+      data.profile = { heroName: '顶' + i, avatar: 'boy1', createdAt: now, playerId: 'p_top' + i };
+      store.putSave(u.id, { version: SAVE_VERSION, rev: 1, updatedAt: now, data });
+      updateRanksFromSave(store, u.id, undefined, data, now + i);
+    }
+    const page = await (await fetch(base + `/api/rank?board=dungeon&period=all&scope=all`, { headers: headers(me.token) })).json() as any;
+    expect(page.rows.length).toBeLessThanOrEqual(50);
+    expect(page.rows.every((r: any) => r.player.playerId !== me.userId)).toBe(true);
+    expect(page.me).toBeTruthy();
+    expect(page.me.rank).toBeGreaterThan(50);
+    expect(page.me.value).toBe(1);
+  });
+
+  it('value 0 is not ranked', () => {
+    const u = store.createUser('13910000099', now);
+    const data = newSave(now);
+    data.dungeon = { cleared: 0, endlessBest: 0, endlessFloor: 0 };
+    updateRanksFromSave(store, u.id, undefined, data, now);
+    expect(store.getRank('dungeon', periodKeyAll(), u.id)).toBeUndefined();
+  });
+
+  it('day board is empty after clock rolls to next day; all board remains', async () => {
+    const a = await login('13810000015');
+    seed(a.userId, '跨天甲', 8, 0);
+    const day1 = await (await fetch(base + `/api/rank?board=dungeon&period=day&scope=all`, { headers: headers(a.token) })).json() as any;
+    expect(day1.rows.some((r: any) => r.player.playerId === a.userId)).toBe(true);
+    now += 86_400_000; // next server day
+    const day2 = await (await fetch(base + `/api/rank?board=dungeon&period=day&scope=all`, { headers: headers(a.token) })).json() as any;
+    expect(day2.rows.some((r: any) => r.player.playerId === a.userId)).toBe(false);
+    expect(day2.me).toBeNull();
+    const all = await (await fetch(base + `/api/rank?board=dungeon&period=all&scope=all`, { headers: headers(a.token) })).json() as any;
+    expect(all.rows.some((r: any) => r.player.playerId === a.userId)).toBe(true);
+  });
+
+  it('backfill only raises scores, never lowers', () => {
+    const u = store.createUser('13910000004', now);
+    const high = newSave(now); high.dungeon = { cleared: 12, endlessBest: 0, endlessFloor: 0 };
+    store.putSave(u.id, { version: SAVE_VERSION, rev: 1, updatedAt: now, data: high });
+    updateRanksFromSave(store, u.id, undefined, high, now);
+    expect(store.getRank('dungeon', 'all', u.id)?.value).toBe(12);
+    const low = newSave(now); low.dungeon = { cleared: 3, endlessBest: 0, endlessFloor: 0 };
+    store.putSave(u.id, { version: SAVE_VERSION, rev: 2, updatedAt: now, data: low });
     backfillRanks(store, now);
-    expect(store.getRank('dungeon', 'all', c.id)?.value).toBe(7);
+    expect(store.getRank('dungeon', 'all', u.id)?.value).toBe(12);
   });
 });

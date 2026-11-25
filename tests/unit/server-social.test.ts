@@ -65,16 +65,58 @@ describe('server friends', () => {
     expect(r.status).toBe(404);
     expect((await r.json() as any).error).toBe('no_player');
   });
-  it('rejects self, already friends, already sent, friend_full', async () => {
+  it('rejects self', async () => {
     const a = await login('13800000002');
-    const b = await login('13800000003');
     putHero(a.userId, '小乙');
-    putHero(b.userId, '小丙');
-    expect((await fetch(base + '/api/friends/request', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ name: '小乙' }) })).status).toBe(422);
-    await fetch(base + '/api/friends/request', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ name: '小丙' }) });
-    expect((await (await fetch(base + '/api/friends/request', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ name: '小丙' }) })).json() as any).error).toBe('already_sent');
-    await fetch(base + '/api/friends/respond', { method: 'POST', headers: headers(b.token), body: JSON.stringify({ playerId: a.userId, accept: true }) });
-    expect((await (await fetch(base + '/api/friends/request', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ name: '小丙' }) })).json() as any).error).toBe('already_friends');
+    const r = await (await fetch(base + '/api/friends/request', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ name: '小乙' }) })).json() as any;
+    expect(r.error).toBe('self');
+  });
+  it('rejects already_sent', async () => {
+    const a = await login('13800000032');
+    const b = await login('13800000033');
+    putHero(a.userId, '已发甲');
+    putHero(b.userId, '已发乙');
+    await fetch(base + '/api/friends/request', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ name: '已发乙' }) });
+    expect((await (await fetch(base + '/api/friends/request', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ name: '已发乙' }) })).json() as any).error).toBe('already_sent');
+  });
+  it('rejects already_friends', async () => {
+    const a = await login('13800000034');
+    const b = await login('13800000035');
+    putHero(a.userId, '友甲');
+    putHero(b.userId, '友乙');
+    store.addFriend(a.userId, b.userId, now);
+    expect((await (await fetch(base + '/api/friends/request', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ name: '友乙' }) })).json() as any).error).toBe('already_friends');
+  });
+  it('rejects friend_full', async () => {
+    const a = await login('13800000036');
+    const b = await login('13800000037');
+    putHero(a.userId, '满甲');
+    putHero(b.userId, '满乙');
+    const { cfg } = await import('../../src/core/data/content');
+    const max = cfg().friendMax ?? 50;
+    for (let i = 0; i < max; i++) store.addFriend(a.userId, 'pad_' + i, now);
+    expect(store.friendCount(a.userId)).toBe(max);
+    expect((await (await fetch(base + '/api/friends/request', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ name: '满乙' }) })).json() as any).error).toBe('friend_full');
+  });
+  it('rejects too_many_requests', async () => {
+    const a = await login('13800000038');
+    putHero(a.userId, '限甲');
+    const { cfg } = await import('../../src/core/data/content');
+    const lim = cfg().friendReqPerDay ?? 20;
+    for (let i = 0; i < lim; i++) store.putRequest(a.userId, 'tgt_' + i, now);
+    const b = await login('13800000039');
+    putHero(b.userId, '限乙');
+    expect((await (await fetch(base + '/api/friends/request', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ name: '限乙' }) })).json() as any).error).toBe('too_many_requests');
+  });
+  it('reject removes outgoing for the sender', async () => {
+    const a = await login('13800000040');
+    const b = await login('13800000041');
+    putHero(a.userId, '拒甲');
+    putHero(b.userId, '拒乙');
+    await fetch(base + '/api/friends/request', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ name: '拒乙' }) });
+    expect((await (await fetch(base + '/api/friends', { headers: headers(a.token) })).json() as any).outgoing.some((x: any) => x.playerId === b.userId)).toBe(true);
+    await fetch(base + '/api/friends/respond', { method: 'POST', headers: headers(b.token), body: JSON.stringify({ playerId: a.userId, accept: false }) });
+    expect((await (await fetch(base + '/api/friends', { headers: headers(a.token) })).json() as any).outgoing.some((x: any) => x.playerId === b.userId)).toBe(false);
   });
   it('mutual requests become friends; delete is bidirectional', async () => {
     const a = await login('13800000004');
