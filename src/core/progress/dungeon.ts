@@ -38,12 +38,18 @@ export const ownFloors = () => Math.max(1, ...Object.values(G().common.dungeonMo
 /** which round of the monster table a floor is in (0 = the monsters' own floors, 1 = the first repeat, ...) */
 export const floorCycle = (floor: number) => Math.floor((floor - 1) / ownFloors());
 const bossPool = () => G().regions.flatMap(r => Object.values(r.monsters)).filter(m => m.boss).map(m => m.id).sort();
+/** 组队地宫 boss for `floor`: same pick as floorRoster on a boss floor; otherwise a fixed pick from the same pool */
+export function partyBoss(floor: number): string | null {
+  const bosses = bossPool();
+  if (!bosses.length) return null;
+  if (bossFloor(floor)) return bosses[Math.floor(floor / Math.max(1, D().bossEvery)) % bosses.length];
+  return bosses[(floor - 1) % bosses.length];
+}
 /** the floor's 3 monsters (its own; past the table, those of the matching earlier floor) and, on a boss floor, its boss */
 export function floorRoster(floor: number): { monsters: string[]; boss: string | null } {
   const base = ((floor - 1) % ownFloors()) + 1;
   const monsters = Object.values(G().common.dungeonMonsters).filter(m => m.floor === base).sort((x, y) => x.slot - y.slot).map(m => m.id);
-  const bosses = bossPool();
-  return { monsters, boss: bossFloor(floor) && bosses.length ? bosses[Math.floor(floor / Math.max(1, D().bossEvery)) % bosses.length] : null };
+  return { monsters, boss: bossFloor(floor) ? partyBoss(floor) : null };
 }
 
 /** a 地宫 monster as it fights on `floor`: the floor level's stats (levelStats × statMul × its shape), its element
@@ -100,23 +106,27 @@ export function scaleMonster(m: MonsterDef, level: number): MonsterDef {
   return { ...m, level, stats, exp: Math.max(1, Math.round(m.exp * ratio * ratio)), gold: Math.max(1, Math.round(m.gold * ratio)) };
 }
 
-/** 组队地宫 one fight on `floor` for `size` players (party-dungeon-spec §1):
+/** 组队地宫 fight `k` (1-based) of a floor for `size` players (party-dungeon-spec §1):
     count = min(party.enemiesMax, roll(enemiesMin..enemiesMax) × max(mulMin, size));
-    monsters cycle the floor's 3 kinds (repeats ok); on a boss floor the first slot is the boss.
-    One win clears the floor — not the solo 3-in-a-row climb. */
-export function partyDungeonBattle(floor: number, size: number, rng: Rng): BattleDef {
-  const party = D().party ?? { mulMin: 2, enemiesMax: 10 };
+    monsters cycle the floor's 3 kinds (repeats ok); the last fight of the set puts partyBoss first.
+    Three wins clear the floor — not the solo climb's winsPerFloor on one BattleDef. */
+export function partyDungeonBattle(floor: number, size: number, fight: number, rng: Rng): BattleDef {
+  const party = D().party ?? { mulMin: 2, enemiesMax: 10, fights: 3, nextSec: 8 };
+  const fights = Math.max(1, party.fights ?? 3);
+  const k = Math.max(1, Math.min(fights, Math.floor(fight) || 1));
   const [lo, hi] = enemiesRange();
   const mul = Math.max(party.mulMin, Math.max(1, size));
   const n = Math.min(party.enemiesMax, rng.int(lo, hi) * mul);
   const roster = floorRoster(floor);
   const mates = roster.monsters.length ? roster.monsters : [];
   const wave = Array.from({ length: Math.max(1, n) }, (_, i) => mates[i % mates.length] ?? mates[0]);
-  if (roster.boss && wave.length) wave[0] = roster.boss;
+  const boss = k === fights ? partyBoss(floor) : null;
+  if (boss && wave.length) wave[0] = boss;
   const level = floorLevel(floor);
+  const bossTag = boss ? ' · Boss' : '';
   return {
     id: `dungeon:${floor}`,
-    name: `🏰 组队地宫 第 ${floor} 层`,
+    name: `🏰 组队地宫 第 ${floor} 层 · 第 ${k}/${fights} 战${bossTag}`,
     waves: [wave],
     recLevel: level,
     recRank: '',
