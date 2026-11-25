@@ -67,6 +67,31 @@ describe('openEvents stream client', () => {
     expect(opens).toBe(1);
   });
 
+  it('a stream that goes silent (no bytes, not even pings) past streamStaleMs is closed as an error so the session reconnects', async () => {
+    let now = 0;
+    let dog: (() => void) | null = null;
+    const api = createHttpApi({
+      baseUrl: '/api', getToken: () => 't', clientVersion: SAVE_VERSION,
+      streamStaleMs: 45_000, nowImpl: () => now,
+      setIntervalImpl: ((fn: () => void) => { dog = fn; return 1; }) as unknown as typeof setInterval,
+      clearIntervalImpl: (() => { dog = null; }) as unknown as typeof clearInterval,
+      fetchImpl: (async () => {
+        const enc = new TextEncoder();
+        // sends hello, then nothing ever again and never ends (a dead connection behind a proxy)
+        const stream = new ReadableStream({ start(c) { c.enqueue(enc.encode('event: hello\ndata: {"type":"hello","serverTime":1}\n\n')); } });
+        return { ok: true, status: 200, body: stream } as unknown as Response;
+      }) as typeof fetch,
+    });
+    const got: string[] = [];
+    const closed = new Promise<string>(resolve => { api.openEvents(e => got.push(e.type), why => resolve(why)); });
+    await new Promise(r => setTimeout(r, 10));
+    expect(got).toEqual(['hello']);
+    now = 30_000; dog!();
+    now = 46_000; dog!();
+    expect(await closed).toBe('error');
+    expect(dog).toBeNull();
+  });
+
   it('reconnects after disconnect with RETRY_MS and receives party replay', async () => {
     const timers: Array<{ ms: number; fn: () => void }> = [];
     let opens = 0;
@@ -110,6 +135,19 @@ describe('openEvents stream client', () => {
 });
 
 describe('OnlineSession social pushes', () => {
+  it('a listener that throws (a scene already gone) does not keep the push from the other listeners', () => {
+    const api = createMockApi({ kv: memoryKV(), now: () => 1, latency: [0, 0], trialDays: 7 });
+    const session = new OnlineSession({ api, baseRev: 0, pingMs: 1e9, retryMs: [1e9], userId: 'u1' });
+    const got: string[] = [];
+    const quiet = console.error;
+    console.error = () => {};
+    try {
+      session.onEvent(() => { throw new Error('dead scene'); });
+      session.onEvent(e => got.push(e.type));
+      session.handleServerEvent({ type: 'round', partyId: 'p', round: 2, battle: {}, deadline: 9, waiting: [] });
+    } finally { console.error = quiet; }
+    expect(got).toEqual(['round']);
+  });
   it('applies save and end pushes to rev and live save via replaceSave', async () => {
     const api = createMockApi({ kv: memoryKV(), now: () => 1, latency: [0, 0], trialDays: 7 });
     const s = freshSave();

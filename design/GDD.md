@@ -1304,15 +1304,15 @@ assets/content-src/
 
 孩子之间**没有自由文字聊天、私信、头像上传**。互相只看得见勇者名字、头像、冒险等级、是否在线（`PlayerCard`）。对外 id 用账号的 `userId`（不返回手机号）。
 
-**推送流** `GET /api/events`（`text/event-stream`）：登录后客户端用带 token 的 `fetch` 读流（不用 `EventSource`）。连上先发 `hello`，每 15 秒 `: ping` 保活；一个账号只保留一条流，新流或顶号会给旧流发 `kicked` 并关闭。`online` = 现在有打开的推送流；上下线时给在线好友推整份 `friends` 名单。断线按 1/2/5/10 秒重连，重连后服务器补发当前 `party` 和进行中的 `round`。
+**推送流** `GET /api/events`（`text/event-stream`）：登录后客户端用带 token 的 `fetch` 读流（不用 `EventSource`）。连上先发 `hello`，每 15 秒 `: ping` 保活；一个账号只保留一条流，新流或顶号会给旧流发 `kicked` 并关闭。`online` = 现在有打开的推送流；上下线时给在线好友推整份 `friends` 名单。断线按 1/2/5/10 秒重连，重连后服务器补发当前 `party` 和进行中的 `round`。客户端有看门狗：45 秒（`streamStaleMs`）一个字节都没收到（连 ping 都没有，比如服务器重启后代理还挂着旧连接）就当流断了，主动重连。一个推送监听出错不影响其他监听（错误写进控制台）。
 
 **好友** `GET/POST/DELETE /api/friends*`：按勇者名字申请（`names` 表 + 存档桥到 `userId`）。错误码：`no_player` / `self` / `already_friends` / `already_sent` / `friend_full` / `too_many_requests`。对方也申请过则直接成好友；拒绝不通知；删除双向。上限与每日申请数见 `friendMax` / `friendReqPerDay` / `friendPendingMax`。
 
 **排行榜** `GET /api/rank?board=&period=&scope=`：`dungeon`（地宫最高层）与 `endless`（无尽最长连胜）× `day`/`all` × `all`/`friends`。动作或组队结算后分数变大才写；同值先达到的在前；值为 0 不上榜；`me` 总是带回。服务器启动时用现有存档补一次 `all`。
 
-**组队打怪**：队长在「伙伴 → 组队」选已打开的区域战斗建队 → 邀请在线好友 → 全员 ready 后开打。战斗用 `createBattle(..., hostOwner=队长userId)`，每回合服务器 `beginRound` / `runRound`，客户端只下自己单位的指令（`partyCommand`）；需要答题的指令由服务器对**该队员存档**跑与 `learn.answer` 相同的检查。超时 / 掉线自动防御；战斗中离开只拿 `afterBattle` 不拿奖励；全员掉线作废。结算每人各自写档、`rev+1`，推 `end`（`mine` 为自己的结果），然后回 lobby。`storyBattleWon` 只在这场确实是他主线下一场时推进。组队战斗期间客户端不上传存档、不发其他动作。
+**组队打怪**：队长在「伙伴 → 组队」选已打开的区域战斗建队 → 邀请在线好友 → 全员 ready 后开打。战斗用 `createBattle(..., hostOwner=队长userId)`，每回合服务器 `beginRound` / `runRound`，客户端只下自己单位的指令（`partyCommand`）；需要答题的指令由服务器对**该队员存档**跑与 `learn.answer` 相同的检查。超时 / 掉线自动防御（掉线超过 `partyDropSec` 才算掉线，刷新页面不算）；战斗中离开只拿 `afterBattle` 不拿奖励；全员掉线超过 `partyDropSec` 才作废，所以两人同时刷新不会让战斗作废。结算每人各自写档、`rev+1`，推 `end`（`mine` 为自己的结果），然后回 lobby。`storyBattleWon` 只在这场确实是他主线下一场时推进。组队战斗期间客户端不上传存档、不发其他动作。
 
-**客户端**：村子顶栏「👥 伙伴」→ `Social` 场景（好友 / 排行榜 / 组队，长列表 `scrollList`）；邀请弹框在 `OnlineOverlay`；组队战斗复用 `Battle` + 推送驱动。`VITE_API=mock` 时好友/排行榜为空，组队接口返回 `ActionError('offline')`，`openEvents` 只发 `hello`。
+**客户端**：村子顶栏「👥 伙伴」→ `Social` 场景（好友 / 排行榜 / 组队，长列表 `scrollList`）；邀请弹框在 `OnlineOverlay`；组队战斗复用 `Battle` + 推送驱动：开打的 `round` 推送由 `OnlineOverlay` 接，队员在任何画面（村子、结算页……）都会被带进战斗；上一回合动画还没放完时到的 `round` / `end` 等动画放完再处理；刷新页面后 `Boot` 用 `GET /api/party/current` 直接回到战斗。战斗背景用队长那场战斗所在区域的图。`VITE_API=mock` 时好友/排行榜为空，组队接口返回 `ActionError('offline')`，`openEvents` 只发 `hello`。
 
 **调参**（`common.xlsx › config`，`tools/content/patch-social-config.mjs`）：`friendMax` 50、`friendReqPerDay` 20、`friendPendingMax` 20、`rankTop` 50、`partyMax` 3、`partyRoundSec` 60、`partyDropSec` 30、`partyInviteMin` 5、`partyIdleMin` 10。
 

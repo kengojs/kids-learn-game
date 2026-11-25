@@ -45,6 +45,15 @@ class OnlineOverlayScene extends Phaser.Scene {
         this.inviteQueue.push(e);
         void this.showNextInvite();
       }
+      if (e.type === 'round') {
+        // a party fight started (or goes on) and this player is not on it: take them there from any scene
+        const battle = this.game.scene.getScene('Battle') as (Phaser.Scene & { isPartyFight?: (id: string) => boolean }) | null;
+        if (!battle?.isPartyFight?.(e.partyId)) {
+          this.session.setPartyLocked(true);
+          const active = this.game.scene.getScenes(true).find(s => s.scene.key !== 'OnlineOverlay');
+          if (active) go(active, 'Battle', { party: true, partyId: e.partyId });
+        }
+      }
       if (e.type === 'end') {
         // party fight settled: Battle scene listens too; if nobody is in Battle, go to BattleEnd
         const battle = this.game.scene.getScene('Battle');

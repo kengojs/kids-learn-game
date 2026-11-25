@@ -358,4 +358,17 @@ describe('server social abuse checks', () => {
     const rows = await request('GET', '/api/rank?board=dungeon&period=all&scope=all', a.token);
     expect(rows.body.rows.some((x: any) => x.player.playerId === a.userId)).toBe(false);
   });
+  it('an open push stream keeps the player online, and closing it takes them offline', async () => {
+    const a = await login('13800000071');
+    // like the Vite dev proxy forwards it: a GET with an empty, fully read body
+    const { request: httpRequest } = await import('node:http');
+    const url = new URL(base + '/api/events');
+    const req = httpRequest({ host: '::1', port: url.port, path: url.pathname, method: 'GET', headers: { authorization: 'Bearer ' + a.token, 'x-client-version': '7', 'content-length': '0' } });
+    await new Promise<void>(resolve => { req.on('response', res => { res.once('data', () => resolve()); }); req.end(); });
+    await new Promise(r => setTimeout(r, 100));
+    expect(hub.online(a.userId)).toBe(true);
+    req.destroy();
+    await new Promise(r => setTimeout(r, 100));
+    expect(hub.online(a.userId)).toBe(false);
+  });
 });

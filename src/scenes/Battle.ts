@@ -94,6 +94,10 @@ export class BattleScene extends Phaser.Scene {
     this.ticket = '';
     this.ending = false;
     this.partyMode = !!d.party;
+    this.partyDeferred = [];
+    this.partyBgDone = false;
+    // Phaser calls no shutdown() method by itself: hook the scene's shutdown event (drops the push listener and timers)
+    this.events.once('shutdown', () => this.shutdown());
     this.partyId = d.partyId ?? '';
     this.myOwner = getLiveSession()?.getUserId() ?? '';
     if (this.partyMode) { void this.startParty(); return; }
@@ -108,6 +112,15 @@ export class BattleScene extends Phaser.Scene {
     if (!p || p.state !== 'fighting') getLiveSession()?.setPartyLocked(false);
   }
 
+  private partyBgDone = false;
+  /** co-op: the fight's own painted field and name, once the first round tells which battle it is (the host's region, maybe not mine) */
+  private partyBackdrop() {
+    if (this.partyBgDone || !this.b) return;
+    this.partyBgDone = true;
+    const key = this.b.regionId + '_battle', painted = PIXEL ? hdBg(this, key) : '';
+    if (painted) this.add.image(W / 2, H / 2, painted).setScale(bgScale(key)).setDepth(-8);
+    text(this, W / 2, 28, this.b.def.name, 28, { display: true }).setStroke('#ffffff', 6);
+  }
   /** owner for partyOf / heroOf / … — party mode uses playerId, solo uses ME */
   private own() { return this.partyMode ? this.myOwner : ME; }
 
@@ -120,7 +133,8 @@ export class BattleScene extends Phaser.Scene {
     enter(this, { stage: true });
     music.play('battle');
     this.roundTxt = text(this, W / 2, 60, '', 17, { color: C.muted }).setStroke('#ffffff', 4);
-    this.partyWaitTxt = text(this, W / 2, 90, '等待回合…', 18, { color: C.muted });
+    // below the turn-order strip (y 96), not on it
+    this.partyWaitTxt = text(this, W / 2, 136, '等待回合…', 18, { color: C.muted, weight: 800 }).setStroke('#ffffff', 4);
     this.orderLayer = this.add.container(0, 0);
     this.allyLayer = this.add.container(0, 0);
     this.enemyLayer = this.add.container(0, 0);
@@ -184,8 +198,15 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
+  /** true while this scene is showing the party fight `id` (the online overlay uses it to pull members into a fight) */
+  isPartyFight(id: string): boolean { return this.sys.isActive() && this.partyMode && this.partyId === id; }
+
+  /** a round / end push that came while the last round's events were still playing: handled once they finish */
+  private partyDeferred: ServerEvent[] = [];
   private onPartyEvent(e: ServerEvent) {
     if (!this.sys.isActive() || !this.partyMode) return;
+    // the server sends `events` and the next `round` (or `end`) back to back: let the animation finish first
+    if (this.partyPlaying && (e.type === 'round' || e.type === 'end')) { this.partyDeferred.push(e); return; }
     if (e.type === 'round' && e.partyId === this.partyId) {
       this.b = e.battle as Battle;
       this.partyRound = e.round;
@@ -202,6 +223,7 @@ export class BattleScene extends Phaser.Scene {
       this.refresh();
       this.armPartyDeadline(e.deadline, e.waiting);
       this.roundTxt?.setText(`第 ${e.round} 回合`);
+      this.partyBackdrop();
       // already dead / already submitted / past deadline → no panel
       if (this.ending || this.partyPlaying) return;
       if (Date.now() >= e.deadline) return;
@@ -257,6 +279,7 @@ export class BattleScene extends Phaser.Scene {
       this.partyPlaying = false;
       this.busy = false;
       this.refresh();
+      for (const d of this.partyDeferred.splice(0)) this.onPartyEvent(d);
     }
   }
 
@@ -417,7 +440,7 @@ export class BattleScene extends Phaser.Scene {
     keys.forEach((k, i) => {
       const u = unit(this.b, k)!, x = x0 + i * step, on = k === acting;
       this.orderLayer.add(roundRect(this, 46, 40, 14, u.side === 'ally' ? C.leafSoft : C.coralSoft, on ? C.sunShade : u.side === 'ally' ? C.leaf : C.coral, on ? 4 : 2).setPosition(x, 96));
-      this.orderLayer.add(charArt(this, x, 96, u.role === 'hero' ? heroAvatar(S()) : u.id, u.emoji, 28));
+      this.orderLayer.add(charArt(this, x, 96, u.role === 'hero' ? (u.owner === this.own() ? heroAvatar(S()) : (u.avatar || heroAvatar(S()))) : u.id, u.emoji, 28));
       if (i < keys.length - 1) this.orderLayer.add(text(this, x + step / 2, 96, '›', 16, { color: C.muted }));
     });
   }

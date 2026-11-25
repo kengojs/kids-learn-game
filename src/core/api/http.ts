@@ -12,6 +12,12 @@ export interface HttpApiOptions {
   clientVersion: number;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** push stream: no bytes (not even the server's 15 s `: ping`) for this long → treat it as dead and reconnect (default 45 s) */
+  streamStaleMs?: number;
+  /** timers for that watchdog (tests inject fakes) */
+  setIntervalImpl?: typeof setInterval;
+  clearIntervalImpl?: typeof clearInterval;
+  nowImpl?: () => number;
 }
 
 type ErrBody = { error?: string; message?: string; retryAfterMs?: number; minVersion?: number; minClientVersion?: number; server?: SaveEnvelope; taken?: string; code?: string; detail?: string };
@@ -30,12 +36,12 @@ export function parseSseChunk(buffer: string, onEvent: (e: ServerEvent) => void)
       else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
     }
     if (!dataLines.length) continue;
-    try {
-      const data = JSON.parse(dataLines.join('\n')) as ServerEvent;
-      // prefer payload.type; fall back to SSE event name
-      if (!data.type && type) (data as { type: string }).type = type;
-      onEvent(data);
-    } catch { /* skip malformed */ }
+    let data: ServerEvent;
+    try { data = JSON.parse(dataLines.join('\n')) as ServerEvent; } catch { continue; /* skip malformed */ }
+    // prefer payload.type; fall back to SSE event name
+    if (!data.type && type) (data as { type: string }).type = type;
+    // a handler error is not a malformed message: report it instead of swallowing it
+    try { onEvent(data); } catch (err) { console.error('push handler failed', data.type, err); }
   }
   return rest;
 }
@@ -161,15 +167,24 @@ export function createHttpApi(o: HttpApiOptions): Api {
           const dec = new TextDecoder();
           let buf = '';
           let why: 'closed' | 'kicked' | 'error' = 'closed';
+          // watchdog: a stream that silently died (the server went away behind a proxy) never reports done
+          const nowFn = o.nowImpl ?? Date.now;
+          const staleMs = o.streamStaleMs ?? 45_000;
+          let last = nowFn();
+          const setI = o.setIntervalImpl ?? setInterval.bind(globalThis), clearI = o.clearIntervalImpl ?? clearInterval.bind(globalThis);
+          const dog = setI(() => { if (nowFn() - last > staleMs) { why = 'error'; void reader.cancel().catch(() => {}); } }, Math.min(5000, staleMs));
+          try {
           for (;;) {
             const { done, value } = await reader.read();
             if (done) break;
+            last = nowFn();
             buf += dec.decode(value, { stream: true });
             buf = parseSseChunk(buf, e => {
               if (e.type === 'kicked') why = 'kicked';
               onEvent(e);
             });
           }
+          } finally { clearI(dog); }
           if (!closed) onClose(why);
         } catch {
           if (!closed) onClose(ctrl.signal.aborted ? 'closed' : 'error');

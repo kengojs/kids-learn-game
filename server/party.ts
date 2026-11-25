@@ -103,6 +103,8 @@ export class PartyService {
   /** tests / clock: process due round deadlines and idle dissolves */
   tick(now = this.deps.clock()) {
     for (const p of this.parties.values()) {
+      if (p.state === 'fighting' && p.members.some(m => !m.connected && !m.leftFight)) this.maybeResolveRound(p);
+      if (this.parties.get(p.id) !== p) continue;
       if (p.state === 'fighting' && p.deadline && now >= p.deadline) this.resolveRound(p);
       if (now - p.lastActivity >= (cfg().partyIdleMin ?? 10) * 60_000) this.dissolve(p, 'idle');
     }
@@ -139,7 +141,12 @@ export class PartyService {
     m.connected = false;
     m.droppedAt = this.deps.clock();
     this.pushParty(p);
-    if (p.state === 'fighting') this.maybeResolveRound(p);
+    if (p.state !== 'fighting') return;
+    this.maybeResolveRound(p);
+    // look again once the grace time is over: then they count as dropped (auto-defend), and a fight everyone dropped is called off
+    this.setTimeoutFn(() => {
+      if (this.parties.get(p.id) === p && p.state === 'fighting') this.maybeResolveRound(p);
+    }, (cfg().partyDropSec ?? 30) * 1000 + 50);
   }
 
   /** snapshot for reconnect / late join: current party view + in-progress round push, if any */
@@ -449,7 +456,8 @@ export class PartyService {
   }
 
   private everyoneGone(p: PartyState) {
-    return p.members.every(m => m.leftFight || this.isDropped(m) || !m.connected);
+    // a stream that just closed (a page refresh, a short blip) is not gone yet: only past partyDropSec, or left
+    return p.members.every(m => m.leftFight || this.isDropped(m));
   }
 
   private pushParty(p: PartyState) {

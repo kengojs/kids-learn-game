@@ -413,7 +413,10 @@ export class OnlineSession {
   /** handle one push; also used by tests */
   handleServerEvent(e: ServerEvent): void {
     this.eventRetryStep = 0;
-    for (const fn of this.eventListeners) fn(e);
+    // one listener failing (say a scene that is already gone) must not keep the push from the others
+    for (const fn of [...this.eventListeners]) {
+      try { fn(e); } catch (err) { console.error('push listener failed', e.type, err); }
+    }
     if (e.type === 'kicked') {
       this.setKind('kicked', undefined, 'kicked');
       this.stop();

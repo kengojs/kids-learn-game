@@ -1,7 +1,7 @@
 /* Social hub: friends / leaderboard / party (online-server-spec §3.5). */
 import Phaser from 'phaser';
 import { C, W, Button, text, cardShape } from '../ui/kit';
-import { enter, go, topBar, toast, askText, dialog, scrollList } from './common';
+import { enter, topBar, toast, askText, dialog, scrollList } from './common';
 import { api } from '../app';
 import { ActionError, type PartyView, type PlayerCard, type RankBoard, type RankPage, type RankPeriod, type RankScope } from '../core/api/api';
 import { G, region } from '../core/data/content';
@@ -18,28 +18,26 @@ export class SocialScene extends Phaser.Scene {
   private body!: Phaser.GameObjects.Container;
   private party: PartyView | null = null;
   private unsub?: () => void;
+  private tabsLayer!: Phaser.GameObjects.Container;
+  /** the scroll lists of the tab on show: scrollList draws outside `body`, so paint() takes them down itself */
+  private lists: { destroy(): void }[] = [];
 
   create(d: { tab?: Tab } = {}) {
     enter(this);
+    // Phaser calls no shutdown() method by itself: without this the push listener outlives the scene
+    this.events.once('shutdown', () => this.shutdown());
     topBar(this, { label: '回村子', to: 'Hub' });
     this.tab = d.tab ?? 'friends';
     this.party = getLiveSession()?.getParty() ?? null;
     text(this, W / 2, 100, '👥 伙伴', 34, { display: true });
-    const tabs: [Tab, string][] = [['friends', '好友'], ['rank', '排行榜'], ['party', '组队']];
-    tabs.forEach(([id, label], i) => {
-      new Button(this, W / 2 - 220 + i * 220, 160, {
-        label, kind: this.tab === id ? 'go' : 'ghost', w: 200, h: 48, size: 20,
-        onClick: () => { this.tab = id; this.paint(); },
-      });
-    });
+    this.tabsLayer = this.add.container(0, 0);
+    // a cream board behind the tab content (the lists and lobby sit on it, not straight on the picture)
+    cardShape(this, 1040, 576, 24, C.surface, C.line, { shadow: 6 }).setPosition(W / 2, 494);
     this.body = this.add.container(0, 0);
     this.unsub = getLiveSession()?.onEvent(e => {
       if (e.type === 'party') { this.party = e.party; if (this.tab === 'party') this.paint(); }
       if (e.type === 'friends' && this.tab === 'friends') this.paint();
-      if (e.type === 'round') {
-        getLiveSession()?.setPartyLocked(true);
-        go(this, 'Battle', { party: true, partyId: e.partyId });
-      }
+      // a fight start (`round`) is taken to Battle by the online overlay, wherever the player is
     }) ?? undefined;
     this.paint();
   }
@@ -47,6 +45,15 @@ export class SocialScene extends Phaser.Scene {
 
   private async paint() {
     this.body.removeAll(true);
+    for (const l of this.lists.splice(0)) l.destroy();
+    this.tabsLayer.removeAll(true);
+    const tabs: [Tab, string][] = [['friends', '好友'], ['rank', '排行榜'], ['party', '组队']];
+    tabs.forEach(([id, label], i) => {
+      this.tabsLayer.add(new Button(this, W / 2 - 220 + i * 220, 160, {
+        label, kind: this.tab === id ? 'go' : 'ghost', w: 200, h: 48, size: 20,
+        onClick: () => { this.tab = id; this.paint(); },
+      }));
+    });
     try {
       if (this.tab === 'friends') await this.paintFriends();
       else if (this.tab === 'rank') await this.paintRank();
@@ -82,12 +89,14 @@ export class SocialScene extends Phaser.Scene {
       this.body.add(text(this, W / 2, 400, '还没有好友，去加一个吧', 22, { color: C.muted }));
       return;
     }
-    scrollList(this, rows, { x: W / 2 - 480, y: 260, w: 960, h: 480 }, (row, _i, layer) => {
+    this.lists.push(scrollList(this, rows, { x: W / 2 - 480, y: 260, w: 960, h: 480 }, (row, i, list) => {
+      const layer = slot(this, list, W / 2 - 480, 260, i, 82);
       layer.add(cardShape(this, 920, 72, 18, C.surface, C.line, { shadow: 4 }).setPosition(480, 36));
       const dot = row.card.online ? 0x3ecf6a : 0xb0b8c0;
       layer.add(this.add.circle(60, 36, 10, dot));
       layer.add(text(this, 90, 36, `${row.card.name}  Lv${row.card.level}`, 22, { align: 'left', weight: 800 }).setOrigin(0, 0.5));
       if (row.kind === 'in') {
+        layer.add(text(this, 420, 36, '想和你做好友', 16, { color: C.muted }).setOrigin(0, 0.5));
         layer.add(new Button(this, 700, 36, {
           label: '同意', kind: 'go', w: 100, h: 40, size: 16,
           onClick: async () => { try { await api.respondFriend(row.card.playerId, true); this.paint(); } catch (e) { toast(this, failMsg(e), 'bad'); } },
@@ -108,7 +117,7 @@ export class SocialScene extends Phaser.Scene {
       } else {
         layer.add(text(this, 820, 36, '已发出', 16, { color: C.muted }));
       }
-    });
+    }));
     void list;
   }
 
@@ -121,37 +130,40 @@ export class SocialScene extends Phaser.Scene {
     const boards: [RankBoard, string][] = [['dungeon', '地宫闯关'], ['endless', '无尽连胜']];
     const periods: [RankPeriod, string][] = [['day', '今天'], ['all', '总榜']];
     const scopes: [RankScope, string][] = [['all', '全服'], ['friends', '好友']];
-    let x = 120;
+    // the filter row sits inside the board (x 120–1160, top 206)
+    let x = 250;
     for (const [id, label] of boards) {
-      this.body.add(new Button(this, x, 220, {
+      this.body.add(new Button(this, x, 252, {
         label, kind: this.board === id ? 'go' : 'ghost', w: 160, h: 40, size: 16,
         onClick: () => { this.board = id; this.paint(); },
       }));
       x += 170;
     }
-    x = 500;
+    x = 610;
     for (const [id, label] of periods) {
-      this.body.add(new Button(this, x, 220, {
+      this.body.add(new Button(this, x, 252, {
         label, kind: this.period === id ? 'go' : 'ghost', w: 120, h: 40, size: 16,
         onClick: () => { this.period = id; this.paint(); },
       }));
       x += 130;
     }
-    x = 800;
+    x = 900;
     for (const [id, label] of scopes) {
-      this.body.add(new Button(this, x, 220, {
+      this.body.add(new Button(this, x, 252, {
         label, kind: this.scope === id ? 'go' : 'ghost', w: 120, h: 40, size: 16,
         onClick: () => { this.scope = id; this.paint(); },
       }));
       x += 130;
     }
     const rows = page.rows;
-    scrollList(this, rows, { x: W / 2 - 480, y: 270, w: 960, h: 400 }, (row, _i, layer) => {
+    if (!rows.length) this.body.add(text(this, W / 2, 460, '还没有人上榜，去地宫闯一闯吧', 22, { color: C.muted }));
+    this.lists.push(scrollList(this, rows, { x: W / 2 - 480, y: 290, w: 960, h: 370 }, (row, i, list) => {
+      const layer = slot(this, list, W / 2 - 480, 290, i, 64);
       layer.add(cardShape(this, 920, 56, 14, C.surface, C.line, { shadow: 2 }).setPosition(480, 28));
       layer.add(text(this, 50, 28, `#${row.rank}`, 20, { weight: 800 }).setOrigin(0, 0.5));
       layer.add(text(this, 140, 28, `${row.player.name}  Lv${row.player.level}`, 20, { align: 'left' }).setOrigin(0, 0.5));
       layer.add(text(this, 860, 28, String(row.value), 22, { weight: 800, color: C.dust }).setOrigin(1, 0.5));
-    });
+    }));
     this.paintMeRow(page);
   }
 
@@ -174,12 +186,13 @@ export class SocialScene extends Phaser.Scene {
     }
     // pick a fight
     const battles = openBattles();
-    this.body.add(text(this, W / 2, 230, '选一场已经打开的战斗，邀请好友一起打', 18, { color: C.muted }));
+    this.body.add(text(this, W / 2, 238, '选一场已经打开的战斗，邀请好友一起打', 18, { color: C.muted }));
     if (!battles.length) {
       this.body.add(text(this, W / 2, 400, '还没有能组队的战斗，先去推进主线吧', 22, { color: C.muted }));
       return;
     }
-    scrollList(this, battles, { x: W / 2 - 480, y: 270, w: 960, h: 450 }, (b, _i, layer) => {
+    this.lists.push(scrollList(this, battles, { x: W / 2 - 480, y: 270, w: 960, h: 450 }, (b, i, list) => {
+      const layer = slot(this, list, W / 2 - 480, 270, i, 82);
       layer.add(cardShape(this, 920, 72, 18, C.surface, C.line, { shadow: 4 }).setPosition(480, 36));
       layer.add(text(this, 40, 36, `${b.name}（推荐 ${b.recLevel} 级）`, 20, { align: 'left', weight: 800 }).setOrigin(0, 0.5));
       layer.add(new Button(this, 800, 36, {
@@ -192,19 +205,19 @@ export class SocialScene extends Phaser.Scene {
           } catch (e) { toast(this, failMsg(e), 'bad'); }
         },
       }));
-    });
+    }));
   }
 
   private async paintLobby(p: PartyView) {
-    this.body.add(text(this, W / 2, 220, `${p.battle.name} · ${p.state === 'lobby' ? '准备中' : '战斗中'}`, 24, { display: true }));
+    this.body.add(text(this, W / 2, 244, `${p.battle.name} · ${p.state === 'lobby' ? '准备中' : '战斗中'}`, 24, { display: true }));
     const myId = getLiveSession()?.getUserId() ?? '';
     // members
     p.members.forEach((m, i) => {
-      const y = 280 + i * 70;
+      const y = 304 + i * 70;
       this.body.add(cardShape(this, 700, 60, 16, C.surface, C.line).setPosition(W / 2 - 80, y));
       const dot = m.connected ? 0x3ecf6a : 0xb0b8c0;
       this.body.add(this.add.circle(W / 2 - 380, y, 8, dot));
-      this.body.add(text(this, W / 2 - 350, y, `${m.player.name}${m.player.playerId === p.hostId ? '（队长）' : ''}  ${m.ready ? '✓ 准备好了' : '…'}`, 18, { align: 'left' }).setOrigin(0, 0.5));
+      this.body.add(text(this, W / 2 - 350, y, `${m.player.name}${m.player.playerId === p.hostId ? '（队长）' : ''}  ${m.ready ? '✓ 准备好了' : '还没准备'}`, 18, { align: 'left' }).setOrigin(0, 0.5));
     });
     const host = p.hostId === myId;
 
@@ -242,7 +255,7 @@ export class SocialScene extends Phaser.Scene {
         },
       }));
     }
-    this.body.add(new Button(this, W - 120, 220, {
+    this.body.add(new Button(this, W / 2 + 430, 244, {
       label: '离开', kind: 'ghost', w: 120, h: 44, size: 16,
       onClick: async () => {
         try {
@@ -253,6 +266,13 @@ export class SocialScene extends Phaser.Scene {
       },
     }));
   }
+}
+
+/** one row of a scrollList: scrollList draws in screen space, so each row sits at its own slot inside the view */
+function slot(scene: Phaser.Scene, list: Phaser.GameObjects.Container, x: number, y: number, i: number, step: number) {
+  const c = scene.add.container(x, y + i * step);
+  list.add(c);
+  return c;
 }
 
 function failMsg(e: unknown) { return e instanceof ActionError ? (e.detail ?? e.code) : '失败'; }

@@ -350,6 +350,32 @@ describe('server party §3.5 / §3.6', () => {
     expect(store.getSave(b.userId)!.rev).toBe(revB);
   });
 
+  it('a short drop of everyone (both pages refresh) does not call the fight off; past partyDropSec it does', async () => {
+    const a = await login('13820000030');
+    const b = await login('13820000031');
+    const { regionId, battleId } = seedReady(a.userId, '刷甲');
+    seedReady(b.userId, '刷乙');
+    store.addFriend(a.userId, b.userId, now);
+    const view = joinParty(a, b, regionId, battleId, 'inv_blip');
+    party.startParty(a.userId, view.id);
+    party.onStreamDrop(a.userId);
+    party.onStreamDrop(b.userId);
+    party.tick();
+    expect((party as any).parties.get(view.id)?.state).toBe('fighting');
+    party.onReconnect(a.userId);
+    party.onReconnect(b.userId);
+    now += (cfg().partyDropSec + 1) * 1000;
+    party.tick();
+    expect((party as any).parties.get(view.id)?.state).toBe('fighting');
+    const revA = store.getSave(a.userId)!.rev;
+    party.onStreamDrop(a.userId);
+    party.onStreamDrop(b.userId);
+    now += (cfg().partyDropSec + 1) * 1000;
+    party.tick();
+    expect((party as any).parties.get(view.id)).toBeUndefined();
+    expect(store.getSave(a.userId)!.rev).toBe(revA);
+  });
+
   it('host leaving lobby dissolves and notifies', async () => {
     const a = await login('13820000022');
     const b = await login('13820000023');

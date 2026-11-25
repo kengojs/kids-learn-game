@@ -41,11 +41,8 @@ export class HubScene extends Phaser.Scene {
     const s = S(), r = region(s.currentRegion), rs = regionState(r.id);
     rollCommissions(s);
     topBar(this);
-    // online social (friends / rank / party)
-    new Button(this, W - 100, 100, {
-      label: '👥 伙伴', kind: 'alt', w: 140, h: 48, size: 18,
-      onClick: () => go(this, 'Social'),
-    });
+    // online social (friends / rank / party): in the top row, between the sound switches and 签到
+    new Button(this, 738, 38, { label: '伙伴', emoji: '👥', kind: 'alt', w: 96, h: 52, size: 18, onClick: () => go(this, 'Social') });
     // saves from before the graded word bank: ask once where learning should start
     if (!s.learn.placed) this.time.delayedCall(600, async () => {
       const i = await dialog(this, '学习内容现在按年级分好了难度（小学 → 初中 → 高中 → 大学 → 雅思）。\n选一下你的年级，再做个小测，就能从刚好合适的地方开始。', ['去选年级', '以后再说']);

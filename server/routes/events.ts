@@ -38,7 +38,7 @@ export function handleEvents(req: IncomingMessage, res: ServerResponse, path: st
     // only the stream that is still current counts as a drop — a replaced stream's close must not mark the new one offline
     if (hub.detach(me, sink)) party.onStreamDrop(me);
   };
-  req.on('close', drop);
+  // only the response's close: an IncomingMessage emits 'close' as soon as a GET request has been read, not when the socket goes away
   res.on('close', drop);
   return true;
 }
