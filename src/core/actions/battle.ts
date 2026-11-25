@@ -10,7 +10,7 @@ import { battleRewards, type Gains } from '../progress/adventure';
 import { recordBattle, regionOpen } from '../progress/quests';
 import { currentChapter, fieldOpen, bossRematch, storyBattleWon } from '../../story/story';
 import {
-  dungeonUnlocked, floorOpen, dungeonBattle, dungeonWin, claimFloorReward, floorLevel,
+  dungeonUnlocked, floorOpen, dungeonBattle, dungeonWin, claimFloorReward,
   type DungeonMode, type DungeonRun,
 } from '../progress/dungeon';
 import { argsOf, bool, int, isObj, need, num, oneOf, onlineOf, str, type ActCtx } from './core';
@@ -57,7 +57,7 @@ export function battleStart(s: SaveData, raw: unknown, ctx: ActCtx): BattleStart
   need(wins === 0 || (prev && prev.mode === mode && prev.floor === floor && prev.wins === wins), 'bad_run');
   const run: DungeonRun = { mode, floor, wins };
   const def = dungeonBattle(run, ctx.rng);
-  on.ticket = { ...base, kind, floor, mode, wins, def, roster: def.waves.flat(), recLevel: floorLevel(floor) };
+  on.ticket = { ...base, kind, floor, mode, wins, def, roster: def.waves.flat(), recLevel: def.recLevel };
   return { ticket: on.ticket, def, run };
 }
 

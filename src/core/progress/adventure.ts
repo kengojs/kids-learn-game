@@ -190,7 +190,7 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME): 
   if (useFirst) { g.exp += bonus; g.expFull = (g.expFull ?? 0) + bonus; for (const x of pets) { x.exp += bonus * c.petExpRate; x.full += bonus * c.petExpRate; } }
   else give(bonus, battle.recLevel);
   for (const [id, n] of Object.entries(b.kills)) {
-    const m = b.dungeon ? floorMonster(id, b.dungeon.floor) : G().regions.flatMap(r => Object.values(r.monsters)).find(x => x.id === id)!;
+    const m = b.dungeon ? floorMonster(id, b.dungeon.floor, b.dungeon.level) : G().regions.flatMap(r => Object.values(r.monsters)).find(x => x.id === id)!;
     for (let i = 0; i < n; i++) {
       give(m.exp, m.level, true);
       const gold = Math.round(m.gold * goldMul);

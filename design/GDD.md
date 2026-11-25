@@ -412,6 +412,7 @@
   - 装备从等级不高于本层怪物等级的装备里挑最高的 3 种之一。地宫页的闯关卡上写着这一层的通关奖励（只写「首次通关奖励：」和具体东西，不写小/中/大；领过的写「已经领过了」），通关结算页多一行「👑 通关奖励：……」。三档只决定奖励多少，名字不显示给孩子。数值在 `config › dungeon.floorRewards`（`patch-dungeon.mjs`），规则 `floorReward` / `claimFloorReward`，测试 `tests/unit/dungeon-rewards-faint.test.ts`。
   - 这个功能上线前已经通关的层不补发。
 - **♾️ 无尽模式**：一直挑战这一层的怪物，每赢一场问「⚔️ 继续挑战 / 🏳️ 撤退」，场数不限，直到主动撤退（或打输）。存档记最佳连胜场数和它所在的层（地宫页上方显示）。
+  - **越打越难（2026-11-25）**：第 n 场的怪物等级 = 这层的等级 + ⌊(n−1) / `levelEvery`⌋ × `levelStep`，怪物只数 = 平常掷出的 2–3 只 + ⌊(n−1) / `moreEvery`⌋，最多 `enemiesMax` 只（4 只起排成前后两列）。等级高了，属性、经验（∝ 等级²）和金币（∝ 等级）都跟着涨。战斗名写出怪物等级（「无尽第 21 战 · 怪物 Lv 15」）。数值在 `common.xlsx › config › dungeon.endless`（`tools/content/patch-endless.mjs`）：`levelEvery` 2、`levelStep` 1、`moreEvery` 5、`enemiesMax` 5。闯关模式不变。代码 `endlessBoost`（`src/core/progress/dungeon.ts`），测试 `tests/unit/endless-scaling.test.ts`，截图 `production/qa/evidence/endless-scaling/`。
 - **战斗**：就是普通战斗（同样的回合、答题、宠物、药品、撤退）。体力魔力在场与场之间保留（§5.6），所以连战要带药；新手祝福和回春葫芦照常生效。
 - **背景（2026-11-24）**：每一层的地宫都由代码现拼（`src/ui/dungeonbg.ts`），只用 9 张 GPT 画的小零件（共约 49 KB，见 ASSETS）：
   - 石砖墙和石板地用「原图 + 左右 / 上下镜像」的 2×2 拼块平铺，看不出接缝；按层号错开起点。

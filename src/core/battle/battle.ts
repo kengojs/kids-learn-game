@@ -99,7 +99,7 @@ const C = cfg;
 const blank = () => ({ shield: 0, shieldTurns: 0, stun: 0, defUp: 0, guard: false, atkDown: 0, atkDownTurns: 0, burn: 0, burnTurns: 0, charged: 0, intent: null, aim: '', phase: 1, alive: true, cd: 0 });
 
 /** the monster as it fights here: in the dungeon lifted to the floor's level (summoned helpers too) */
-export const battleMonster = (b: Pick<Battle, 'dungeon'>, id: string): MonsterDef => (b.dungeon ? floorMonster(id, b.dungeon.floor) : findMonster(id));
+export const battleMonster = (b: Pick<Battle, 'dungeon'>, id: string): MonsterDef => (b.dungeon ? floorMonster(id, b.dungeon.floor, b.dungeon.level) : findMonster(id));
 function enemy(b: Battle, id: string): Unit {
   const m = battleMonster(b, id);
   const stats: Stats = { ...C().monsterBaseStats, ...m.stats, ...m.res };
