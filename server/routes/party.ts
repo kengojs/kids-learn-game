@@ -14,6 +14,10 @@ export async function handleParty(req: IncomingMessage, res: ServerResponse, pat
   const { party, bodyMax } = deps;
   const me = user.userId;
   try {
+    if (req.method === 'GET' && path === '/api/party/current') {
+      json(res, 200, party.currentOf(me));
+      return true;
+    }
     if (req.method === 'POST' && path === '/api/party') {
       const body = await readBody(req, bodyMax);
       const regionId = String(body.regionId ?? '');

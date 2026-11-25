@@ -35,8 +35,8 @@ export function handleEvents(req: IncomingMessage, res: ServerResponse, path: st
     if (closed) return;
     closed = true;
     clearInterval(ping);
-    hub.detach(me, sink);
-    party.onStreamDrop(me);
+    // only the stream that is still current counts as a drop — a replaced stream's close must not mark the new one offline
+    if (hub.detach(me, sink)) party.onStreamDrop(me);
   };
   req.on('close', drop);
   res.on('close', drop);

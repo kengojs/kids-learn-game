@@ -3,7 +3,7 @@
 import { cfg, G, findBattle } from '../data/content';
 import type { Element, Quality, Reward } from '../data/types';
 import { addItem, itemCount, nextUid, regionState, type EquipInstance, type PetInstance, type SaveData } from './save';
-import type { Battle } from '../battle/battle';
+import { ME, type Battle } from '../battle/battle';
 import type { Rng } from '../rng';
 import { newEquip, rollStats, dropEquip, dropSetEquip } from '../forge/forge';
 import { hasPetLine } from './evolve';
@@ -168,7 +168,7 @@ export function levelEggFor(save: SaveData, level: number): string | null {
    Exp is worked out separately for the hero and for every pet that went onto the field, each by its
    own level: a kill gives monster.exp × expMul(receiver level − monster level) (pets × petExpRate).
    The battle's own exp: first clear in full; repeats × expMul(receiver level − recommended level). */
-export function battleRewards(save: SaveData, b: Battle, rng: Rng): Gains {
+export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME): Gains {
   // a dungeon fight (GDD §5.8) has no battle reward of its own and no region record: only the kills pay
   const battle = b.dungeon ? b.def : findBattle(b.def.id).battle;
   const rs = b.dungeon ? null : regionState(b.regionId);
@@ -181,7 +181,7 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng): Gains {
   const c = cfg(), bonus = r.exp ?? 0, useFirst = r === battle.firstReward;
   const hero = save.adventure.level, hs = heroStats(save);
   const expMulHero = 1 + (hs.exp_bonus ?? 0), goldMul = 1 + (hs.gold_bonus ?? 0); // 打怪经验 / 金币收获 from gear
-  const used = b.parties?.find(p => p.owner === 'me')?.entered ?? (save.activePet ? [save.activePet] : []);
+  const used = b.parties?.find(p => p.owner === owner)?.entered ?? (save.activePet ? [save.activePet] : []);
   const pets = save.pets.filter(p => used.includes(p.uid)).map(p => ({ p, exp: 0, full: 0 }));
   const give = (exp: number, level: number, monster = false) => {
     g.exp += exp * expMul(hero - level) * (monster ? expMulHero : 1); g.expFull = (g.expFull ?? 0) + exp;

@@ -1,8 +1,8 @@
 /* Party battles (online-server-spec §3.5). Ephemeral in-memory state; saves written on settle. */
 import { randomBytes } from 'node:crypto';
 import { G, cfg, region } from '../src/core/data/content';
-import { SAVE_VERSION, migrate, newSave, setSave, addItem, type SaveData } from '../src/core/progress/save';
-import { createBattle, beginRound, runRound, heroOf, needsQuestion, partyOf, type Battle, type Command, type Commands } from '../src/core/battle/battle';
+import { SAVE_VERSION, migrate, newSave, setSave, addItem, S, type SaveData } from '../src/core/progress/save';
+import { createBattle, beginRound, runRound, heroOf, needsQuestion, partyOf, canUse, canSummon, potionsLeft, type Battle, type Command, type Commands } from '../src/core/battle/battle';
 import { afterBattle } from '../src/core/progress/vitals';
 import { battleRewards } from '../src/core/progress/adventure';
 import { recordBattle, regionOpen } from '../src/core/progress/quests';
@@ -17,6 +17,14 @@ import type { Hub } from './hub';
 import { playerCard } from './social/cards';
 import { updateRanksFromSave } from './social/rank';
 import { serverCtx, upkeep, type ActDeps } from './routes/act';
+
+/** run `fn` with `save` as the live S(); restore whatever was live before */
+function withLiveSave<T>(save: SaveData, fn: () => T): T {
+  const prev = S();
+  setSave(save);
+  try { return fn(); }
+  finally { setSave(prev); }
+}
 
 export class PartyError extends Error {
   constructor(public code: string, public detail: string, public status = 422) {
@@ -134,12 +142,39 @@ export class PartyService {
     if (p.state === 'fighting') this.maybeResolveRound(p);
   }
 
+  /** snapshot for reconnect / late join: current party view + in-progress round push, if any */
+  currentOf(playerId: string): {
+    party: PartyView | null;
+    round: Extract<ServerEvent, { type: 'round' }> | null;
+  } {
+    const p = this.partyOf(playerId);
+    if (!p) return { party: null, round: null };
+    const m = p.members.find(x => x.playerId === playerId);
+    if (!m || m.leftFight) return { party: null, round: null };
+    const party = this.view(p);
+    if (p.state === 'fighting' && p.battleLive) {
+      return {
+        party,
+        round: {
+          type: 'round',
+          partyId: p.id,
+          round: p.round,
+          battle: this.snapBattle(p.battleLive),
+          deadline: p.deadline,
+          waiting: this.waitingIds(p),
+        },
+      };
+    }
+    return { party, round: null };
+  }
+
   createParty(hostId: string, regionId: string, battleId: string): PartyView {
     if (this.byPlayer.has(hostId)) throw new PartyError('already_in_party', '你已经在一支队伍里了', 409);
     const save = this.loadSave(hostId);
-    setSave(save);
-    if (!regionOpen(save, regionId)) throw new PartyError('region_locked', '这个故事还没开放');
-    if (!battleAllowed(regionId, battleId)) throw new PartyError('battle_locked', '这场战斗还不能打');
+    withLiveSave(save, () => {
+      if (!regionOpen(save, regionId)) throw new PartyError('region_locked', '这个故事还没开放');
+      if (!battleAllowed(regionId, battleId)) throw new PartyError('battle_locked', '这场战斗还不能打');
+    });
     const def = region(regionId).battles[battleId];
     if (!def) throw new PartyError('bad_battle', '没有这场战斗', 404);
     const now = this.deps.clock();
@@ -247,33 +282,21 @@ export class PartyService {
     if (p.state !== 'fighting' || !p.battleLive) throw new PartyError('not_fighting', '还没开打');
     if (round !== p.round) throw new PartyError('stale_round', '这一回合已经过了');
     if (m.submitted) throw new PartyError('already_sent', '这一回合已经交过指令了');
-    // only own units
+    // validate the whole command set first (ownership, shape, skill / potion / summon) — before any save write
+    const parsed = this.parseCommands(p.battleLive, playerId, cmds);
     const party = partyOf(p.battleLive, playerId);
-    const parsed: Commands = {};
-    for (const [key, raw] of Object.entries(cmds)) {
-      const u = p.battleLive.allies.find(x => x.key === key);
-      if (!u || u.owner !== playerId) throw new PartyError('not_yours', '只能给自己的单位下指令', 403);
-      parsed[key] = raw as Command;
-    }
-    // must cover living own units (or defend defaults later)
-    let needsQ = false;
-    if (party.hero && parsed[party.hero] && needsQuestion(parsed[party.hero])) needsQ = true;
-    if (party.pet && parsed[party.pet] && needsQuestion(parsed[party.pet])) needsQ = true;
-    // also check roundAsks-style
-    if (needsQuestion(parsed[party.hero]) || (party.pet && needsQuestion(parsed[party.pet]))) needsQ = true;
+    const needsQ = needsQuestion(parsed[party.hero]) || (!!party.pet && needsQuestion(parsed[party.pet]));
 
     let answerOk = true;
     if (needsQ) {
       if (!answer) throw new PartyError('need_answer', '这个指令需要答题');
-      // run learn.answer on this player's save
       const env = this.deps.store.getSave(playerId);
       const time = this.deps.clock();
-      let data = env ? migrate(env.data) : newSave(time);
+      const data = env ? migrate(env.data) : newSave(time);
       const ctx = serverCtx(data, time, this.deps.actDeps);
       upkeep(data, { userId: playerId, phone: '', token: '', time }, ctx, this.deps.actDeps);
       try {
-        setSave(data);
-        learnAnswer(data, answer, ctx);
+        withLiveSave(data, () => learnAnswer(data, answer, ctx));
         answerOk = !!answer.correct;
         const updatedAt = Math.max(time, (env?.updatedAt ?? 0) + 1);
         const next: SaveEnvelope = { version: SAVE_VERSION, rev: (env?.rev ?? 0) + 1, updatedAt, data };
@@ -294,6 +317,50 @@ export class PartyService {
     p.lastActivity = this.deps.clock();
     this.broadcast(p, { type: 'submitted', partyId: p.id, waiting: this.waitingIds(p) });
     this.maybeResolveRound(p);
+  }
+
+  /** parse + validate every command; throw before any side effect */
+  private parseCommands(b: Battle, playerId: string, cmds: Record<string, unknown>): Commands {
+    const party = partyOf(b, playerId);
+    const parsed: Commands = {};
+    for (const [key, raw] of Object.entries(cmds)) {
+      const u = b.allies.find(x => x.key === key);
+      if (!u || u.owner !== playerId) throw new PartyError('not_yours', '只能给自己的单位下指令', 403);
+      if (!raw || typeof raw !== 'object') throw new PartyError('bad_command', '指令不对');
+      const cmd = raw as Command & Record<string, unknown>;
+      const kind = cmd.kind;
+      if (kind === 'defend' || kind === 'attack' || kind === 'petSkill') {
+        parsed[key] = cmd as Command;
+        continue;
+      }
+      if (kind === 'skill') {
+        const skillId = typeof (cmd as { skill?: unknown }).skill === 'string' ? (cmd as { skill: string }).skill : '';
+        if (!skillId) throw new PartyError('bad_command', '没有这个技能');
+        const skill = party.skills.find(s => s.id === skillId);
+        if (!skill) throw new PartyError('bad_skill', '还没学会这个技能');
+        if (!canUse(b, skill, playerId)) throw new PartyError('cant_use', '现在用不了这个技能');
+        parsed[key] = { kind: 'skill', skill: skillId, target: (cmd as { target?: string }).target };
+        continue;
+      }
+      if (kind === 'item') {
+        const itemId = typeof (cmd as { item?: unknown }).item === 'string' ? (cmd as { item: string }).item : '';
+        if (!itemId) throw new PartyError('bad_command', '没有这个药水');
+        if (G().common.items[itemId]?.kind !== 'potion') throw new PartyError('bad_item', '只能用药水');
+        if (potionsLeft(b, parsed, itemId, playerId) <= 0) throw new PartyError('no_item', '药水不够了');
+        parsed[key] = { kind: 'item', item: itemId, target: (cmd as { target?: string }).target };
+        continue;
+      }
+      if (kind === 'summon') {
+        const pet = typeof (cmd as { pet?: unknown }).pet === 'string' ? (cmd as { pet: string }).pet : '';
+        if (!pet) throw new PartyError('bad_command', '没有这只宠物');
+        if (!party.bag.includes(pet) || !party.pets[pet]) throw new PartyError('bad_pet', '这只宠物不在背包里');
+        if (!canSummon(b, playerId)) throw new PartyError('cant_summon', '现在不能召唤');
+        parsed[key] = { kind: 'summon', pet };
+        continue;
+      }
+      throw new PartyError('bad_command', '指令不对');
+    }
+    return parsed;
   }
 
   leave(playerId: string, partyId: string): void {
@@ -507,27 +574,29 @@ export class PartyService {
       try { data = migrate(env.data); } catch { continue; }
       const ctx = serverCtx(data, time, this.deps.actDeps);
       upkeep(data, { userId: m.playerId, phone: '', token: '', time }, ctx, this.deps.actDeps);
-      setSave(data);
-      // potions drunk this fight: bag started from the save, battle party.items is what's left (server counts, never trusts the client)
-      try {
-        const bag = partyOf(b, m.playerId);
-        for (const [id, left] of Object.entries(bag.items)) {
-          if (G().common.items[id]?.kind !== 'potion') continue;
-          const have = data.inventory.items[id] ?? 0;
-          const used = have - left;
-          if (used > 0) addItem(id, -used);
+      const { vit, gains, advanced } = withLiveSave(data, () => {
+        // potions drunk this fight: bag started from the save, battle party.items is what's left (server counts, never trusts the client)
+        try {
+          const bag = partyOf(b, m.playerId);
+          for (const [id, left] of Object.entries(bag.items)) {
+            if (G().common.items[id]?.kind !== 'potion') continue;
+            const have = data.inventory.items[id] ?? 0;
+            const used = have - left;
+            if (used > 0) addItem(id, -used);
+          }
+        } catch { /* party missing: skip */ }
+        const vit = afterBattle(data, b, m.playerId);
+        let gains = null as ReturnType<typeof battleRewards> | null;
+        let advanced = false;
+        const giveReward = result === 'win' && !m.noReward;
+        if (giveReward) {
+          gains = battleRewards(data, b, ctx.rng, m.playerId);
+          recordBattle(data, b);
+          // storyBattleWon only advances when this fight is their current chapter battle (no skipping)
+          advanced = storyBattleWon(p.battle.regionId, p.battle.battleId);
         }
-      } catch { /* party missing: skip */ }
-      const vit = afterBattle(data, b, m.playerId);
-      let gains = null;
-      let advanced = false;
-      const giveReward = result === 'win' && !m.noReward;
-      if (giveReward) {
-        gains = battleRewards(data, b, ctx.rng);
-        recordBattle(data, b);
-        // storyBattleWon only advances when this fight is their current chapter battle (no skipping)
-        advanced = storyBattleWon(p.battle.regionId, p.battle.battleId);
-      }
+        return { vit, gains, advanced };
+      });
       const updatedAt = Math.max(time, (env.updatedAt ?? 0) + 1);
       const next: SaveEnvelope = { version: SAVE_VERSION, rev: env.rev + 1, updatedAt, data };
       this.deps.store.addSaveHistory(m.playerId, env, time);

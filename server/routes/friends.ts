@@ -66,15 +66,17 @@ export async function handleFriends(req: IncomingMessage, res: ServerResponse, p
     if (!playerId) { socialFail(res, 422, 'bad_args', '缺少玩家'); return true; }
     const reqRow = store.getRequest(playerId, me);
     if (!reqRow) { socialFail(res, 404, 'no_request', '没有这条申请'); return true; }
-    store.deleteRequest(playerId, me);
     if (accept) {
       const friendMax = cfg().friendMax ?? 50;
       if (store.friendCount(me) >= friendMax || store.friendCount(playerId) >= friendMax) {
         socialFail(res, 422, 'friend_full', '好友位满了'); return true;
       }
+      store.deleteRequest(playerId, me);
       store.addFriend(me, playerId, clock());
+    } else {
+      // reject: quietly drop from the sender's outgoing
+      store.deleteRequest(playerId, me);
     }
-    // reject: quietly drop from the sender's outgoing (already deleted)
     pushFriends(store, hub, me, playerId);
     json(res, 200, { ok: true });
     return true;

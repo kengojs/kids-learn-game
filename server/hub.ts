@@ -44,14 +44,15 @@ export class Hub {
     if (!was) for (const l of this.listeners) l.onOnline?.(playerId);
   }
 
-  /** detach if this sink is still the current one */
-  detach(playerId: string, sink?: StreamSink): void {
+  /** detach if this sink is still the current one; returns true when it was removed */
+  detach(playerId: string, sink?: StreamSink): boolean {
     const cur = this.streams.get(playerId);
-    if (!cur) return;
-    if (sink && cur !== sink) return;
+    if (!cur) return false;
+    if (sink && cur !== sink) return false;
     this.streams.delete(playerId);
     try { cur.end(); } catch { /* ignore */ }
     for (const l of this.listeners) l.onOffline?.(playerId);
+    return true;
   }
 
   /** push one event; returns false when the player has no stream */
