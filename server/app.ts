@@ -5,36 +5,85 @@ import { fail } from './http';
 import { authenticate, checkClientVersion, handlePublicAuth, handleSession } from './routes/auth';
 import { handleAccount, handleSave } from './routes/account';
 import { handleAct } from './routes/act';
+import { handleFriends } from './routes/friends';
+import { handleRank } from './routes/rank';
+import { handleEvents } from './routes/events';
+import { handleParty } from './routes/party';
+import { Hub } from './hub';
+import { PartyService } from './party';
+import { backfillRanks } from './social/rank';
+import { notifyFriendsPresence } from './social/friends';
 
 /** devCheats (DEV_CHEATS=1): debug.grant, the full refill and the save's debug clock count; never on a real server */
-export interface ServerConfig { minClientVersion?: number; trialDays?: number; tokenDays?: number; devSmsCode?: boolean; manifestPath?: string; maxBodyBytes?: number; devCheats?: boolean;
+export interface ServerConfig {
+  minClientVersion?: number; trialDays?: number; tokenDays?: number; devSmsCode?: boolean; manifestPath?: string; maxBodyBytes?: number; devCheats?: boolean;
   /** ALLOW_LEGACY_IMPORT (default on while testing): an account's first PUT /api/save is taken whole (old local saves) */
-  legacyImport?: boolean }
-export interface AppDeps { store: Store; clock?: () => number; rng?: () => number; sms: SmsSender; config?: ServerConfig }
+  legacyImport?: boolean;
+  /** skip leaderboard backfill (tests that do not need it) */
+  skipRankBackfill?: boolean;
+}
+export interface AppDeps {
+  store: Store; clock?: () => number; rng?: () => number; sms: SmsSender; config?: ServerConfig;
+  hub?: Hub;
+  party?: PartyService;
+}
 
 /** Build the request handler with injected persistence, time, randomness, SMS, and config. */
 export function createApp(deps: AppDeps) {
   const clock = deps.clock ?? Date.now;
+  const rng = deps.rng ?? Math.random;
   const config = deps.config ?? {};
-  const authDeps = { store: deps.store, clock, rng: deps.rng ?? Math.random, sms: deps.sms, config, bodyMax: config.maxBodyBytes ?? 2 * 1024 * 1024 };
-  const dataDeps = { store: deps.store, clock, bodyMax: authDeps.bodyMax, trialDays: config.trialDays, manifestPath: config.manifestPath, devCheats: config.devCheats, legacyImport: config.legacyImport ?? true };
+  const hub = deps.hub ?? new Hub();
+  const bodyMax = config.maxBodyBytes ?? 2 * 1024 * 1024;
+  const authDeps = { store: deps.store, clock, rng, sms: deps.sms, config, bodyMax };
+  const dataDeps = {
+    store: deps.store, clock, bodyMax, trialDays: config.trialDays, manifestPath: config.manifestPath,
+    devCheats: config.devCheats, legacyImport: config.legacyImport ?? true,
+  };
+  const actDeps = { store: deps.store, bodyMax, clock, trialDays: config.trialDays, devCheats: config.devCheats };
+  const party = deps.party ?? new PartyService({ store: deps.store, hub, clock, rng, actDeps });
+
+  if (!config.skipRankBackfill) backfillRanks(deps.store, clock());
+
+  hub.on({
+    onOnline: id => notifyFriendsPresence(deps.store, hub, id),
+    onOffline: id => notifyFriendsPresence(deps.store, hub, id),
+  });
 
   async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://[::1]');
     try {
       if (!url.pathname.startsWith('/api')) { fail(res, 404, 'not_found'); return; }
       if (!checkClientVersion(req, res, config.minClientVersion)) return;
-      if (await handlePublicAuth(req, res, url.pathname, authDeps)) return;
+
+      // login kicks: detect user before public auth replaces the session
+      let kickedUserId: string | undefined;
+      if (req.method === 'POST' && url.pathname === '/api/auth/login') {
+        // peek phone later inside handler; we kick after successful login via wrap below
+      }
+
+      if (await handlePublicAuth(req, res, url.pathname, {
+        ...authDeps,
+        onSessionReplace: (userId) => { hub.kick(userId); kickedUserId = userId; },
+      })) {
+        void kickedUserId;
+        return;
+      }
       const user = authenticate(req, res, authDeps);
       if (!user) return;
       if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
         deps.store.deleteSession(user.userId);
+        hub.kick(user.userId);
         handleSession(req, res, url.pathname, user);
         return;
       }
       if (handleSession(req, res, url.pathname, user)) return;
+      if (handleEvents(req, res, url.pathname, user, { store: deps.store, hub, clock, party })) return;
       if (await handleSave(req, res, url.pathname, user, dataDeps)) return;
-      if (await handleAct(req, res, url.pathname, user, dataDeps)) return;
+      if (await handleAct(req, res, url.pathname, user, actDeps)) return;
+      if (await handleFriends(req, res, url.pathname, user, { store: deps.store, hub, clock, bodyMax })) return;
+      if (await handleRank(req, res, url, user, { store: deps.store, hub, clock })) return;
+      if (await handleParty(req, res, url.pathname, user, { party, bodyMax })) return;
       if (await handleAccount(req, res, url, user, dataDeps)) return;
       fail(res, 404, 'not_found');
     } catch (error: any) {
@@ -46,3 +95,5 @@ export function createApp(deps: AppDeps) {
   }
   return (req: IncomingMessage, res: ServerResponse): void => { void dispatch(req, res); };
 }
+
+export type { Hub, PartyService };

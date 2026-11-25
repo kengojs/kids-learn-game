@@ -1,0 +1,44 @@
+/* GET /api/events — SSE push stream (online-server-spec §3.4). */
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Store } from '../store/types';
+import { Hub } from '../hub';
+import type { AuthenticatedUser } from './auth';
+import type { PartyService } from '../party';
+
+export interface EventsDeps {
+  store: Store;
+  hub: Hub;
+  clock: () => number;
+  party: PartyService;
+  /** ping comment interval ms (default 15s) */
+  pingMs?: number;
+}
+
+export function handleEvents(req: IncomingMessage, res: ServerResponse, path: string, user: AuthenticatedUser, deps: EventsDeps): boolean {
+  if (req.method !== 'GET' || path !== '/api/events') return false;
+  const { hub, clock, party } = deps;
+  const me = user.userId;
+  const sink = Hub.sseSink(res);
+  hub.attach(me, sink);
+  sink.write({ type: 'hello', serverTime: clock() });
+  // reconnect: re-send current party + in-progress round
+  party.onReconnect(me);
+
+  const pingMs = deps.pingMs ?? 15_000;
+  const ping = setInterval(() => {
+    if (res.writableEnded) { clearInterval(ping); return; }
+    try { res.write(': ping\n\n'); } catch { clearInterval(ping); }
+  }, pingMs);
+
+  let closed = false;
+  const drop = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(ping);
+    hub.detach(me, sink);
+    party.onStreamDrop(me);
+  };
+  req.on('close', drop);
+  res.on('close', drop);
+  return true;
+}

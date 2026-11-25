@@ -1,7 +1,12 @@
-import type { LearnEvent, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
+import type { LearnEvent, RankBoard, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
 
 export interface User { id: string; phone: string; createdAt: number }
 export interface CodeRecord { phone: string; hash: string; expiresAt: number; attempts: number; sentAt: number }
+/** friends table: one row per pair with a < b */
+export interface FriendRow { a: string; b: string; since: number }
+export interface FriendRequestRow { fromId: string; toId: string; at: number }
+/** periodKey = 'all' or the server day number as string */
+export interface RankEntry { board: RankBoard; periodKey: string; playerId: string; value: number; at: number }
 export interface Store {
   userByPhone(phone: string): User | undefined;
   createUser(phone: string, now: number): User;
@@ -31,5 +36,32 @@ export interface Store {
   claimName(key: string, playerId: string): boolean;
   namesFor(playerId: string): string[];
   nameOwner(key: string): string | undefined;
+  /** every user id that currently has a save (for rank backfill on startup) */
+  allUserIds(): string[];
+
+  /* ---- friends (online-server-spec §3.2) ---- */
+  listFriends(playerId: string): FriendRow[];
+  addFriend(a: string, b: string, since: number): void;
+  removeFriend(a: string, b: string): void;
+  areFriends(a: string, b: string): boolean;
+  friendCount(playerId: string): number;
+  listRequestsFrom(playerId: string): FriendRequestRow[];
+  listRequestsTo(playerId: string): FriendRequestRow[];
+  getRequest(fromId: string, toId: string): FriendRequestRow | undefined;
+  putRequest(fromId: string, toId: string, at: number): void;
+  deleteRequest(fromId: string, toId: string): void;
+  /** drop oldest requests addressed to `toId` beyond `keep` */
+  trimIncomingRequests(toId: string, keep: number): void;
+  countRequestsFromSince(fromId: string, since: number): number;
+
+  /* ---- ranks (online-server-spec §3.3) ---- */
+  /** write only when value grows; returns true when a new high was stored */
+  putRank(board: RankBoard, periodKey: string, playerId: string, value: number, at: number): boolean;
+  getRank(board: RankBoard, periodKey: string, playerId: string): RankEntry | undefined;
+  /** top N by value desc, then at asc; value 0 never stored */
+  topRanks(board: RankBoard, periodKey: string, limit: number, onlyPlayerIds?: string[]): RankEntry[];
+  /** 1-based place among everyone on this board/period (or among onlyPlayerIds); null if no entry */
+  rankPlace(board: RankBoard, periodKey: string, playerId: string, onlyPlayerIds?: string[]): number | null;
+
   close?(): void;
 }

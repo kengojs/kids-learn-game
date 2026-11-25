@@ -1,8 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { SAVE_VERSION } from '../../src/core/progress/save';
-import type { LearnEvent, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
-import type { CodeRecord, Store, User } from './types';
+import type { LearnEvent, RankBoard, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
+import type { CodeRecord, FriendRequestRow, FriendRow, RankEntry, Store, User } from './types';
 
 export class SqliteStore implements Store {
   private db: DatabaseSync;
@@ -24,7 +24,13 @@ export class SqliteStore implements Store {
       CREATE TABLE IF NOT EXISTS subscriptions(user_id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS learn_events(user_id TEXT NOT NULL, item_id TEXT NOT NULL, question_type TEXT NOT NULL, correct INTEGER NOT NULL, ms INTEGER NOT NULL, at INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS learn_events_user_at ON learn_events(user_id,at);
-      CREATE TABLE IF NOT EXISTS names(name_key TEXT PRIMARY KEY, player_id TEXT NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS names(name_key TEXT PRIMARY KEY, player_id TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS friends(a TEXT NOT NULL, b TEXT NOT NULL, since INTEGER NOT NULL, PRIMARY KEY(a,b));
+      CREATE TABLE IF NOT EXISTS friend_requests(from_id TEXT NOT NULL, to_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(from_id,to_id));
+      CREATE INDEX IF NOT EXISTS friend_requests_to ON friend_requests(to_id,at);
+      CREATE INDEX IF NOT EXISTS friend_requests_from ON friend_requests(from_id,at);
+      CREATE TABLE IF NOT EXISTS ranks(board TEXT NOT NULL, period_key TEXT NOT NULL, player_id TEXT NOT NULL, value INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(board,period_key,player_id));
+      CREATE INDEX IF NOT EXISTS ranks_board ON ranks(board,period_key,value DESC,at ASC);`);
     const historyColumns=this.db.prepare('PRAGMA table_info(save_history)').all() as {name:string}[];
     if(!historyColumns.some(c=>c.name==='version'))this.db.exec(`ALTER TABLE save_history ADD COLUMN version INTEGER NOT NULL DEFAULT ${SAVE_VERSION}`);
   }
@@ -67,6 +73,99 @@ export class SqliteStore implements Store {
   claimName(key:string,playerId:string) { const q=this.db.prepare('SELECT player_id FROM names WHERE name_key=?').get(key) as any; if(q&&q.player_id!==playerId)return false; this.db.prepare('DELETE FROM names WHERE player_id=?').run(playerId); this.db.prepare('INSERT OR REPLACE INTO names VALUES(?,?)').run(key,playerId); return true; }
   namesFor(playerId:string) { return (this.db.prepare('SELECT name_key FROM names WHERE player_id=?').all(playerId) as any[]).map(r=>r.name_key); }
   nameOwner(key:string) { const r=this.db.prepare('SELECT player_id FROM names WHERE name_key=?').get(key) as any; return r?.player_id as string|undefined; }
+  allUserIds() { return (this.db.prepare('SELECT id FROM users').all() as {id:string}[]).map(r => r.id); }
+
+  private pair(a: string, b: string): [string, string] { return a < b ? [a, b] : [b, a]; }
+  listFriends(playerId: string): FriendRow[] {
+    return (this.db.prepare('SELECT a,b,since FROM friends WHERE a=? OR b=?').all(playerId, playerId) as any[])
+      .map(r => ({ a: r.a, b: r.b, since: r.since }));
+  }
+  addFriend(a: string, b: string, since: number) {
+    const [x, y] = this.pair(a, b);
+    this.db.prepare('INSERT OR REPLACE INTO friends VALUES(?,?,?)').run(x, y, since);
+    this.db.prepare('DELETE FROM friend_requests WHERE (from_id=? AND to_id=?) OR (from_id=? AND to_id=?)').run(a, b, b, a);
+  }
+  removeFriend(a: string, b: string) {
+    const [x, y] = this.pair(a, b);
+    this.db.prepare('DELETE FROM friends WHERE a=? AND b=?').run(x, y);
+  }
+  areFriends(a: string, b: string) {
+    const [x, y] = this.pair(a, b);
+    return !!this.db.prepare('SELECT 1 FROM friends WHERE a=? AND b=?').get(x, y);
+  }
+  friendCount(playerId: string) {
+    return Number((this.db.prepare('SELECT count(*) n FROM friends WHERE a=? OR b=?').get(playerId, playerId) as any).n);
+  }
+  listRequestsFrom(playerId: string): FriendRequestRow[] {
+    return (this.db.prepare('SELECT from_id,to_id,at FROM friend_requests WHERE from_id=? ORDER BY at').all(playerId) as any[])
+      .map(r => ({ fromId: r.from_id, toId: r.to_id, at: r.at }));
+  }
+  listRequestsTo(playerId: string): FriendRequestRow[] {
+    return (this.db.prepare('SELECT from_id,to_id,at FROM friend_requests WHERE to_id=? ORDER BY at').all(playerId) as any[])
+      .map(r => ({ fromId: r.from_id, toId: r.to_id, at: r.at }));
+  }
+  getRequest(fromId: string, toId: string) {
+    const r = this.db.prepare('SELECT from_id,to_id,at FROM friend_requests WHERE from_id=? AND to_id=?').get(fromId, toId) as any;
+    return r && { fromId: r.from_id, toId: r.to_id, at: r.at } as FriendRequestRow;
+  }
+  putRequest(fromId: string, toId: string, at: number) {
+    this.db.prepare('INSERT OR REPLACE INTO friend_requests VALUES(?,?,?)').run(fromId, toId, at);
+  }
+  deleteRequest(fromId: string, toId: string) {
+    this.db.prepare('DELETE FROM friend_requests WHERE from_id=? AND to_id=?').run(fromId, toId);
+  }
+  trimIncomingRequests(toId: string, keep: number) {
+    this.db.prepare(`DELETE FROM friend_requests WHERE to_id=? AND rowid NOT IN (
+      SELECT rowid FROM friend_requests WHERE to_id=? ORDER BY at DESC LIMIT ?
+    )`).run(toId, toId, keep);
+  }
+  countRequestsFromSince(fromId: string, since: number) {
+    return Number((this.db.prepare('SELECT count(*) n FROM friend_requests WHERE from_id=? AND at>=?').get(fromId, since) as any).n);
+  }
+
+  putRank(board: RankBoard, periodKey: string, playerId: string, value: number, at: number): boolean {
+    if (value <= 0) return false;
+    const cur = this.getRank(board, periodKey, playerId);
+    if (cur && cur.value >= value) return false;
+    this.db.prepare('INSERT OR REPLACE INTO ranks VALUES(?,?,?,?,?)').run(board, periodKey, playerId, value, at);
+    return true;
+  }
+  getRank(board: RankBoard, periodKey: string, playerId: string): RankEntry | undefined {
+    const r = this.db.prepare('SELECT board,period_key,player_id,value,at FROM ranks WHERE board=? AND period_key=? AND player_id=?').get(board, periodKey, playerId) as any;
+    return r && { board: r.board, periodKey: r.period_key, playerId: r.player_id, value: r.value, at: r.at };
+  }
+  topRanks(board: RankBoard, periodKey: string, limit: number, onlyPlayerIds?: string[]): RankEntry[] {
+    if (onlyPlayerIds) {
+      if (!onlyPlayerIds.length) return [];
+      const placeholders = onlyPlayerIds.map(() => '?').join(',');
+      return (this.db.prepare(
+        `SELECT board,period_key,player_id,value,at FROM ranks WHERE board=? AND period_key=? AND player_id IN (${placeholders}) ORDER BY value DESC, at ASC LIMIT ?`,
+      ).all(board, periodKey, ...onlyPlayerIds, limit) as any[])
+        .map(r => ({ board: r.board, periodKey: r.period_key, playerId: r.player_id, value: r.value, at: r.at }));
+    }
+    return (this.db.prepare(
+      'SELECT board,period_key,player_id,value,at FROM ranks WHERE board=? AND period_key=? ORDER BY value DESC, at ASC LIMIT ?',
+    ).all(board, periodKey, limit) as any[])
+      .map(r => ({ board: r.board, periodKey: r.period_key, playerId: r.player_id, value: r.value, at: r.at }));
+  }
+  rankPlace(board: RankBoard, periodKey: string, playerId: string, onlyPlayerIds?: string[]): number | null {
+    const mine = this.getRank(board, periodKey, playerId);
+    if (!mine || mine.value <= 0) return null;
+    if (onlyPlayerIds && !onlyPlayerIds.includes(playerId)) return null;
+    let ahead: number;
+    if (onlyPlayerIds) {
+      const placeholders = onlyPlayerIds.map(() => '?').join(',');
+      ahead = Number((this.db.prepare(
+        `SELECT count(*) n FROM ranks WHERE board=? AND period_key=? AND player_id IN (${placeholders}) AND (value>? OR (value=? AND at<?))`,
+      ).get(board, periodKey, ...onlyPlayerIds, mine.value, mine.value, mine.at) as any).n);
+    } else {
+      ahead = Number((this.db.prepare(
+        'SELECT count(*) n FROM ranks WHERE board=? AND period_key=? AND (value>? OR (value=? AND at<?))',
+      ).get(board, periodKey, mine.value, mine.value, mine.at) as any).n);
+    }
+    return ahead + 1;
+  }
+
   close() { this.db.close(); }
 }
 function requireFs() { return { mkdirSync: (p:string,o:{recursive:boolean}) => mkdir(p,o) }; }
