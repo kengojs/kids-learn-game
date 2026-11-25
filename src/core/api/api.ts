@@ -23,6 +23,10 @@ export class AuthError extends Error { constructor(public code: 'kicked' | 'expi
 export class OfflineError extends Error { constructor(message = 'offline') { super(message); } }
 /** 426: this client is older than the server accepts */
 export class ClientTooOldError extends Error { constructor(public minVersion: number) { super('426 client too old, need ' + minVersion); } }
+/** act: the server refused the action (422 bad_action with `code`, e.g. 'already_claimed', 'too_fast'), or 402 'locked' */
+export class ActionError extends Error { constructor(public code: string, public detail?: string) { super('action refused: ' + code); } }
+/** what POST /api/act gives back: the new revision, the whole new save and the action's own result (online-server-spec §2.1) */
+export interface ActResult<R = unknown> { rev: number; updatedAt: number; save: unknown; result: R }
 /** sendCode / login failures; retryAfterMs with rate_limited */
 export class SmsError extends Error {
   constructor(public code: 'bad_phone' | 'rate_limited' | 'bad_code' | 'expired_code' | 'too_many_attempts', public retryAfterMs?: number) { super(code); }
@@ -45,6 +49,8 @@ export interface Api {
   getSave(): Promise<SaveEnvelope | null>;
   /** throws ConflictError when the server copy is not at baseRev (0 = no save yet) */
   putSave(baseRev: number, data: unknown): Promise<{ rev: number; updatedAt: number }>;
+  /** run a rule on the server (online-server-spec §2.2) with its own dice; throws ConflictError (not at baseRev) or ActionError */
+  act(name: string, args: unknown, baseRev: number): Promise<ActResult>;
   getManifest(): Promise<Manifest>;
   postLearnEvents(events: LearnEvent[]): Promise<{ ok: true }>;
   getSummary(days: number): Promise<Summary>;

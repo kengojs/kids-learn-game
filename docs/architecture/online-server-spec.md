@@ -110,15 +110,113 @@
 3. 本机同时开服务器（8787）和游戏（5181，`[::1]`），在浏览器里走一遍：登录、创建英雄、玩一场、刷新还在、另开一个标签登录同一手机号 → 第一个标签被顶下线、
    停掉服务器 → 断网遮罩、重开服务器 → 自动恢复、`server:restore` 回滚一份存档。每一步截图存 `production/qa/evidence/online-phase1/`。
 
-## 2. 第二期：服务器算结果（第一期验收后派发）
+## 2. 第二期：服务器算结果（2026-11-25 派发；主力 Cursor，Codex 复查，Claude 验收）
 
-- 新接口 `POST /api/act { name, args, baseRev } → { rev, save, result }`：服务器取出存档，用 `src/core/` 里**同一个函数**、服务器的随机数执行，存回去，返回新存档和结果。
-  客户端调用处从「本地改存档 + `commit()`」改成 `await act(name, args)`，再用返回的存档。
-- 第一批动作：战斗结算（带每题作答记录，服务器检查题数、用时、等级是否合理再发奖励）、开宝箱、签到、任务奖励、首领首胜、
-  强化 / 洗练 / 镶嵌 / 合成 / 分解、商店买卖、孵蛋、宠物进化、转生、加点、技能学习。
-- 这些动作开启后，`PUT /api/save` 只接受**不产生资源**的字段（设置、剧情进度、阵容等）；动作清单和字段白名单在第二期要求里写清。
-- 服务器启动时读 `public/content/` 的内容表（和测试用的 `loadTestContent` 同样方式）。
-- 分工预定：Codex 写服务器动作和测试；Cursor 改客户端调用处；Claude 定动作清单、字段白名单并验收。
+目标：**所有会产生或消耗东西的操作都由服务器用同一套规则算**。客户端改本地数据、伪造请求都拿不到东西。
+战斗过程仍在客户端跑（流畅），服务器只认「开战票据 + 结算」，并做合理性检查；整场战斗重算以后再做。
+
+### 2.1 总体做法
+
+- **动作表** `src/core/actions/`（新，客户端和服务器共用，不依赖 Phaser）：
+  ```ts
+  export interface ActCtx { rng: Rng; now: number; day: number; dev: boolean }
+  export type Action = (s: SaveData, args: any, ctx: ActCtx) => unknown;   // 返回给客户端的 result
+  export const ACTIONS: Record<string, Action>;
+  export class ActError extends Error { constructor(public code: string, public detail?: string) }
+  ```
+  每个动作：先**检查参数和条件**（类型、存在、拥有、够不够、领过没有），不通过就 `throw new ActError('…')`，**不改存档**；
+  通过后调用 `src/core/` / `src/story/` 里**现有的规则函数**（不要另写一份规则）。动作必须是同步函数。
+- **规则函数用全局存档**（`regionState`、`addItem` 等读 `S()`）。所以执行动作的唯一入口 `runAction(save, name, args, ctx)` 必须：
+  深拷贝存档 → `setSave(拷贝)` → 执行 → 成功则返回拷贝，失败则存档原样不动。服务器单线程、动作同步，所以安全。
+- **接口**（Claude 已写进 `src/core/api/api.ts`，不许改签名）：
+  `act(name, args, baseRev) → { rev, updatedAt, save, result }`；`POST /api/act`，请求体 `{ name, args, baseRev }`。
+  失败：409 `conflict`（带 `server`，同第一期）、422 `{ error: 'bad_action', code, detail }` → `ActionError`、
+  402 `locked`（订阅过期，见 2.5）→ `ActionError('locked')`。
+- **服务器**（`server/routes/act.ts`、`server/content.ts`）：启动时从 `CONTENT_DIR`（默认 `public/content`）读内容表并 `setContent`
+  （同 `tests/unit/helpers.ts` 的 `loadTestContent`）。每次动作：取存档 → `migrate` → 做「日常整理」（2.4）→ `runAction`，
+  随机数用 `makeRng(crypto.randomInt(2 ** 32))` → 存成新的一次写入（`rev + 1`，进历史）→ 返回。
+- **客户端**：`src/core/progress/act.ts` 导出 `act(name, args)`：
+  - 和第一期的上传排在**同一条队列**里（先把排队的 PUT 传完，再发动作；动作在路上时新的 PUT 等它），这样 `baseRev` 永远对。
+  - 成功后用 `replaceSave(next)` **原地替换**当前存档对象的内容（不是换一个新对象），场景里早先拿到的 `const s = S()` 仍然有效。
+  - 409 → 同第一期（拉服务器存档、提示、回村子），不自动重发动作。断网 → 同第一期遮罩，**动作不自动重发**（返回失败，界面恢复按钮）。
+  - 界面：动作在路上时挡住点击（同一个透明遮罩即可，超过 400 ms 才显示小转圈），避免连点。
+  - mock（`VITE_API=mock`、单元测试）的 `act` 在本地用同一个 `runAction` 执行。
+- 场景里所有「`规则函数(S(), …)` + `commit()`」改成 `await act('名字', 参数)`，用返回的 `result` 显示（获得了什么、成功失败）。
+  调试作弊按钮（村子菜单里 +1000 金币等）改成 `debug.grant` 动作，**只有服务器 `DEV_CHEATS=1` 时可用**。
+
+### 2.2 动作清单（第一批，全部要做）
+
+| 动作 | 参数 | 用的规则函数（现有） | 服务器额外检查 |
+|---|---|---|---|
+| `battle.start` | `{ kind:'region', regionId, battleId }` 或 `{ kind:'dungeon' }` | 地宫：`dungeonBattle(run, rng)` 由**服务器**抽怪 | 关卡：区域已开、该战斗是当前章节的战斗或以前赢过（可重打）；地宫已解锁。生成票据存进 `s.online.ticket`（见下），返回票据（含地宫怪物名单） |
+| `battle.finish` | `{ ticketId, won, vit:{hp,mp}, potions:{id:n}, pets:[uid] }` | 照 `Battle.ts` 现在结束时的顺序：`afterBattle`、`battleRewards`、`recordBattle`、`dungeonWin`、`claimFloorReward` | 见 2.3 |
+| `learn.answer` | `{ itemId, source, questionType, correct, ms }` | `answer()` | 题目存在；`ms ≥ cfg.actMinAnswerMs`（默认 600）；每分钟最多 `cfg.actMaxAnswersPerMin`（默认 40） |
+| `explore.chest` / `explore.finish` | `{ regionId, exploreId, index }` / `{ regionId, exploreId }` | `openChest` / `finishExplore` | 探索属于已开区域；宝箱没开过 |
+| `story.tags` | `{ regionId, knot, tags:[{tag,arg}] }` | `applyTags` | 每个 tag 必须出现在该区域故事内容的这个 knot 里（服务器读内容表核对），否则 `bad_tag` |
+| `story.finish` | `{ regionId, knot, vars }` | `finishReading` / `bondSceneSeen`，存 `vars` | knot 存在；章节顺序不能跳 |
+| `storyPet.claim` | `{ regionId }` | `grantStoryPet` | 区域已通关 |
+| `checkin.claim` | `{}` | `checkIn` | 用服务器的日期（2.4） |
+| `quest.accept` / `quest.turnIn` | `{ regionId, questId }` | `acceptQuest` / `turnIn` | 状态对 |
+| `commission.claim` | `{ id }` | `claimCommission` | |
+| `shop.buy` / `shop.sell` / `item.sell` / `item.use` | `{ entry, currency, n }` / `{ uid }` / `{ id, n }` / `{ id }` | `buy` / `sell` / `sellItem` / `useItem` | `n` 是 1–99 的整数 |
+| `equip.wear` / `equip.remove` | `{ uid }` / `{ slot }` | `equip` / `unequip` | |
+| `forge.enhance` / `forge.reroll` / `forge.salvage` / `forge.synthesize` | `{ uid }` / `{ uid }` / `{ uid }` / `{ uids }` | `enhance` / `reroll` / `salvage` / `synthesize` | |
+| `gem.socket` / `gem.remove` / `gem.merge` | `{ uid, socket, gemId }` / `{ uid, socket }` / `{ gemId }` | `socketGem` / `removeGem` / `mergeGems` | |
+| `egg.hatch` | `{ id, allRight }` | `hatchEgg` | `allRight` 只在最近 5 分钟内最后 `cfg.hatchQuestions` 次 `learn.answer` 都答对时才算 true |
+| `pet.evolve` / `pet.rename` / `pet.release` / `pet.setActive` | `{ uid, evoId }` / `{ uid, name }` / `{ uid }` / `{ uid }` | `evolve` / `renamePet` / `releasePet` / 设 `activePet` | 名字 1–8 个字 |
+| `points.alloc` / `points.reset` | `{ target:'hero'\|uid, stat }` / `{ target }` | `allocHero` / `allocPet` / `resetPoints` | |
+| `hero.rebirth` / `class.choose` / `skill.learn` / `skill.upgrade` | `{ element }` / `{ cls }` / `{ id }` / `{ id }` | `rebirth` / `chooseClass` / `learnSkill` / `upgradeSkill` | |
+| `vitals.drink` / `vitals.fillAll` | `{ id }` / `{}` | `drinkOutside` / `fillAll` | |
+| `profile.create` / `profile.edit` | `{ heroName, avatar }` / `{ heroName?, avatar }` | `CreateHero.ts` 现在的逻辑（含改名扣金币、全服唯一名） | create 只在还没有 profile 时 |
+| `debug.grant` | `{ gold?, points? }` | | 只在 `DEV_CHEATS=1` |
+
+已有的 `purchase`（订阅）、`claimName` 不变。上面没列、但实际在场景里改存档产出东西的地方，照同样方式补成动作，并在交接报告里列出来。
+
+### 2.3 战斗票据和结算检查
+
+- 票据 `s.online.ticket = { id, kind, regionId?, battleId?, floor?, roster?, startedAt, answersAtStart }`（`answersAtStart` = 当时 `s.stats.answered`）。
+  `s.online` 是**服务器专用字段**，客户端写不进去（2.4 白名单）。新的 `battle.start` 覆盖旧票据。
+- `battle.finish` 检查，任何一条不过就 `ActError`，票据作废：
+  1. `ticketId` 等于当前票据；票据不超过 `cfg.ticketMaxMinutes`（默认 30）分钟。
+  2. 本场答题数 `s.stats.answered - answersAtStart ≥ 敌人总数`（战斗靠答题出手，赢了至少每个敌人一题）。
+  3. 用时 `now - startedAt ≥ 本场答题数 × cfg.actMinAnswerMs`。
+  4. 赢的话：英雄等级 ≥ 战斗推荐等级 − `cfg.actMaxUnderLevel`（默认 8）。地宫按层数对应的等级。
+  5. `pets` 都是自己的宠物、不超过上阵数；`potions` 自己有，扣掉。`vit` 夹在 0 到最大值之间。
+- **击杀数由服务器根据票据算**（赢 = 这场战斗 / 地宫名单的敌人全部击杀），客户端发来的击杀不认。输了只做 `afterBattle`（和现在一样，地宫的倒下规则照旧）。
+- 返回 `result` = 现在 `BattleEnd` 需要的东西（`gains`、升级、地宫奖励等），`BattleEnd` 场景照它显示。
+
+### 2.4 `PUT /api/save` 字段白名单、日常整理
+
+- 第二期起，`PUT /api/save` **只接受这些字段**，其余一律用服务器那份（客户端改了也无效，不报错）：
+  `settings`（但 `clockOffsetDays` 用服务器的值；只有 `DEV_CHEATS=1` 才接受客户端的）、`skills.loadout`（只能是已拥有的技能、不超过 `skills.slots`）、
+  `currentRegion`（只能是已开放的区域）、`learn.grade` / `learn.band` / `learn.placed`、`regions[*].vars`、`savedAt`。
+- 白名单合并写在服务器一个函数里 `mergeClientSave(server, client)`，有单测；不合法的值直接丢弃，用服务器的。
+- **日常整理**：每次 `GET /api/save` 和每个动作前，服务器用**自己的日期**（忽略存档里的 `clockOffsetDays`，除非 `DEV_CHEATS=1`）跑
+  `rollCommissions`、清理过期票据。客户端 `Boot.ts` 里的 `rollCommissions(s); commit()` 删掉。
+- 结算和规则里用到的「今天」「现在」在服务器上一律来自服务器时钟（测试里可注入）。
+
+### 2.5 订阅
+
+- 订阅过期时（服务器按自己的订阅记录判断，同 `GET /api/subscription`），**所有动作**返回 402 `locked`。
+  这和现在客户端一致：`locked()` 时 `go()` 把每个界面都送去付费页。`purchase` 不是动作，照常可用。
+
+### 2.6 配置（数据驱动，写进 `common.xlsx` 的 config，经 `npm run content` 生成）
+
+`actMinAnswerMs`（600）、`actMaxAnswersPerMin`（40）、`actMaxUnderLevel`（8）、`ticketMaxMinutes`（30）、`hatchQuestions`（按孵蛋场景现在的题数）。
+加配置用 `tools/content/` 里的补丁脚本方式（参考 `patch-spell-stats.mjs`），不要手改生成的 JSON。
+
+### 2.7 测试（`tests/unit/server-act*.test.ts`、`tests/unit/online-act*.test.ts`）
+
+- 每个动作至少一个「正常成功」测试（通过服务器 `createApp` + 内存 Store 调用，或直接 `runAction`）。
+- 作弊 / 异常（每条一个测试）：领过的签到 / 宝箱 / 任务再领被拒；没有票据结算；票据不对；答题太快；等级差太多；
+  伪造击杀无效；用没有的药水；伪造 `allRight`；改 `clockOffsetDays` 刷签到无效；PUT 里改金币 / 装备 / 等级被忽略；
+  `debug.grant` 在非开发模式被拒；失败的动作不改存档、不加 `rev`。
+- 客户端：`act` 和上传排同一队列（PUT 在路上时发动作会等它）、`replaceSave` 原地替换后旧引用看到新值、409 / 断网 / 被顶号时动作的处理。
+
+### 2.8 完成标准
+
+`npm run content`、`npx tsc --noEmit`、`npm test` 全部通过；`npm run server` + 游戏能完整玩一遍：
+登录 → 签到 → 打一场仗拿奖励 → 强化一件装备 → 商店买东西 → 孵蛋 → 刷新页面，数据都在。GDD §12 更新（动作表、白名单、检查规则）。
 
 ## 3. 第三期：联机功能（第二期验收后派发）
 
