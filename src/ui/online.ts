@@ -59,7 +59,13 @@ class OnlineOverlayScene extends Phaser.Scene {
         const battle = this.game.scene.getScene('Battle');
         if (!battle || !battle.sys.isActive()) {
           const mine = e.mine;
-          const r = mine.result as { won?: boolean; gains?: unknown; vit?: unknown; advanced?: boolean };
+          const r = mine.result as {
+            won?: boolean; gains?: unknown; vit?: unknown; advanced?: boolean;
+            floor?: number; fight?: number; fights?: number;
+            next?: { fight: number; fights: number } | null;
+            floorReward?: { name: string; emoji: string; gains: unknown } | null;
+          };
+          if (!r?.next) this.session.setPartyLocked(false);
           go(this, 'BattleEnd', {
             win: e.result === 'win',
             gains: r?.gains ?? undefined,
@@ -68,6 +74,11 @@ class OnlineOverlayScene extends Phaser.Scene {
             advanced: !!r?.advanced,
             answered: 0,
             correct: 0,
+            partyFloor: r?.floor,
+            partyFight: r?.fight,
+            partyFights: r?.fights,
+            partyNext: r?.next ?? null,
+            partyFloorReward: r?.floorReward ?? null,
           });
         }
       }

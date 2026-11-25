@@ -26,6 +26,7 @@ import { potionOf } from '../core/progress/vitals';
 import { recordAnswer } from './learning';
 import { floorRoster, type DungeonRun } from '../core/progress/dungeon';
 import type { BattleStartResult, BattleFinishResult } from '../core/actions/battle';
+import type { Gains } from '../core/progress/adventure';
 import { api, day, now, rng } from '../app';
 import { music, sfx } from '../core/audio';
 import { weakTo } from '../core/stats/stats';
@@ -36,7 +37,7 @@ import { tileFieldTexture, battleKind, TILE_K } from '../ui/tilemap';
 import { hdBg, bgScale } from '../ui/hdart';
 import { dungeonBackground, dungeonArtReady } from '../ui/dungeonbg';
 import { getLiveSession } from './Boot';
-import { allySlots, enemySlots, FORMATION } from '../ui/formation';
+import { allySlots, enemySlots, FORMATION, isCompact } from '../ui/formation';
 import { ActionError, type ServerEvent } from '../core/api/api';
 
 const TUTORIAL: Record<string, string> = {
@@ -115,12 +116,19 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private partyBgDone = false;
-  /** co-op: the fight's own painted field and name, once the first round tells which battle it is (the host's region, maybe not mine) */
+  /** co-op: dungeon parties use the cave tiles; region parties use the host region's painted field */
   private partyBackdrop() {
     if (this.partyBgDone || !this.b) return;
     this.partyBgDone = true;
-    const key = this.b.regionId + '_battle', painted = PIXEL ? hdBg(this, key) : '';
-    if (painted) this.add.image(W / 2, H / 2, painted).setScale(bgScale(key)).setDepth(-8);
+    if (this.b.dungeon && PIXEL && dungeonArtReady(this)) {
+      dungeonBackground(this, this.b.dungeon.floor, {
+        wallH: 230,
+        keepClear: [[FORMATION.heroX - 80, FORMATION.heroX + FORMATION.petAhead + 2 * FORMATION.stepX + 70]],
+      });
+    } else {
+      const key = this.b.regionId + '_battle', painted = PIXEL ? hdBg(this, key) : '';
+      if (painted) this.add.image(W / 2, H / 2, painted).setScale(bgScale(key)).setDepth(-8);
+    }
     text(this, W / 2, 28, this.b.def.name, 28, { display: true }).setStroke('#ffffff', 6);
   }
   /** owner for partyOf / heroOf / … — party mode uses playerId, solo uses ME */
@@ -248,8 +256,13 @@ export class BattleScene extends Phaser.Scene {
     if (e.type === 'end' && e.partyId === this.partyId) {
       this.ending = true;
       this.clearPartyTimers();
-      getLiveSession()?.setPartyLocked(false);
-      const r = e.mine.result as BattleFinishResult;
+      const r = e.mine.result as BattleFinishResult & {
+        floor?: number; fight?: number; fights?: number;
+        next?: { fight: number; fights: number } | null;
+        floorReward?: { name: string; emoji: string; gains: Gains } | null;
+      };
+      // more fights coming: stay locked so the child cannot wander; round push returns to Battle
+      if (!r?.next) getLiveSession()?.setPartyLocked(false);
       go(this, 'BattleEnd', {
         win: e.result === 'win',
         gains: r?.gains ?? undefined,
@@ -258,6 +271,11 @@ export class BattleScene extends Phaser.Scene {
         advanced: !!r?.advanced,
         answered: this.b?.answered ?? 0,
         correct: this.b?.correct ?? 0,
+        partyFloor: r?.floor,
+        partyFight: r?.fight,
+        partyFights: r?.fights,
+        partyNext: r?.next ?? null,
+        partyFloorReward: r?.floorReward ?? null,
       });
     }
   }
@@ -349,40 +367,44 @@ export class BattleScene extends Phaser.Scene {
     this.allyLayer.removeAll(true);
     const parties = this.b.parties;
     const solo = parties.length <= 1;
+    const compact = isCompact(parties.length);
     const slots = allySlots(parties.length);
+    const nameSz = solo ? 17 : (compact ? FORMATION.compactNameSize : 15);
+    const barW = compact ? FORMATION.compactBarW : 130;
     parties.forEach((party, pi) => {
       const mine = party.owner === this.own();
       const h = this.b.allies.find(u => u.key === party.hero);
       if (!h) return;
       const { hero: hs, pet: ps } = slots[pi] ?? slots[slots.length - 1];
-      const size = solo ? 112 : (mine ? 100 : 90), top = -size / 2;
+      const size = solo ? 112 : compact ? FORMATION.compactHero : (mine ? 100 : 90), top = -size / 2;
       const c = this.add.container(hs.x, hs.y), ring = this.add.graphics();
       const wt = party.weapon;
       const avatar = mine ? heroAvatar(S()) : (h.avatar || (h.id === 'hero' ? 'boy1' : h.id));
       const body = actorBody(this, avatar + (wt === 'staff' ? '' : '@' + wt), h.emoji, size);
       // top to bottom: status, name (a star = the hero I command in a party), HP, MP, body
       c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, body,
-        text(this, 0, top - 46, `${mine && !solo ? '★ ' : ''}${h.name}  Lv ${h.level}`, solo ? 17 : 15, { weight: 800, color: mine && !solo ? C.sunShade : C.ink }).setStroke('#ffffff', 5)]);
-      const { hp, hpText } = this.bar(c, top - 24, 130);
-      const mp = new Bar(this, 0, top - 8, 130, 12, C.mp); c.add(mp);
-      const status = text(this, 0, top - 68, '', 14, { color: C.blue, weight: 800 }).setStroke('#ffffff', 4); c.add(status);
+        text(this, 0, top - (compact ? 36 : 46), `${mine && !solo ? '★ ' : ''}${h.name}  Lv ${h.level}`, nameSz, { weight: 800, color: mine && !solo ? C.sunShade : C.ink }).setStroke('#ffffff', 5)]);
+      const { hp, hpText } = this.bar(c, top - (compact ? 18 : 24), barW);
+      const mp = new Bar(this, 0, top - (compact ? 4 : 8), barW, compact ? 10 : 12, C.mp); c.add(mp);
+      const status = text(this, 0, top - (compact ? 52 : 68), '', compact ? 12 : 14, { color: C.blue, weight: 800 }).setStroke('#ffffff', 4); c.add(status);
       this.allyLayer.add(c);
       this.views[h.key] = { c, body, hp, hpText, ring, mp, status, top };
       this.hitArea(c, h, size + 40, size + 90);
 
       const pet = party.pet ? this.b.allies.find(u => u.key === party.pet) : undefined;
       if (pet && pet.alive) {
-        const psize = solo ? 84 : 72, ptop = -psize / 2;
+        const psize = solo ? 84 : compact ? FORMATION.compactPet : 72, ptop = -psize / 2;
+        const pBarW = compact ? FORMATION.compactPetBarW : 110;
         const pc = this.add.container(ps.x, ps.y), pring = this.add.graphics();
         const pbody = actorBody(this, pet.id, pet.emoji, psize);
         const bob = this.add.container(0, 0, [pbody]);
         const el = EL(pet.element);
         pc.add([groundShadow(this, 0, psize * 0.5 + 4, psize * 1.1, psize * 0.24), pring, bob,
           // the pet stands right in front of its owner, on the same row: no owner label needed
-          text(this, 0, ptop - 44, `${el?.emoji ?? ''}${pet.name}  Lv ${pet.level}`, solo ? 15 : 13, { weight: 800 }).setStroke('#ffffff', 5)]);
-        const bars = this.bar(pc, ptop - 24, 110);
-        const pmp = new Bar(this, 0, ptop - 8, 110, 12, C.mp); pc.add(pmp);
-        const pstatus = text(this, 0, ptop - 68, '', 13, { color: C.blue, weight: 800 }).setStroke('#ffffff', 4); pc.add(pstatus);
+          text(this, 0, ptop - (compact ? 34 : 44), `${el?.emoji ?? ''}${pet.name}  Lv ${pet.level}`, solo ? 15 : (compact ? 12 : 13), { weight: 800 }).setStroke('#ffffff', 5)]);
+        const bars = this.bar(pc, ptop - (compact ? 18 : 24), pBarW);
+        const pmp = new Bar(this, 0, ptop - (compact ? 4 : 8), pBarW, compact ? 10 : 12, C.mp); pc.add(pmp);
+        const pstatus = text(this, 0, ptop - (compact ? 50 : 68), '', compact ? 11 : 13, { color: C.blue, weight: 800 }).setStroke('#ffffff', 4); pc.add(pstatus);
         this.allyLayer.add(pc);
         this.views[pet.key] = { c: pc, body: pbody, hp: bars.hp, hpText: bars.hpText, ring: pring, mp: pmp, status: pstatus, top: ptop };
         this.tweens.add({ targets: bob, y: -8, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
@@ -407,21 +429,26 @@ export class BattleScene extends Phaser.Scene {
     this.enemyLayer.removeAll(true);
     const list = living(this.b);
     if (!list.find(e => e.key === this.target)) this.target = [...list].sort((a, b) => b.maxHp - a.maxHp)[0]?.key ?? '';
-    const slots = enemySlots(list.length), crowd = list.length > FORMATION.oneColumnMax;
+    const col = Math.min(list.length, FORMATION.oneColumnMax);
+    const slots = enemySlots(list.length), crowd = list.length > FORMATION.oneColumnMax, compact = isCompact(col) || isCompact(this.b.parties.length);
+    const barW = compact ? FORMATION.compactBarW : 130;
     list.forEach((e, i) => {
       const { x, y } = slots[i];
       const c = this.add.container(x, y);
       const ring = this.add.graphics();
-      const size = e.monster?.boss ? (crowd ? 130 : 150) : (crowd ? 88 : 104), top = -size / 2;
+      const size = e.monster?.boss
+        ? (compact ? FORMATION.compactBoss : crowd ? 130 : 150)
+        : (compact ? FORMATION.compactEnemy : crowd ? 88 : 104);
+      const top = -size / 2;
       const body = actorBody(this, e.id, e.emoji, size, { flip: true });
       if (e.monster?.tint !== undefined) tintBody(body, e.monster.tint); // a 地宫 monster in a later round (floor 101+) changes colour
       const bob = this.add.container(0, 0, [body]);
       const el = EL(e.element);
       // above: (the intent bubble, drawn in refresh) name, HP; under the feet: element and what it fears
       c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, bob,
-        text(this, 0, top - 40, `${e.name}  Lv ${e.level}`, 15, { weight: 800 }).setStroke('#ffffff', 5),
-        text(this, 0, size * 0.5 + 18, `${el?.emoji ?? ''}${el?.name ?? ''} · 怕 ${weakTo(e.element).map(w => EL(w)?.emoji).join('')}`, 13, { weight: 800, color: C.muted }).setStroke('#ffffff', 4)]);
-      const { hp, hpText } = this.bar(c, top - 20, 130);
+        text(this, 0, top - (compact ? 32 : 40), `${e.name}  Lv ${e.level}`, compact ? FORMATION.compactNameSize : 15, { weight: 800 }).setStroke('#ffffff', 5),
+        text(this, 0, size * 0.5 + (compact ? 14 : 18), `${el?.emoji ?? ''}${el?.name ?? ''} · 怕 ${weakTo(e.element).map(w => EL(w)?.emoji).join('')}`, compact ? 11 : 13, { weight: 800, color: C.muted }).setStroke('#ffffff', 4)]);
+      const { hp, hpText } = this.bar(c, top - (compact ? 16 : 20), barW);
       c.setSize(size + 50, size + 110).setInteractive({ useHandCursor: true }).on('pointerup', () => {
         if (!e.alive) return;
         this.target = e.key; sfx.tap(); this.refresh();
@@ -473,16 +500,22 @@ export class BattleScene extends Phaser.Scene {
         v.c.list.filter(o => o.name === 'intent').forEach(o => o.destroy());
         if (u.alive) {
           const aim = intentAims(u.intent) ? unit(b, u.aim) : undefined;
+          const enemyN = living(b).length;
+          const compact = isCompact(Math.min(enemyN, FORMATION.oneColumnMax)) || isCompact(b.parties.length);
           // a skill attack: its name and target on top, what it does in small letters under (so 2–3 bubbles fit side by side)
-          const sk = u.stun > 0 ? null : u.intent?.kind === 'skill' ? u.intent : null;
-          const it = u.stun > 0 ? '💫 眩晕中' : `${intentEmoji(u.intent)} ${sk ? sk.name ?? '技能' : intentText(u.intent)}${aim?.alive ? ` → ${aim.emoji}` : ''}`;
-          const extra = u.defUp ? '  🛡️防御中' : '';
+          // compact (party dungeon): one short line only — icon + target, no skillWords subtitle
+          const sk = u.stun > 0 || compact ? null : u.intent?.kind === 'skill' ? u.intent : null;
+          const it = u.stun > 0 ? '💫 眩晕中'
+            : compact ? `${intentEmoji(u.intent)}${aim?.alive ? ` → ${aim.emoji}` : ''}`
+            : `${intentEmoji(u.intent)} ${u.intent?.kind === 'skill' ? (u.intent.name ?? '技能') : intentText(u.intent)}${aim?.alive ? ` → ${aim.emoji}` : ''}`;
+          const extra = u.defUp && !compact ? '  🛡️防御中' : '';
           const danger = u.intent?.skill === 'heavy' || ['skill', 'charge', 'howl', 'sweep', 'drain'].includes(u.intent?.kind ?? ''); // big hits and boss moves show in red
-          const T = v.top ?? -52, y0 = sk ? T - 86 : T - 70, t = text(this, 0, y0, it + extra, 15, { weight: 800, color: danger ? C.coral : C.ink });
+          const T = v.top ?? -52, y0 = sk ? T - 86 : T - (compact ? 56 : 70);
+          const t = text(this, 0, y0, it + extra, compact ? 13 : 15, { weight: 800, color: danger ? C.coral : C.ink });
           const sub = sk ? text(this, 0, T - 66, skillWords(sk), 12, { weight: 800, color: C.muted }) : null;
-          const w = Math.max(t.width, sub?.width ?? 0) + 26, h = sk ? 52 : 38;
+          const w = Math.max(t.width, sub?.width ?? 0) + 26, h = sk ? 52 : (compact ? 32 : 38);
           const dx = Math.min(0, W - 8 - (v.c.x + w / 2)); // the rightmost monster's bubble stays on the screen
-          const bub = this.add.container(dx, 0, [roundRect(this, w, h, 19, C.surface, danger ? C.coral : C.line, 2).setPosition(0, sk ? T - 78 : T - 70), t, ...(sub ? [sub] : [])]);
+          const bub = this.add.container(dx, 0, [roundRect(this, w, h, 19, C.surface, danger ? C.coral : C.line, 2).setPosition(0, sk ? T - 78 : T - (compact ? 56 : 70)), t, ...(sub ? [sub] : [])]);
           v.c.add(bub.setName('intent'));
         }
       }

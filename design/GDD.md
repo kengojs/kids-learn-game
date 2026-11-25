@@ -306,7 +306,7 @@
 
 队伍制回合战：我方 = 主角 + 1 只上场宠物（最多再带 3 只在后备），敌方 1–3 只。
 
-**站位（2026-11-25）**：两边都排成斜线，每往下一排就往右挪一格（`src/ui/formation.ts`，数值在 `FORMATION`）。勇者在左边一列，自己的宠物站在同一排、往前（往右）一列；组队时 2–3 个勇者各占一排，每人的宠物站在他前面。怪物在右边：3 只以内排一列，4–6 只排成前后两列（前面的先站满），再多的挤在最后面。每个人头上从上到下是：状态 / 敌人的意图气泡、名字（组队时自己的勇者名字前有 ★，金色）、细血条、魔力条；怪物脚下写属性和怕什么。下面的排挡住上面的排。测试 `tests/unit/battle-formation.test.ts`，截图 `production/qa/evidence/battle-formation/`。
+**站位（2026-11-25，组队地宫扩到 5 排）**：两边都排成斜线，每往下一排就往右挪一格（`src/ui/formation.ts`，数值在 `FORMATION`）。勇者在左边一列，自己的宠物站在同一排、往前（往右）一列；组队时 1–5 个勇者各占一排，每人的宠物站在他前面。怪物在右边：**5 只以内一列**；6–10 只前一列 5 只、后一列放剩下的；再多的挤在更后面。排数 > 3 时整体变紧凑（`rowYMin`/`rowYMax`，单位缩小，意图气泡只显示图标 + 目标一行）。每个人头上从上到下是：状态 / 敌人的意图气泡、名字（组队时自己的勇者名字前有 ★，金色）、细血条、魔力条；怪物脚下写属性和怕什么。下面的排挡住上面的排。测试 `tests/unit/battle-formation.test.ts`。
 
 1. **回合开始**：状态结算，然后掷出本回合的**出手顺序**（速度 × ±10% 随机波动），显示在屏幕上方。敌人头上显示**意图和目标**（例如「💥 蓄力猛击 → 芽芽兔」）。
 2. **给主角下命令**：技能（点敌人选目标；治疗 / 护盾类可选队友）、药水（可选队友）、宠物倒下时**召唤**后备宠物。
@@ -431,6 +431,7 @@
 - **所有怪物只攻击（2026-11-24）**：童话书里的怪物也不再防御、蓄力、加血、召唤或只放减益（`tools/content/patch-attack-only.mjs` 一次性改表）：蓄力 / 嚎叫 → 「蓄力猛击」立刻打出原来的蓄力威力；防御 → 「X冲撞」（1.2 倍，破甲 30%）；减益 → 「X削弱击」；加血 → 吸血攻击；召唤 → 横扫（首领到半血时仍叫出原来的帮手）。构建会拒绝任何非攻击招式。
 - **数值都在表里**：`common.xlsx › config › dungeon`（`patch-dungeon.mjs` 写入），构建会检查缺项。规则在 `src/core/progress/dungeon.ts`，界面 `src/scenes/Dungeon.ts`，结算按钮在 `BattleEnd.ts`；存档 `dungeon: { cleared, endlessBest, endlessFloor }`（旧存档自动补上，不改版本号）。测试 `tests/unit/dungeon.test.ts`。
 - **边界**：第 999 层通关后显示「走到了地宫的最深处」，不再有下一层；一场战斗的进度（第几场）只在这次挑战里，不进存档——中途关掉游戏等于撤退，已赢场次的奖励已经拿到。
+- **组队挑战地宫**：见 §12.3.2「组队挑战地宫」——好友组队按队伍最低层连打三场（两场普通 + 一场 Boss），不占单人地宫的 run / ticket。
 
 ### 5.5 技能
 
@@ -1315,11 +1316,21 @@ assets/content-src/
 
 **组队打怪**：队长在「伙伴 → 组队」选已打开的区域战斗建队 → 邀请在线好友 → 全员 ready 后开打。战斗用 `createBattle(..., hostOwner=队长userId)`，每回合服务器 `beginRound` / `runRound`，客户端只下自己单位的指令（`partyCommand`）；需要答题的指令由服务器对**该队员存档**跑与 `learn.answer` 相同的检查。超时 / 掉线自动防御（掉线超过 `partyDropSec` 才算掉线，刷新页面不算）；战斗中离开只拿 `afterBattle` 不拿奖励；全员掉线超过 `partyDropSec` 才作废，所以两人同时刷新不会让战斗作废。结算每人各自写档、`rev+1`，推 `end`（`mine` 为自己的结果），然后回 lobby。`storyBattleWon` 只在这场确实是他主线下一场时推进。组队战斗期间客户端不上传存档、不发其他动作。
 
-**客户端**：村子顶栏「👥 伙伴」→ `Social` 场景（好友 / 排行榜 / 组队，长列表 `scrollList`）；邀请弹框在 `OnlineOverlay`；组队战斗复用 `Battle` + 推送驱动：开打的 `round` 推送由 `OnlineOverlay` 接，队员在任何画面（村子、结算页……）都会被带进战斗；上一回合动画还没放完时到的 `round` / `end` 等动画放完再处理；刷新页面后 `Boot` 用 `GET /api/party/current` 直接回到战斗。战斗背景用队长那场战斗所在区域的图。`VITE_API=mock` 时好友/排行榜为空，组队接口返回 `ActionError('offline')`，`openEvents` 只发 `hello`。
+**组队挑战地宫（2026-11-25，`design/party-dungeon-spec.md`）**：在组队页最上面可建「🏰 组队挑战地宫」队伍（`POST /api/party { kind:'dungeon' }` / `createDungeonParty`）。每人须 `dungeonUnlocked`；层数 = 队伍里最低的 `topFloor`（有人进出就重算）。每层**连打三场**（第 1、2 场普通怪，第 3 场 Boss），三场都赢才 `cleared` 到这层；第 1、2 场赢了立刻结算打怪奖励、推 `end`（带 `next`），队伍不回大厅，等 `dungeon.party.nextSec`（8）秒后服务器用每人新存档开下一场并推 `round`。怪物数量 = `min(enemiesMax, 掷出 × max(mulMin, 人数))`，最多 10；Boss 用 `partyBoss(floor)`。每个人拿全部击杀经验（不平分）；第一次过这层的人再拿 `claimFloorReward`；不推进主线、不占单人 `online.run`。输了或离开：这场只 `afterBattle`，整层结束回大厅（已拿的场次奖励不收回）；离开的人不参加后面的场次。
 
-**调参**（`common.xlsx › config`，`tools/content/patch-social-config.mjs`）：`friendMax` 50、`friendReqPerDay` 20、`friendPendingMax` 20、`rankTop` 50、`partyMax` 3、`partyRoundSec` 60、`partyDropSec` 30、`partyInviteMin` 5、`partyIdleMin` 10。
+| 项 | 值 |
+|---|---|
+| `partyMax` | 5（`patch-social-config.mjs`） |
+| `dungeon.party` | `{ mulMin:2, enemiesMax:10, fights:3, nextSec:8 }`（`patch-party-dungeon.mjs`） |
+| 站位 | 5 排勇者+宠物；敌方最多两列×5（§5.1） |
+| 代码 | `partyDungeonBattle` / `partyBoss`（`dungeon.ts`）、`server/party.ts`、`Social` / `Battle` / `BattleEnd` / `formation.ts` |
+| 测试 | `tests/unit/party-dungeon-battle.test.ts`、`server-party-dungeon.test.ts`、`battle-formation.test.ts` |
 
-实现：`server/hub.ts`、`server/party.ts`、`server/social/*`、`server/routes/{friends,rank,events,party}.ts`、`src/core/api/{api,http,mock}.ts`、`src/core/progress/online.ts`、`src/scenes/Social.ts`、`src/ui/online.ts`；测试 `tests/unit/server-social*.test.ts`、`server-rank*.test.ts`、`server-party*.test.ts`、`online-social*.test.ts`。
+**客户端**：村子顶栏「👥 伙伴」→ `Social` 场景（好友 / 排行榜 / 组队，长列表 `scrollList`）；邀请弹框在 `OnlineOverlay`；组队战斗复用 `Battle` + 推送驱动：开打的 `round` 推送由 `OnlineOverlay` 接，队员在任何画面（村子、结算页……）都会被带进战斗；上一回合动画还没放完时到的 `round` / `end` 等动画放完再处理；刷新页面后 `Boot` 用 `GET /api/party/current` 直接回到战斗。区域组队背景用队长那场战斗所在区域的图；组队地宫用 `dungeonBackground`。`VITE_API=mock` 时好友/排行榜为空，组队接口返回 `ActionError('offline')`，`openEvents` 只发 `hello`。
+
+**调参**（`common.xlsx › config`，`tools/content/patch-social-config.mjs`）：`friendMax` 50、`friendReqPerDay` 20、`friendPendingMax` 20、`rankTop` 50、`partyMax` 5、`partyRoundSec` 60、`partyDropSec` 30、`partyInviteMin` 5、`partyIdleMin` 10；地宫组队见上表 `dungeon.party`。
+
+实现：`server/hub.ts`、`server/party.ts`、`server/social/*`、`server/routes/{friends,rank,events,party}.ts`、`src/core/api/{api,http,mock}.ts`、`src/core/progress/{online,dungeon}.ts`、`src/scenes/Social.ts`、`src/ui/{online,formation}.ts`；测试 `tests/unit/server-social*.test.ts`、`server-rank*.test.ts`、`server-party*.test.ts`、`server-party-dungeon.test.ts`、`party-dungeon-battle.test.ts`、`online-social*.test.ts`。
 
 ### 12.4 内容数据格式（构建后 JSON）
 
