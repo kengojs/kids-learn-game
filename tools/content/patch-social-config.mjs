@@ -20,7 +20,7 @@ setKey('friendMax', 50, '服务器：好友上限');
 setKey('friendReqPerDay', 20, '服务器：每天最多发出的好友申请');
 setKey('friendPendingMax', 20, '服务器：待处理的申请最多几条（超出的旧申请自动过期）');
 setKey('rankTop', 50, '服务器：排行榜显示前几名');
-setKey('partyMax', 3, '服务器：一队最多几人（含队长）');
+setKey('partyMax', 5, '服务器：一队最多几人（含队长）');
 setKey('partyRoundSec', 60, '服务器：每回合等队员下指令的最长秒数，超时按防御');
 setKey('partyDropSec', 30, '服务器：推送断开多久算掉线');
 setKey('partyInviteMin', 5, '服务器：组队邀请几分钟后失效');

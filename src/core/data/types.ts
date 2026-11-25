@@ -287,6 +287,8 @@ export interface DungeonConfig {
   bossEvery: number;
   /** 无尽 gets harder: +levelStep monster levels per levelEvery wins, +1 monster per moreEvery wins (at most enemiesMax) */
   endless?: { levelEvery: number; levelStep: number; moreEvery: number; enemiesMax: number };
+  /** 组队地宫: monster count = roll(enemiesMin..enemiesMax) × max(mulMin, partySize), capped at enemiesMax */
+  party?: { mulMin: number; enemiesMax: number };
 }
 export interface BattleDef { id: string; name: string; waves: string[][]; recLevel: number; recRank: string; tutorial: string; firstReward: Reward; reward: Reward; repeatable: boolean; field: boolean;
   /** a field battle: the chapter whose battle (or reading) opens it; empty = the first chapter at or above its level */

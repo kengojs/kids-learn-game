@@ -100,6 +100,34 @@ export function scaleMonster(m: MonsterDef, level: number): MonsterDef {
   return { ...m, level, stats, exp: Math.max(1, Math.round(m.exp * ratio * ratio)), gold: Math.max(1, Math.round(m.gold * ratio)) };
 }
 
+/** 组队地宫 one fight on `floor` for `size` players (party-dungeon-spec §1):
+    count = min(party.enemiesMax, roll(enemiesMin..enemiesMax) × max(mulMin, size));
+    monsters cycle the floor's 3 kinds (repeats ok); on a boss floor the first slot is the boss.
+    One win clears the floor — not the solo 3-in-a-row climb. */
+export function partyDungeonBattle(floor: number, size: number, rng: Rng): BattleDef {
+  const party = D().party ?? { mulMin: 2, enemiesMax: 10 };
+  const [lo, hi] = enemiesRange();
+  const mul = Math.max(party.mulMin, Math.max(1, size));
+  const n = Math.min(party.enemiesMax, rng.int(lo, hi) * mul);
+  const roster = floorRoster(floor);
+  const mates = roster.monsters.length ? roster.monsters : [];
+  const wave = Array.from({ length: Math.max(1, n) }, (_, i) => mates[i % mates.length] ?? mates[0]);
+  if (roster.boss && wave.length) wave[0] = roster.boss;
+  const level = floorLevel(floor);
+  return {
+    id: `dungeon:${floor}`,
+    name: `🏰 组队地宫 第 ${floor} 层`,
+    waves: [wave],
+    recLevel: level,
+    recRank: '',
+    tutorial: '',
+    firstReward: {},
+    reward: {},
+    repeatable: true,
+    field: false,
+  };
+}
+
 /** the n-th fight (1-based) of a run on this floor: 2–3 of the floor's monsters together (no kind twice); on a boss
     floor every winsPerFloor-th fight is the boss with the rest of that number. In 无尽 the monsters' level
     (recLevel) and count grow with the streak (endlessBoost) */
