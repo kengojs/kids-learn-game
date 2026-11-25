@@ -32,6 +32,32 @@ export class SmsError extends Error {
   constructor(public code: 'bad_phone' | 'rate_limited' | 'bad_code' | 'expired_code' | 'too_many_attempts', public retryAfterMs?: number) { super(code); }
 }
 
+/** online social: a player's public card (no phone / secrets) */
+export interface PlayerCard { playerId: string; name: string; avatar: string; level: number; online: boolean }
+export interface FriendList { friends: PlayerCard[]; incoming: PlayerCard[]; outgoing: PlayerCard[] }
+export type RankBoard = 'dungeon' | 'endless';
+export type RankPeriod = 'day' | 'all';
+export type RankScope = 'all' | 'friends';
+export interface RankRow { rank: number; value: number; player: PlayerCard }
+export interface RankPage { board: RankBoard; period: RankPeriod; scope: RankScope; rows: RankRow[]; me: RankRow | null }
+export interface PartyMember { player: PlayerCard; ready: boolean; connected: boolean }
+export interface PartyView {
+  id: string; hostId: string; battle: { kind: 'region'; regionId: string; battleId: string; name: string; recLevel: number };
+  members: PartyMember[]; state: 'lobby' | 'fighting' | 'over';
+}
+/** one server push (SSE `event:` name = type); online-server-spec §3.1 */
+export type ServerEvent =
+  | { type: 'hello'; serverTime: number }
+  | { type: 'friends'; list: FriendList }
+  | { type: 'invite'; inviteId: string; from: PlayerCard; party: PartyView; expiresAt: number }
+  | { type: 'party'; party: PartyView | null }
+  | { type: 'round'; partyId: string; round: number; battle: unknown; deadline: number; waiting: string[] }
+  | { type: 'submitted'; partyId: string; waiting: string[] }
+  | { type: 'events'; partyId: string; events: unknown[]; battle: unknown }
+  | { type: 'end'; partyId: string; result: 'win' | 'lose'; mine: ActResult }
+  | { type: 'save'; rev: number; updatedAt: number; save: unknown }
+  | { type: 'kicked' };
+
 export interface Api {
   /** send a login code by SMS; devCode only from the development SMS sender */
   sendCode(phone: string): Promise<{ retryAfterMs: number; devCode?: string }>;
@@ -60,4 +86,23 @@ export interface Api {
   /** take `name` for `playerId`, letting go of the player's old name; throws NameTakenError when another player has it.
      Claiming the name the player already has is fine. */
   claimName(playerId: string, name: string): Promise<{ ok: true }>;
+
+  /* ---- online social (online-server-spec §3) ---- */
+  getFriends(): Promise<FriendList>;
+  /** look up by hero name; throws ActionError with codes from §3.2 */
+  requestFriend(name: string): Promise<{ ok: true }>;
+  respondFriend(playerId: string, accept: boolean): Promise<{ ok: true }>;
+  removeFriend(playerId: string): Promise<{ ok: true }>;
+  getRank(board: RankBoard, period: RankPeriod, scope: RankScope): Promise<RankPage>;
+  createParty(regionId: string, battleId: string): Promise<PartyView>;
+  inviteToParty(partyId: string, playerId: string): Promise<{ ok: true }>;
+  answerInvite(inviteId: string, accept: boolean): Promise<PartyView | null>;
+  leaveParty(partyId: string): Promise<{ ok: true }>;
+  /** host only; everyone must be ready */
+  startParty(partyId: string): Promise<{ ok: true }>;
+  setReady(partyId: string, ready: boolean): Promise<{ ok: true }>;
+  /** submit this round's commands for my units; optional answer when a command needs a question */
+  partyCommand(partyId: string, round: number, cmds: Record<string, unknown>, answer?: { itemId: string; source: string; questionType: string; correct: boolean; ms: number }): Promise<{ ok: true }>;
+  /** open the push stream; calls onEvent for each event until close() or the server ends it */
+  openEvents(onEvent: (e: ServerEvent) => void, onClose: (why: 'closed' | 'kicked' | 'error') => void): { close(): void };
 }

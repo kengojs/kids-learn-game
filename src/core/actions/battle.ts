@@ -25,7 +25,7 @@ export interface BattleFinishResult {
 
 /** may this region battle be fought now: the current chapter's battle, a field the story has opened, the boss rematch,
     or any battle won before */
-function battleAllowed(regionId: string, battleId: string) {
+export function battleAllowed(regionId: string, battleId: string) {
   const r = region(regionId), b = r.battles[battleId], rs = regionState(regionId);
   if (!b) return false;
   if ((rs.wins[battleId] ?? 0) > 0) return true;

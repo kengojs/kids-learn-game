@@ -136,11 +136,12 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
   return { party, hero, pet: first };
 }
 
-/** `friends` are extra parties (co-op later); the battle itself does not care how many there are */
-export function createBattle(save: SaveData, battleId: string, rng: Rng, friends: { save: SaveData; owner: string }[] = [], dungeon?: { def: BattleDef; floor: number }): Battle {
+/** `friends` are extra parties (co-op); the battle itself does not care how many there are.
+ *  `hostOwner` defaults to ME (solo); party battles pass the host's playerId so every party is keyed by playerId. */
+export function createBattle(save: SaveData, battleId: string, rng: Rng, friends: { save: SaveData; owner: string }[] = [], dungeon?: { def: BattleDef; floor: number }, hostOwner = ME): Battle {
   const { battle, region } = dungeon ? { battle: dungeon.def, region: { id: save.currentRegion } } : findBattle(battleId);
   const b: Battle = { def: battle, regionId: region.id, dungeon: dungeon ? { floor: dungeon.floor, level: battle.recLevel } : undefined, round: 0, wave: 0, allies: [], enemies: [], parties: [], order: [], result: null, kills: {}, seq: 1, answered: 0, correct: 0 };
-  for (const p of [{ save, owner: ME }, ...friends]) {
+  for (const p of [{ save, owner: hostOwner }, ...friends]) {
     const { party, hero, pet } = makeParty(p.save, p.owner);
     b.parties.push(party); b.allies.push(hero);
     if (pet) b.allies.push(pet);
