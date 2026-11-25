@@ -260,8 +260,9 @@ export class SocialScene extends Phaser.Scene {
         onClick: async () => {
           try {
             const fl = await api.getFriends();
-            const online = fl.friends.filter(f => f.online);
-            if (!online.length) { toast(this, '没有在线的好友', 'info'); return; }
+            // friends already in this team are not offered again
+            const online = fl.friends.filter(f => f.online && !p.members.some(m => m.player.playerId === f.playerId));
+            if (!online.length) { toast(this, '没有可以邀请的在线好友', 'info'); return; }
             const picked = await pickOnlineFriend(this, online);
             if (!picked) return;
             await api.inviteToParty(p.id, picked.playerId);

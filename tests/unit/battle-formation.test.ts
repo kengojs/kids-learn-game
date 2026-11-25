@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { allySlots, enemySlots, rows, FORMATION, isCompact, columnSpacing } from '../../src/ui/formation';
+import { allySlots, enemySlots, enemyLayout, tightBoxes, rows, FORMATION, isCompact, columnSpacing } from '../../src/ui/formation';
 
 /** centres stay between the turn strip (~116) and the command panel (522) */
 const FIELD = { left: 40, right: 1240, top: 150, bottom: 500 };
@@ -80,6 +80,32 @@ describe('battle formation', () => {
     const ys = rows(5).map(r => sp.rowY + r * sp.stepY);
     expect(Math.min(...ys)).toBeGreaterThanOrEqual(FORMATION.rowYMin - 1);
     expect(Math.max(...ys)).toBeLessThanOrEqual(FORMATION.rowYMax + 1);
+  });
+
+  it('4–10 monsters (tight): no body, bar, bubble or name touches another monster\'s, and all stay below the turn strip, above the panel and on screen', () => {
+    const overlap = (a: { x0: number; x1: number; y0: number; y1: number }, b: typeof a) =>
+      a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+    for (let n = 4; n <= 10; n++) for (const boss of [-1, 0, n - 1]) {
+      const spots = enemyLayout(n, n > FORMATION.oneColumnMax ? boss : -1);
+      expect(spots).toHaveLength(n);
+      const boxes = spots.map(tightBoxes);
+      for (const bs of boxes) for (const r of bs) {
+        expect(r.y0).toBeGreaterThanOrEqual(FORMATION.stripBottom);
+        expect(r.y1).toBeLessThanOrEqual(522);
+        expect(r.x1).toBeLessThanOrEqual(1280);
+      }
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++)
+        for (const a of boxes[i]) for (const b of boxes[j]) expect(overlap(a, b), `n=${n} boss=${boss} ${i}/${j}`).toBe(false);
+    }
+  });
+
+  it('a boss among 6–10 monsters stands in the middle of the front column and is drawn bigger', () => {
+    const plain = enemyLayout(9), withBoss = enemyLayout(9, 0);
+    expect(withBoss[0].x).toBe(plain[2].x);
+    expect(withBoss[0].y).toBe(plain[2].y);
+    expect(withBoss[0].size).toBe(FORMATION.tight.boss);
+    expect(withBoss[2]).toEqual(plain[0]);
+    expect(enemyLayout(3).every(s => s.size === 0)).toBe(true); // ≤3 keeps the roomy layout
   });
 
   it('every ally spot fits on the field for 1–3 (legacy non-compact)', () => {

@@ -37,7 +37,7 @@ import { tileFieldTexture, battleKind, TILE_K } from '../ui/tilemap';
 import { hdBg, bgScale } from '../ui/hdart';
 import { dungeonBackground, dungeonArtReady } from '../ui/dungeonbg';
 import { getLiveSession } from './Boot';
-import { allySlots, enemySlots, FORMATION, isCompact } from '../ui/formation';
+import { allySlots, enemyLayout, FORMATION, isCompact, isTight } from '../ui/formation';
 import { ActionError, type ServerEvent } from '../core/api/api';
 
 const TUTORIAL: Record<string, string> = {
@@ -99,6 +99,8 @@ export class BattleScene extends Phaser.Scene {
     this.partyMode = !!d.party;
     this.partyDeferred = [];
     this.partyBgDone = false;
+    // the scene object is reused: HP left over from the last fight (same unit keys, e.g. the next party-dungeon fight) must go
+    this.shown = {};
     // Phaser calls no shutdown() method by itself: hook the scene's shutdown event (drops the push listener and timers)
     this.events.once('shutdown', () => this.shutdown());
     this.partyId = d.partyId ?? '';
@@ -430,25 +432,36 @@ export class BattleScene extends Phaser.Scene {
     const list = living(this.b);
     if (!list.find(e => e.key === this.target)) this.target = [...list].sort((a, b) => b.maxHp - a.maxHp)[0]?.key ?? '';
     const col = Math.min(list.length, FORMATION.oneColumnMax);
-    const slots = enemySlots(list.length), crowd = list.length > FORMATION.oneColumnMax, compact = isCompact(col) || isCompact(this.b.parties.length);
-    const barW = compact ? FORMATION.compactBarW : 130;
+    // more than 3 monsters (endless, party dungeon): the tight layout — name under the feet, bar on the head, one-line bubble
+    const tight = isTight(list.length), TT = FORMATION.tight;
+    const spots = enemyLayout(list.length, tight && list.length > FORMATION.oneColumnMax ? list.findIndex(e => e.monster?.boss) : -1);
+    const crowd = list.length > FORMATION.oneColumnMax, compact = isCompact(col) || isCompact(this.b.parties.length);
+    const barW = tight ? TT.barW : compact ? FORMATION.compactBarW : 130;
     list.forEach((e, i) => {
-      const { x, y } = slots[i];
+      const { x, y } = spots[i];
       const c = this.add.container(x, y);
       const ring = this.add.graphics();
-      const size = e.monster?.boss
-        ? (compact ? FORMATION.compactBoss : crowd ? 130 : 150)
-        : (compact ? FORMATION.compactEnemy : crowd ? 88 : 104);
+      const size = tight ? (e.monster?.boss ? Math.max(spots[i].size, TT.boss) : spots[i].size)
+        : e.monster?.boss
+          ? (compact ? FORMATION.compactBoss : crowd ? 130 : 150)
+          : (compact ? FORMATION.compactEnemy : crowd ? 88 : 104);
       const top = -size / 2;
       const body = actorBody(this, e.id, e.emoji, size, { flip: true });
       if (e.monster?.tint !== undefined) tintBody(body, e.monster.tint); // a 地宫 monster in a later round (floor 101+) changes colour
       const bob = this.add.container(0, 0, [body]);
       const el = EL(e.element);
-      // above: (the intent bubble, drawn in refresh) name, HP; under the feet: element and what it fears
-      c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, bob,
-        text(this, 0, top - (compact ? 32 : 40), `${e.name}  Lv ${e.level}`, compact ? FORMATION.compactNameSize : 15, { weight: 800 }).setStroke('#ffffff', 5),
-        text(this, 0, size * 0.5 + (compact ? 14 : 18), `${el?.emoji ?? ''}${el?.name ?? ''} · 怕 ${weakTo(e.element).map(w => EL(w)?.emoji).join('')}`, compact ? 11 : 13, { weight: 800, color: C.muted }).setStroke('#ffffff', 4)]);
-      const { hp, hpText } = this.bar(c, top - (compact ? 16 : 20), barW);
+      if (tight) {
+        // name, level and element in one short line under the feet, shrunk to its width budget
+        const name = text(this, 0, size * 0.5 + TT.nameDy, `${el?.emoji ?? ''}${e.name} Lv${e.level}`, TT.nameSize, { weight: 800 }).setStroke('#ffffff', 4);
+        if (name.width > TT.nameW) name.setScale(TT.nameW / name.width);
+        c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, bob, name]);
+      } else {
+        // above: (the intent bubble, drawn in refresh) name, HP; under the feet: element and what it fears
+        c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, bob,
+          text(this, 0, top - (compact ? 32 : 40), `${e.name}  Lv ${e.level}`, compact ? FORMATION.compactNameSize : 15, { weight: 800 }).setStroke('#ffffff', 5),
+          text(this, 0, size * 0.5 + (compact ? 14 : 18), `${el?.emoji ?? ''}${el?.name ?? ''} · 怕 ${weakTo(e.element).map(w => EL(w)?.emoji).join('')}`, compact ? 11 : 13, { weight: 800, color: C.muted }).setStroke('#ffffff', 4)]);
+      }
+      const { hp, hpText } = this.bar(c, top + (tight ? TT.barDy : compact ? -16 : -20), barW);
       c.setSize(size + 50, size + 110).setInteractive({ useHandCursor: true }).on('pointerup', () => {
         if (!e.alive) return;
         this.target = e.key; sfx.tap(); this.refresh();
@@ -500,8 +513,8 @@ export class BattleScene extends Phaser.Scene {
         v.c.list.filter(o => o.name === 'intent').forEach(o => o.destroy());
         if (u.alive) {
           const aim = intentAims(u.intent) ? unit(b, u.aim) : undefined;
-          const enemyN = living(b).length;
-          const compact = isCompact(Math.min(enemyN, FORMATION.oneColumnMax)) || isCompact(b.parties.length);
+          const enemyN = living(b).length, tight = isTight(enemyN), TT = FORMATION.tight;
+          const compact = tight || isCompact(Math.min(enemyN, FORMATION.oneColumnMax)) || isCompact(b.parties.length);
           // a skill attack: its name and target on top, what it does in small letters under (so 2–3 bubbles fit side by side)
           // compact (party dungeon): one short line only — icon + target, no skillWords subtitle
           const sk = u.stun > 0 || compact ? null : u.intent?.kind === 'skill' ? u.intent : null;
@@ -510,12 +523,16 @@ export class BattleScene extends Phaser.Scene {
             : `${intentEmoji(u.intent)} ${u.intent?.kind === 'skill' ? (u.intent.name ?? '技能') : intentText(u.intent)}${aim?.alive ? ` → ${aim.emoji}` : ''}`;
           const extra = u.defUp && !compact ? '  🛡️防御中' : '';
           const danger = u.intent?.skill === 'heavy' || ['skill', 'charge', 'howl', 'sweep', 'drain'].includes(u.intent?.kind ?? ''); // big hits and boss moves show in red
-          const T = v.top ?? -52, y0 = sk ? T - 86 : T - (compact ? 56 : 70);
+          const T = v.top ?? -52, by = tight ? T + TT.bubbleDy : sk ? T - 78 : T - (compact ? 56 : 70);
+          const y0 = sk ? T - 86 : by;
           const t = text(this, 0, y0, it + extra, compact ? 13 : 15, { weight: 800, color: danger ? C.coral : C.ink });
+          // tight: the bubble keeps to its width budget so it never reaches the neighbour
+          if (tight && t.width + 20 > TT.bubbleW) t.setScale((TT.bubbleW - 20) / t.width);
           const sub = sk ? text(this, 0, T - 66, skillWords(sk), 12, { weight: 800, color: C.muted }) : null;
-          const w = Math.max(t.width, sub?.width ?? 0) + 26, h = sk ? 52 : (compact ? 32 : 38);
+          const w = tight ? Math.min(TT.bubbleW, t.displayWidth + 20) : Math.max(t.width, sub?.width ?? 0) + 26;
+          const h = tight ? TT.bubbleH : sk ? 52 : (compact ? 32 : 38);
           const dx = Math.min(0, W - 8 - (v.c.x + w / 2)); // the rightmost monster's bubble stays on the screen
-          const bub = this.add.container(dx, 0, [roundRect(this, w, h, 19, C.surface, danger ? C.coral : C.line, 2).setPosition(0, sk ? T - 78 : T - (compact ? 56 : 70)), t, ...(sub ? [sub] : [])]);
+          const bub = this.add.container(dx, 0, [roundRect(this, w, h, tight ? 13 : 19, C.surface, danger ? C.coral : C.line, 2).setPosition(0, by), t, ...(sub ? [sub] : [])]);
           v.c.add(bub.setName('intent'));
         }
       }
