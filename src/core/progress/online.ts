@@ -65,10 +65,11 @@ export class OnlineSession {
     this.opts = opts;
     this.api = opts.api;
     this.baseRev = opts.baseRev;
-    this.setIntervalFn = opts.setInterval ?? setInterval;
-    this.clearIntervalFn = opts.clearInterval ?? clearInterval;
-    this.setTimeoutFn = opts.setTimeout ?? setTimeout;
-    this.clearTimeoutFn = opts.clearTimeout ?? clearTimeout;
+    // browsers throw "Illegal invocation" when the timer functions are called as methods of another object: bind them
+    this.setIntervalFn = opts.setInterval ?? setInterval.bind(globalThis);
+    this.clearIntervalFn = opts.clearInterval ?? clearInterval.bind(globalThis);
+    this.setTimeoutFn = opts.setTimeout ?? setTimeout.bind(globalThis);
+    this.clearTimeoutFn = opts.clearTimeout ?? clearTimeout.bind(globalThis);
   }
 
   getState(): OnlineState { return this.state; }

@@ -16,7 +16,7 @@ export interface HttpApiOptions {
 type ErrBody = { error?: string; message?: string; retryAfterMs?: number; minVersion?: number; minClientVersion?: number; server?: SaveEnvelope; taken?: string };
 
 export function createHttpApi(o: HttpApiOptions): Api {
-  const fetchFn = o.fetchImpl ?? fetch;
+  const fetchFn = o.fetchImpl ?? fetch.bind(globalThis);
   const timeout = o.timeoutMs ?? 12000;
   const root = o.baseUrl.replace(/\/$/, '');
 

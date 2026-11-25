@@ -21,10 +21,13 @@ export class LoginScene extends Phaser.Scene {
   private sendBtn!: Button;
   private coolLabel!: Phaser.GameObjects.Text;
   private hint!: Phaser.GameObjects.Text;
+  /** the HTML inputs sit above the canvas, so they are hidden once the game takes over (dialogs, loading) */
+  private inputs: HTMLInputElement[] = [];
 
   constructor() { super('Login'); }
 
   create() {
+    this.inputs = []; // the scene object is reused after a logout
     enter(this, { region: false });
     text(this, W / 2, 120, '语灵勇者', 52, { display: true });
     text(this, W / 2, 180, '用手机号登录后才能开始冒险', 22, { color: C.muted });
@@ -66,6 +69,7 @@ export class LoginScene extends Phaser.Scene {
       border: 'none', outline: 'none', textAlign: 'center', background: 'transparent', color: '#17323a',
     });
     this.add.dom(x + ((RES - 1) * 190) / RES, y + ((RES - 1) * 24) / RES, input);
+    this.inputs.push(input);
     return input;
   }
 
@@ -102,6 +106,7 @@ export class LoginScene extends Phaser.Scene {
     try {
       const s = await api.login(phone.trim(), code.trim());
       setToken(s.token);
+      for (const i of this.inputs) i.style.visibility = 'hidden';
       toast(this, `欢迎，${s.phone}`, 'ok');
       await continueAfterLogin(this);
     } catch (e) {

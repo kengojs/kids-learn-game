@@ -41,14 +41,6 @@ export class HeroScene extends Phaser.Scene {
   create() {
     enter(this);
     topBar(this, { label: '← 村子', to: 'Hub' });
-    new Button(this, W - 120, 40, {
-      label: '退出登录', kind: 'ghost', w: 140, h: 40, size: 16,
-      onClick: async () => {
-        if ((await dialog(this, '退出后需要重新用手机号登录才能继续玩。', ['退出登录', '再想想'], { title: '退出登录' })) !== 0) return;
-        try { await api.logout(); } catch { /* already invalid */ }
-        logoutToLogin(this.game);
-      },
-    });
     const s = S(), a = s.adventure, st = heroStats(s);
     const av = G().common.avatars.find(x => x.id === heroAvatar(s));
     const L = this.add.container(250, 420);
@@ -59,6 +51,15 @@ export class HeroScene extends Phaser.Scene {
       text(this, 0, -160, s.profile?.heroName ?? '', 30, { display: true }),
       // change the name / look for gold (GDD §5.0): the creation screen in edit mode
       new Button(this, 172, -160, { label: '✏️ 修改', kind: 'ghost', w: 96, h: 40, size: 15, onClick: () => go(this, 'CreateHero', { edit: true }) }),
+      // log out (online-server-spec §1.2), opposite the rename button so the top bar's gold stays visible
+      new Button(this, -172, -160, {
+        label: '退出', kind: 'ghost', w: 96, h: 40, size: 15,
+        onClick: async () => {
+          if ((await dialog(this, '退出后需要重新用手机号登录才能继续玩。', ['退出登录', '再想想'], { title: '退出登录' })) !== 0) return;
+          try { await api.logout(); } catch { /* already invalid */ }
+          logoutToLogin(this.game);
+        },
+      }),
       text(this, 0, -122, `冒险等级 ${a.level} / ${levelCap(a)}${a.rebirth ? `　${a.rebirth} 转` : ''}${a.awakened ? '　已觉醒' : ''}`, 18, { weight: 800 }),
       new Bar(this, 0, -94, 320, 16, C.exp).set(a.exp / expNeed(a.level, a.rebirth), false),
       text(this, 0, -70, `经验 ${a.exp} / ${expNeed(a.level, a.rebirth)}　·　魔法阶位 ${rankName(s.rank)}`, 15, { color: C.muted })]);
