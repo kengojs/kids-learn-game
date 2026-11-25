@@ -12,11 +12,13 @@
    Skills have no cooldowns: hero skills cost the hero's MP, pet skills the pet's own MP (both regain mpRegen a round).
    HP and MP come in from the save and go back to it afterwards (progress/vitals.ts).
    Enemies show their next intent and whom they aim at, so the child can answer it.
-   Passives from stats: combo (连击), counter (反击, single-target hits only), lifesteal (吸血), splash (溅射: a single-target hit
-   may also hurt the target's side for splashMul of the damage), streak (答对连击: the hero hits harder for each right answer in a
+   Physical and spell (GDD §5.3): the plain attack, counters and weapon skills use the physical crit / combo / pierce (破防:
+   ignore part of the defence) / splash (溅射: a single-target hit may also hurt the target's side for 溅射伤害 of the damage);
+   element skills use the spell crit / combo and their element's 穿透 (ignore part of that resistance), never pierce or splash.
+   Passives from stats: counter (反击, single-target hits only), lifesteal (吸血), streak (答对连击: the hero hits harder for each right answer in a
    row, up to streakMax), turn shield (每回合护盾: a small shield at every round start), all-resist (全抗性: added to every element).
    A weapon's spread (dmg_spread) widens the ±5% wobble into its damage range.
-   Damage: power × atk × atk / (atk + def × (1 − pierce)) × counter × (1 + dmg_el) × (1 − res_el) × crit × 0.95–1.05.
+   Damage: power × atk × atk / (atk + def × (1 − pierce)) × counter × (1 + dmg_el) × (1 − res_el × (1 − pen_el)) × crit × 0.95–1.05.
    Parties are keyed by owner, so friends can join later as extra parties without changing the rules. */
 import { cfg, G, findBattle, findMonster } from '../data/content';
 import type { BattleDef, Element, Intent, MonsterDef, SkillDef, Stats, WeaponType } from '../data/types';
@@ -225,23 +227,35 @@ function aimOf(b: Battle, e: Unit, rng: Rng) {
 /* ---- damage ---- */
 /** anything that can hit or be hit: a battle unit, or plain stats for the menus' estimates */
 export interface Combatant { stats: Stats; element: Element; atkDown?: number; defUp?: number }
-/** damage before crit, combo and the ±5% wobble. `depth` = how much defence is ignored (0 = no pierce) */
-function damageCore(from: Combatant, to: Combatant, power: number, element: Element, depth: number) {
+/** damage before crit, combo and the ±5% wobble. `depth` = how much defence is ignored (0 = no pierce);
+ *  `pen` = how much of the target's resistance to this element is ignored (a spell's 穿透; resistance below 0 is kept) */
+function damageCore(from: Combatant, to: Combatant, power: number, element: Element, depth: number, pen = 0) {
   const s = from.stats, d = to.stats;
   const atk = s.atk * (1 - (from.atkDown ?? 0));
   const def = (d.def ?? 0) * (1 + (to.defUp ?? 0));
   const base = power * atk * atk / (atk + def * (1 - depth));
   const ctr = counter(element, to.element);
-  const elem = ctr * (1 + (s['dmg_' + element] ?? 0)) * (1 - Math.min(cfg().resCap, (d['res_' + element] ?? 0) + (element === 'none' ? 0 : d.res_all ?? 0)));
+  const res = Math.min(cfg().resCap, (d['res_' + element] ?? 0) + (element === 'none' ? 0 : d.res_all ?? 0));
+  const elem = ctr * (1 + (s['dmg_' + element] ?? 0)) * (1 - (res > 0 ? res * (1 - Math.min(C().pierceCap, pen)) : res));
   return { base, ctr, elem };
 }
 /** how far one hit swings either way: ±cfg.spreadMin (5%), or the weapon's wider damage range */
 export const spreadOf = (s: Stats) => Math.max(C().spreadMin, s.dmg_spread ?? 0);
 /** what one hit will usually do (no crit, no combo): the range of the wobble, and the crit value */
-export function expectedDamage(from: Combatant, to: Combatant, power: number, element: Element, pierce = 0) {
-  const { base, ctr, elem } = damageCore(from, to, power, element, Math.min(C().pierceCap, pierce));
+export function expectedDamage(from: Combatant, to: Combatant, power: number, element: Element, pierce = 0, spell = false) {
+  const hs = hitStats(from.stats, spell, element);
+  const { base, ctr, elem } = damageCore(from, to, power, element, Math.min(C().pierceCap, pierce), hs.pen);
   const v = base * elem, w = spreadOf(from.stats);
-  return { lo: Math.max(1, Math.round(v * (1 - w))), hi: Math.max(1, Math.round(v * (1 + w))), crit: Math.max(1, Math.round(v * (from.stats.crit_dmg ?? 1.5))), ctr };
+  return { lo: Math.max(1, Math.round(v * (1 - w))), hi: Math.max(1, Math.round(v * (1 + w))), crit: Math.max(1, Math.round(v * hs.critDmg)), ctr };
+}
+/** physical or spell (GDD §5.3): a skill with an element is a spell; the plain attack, counters and weapon skills are physical */
+export const isSpell = (skill: { element: Element } | undefined) => !!skill && skill.element !== 'none';
+/** the crit, combo and pierce numbers a hit uses: the physical set, or the spell set (spells pierce resistance with
+ *  their element's 穿透, never defence, and never splash) */
+export function hitStats(s: Stats, spell: boolean, element: Element) {
+  return spell
+    ? { critRate: s.spell_crit_rate ?? 0, critDmg: s.spell_crit_dmg ?? 1.5, comboRate: s.spell_combo_rate ?? 0, comboCount: s.spell_combo_count ?? 1, pierceRate: 0, pierceDepth: 0, pen: s['pen_' + element] ?? 0, splash: 0 }
+    : { critRate: s.crit_rate ?? 0, critDmg: s.crit_dmg ?? 1.5, comboRate: s.combo_rate ?? 0, comboCount: s.combo_count ?? 1, pierceRate: s.pierce_rate ?? 0, pierceDepth: s.pierce_depth ?? 0, pen: 0, splash: s.splash_rate ?? 0 };
 }
 /** the hero's 答对连击 bonus right now */
 export function streakMul(b: Battle, u: Unit) {
@@ -249,21 +263,22 @@ export function streakMul(b: Battle, u: Unit) {
   const p = b.parties.find(x => x.owner === u.owner);
   return 1 + (u.stats.streak_dmg ?? 0) * Math.min(p?.streak ?? 0, cfg().streakMax ?? 5);
 }
-/** opt: pierce = forced defence ignore; crit / combo = extra chance for this hit; multi = split into that many hits */
-function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, skill: string, rng: Rng, opt: { pierce?: number; canCounter?: boolean; crit?: number; combo?: number; multi?: number } = {}): BEvent[] {
-  const s = from.stats, forcePierce = opt.pierce ?? 0, w = spreadOf(s), sm = streakMul(b, from);
-  const pierce = forcePierce > 0 || rng.chance(s.pierce_rate ?? 0);
-  const depth = Math.min(C().pierceCap, Math.max(forcePierce, s.pierce_depth ?? 0));
-  const { base, ctr, elem } = damageCore(from, to, power, element, pierce ? depth : 0);
+/** opt: pierce = forced defence ignore; crit / combo = extra chance for this hit; multi = split into that many hits;
+ *  spell = an element skill: it uses the spell crit / combo and its element's 穿透, never physical pierce or splash */
+function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, skill: string, rng: Rng, opt: { pierce?: number; canCounter?: boolean; crit?: number; combo?: number; multi?: number; spell?: boolean } = {}): BEvent[] {
+  const s = from.stats, forcePierce = opt.pierce ?? 0, w = spreadOf(s), sm = streakMul(b, from), hs = hitStats(s, !!opt.spell, element);
+  const pierce = forcePierce > 0 || rng.chance(hs.pierceRate);
+  const depth = Math.min(C().pierceCap, Math.max(forcePierce, hs.pierceDepth));
+  const { base, ctr, elem } = damageCore(from, to, power, element, pierce ? depth : 0, hs.pen);
   const out: BEvent[] = [];
   // 多段 skills split the damage into equal hits; otherwise a combo may add hits (weaker each)
   const multi = Math.max(1, Math.round(opt.multi ?? 1));
-  const hits = multi > 1 ? multi : 1 + (rng.chance(Math.min(1, (s.combo_rate ?? 0) + (opt.combo ?? 0))) ? Math.max(1, Math.round(s.combo_count ?? 1)) : 0);
+  const hits = multi > 1 ? multi : 1 + (rng.chance(Math.min(1, hs.comboRate + (opt.combo ?? 0))) ? Math.max(1, Math.round(hs.comboCount)) : 0);
   let dealt = 0;
   for (let h = 0; h < hits && to.alive; h++) {
-    const crit = rng.chance(Math.min(1, (s.crit_rate ?? 0) + (opt.crit ?? 0)));
+    const crit = rng.chance(Math.min(1, hs.critRate + (opt.crit ?? 0)));
     const part = multi > 1 ? 1 / multi : h ? cfg().comboHitMul : 1;
-    let amount = Math.max(1, Math.round(base * elem * (crit ? s.crit_dmg ?? 1.5 : 1) * (1 - w + rng() * 2 * w) * sm * part));
+    let amount = Math.max(1, Math.round(base * elem * (crit ? hs.critDmg : 1) * (1 - w + rng() * 2 * w) * sm * part));
     let absorbed = 0;
     if (to.shield > 0) { absorbed = Math.min(to.shield, amount); to.shield -= absorbed; amount -= absorbed; }
     to.hp = Math.max(0, to.hp - amount); dealt += amount;
@@ -281,11 +296,12 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
     const amt = Math.min(from.maxHp - from.hp, Math.max(1, Math.round(dealt * ls)));
     from.hp += amt; out.push({ k: 'heal', to: from.key, amount: amt, why: 'lifesteal' });
   }
-  // 溅射: a single-target hit may splash onto the target's other living side-mates (no crit, no splash of the splash)
-  if (opt.canCounter && dealt > 0 && rng.chance(s.splash_rate ?? 0)) {
+  // 溅射: a single-target physical hit may splash onto the target's other living side-mates for 溅射伤害 of the damage
+  // (no crit, no splash of the splash; spells never splash: hitStats gives them 0)
+  if (opt.canCounter && dealt > 0 && rng.chance(hs.splash)) {
     const others = (to.side === 'enemy' ? living(b) : livingAllies(b)).filter(x => x.key !== to.key);
     for (const o of others) {
-      let amount = Math.max(1, Math.round(dealt * (cfg().splashMul ?? 0.5))), absorbed = 0;
+      let amount = Math.max(1, Math.round(dealt * (s.splash_dmg ?? cfg().splashMul ?? 0.5))), absorbed = 0;
       if (o.shield > 0) { absorbed = Math.min(o.shield, amount); o.shield -= absorbed; amount -= absorbed; }
       o.hp = Math.max(0, o.hp - amount);
       out.push({ k: 'hit', from: from.key, to: o.key, amount, crit: false, combo: 0, counter: 1, pierce: false, absorbed, element, skill: 'splash_hit' });
@@ -493,12 +509,12 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
       const schoolSet = party?.setEffects[s.school], star = party ? legend(party, 'star_echo') : undefined;
       const echoed = (!!schoolSet && schoolSet.special === 'echo' && rng.chance(schoolSet.chance))
         || (!!star && party!.streak >= Number(star.params.streak ?? 4) && rng.chance(Number(star.params.chance ?? 0.3)));
-      ev.push(...hit(b, from, t, s.power, s.element, s.id, rng, { pierce, canCounter: s.target === 'single', crit: eff('crit'), combo: eff('combo'), multi: echoed ? Math.max(2, eff('multi')) : eff('multi') }));
+      ev.push(...hit(b, from, t, s.power, s.element, s.id, rng, { pierce, canCounter: s.target === 'single', crit: eff('crit'), combo: eff('combo'), multi: echoed ? Math.max(2, eff('multi')) : eff('multi'), spell: isSpell(s) }));
       // 晨风分光弓 (sun_split): bow-school skills; 灯火寻路帽 (fire_burst): fire skills — a part of the hit jumps to another enemy
       const split = party ? (s.school === 'bow' ? legend(party, 'sun_split') : s.element === 'fire' ? legend(party, 'fire_burst') : undefined) : undefined;
       if (split) {
         const extra = living(b).find(x => x.key !== t.key);
-        if (extra) ev.push(...hit(b, from, extra, s.power * Number(split.params.ratio ?? 0.4), s.element, 'legendary_split', rng));
+        if (extra) ev.push(...hit(b, from, extra, s.power * Number(split.params.ratio ?? 0.4), s.element, 'legendary_split', rng, { spell: isSpell(s) }));
       }
       if (!t.alive) continue;
       for (const fx of s.effects) {

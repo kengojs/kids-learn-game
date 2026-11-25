@@ -12,7 +12,9 @@ export type WeaponType = 'staff' | 'sword' | 'blade' | 'hammer' | 'bow';
 export const WEAPON_TYPES: WeaponType[] = ['staff', 'sword', 'blade', 'hammer', 'bow'];
 
 /** score = what one unit is worth in the equipment rating (威力); card = its section on the equipment card ('main' | 'bonus' | 'skill', '' = hidden) */
-export interface AttributeDef { id: string; name: string; kind: 'flat' | 'percent'; min: number; max: number; cap: number; group: string; score: number; card: string }
+export interface AttributeDef { id: string; name: string; kind: 'flat' | 'percent'; min: number; max: number; cap: number; group: string; score: number; card: string;
+  /** 'phys': only the plain attack, counters and weapon skills use it; 'spell': only element skills; '' both (GDD §5.3) */
+  use?: 'phys' | 'spell' | '' }
 export interface ElementDef { id: Element; name: string; emoji: string; beats: Element[] }
 export interface RankDef { id: string; name: string; words: number; sentences: number; grammar: number; reward: string }
 /** what a skill does besides its damage. combo: extra chance of a second hit; multi: the damage split into `value`

@@ -5,7 +5,7 @@ import type { DungeonSave } from './dungeon';
 import { cfg, G } from '../data/content';
 import { newPlayerId } from './names';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 /** 迷雾森林 (misty_forest) was retired in save version 3; its gear moved to three_pigs, so owned pieces stay valid */
 const RETIRED_REGION = 'misty_forest', RETIRED_COMMISSIONS = ['c_shroom', 'c_bat', 'c_turtle'];
@@ -135,20 +135,35 @@ const migrations: Record<number, (d: Record<string, unknown>) => void> = {
     const p = d.profile as { playerId?: string } | null | undefined;
     if (p && !p.playerId) p.playerId = newPlayerId();
   },
+  // 5 → 6 was the equipment 2.0 fresh start (below). 6 → 7, the 2026-11-25 physical / spell split (GDD §5.3): the crit
+  // and combo affixes on a staff become the spell versions (the old stats are physical now, and a staff casts spells)
+  6: d => {
+    const inv = d.inventory as { equipment?: { base: string; affixes?: { attr: string }[] }[] } | undefined;
+    let isStaff = (_base: string) => false;
+    try { G(); isStaff = base => { const e = G().common.equipment[base]; return !!e && e.slot === 'weapon' && (e.wtype || 'staff') === 'staff'; }; } catch { /* no content loaded */ }
+    for (const e of inv?.equipment ?? []) if (isStaff(e.base)) for (const a of e.affixes ?? []) if (a.attr in SPELL_MAP) a.attr = SPELL_MAP[a.attr];
+  },
 };
+/** a staff's physical affix → its spell version (save migration 6) */
+export const SPELL_MAP: Record<string, string> = { crit_rate: 'spell_crit_rate', crit_dmg: 'spell_crit_dmg', combo_rate: 'spell_combo_rate', combo_count: 'spell_combo_count' };
 /** old hero skill → the class skill that replaced it ('' = gone from the hero) */
 export const SKILL_MAP: Record<string, string> = {
   sword_slash: 'w_sword1', blade_flurry: 'w_blade1', hammer_quake: 'w_hammer2', arrow_rain: 'w_bow2',
   spark: 'm_thunder1', splash: 'm_water2', wind_gust: 'm_wind2', leaf_blade: 'm_wind1', break_spell: '', vine_bind: '',
 };
 
+/** a save written by a newer build of the game: this build must not read it, and must never write over it */
+export class SaveTooNewError extends Error {
+  constructor(public version: number) { super(`save version ${version} is newer than this build (${SAVE_VERSION})`); this.name = 'SaveTooNewError'; }
+}
+
 export function migrate(raw: unknown): SaveData {
   if (!raw || typeof raw !== 'object') return newSave();
   const d = raw as Record<string, unknown>;
   let v = typeof d.version === 'number' ? d.version : 0;
-  if (v > SAVE_VERSION) throw new Error(`save version ${v} is newer than this build (${SAVE_VERSION})`);
+  if (v > SAVE_VERSION) throw new SaveTooNewError(v);
   // Equipment v2 intentionally starts fresh during development; no old inventory or progress is migrated.
-  if (v < SAVE_VERSION) return newSave();
+  if (v < 6) return newSave();
   while (v < SAVE_VERSION) {
     const m = migrations[v];
     if (!m) throw new Error('no migration from save version ' + v);

@@ -14,7 +14,7 @@ import { playFx } from '../ui/skillfx';
 import { askQuestion } from '../ui/question';
 import { enter, go, toast, dialog, WEAPON_ZH } from './common';
 import {
-  createBattle, expectedDamage, streakMul, beginRound, runRound, canUse, weaponOk, petSkillReady, intentText, intentEmoji, intentAims, skillWords, unit, heroOf, petOf, partyOf, bench,
+  createBattle, expectedDamage, isSpell, streakMul, beginRound, runRound, canUse, weaponOk, petSkillReady, intentText, intentEmoji, intentAims, skillWords, unit, heroOf, petOf, partyOf, bench,
   canSummon, summonsLeft, faintedPets, roundAsks, potionsLeft, living, livingAllies, type Battle, type BEvent, type Unit, type Command, type Commands,
 } from '../core/battle/battle';
 import { nextQuestion } from '../core/learn/engine';
@@ -270,7 +270,7 @@ export class BattleScene extends Phaser.Scene {
   /** " · 约 30–33" for a hit on the chosen enemy, " · 护盾 80" / " · 回血 120" for support skills */
   private numbers(from: Unit, s: SkillDef, tgt?: Unit) {
     if (s.power > 0 && (s.target === 'single' || s.target === 'all') && tgt && tgt.side === 'enemy') {
-      const d = expectedDamage(from, tgt, s.power, s.element, s.effects.find(f => f.kind === 'pierce')?.value ?? 0);
+      const d = expectedDamage(from, tgt, s.power, s.element, s.effects.find(f => f.kind === 'pierce')?.value ?? 0, isSpell(s));
       return ` · 约 ${d.lo}–${d.hi}`;
     }
     const sh = s.effects.find(f => f.kind === 'shield'), he = s.effects.find(f => f.kind === 'heal');

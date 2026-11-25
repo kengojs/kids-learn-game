@@ -37,10 +37,15 @@ export class Boot extends Phaser.Scene {
     borrowArt(Object.fromEntries(Object.values(G().common.pets).filter(p => p.art).map(p => [p.id, p.art!])));
     if (PIXEL) { await loadPackArt(this); await loadCharArt(this); await loadHdArt(this); }
     await initFsrs();
-    let device = kv.getItem('yuling:device');
-    if (!device) { device = Math.random().toString(36).slice(2) + Date.now().toString(36); kv.setItem('yuling:device', device); }
-    await api.authDevice(device);
-    await startSave(api, kv);
+    // until the login page lands (online-server-spec §1.4): log the mock account in with a fixed development number
+    try { await api.resume(); } catch { const DEV_PHONE = '13800000000'; await api.login(DEV_PHONE, (await api.sendCode(DEV_PHONE)).devCode ?? ''); }
+    if ((await startSave(api, kv)).blocked) { // a save from a newer version of the game: never play on (or over) it
+      document.getElementById('boot')?.remove();
+      this.add.rectangle(W / 2, H / 2, W, H, C.bg);
+      text(this, W / 2, H / 2 - 30, '这个存档来自更新版本的游戏', 34, { display: true });
+      text(this, W / 2, H / 2 + 30, '请先把游戏更新到最新版本再玩，你的进度都还在。', 22, { color: C.muted });
+      return;
+    }
     const s = S();
     usePixelEmoji(this);
     if (!G().regions.some(r => r.id === s.currentRegion)) s.currentRegion = G().regions[0].id;

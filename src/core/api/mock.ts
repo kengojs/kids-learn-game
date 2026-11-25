@@ -1,6 +1,6 @@
 /* Mock backend over a key-value store (localStorage in the browser, a Map in tests), with 100–300 ms
    latency, a real 409 on stale save writes, and a trial clock that expires. */
-import { ConflictError, NameTakenError, type Api, type LearnEvent, type SaveEnvelope, type SubscriptionInfo } from './api';
+import { AuthError, ConflictError, NameTakenError, SmsError, type Api, type LearnEvent, type SaveEnvelope, type Session, type SubscriptionInfo } from './api';
 import { SAVE_VERSION } from '../progress/save';
 import type { Manifest } from '../data/types';
 import { nameKey } from '../progress/names';
@@ -48,11 +48,23 @@ export function createMockApi(o: MockOptions): Api {
       write('names', own);
       return { ok: true as const };
     }),
-    authDevice: deviceId => wait(() => {
-      let u = read<{ userId: string; token: string }>('auth');
-      if (!u) { u = { userId: 'u_' + deviceId.slice(0, 8), token: 'mock-' + Math.random().toString(36).slice(2) }; write('auth', u); }
-      return u;
+    // login: any 11-digit mainland number; the code is always given back as devCode (no SMS); one session per store
+    sendCode: phone => wait(() => {
+      if (!/^1[3-9]\d{9}$/.test(phone)) throw new SmsError('bad_phone');
+      const code = String(100000 + Math.floor(Math.random() * 900000));
+      write('code', { phone, code });
+      return { retryAfterMs: 60000, devCode: code };
     }),
+    login: (phone, code) => wait(() => {
+      const c = read<{ phone: string; code: string }>('code');
+      if (!c || c.phone !== phone || c.code !== code) throw new SmsError('bad_code');
+      const s: Session = { userId: 'u_' + phone.slice(-8), token: 'mock-' + Math.random().toString(36).slice(2), phone: phone.slice(0, 3) + '****' + phone.slice(-4) };
+      write('auth', s);
+      return s;
+    }),
+    resume: () => wait(() => { const s = read<Session>('auth'); if (!s) throw new AuthError('invalid'); return s; }),
+    logout: () => wait(() => { o.kv.setItem('api:auth', ''); return { ok: true as const }; }),
+    ping: () => wait(() => { if (!read<Session>('auth')) throw new AuthError('invalid'); return { serverTime: o.now() }; }),
     getSubscription: () => wait(sub),
     purchase: (plan, days) => wait(() => {
       const s = sub(), from = Math.max(o.now(), s.expiresAt ?? 0);
@@ -61,12 +73,12 @@ export function createMockApi(o: MockOptions): Api {
       return next;
     }),
     getSave: () => wait(() => read<SaveEnvelope>('save')),
-    putSave: (base, data) => wait(() => {
+    putSave: (baseRev, data) => wait(() => {
       const cur = read<SaveEnvelope>('save');
-      if (cur && cur.updatedAt !== base) throw new ConflictError(cur);
-      const updatedAt = Math.max(o.now(), (cur?.updatedAt ?? 0) + 1);
-      write('save', { version: SAVE_VERSION, updatedAt, data });
-      return { updatedAt };
+      if ((cur?.rev ?? 0) !== baseRev) throw new ConflictError(cur!);
+      const rev = baseRev + 1, updatedAt = Math.max(o.now(), (cur?.updatedAt ?? 0) + 1);
+      write('save', { version: SAVE_VERSION, rev, updatedAt, data });
+      return { rev, updatedAt };
     }),
     getManifest: () => wait(() => ({ version: 'local', regions: [], knowledgeVersion: 'local' } as Manifest)),
     postLearnEvents: (events: LearnEvent[]) => wait(() => {

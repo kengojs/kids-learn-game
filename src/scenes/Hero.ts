@@ -52,13 +52,15 @@ export class HeroScene extends Phaser.Scene {
       text(this, 0, -122, `冒险等级 ${a.level} / ${levelCap(a)}${a.rebirth ? `　${a.rebirth} 转` : ''}${a.awakened ? '　已觉醒' : ''}`, 18, { weight: 800 }),
       new Bar(this, 0, -94, 320, 16, C.exp).set(a.exp / expNeed(a.level, a.rebirth), false),
       text(this, 0, -70, `经验 ${a.exp} / ${expNeed(a.level, a.rebirth)}　·　魔法阶位 ${rankName(s.rank)}`, 15, { color: C.muted })]);
-    const rows = ['hp', 'mp', 'atk', 'def', 'spd', 'crit_rate', 'crit_dmg', 'combo_rate', 'combo_count', 'pierce_rate', 'pierce_depth'];
-    rows.forEach((id, i) => {
+    // base stats, then the physical set, then the spell set (GDD §5.3); more rows than fit, so they scroll in a fixed area
+    const rows = ['hp', 'mp', 'atk', 'def', 'spd', 'crit_rate', 'crit_dmg', 'combo_rate', 'combo_count', 'pierce_rate', 'pierce_depth',
+      'splash_rate', 'splash_dmg', 'spell_crit_rate', 'spell_crit_dmg', 'spell_combo_rate', 'spell_combo_count'];
+    scrollList(this, rows, { x: 250 - 205, y: 420 - 48, w: 410, h: 196 }, (id, i, layer) => {
       const at = G().common.attributes.find(x => x.id === id)!;
-      L.add(text(this, -190 + (i % 2) * 200, -30 + Math.floor(i / 2) * 32, `${at.name}  ${fmt(id, st[id])}`, 17, { align: 'left' }).setOrigin(0, 0.5));
-    });
+      layer.add(text(this, 250 - 190 + (i % 2) * 200, 420 - 30 + Math.floor(i / 2) * 32, `${at.name}  ${fmt(id, st[id])}`, 17, { align: 'left' }).setOrigin(0, 0.5));
+    }, { key: 'hero-stats' });
     L.add(text(this, 0, 205, vitLine(s), 15, { weight: 800, color: blessed(s) ? C.leaf : C.ink, wrap: 410 }));
-    const elems = ELEMENTS.flatMap(e => [['dmg_' + e, st['dmg_' + e]], ['res_' + e, st['res_' + e]]]).filter(([, v]) => (v as number) > 0);
+    const elems = ELEMENTS.flatMap(e => [['dmg_' + e, st['dmg_' + e]], ['pen_' + e, st['pen_' + e]], ['res_' + e, st['res_' + e]]]).filter(([, v]) => (v as number) > 0);
     L.add(text(this, 0, 172, elems.length ? elems.map(([k, v]) => `${G().common.attributes.find(x => x.id === k)!.name} ${fmt(k as string, v as number)}`).join('  ') : '元素加成：无', 14, { color: C.dust, wrap: 400 }));
     const chk = rebirthCheck(s);
     // 加点 shows only while there are free points (GDD §6.1); the rebirth button then sits alone in the middle

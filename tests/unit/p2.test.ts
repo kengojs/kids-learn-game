@@ -127,7 +127,7 @@ describe('team battle rules', () => {
       const b = createBattle(s, 'f_hill', rng);
       beginRound(b, rng);
       const h = heroOf(b), t = living(b)[0];
-      Object.assign(h.stats, { crit_rate: 0, combo_rate: 0, pierce_rate: 0, lifesteal: 0 });
+      Object.assign(h.stats, { crit_rate: 0, combo_rate: 0, pierce_rate: 0, lifesteal: 0, spell_crit_rate: 0, spell_combo_rate: 0 });
       for (const e of living(b)) e.stats.counter_rate = 0;
       const fb = partyOf(b).skills.find(k => k.id === 'fireball')!;
       const want = expectedDamage(h, t, fb.power, fb.element);

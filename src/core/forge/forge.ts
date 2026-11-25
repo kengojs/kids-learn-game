@@ -44,7 +44,7 @@ export function dropEquip(save: SaveData, base: string, quality: Quality, rng: R
   e.enhance = Number(rng.weighted(Object.entries(c.dropEnhance).map(([lv, weight]) => ({ lv, weight }))).lv);
   const slot = G().common.equipment[base].slot;
   for (let i = 0; !G().common.equipment[base].effectId && i < dropAffixCap(quality) && rng.chance(c.dropAffixChance); i++) {
-    const a = rollAffix(slot, quality, rng, e.affixes.map(x => x.attr), G().common.equipment[base].level);
+    const a = rollAffix(slot, quality, rng, e.affixes.map(x => x.attr), G().common.equipment[base].level, base);
     if (!a) break;
     e.affixes.push(a);
   }
@@ -52,7 +52,16 @@ export function dropEquip(save: SaveData, base: string, quality: Quality, rng: R
 }
 
 /* ---- affixes ---- */
-export function rollAffix(slot: Slot, quality: Quality, rng: Rng, exclude: string[] = [], level = 1) {
+/** the attributes a base never rolls as affixes (GDD §5.3): a staff skips the physical-only ones (物理暴击 …), every other
+ *  weapon the spell-only ones (法术暴击, 穿透 …); armour and accessories roll both. Read from the attributes table's `use`. */
+export function offUseAttrs(base?: string): string[] {
+  const d = base ? G().common.equipment[base] : undefined;
+  if (!d || d.slot !== 'weapon') return [];
+  const skip = (d.wtype || 'staff') === 'staff' ? 'phys' : 'spell';
+  return G().common.attributes.filter(a => a.use === skip).map(a => a.id);
+}
+export function rollAffix(slot: Slot, quality: Quality, rng: Rng, exclude: string[] = [], level = 1, base?: string) {
+  exclude = [...exclude, ...offUseAttrs(base)];
   // only the top cfg.affixTierWindow tiers this level reaches: a Lv50 piece rolls T5–T6, never the Lv1 T1 numbers
   const reached = cfg().affixTierLevels.filter(L => L <= level).length || 1, low = reached - (cfg().affixTierWindow ?? 2) + 1;
   const pool = G().common.affixes.filter(a => (a.slots.includes('*') || a.slots.includes(slot)) && !exclude.includes(a.attr)
@@ -66,7 +75,7 @@ export function rollAffix(slot: Slot, quality: Quality, rng: Rng, exclude: strin
 }
 export function rollAffixes(e: EquipInstance, rng: Rng) {
   const slot = G().common.equipment[e.base].slot, out: EquipInstance['affixes'] = [];
-  for (let i = 0; i < qDef(e.quality).affixes; i++) { const a = rollAffix(slot, e.quality, rng, out.map(x => x.attr), G().common.equipment[e.base].level); if (a) out.push(a); }
+  for (let i = 0; i < qDef(e.quality).affixes; i++) { const a = rollAffix(slot, e.quality, rng, out.map(x => x.attr), G().common.equipment[e.base].level, e.base); if (a) out.push(a); }
   return out;
 }
 /** a piece's shown name (GDD §7): set pieces and legendaries keep their own; other pieces are 前缀 + base + ·后缀, from
@@ -184,7 +193,7 @@ export function reroll(save: SaveData, uid: string, rng: Rng) {
   const taken = e.affixes.filter(x => x.locked).map(x => x.attr);
   e.affixes = e.affixes.map(a => {
     if (a.locked) return a;
-    const n = rollAffix(slot, e.quality, rng, taken, G().common.equipment[e.base].level) ?? a;
+    const n = rollAffix(slot, e.quality, rng, taken, G().common.equipment[e.base].level, e.base) ?? a;
     taken.push(n.attr);
     return n;
   });

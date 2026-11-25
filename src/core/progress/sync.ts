@@ -1,26 +1,43 @@
 /* Keeps the save in localStorage at once and pushes it to the API a little later. On a 409 the newer
-   copy wins (by savedAt); a lost race just retries against the server's timestamp. */
+   copy wins (by savedAt); a lost race just retries against the server's timestamp.
+   A save is never lost to a save this build cannot read (GDD §12.2 存档安全, 2026-11-25):
+   - written by a NEWER build (its version is above SAVE_VERSION, e.g. an old app on a second device, or an older
+     build hot-reloaded in development): the game is `blocked` and writes nothing, locally or to the server, until it
+     is updated;
+   - unreadable for any other reason (broken JSON): the raw text is first copied to `yuling:save:broken`. */
 import { ConflictError, type Api } from '../api/api';
-import { migrate, newSave, onCommit, setSave, type SaveData } from './save';
+import { migrate, newSave, onCommit, setSave, SaveTooNewError, type SaveData } from './save';
 import type { KV } from '../api/mock';
 
 const LOCAL = 'yuling:save';
+/** where an unreadable local save is kept before anything can write over it */
+export const BROKEN = 'yuling:save:broken';
 
-export async function startSave(api: Api, kv: KV, opts: { debounceMs?: number } = {}): Promise<SaveData> {
-  let local: SaveData | null = null;
-  try { const s = kv.getItem(LOCAL); if (s) local = migrate(JSON.parse(s)); } catch (e) { console.warn('local save unreadable', e); }
+/** load the save (local and server, the newer wins) and wire every commit to localStorage and the API.
+ *  blocked: a save from a newer build was found; the game must not run on it (nothing is ever written) */
+export async function startSave(api: Api, kv: KV, opts: { debounceMs?: number } = {}): Promise<{ data: SaveData; blocked: boolean }> {
+  let local: SaveData | null = null, blocked = false;
+  const raw = kv.getItem(LOCAL);
+  try { if (raw) local = migrate(JSON.parse(raw)); } catch (e) {
+    if (e instanceof SaveTooNewError) blocked = true;
+    else { console.warn('local save unreadable, kept in ' + BROKEN, e); try { kv.setItem(BROKEN, raw!); } catch { /* storage full */ } }
+  }
   let base = 0;
   let chosen = local;
   try {
     const remote = await api.getSave();
     if (remote) {
-      base = remote.updatedAt;
-      const r = migrate(remote.data);
+      const r = migrate(remote.data); // first: the server's revision is taken only for a save this build can read
+      base = remote.rev;
       if (!chosen || r.savedAt > chosen.savedAt) chosen = r;
     }
-  } catch (e) { console.warn('save server unreachable, playing offline', e); }
+  } catch (e) {
+    if (e instanceof SaveTooNewError) blocked = true;
+    else console.warn('save server unreachable, playing offline', e);
+  }
   const data = chosen ?? newSave();
   setSave(data);
+  if (blocked) { onCommit(() => {}); return { data, blocked }; }
 
   let timer: ReturnType<typeof setTimeout> | null = null, pushing = false, again = false;
   const push = async () => {
@@ -28,12 +45,12 @@ export async function startSave(api: Api, kv: KV, opts: { debounceMs?: number } 
     pushing = true;
     try {
       const snap = JSON.parse(JSON.stringify(data));
-      try { base = (await api.putSave(base, snap)).updatedAt; }
+      try { base = (await api.putSave(base, snap)).rev; }
       catch (e) {
         if (!(e instanceof ConflictError)) throw e;
         const server = migrate(e.server.data);
-        base = e.server.updatedAt;
-        if (server.savedAt <= data.savedAt) base = (await api.putSave(base, snap)).updatedAt;
+        base = e.server.rev;
+        if (server.savedAt <= data.savedAt) base = (await api.putSave(base, snap)).rev;
         // else: another device wrote newer progress; it loads next launch (we keep playing on ours locally)
       }
     } catch (e) { console.warn('save push failed', e); }
@@ -45,5 +62,5 @@ export async function startSave(api: Api, kv: KV, opts: { debounceMs?: number } 
     if (timer) clearTimeout(timer);
     timer = setTimeout(push, opts.debounceMs ?? 1500);
   });
-  return data;
+  return { data, blocked };
 }

@@ -39,8 +39,8 @@ describe('mock api', () => {
   it('returns 409 when the base timestamp is stale', async () => {
     const api = mk();
     const a = await api.putSave(0, newSave());
-    await api.putSave(a.updatedAt, newSave());
-    await expect(api.putSave(a.updatedAt, newSave())).rejects.toBeInstanceOf(ConflictError);
+    await api.putSave(a.rev, newSave());
+    await expect(api.putSave(a.rev, newSave())).rejects.toBeInstanceOf(ConflictError);
   });
   it('expires the trial after 7 days and a purchase reactivates', async () => {
     let t = 0; const api = mk(() => t);

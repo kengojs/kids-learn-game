@@ -56,6 +56,9 @@ const affixNames = {
   res_fire:['防火的','冰心'], res_water:['防水的','暖阳'], res_thunder:['绝缘的','避雷'], res_wind:['挡风的','磐石'], res_earth:['轻盈的','飞羽'],
   res_light:['遮光的','树荫'], res_dark:['明亮的','灯火'], res_all:['安心的','勇气'], heal_bonus:['温柔的','花露'], mp_regen:['清醒的','泉水'],
   exp_bonus:['好学的','智慧'], gold_bonus:['幸运的','金币'], splash_rate:['飞溅的','浪花'], streak_dmg:['专心的','连对'],
+  // the spell set and 溅射伤害 (patch-spell-stats.mjs writes these rows; listed here so a re-run keeps their names)
+  spell_crit_rate:['灵光的','慧眼'], spell_crit_dmg:['璀璨的','星辉'], spell_combo_rate:['回响的','咏唱'], splash_dmg:['四溅的','涟漪'],
+  pen_fire:['穿火的','火隙'], pen_water:['穿水的','水隙'], pen_thunder:['穿雷的','雷隙'], pen_wind:['穿风的','风隙'], pen_earth:['穿土的','土隙'], pen_light:['穿光的','光隙'], pen_dark:['穿暗的','暗隙'],
 };
 const tierRows = [];
 for (const a of old) for (let t = 0; t < 6; t++) {
