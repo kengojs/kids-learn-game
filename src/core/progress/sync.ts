@@ -19,6 +19,7 @@ export interface StartSaveOpts {
   retryMs?: number[];
   isOnline?: () => boolean;
   onBrowserOnline?: (fn: () => void) => () => void;
+  onBrowserOffline?: (fn: () => void) => () => void;
   onConflict?: (server: SaveData) => void;
   setInterval?: typeof setInterval;
   clearInterval?: typeof clearInterval;
@@ -44,11 +45,12 @@ export async function startSave(api: Api, kv: KV, opts: StartSaveOpts = {}): Pro
 
   // leftover local save from before the online switch (never written again after this)
   let local: SaveData | null = null;
+  let localTooNew = false;
   const raw = kv.getItem(LOCAL);
   if (raw) {
     try { local = migrate(JSON.parse(raw)); }
     catch (e) {
-      if (e instanceof SaveTooNewError) blocked = true;
+      if (e instanceof SaveTooNewError) localTooNew = true;
       else {
         console.warn('local save unreadable, kept in ' + BROKEN, e);
         try { kv.setItem(BROKEN, raw); } catch { /* storage full */ }
@@ -69,6 +71,7 @@ export async function startSave(api: Api, kv: KV, opts: StartSaveOpts = {}): Pro
 
   let data: SaveData;
   let baseRev = 0;
+  if (!remote && localTooNew) blocked = true;
 
   if (blocked || clientTooOld) {
     data = newSave();
@@ -127,6 +130,7 @@ export async function startSave(api: Api, kv: KV, opts: StartSaveOpts = {}): Pro
     retryMs: opts.retryMs,
     isOnline: opts.isOnline,
     onBrowserOnline: opts.onBrowserOnline,
+    onBrowserOffline: opts.onBrowserOffline,
     onConflict: opts.onConflict,
     setInterval: opts.setInterval,
     clearInterval: opts.clearInterval,

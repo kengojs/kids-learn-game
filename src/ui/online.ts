@@ -54,8 +54,9 @@ class OnlineOverlayScene extends Phaser.Scene {
       const shade = this.add.rectangle(W / 2, H / 2, W, H, 0x17323a, 0.72).setInteractive();
       layer.add(shade);
       layer.add(cardShape(this, 760, 280, 28, C.surface, C.line, { shadow: 14, wood: true }).setPosition(W / 2, H / 2));
-      layer.add(text(this, W / 2, H / 2 - 60, '账号已在别处登录', 32, { display: true }));
-      layer.add(text(this, W / 2, H / 2 - 10, '你的账号在另一台设备上登录了', 20, { color: C.muted, wrap: 640 }));
+      const elsewhere = (s.authCode ?? 'kicked') === 'kicked';
+      layer.add(text(this, W / 2, H / 2 - 60, elsewhere ? '账号已在别处登录' : '登录已过期', 32, { display: true }));
+      layer.add(text(this, W / 2, H / 2 - 10, elsewhere ? '你的账号在另一台设备上登录了' : '请重新登录后继续冒险，你的进度都还在。', 20, { color: C.muted, wrap: 640 }));
       layer.add(new Button(this, W / 2, H / 2 + 70, {
         label: '重新登录', kind: 'go', w: 240, h: 60, size: 22,
         onClick: () => this.onRelogin(),

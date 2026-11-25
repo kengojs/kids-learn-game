@@ -66,19 +66,23 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
       return i === 0;
     },
     onConflict: () => {
-      toast(scene, '进度已从服务器同步', 'info');
-      if (scene.scene.isActive() && scene.scene.key !== 'Hub') go(scene, 'Hub');
-      else if (scene.game.scene.getScene('Hub')?.scene.isActive()) { /* already there */ }
-      else {
-        const active = scene.game.scene.getScenes(true)[0];
-        if (active) go(active, 'Hub');
-      }
+      // the boot / login scene is long gone by now: move the screen the player is looking at
+      const active = scene.game.scene.getScenes(true).find(s => s.scene.key !== 'OnlineOverlay');
+      if (!active) return;
+      if (active.scene.key !== 'Hub') go(active, 'Hub');
+      // the overlay scene sits above every screen and outlives the move to the village
+      toast(scene.game.scene.getScene('OnlineOverlay') ?? active, '进度已从服务器同步', 'info');
     },
     isOnline: () => typeof navigator === 'undefined' ? true : navigator.onLine,
     onBrowserOnline: fn => {
       if (typeof window === 'undefined') return () => {};
       window.addEventListener('online', fn);
       return () => window.removeEventListener('online', fn);
+    },
+    onBrowserOffline: fn => {
+      if (typeof window === 'undefined') return () => {};
+      window.addEventListener('offline', fn);
+      return () => window.removeEventListener('offline', fn);
     },
   });
 

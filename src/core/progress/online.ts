@@ -12,6 +12,8 @@ export type OnlineKind = 'ready' | 'offline' | 'kicked' | 'client_too_old' | 'sa
 export interface OnlineState {
   kind: OnlineKind;
   minVersion?: number;
+  /** with kind 'kicked': why the session ended (kicked = logged in elsewhere; expired / invalid = log in again) */
+  authCode?: AuthError['code'];
   /** true while a putSave is in flight */
   uploading: boolean;
 }
@@ -28,6 +30,8 @@ export interface OnlineSessionOpts {
   isOnline?: () => boolean;
   /** subscribe to browser "online" events; return unsubscribe */
   onBrowserOnline?: (fn: () => void) => () => void;
+  /** subscribe to browser "offline" events (shows the overlay at once); return unsubscribe */
+  onBrowserOffline?: (fn: () => void) => () => void;
   /** after a 409: server save was applied; UI should toast and return to the village */
   onConflict?: (server: SaveData) => void;
   /** setInterval / clearInterval so tests can drive time */
@@ -49,6 +53,7 @@ export class OnlineSession {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retryStep = 0;
   private unsubBrowser: (() => void) | null = null;
+  private unsubOffline: (() => void) | null = null;
   private readonly api: Api;
   private readonly opts: OnlineSessionOpts;
   private readonly setIntervalFn: typeof setInterval;
@@ -86,6 +91,7 @@ export class OnlineSession {
     this.unsubBrowser = this.opts.onBrowserOnline?.(() => {
       if (this.state.kind === 'offline') void this.tryReconnect();
     }) ?? null;
+    this.unsubOffline = this.opts.onBrowserOffline?.(() => this.enterOffline()) ?? null;
   }
 
   /** stop ping and uploads (logout / kicked) */
@@ -97,6 +103,8 @@ export class OnlineSession {
     this.retryTimer = null;
     this.unsubBrowser?.();
     this.unsubBrowser = null;
+    this.unsubOffline?.();
+    this.unsubOffline = null;
     onCommit(() => {});
   }
 
@@ -138,13 +146,13 @@ export class OnlineSession {
         this.opts.onConflict?.(server);
       } catch (me) {
         if (me instanceof SaveTooNewError) this.blockSaveTooNew();
-        else this.pending = snap;
+        else this.pending ??= snap;
       }
       return;
     }
-    if (e instanceof AuthError && e.code === 'kicked') {
+    if (e instanceof AuthError) {
       this.pending = null;
-      this.setKind('kicked');
+      this.setKind('kicked', undefined, e.code);
       this.stop();
       return;
     }
@@ -155,12 +163,12 @@ export class OnlineSession {
       return;
     }
     if (e instanceof OfflineError || e instanceof TypeError) {
-      this.pending = snap;
+      this.pending ??= snap;
       this.enterOffline();
       return;
     }
     // unknown: keep the snapshot and retry as offline
-    this.pending = snap;
+    this.pending ??= snap;
     this.enterOffline();
   }
 
@@ -175,7 +183,7 @@ export class OnlineSession {
       if (this.state.kind === 'offline') await this.tryReconnect();
     } catch (e) {
       if (e instanceof AuthError) {
-        this.setKind('kicked');
+        this.setKind('kicked', undefined, e.code);
         this.stop();
       } else if (e instanceof ClientTooOldError) {
         this.setKind('client_too_old', e.minVersion);
@@ -210,8 +218,8 @@ export class OnlineSession {
     try {
       await this.api.ping();
     } catch (e) {
-      if (e instanceof AuthError && e.code === 'kicked') {
-        this.setKind('kicked');
+      if (e instanceof AuthError) {
+        this.setKind('kicked', undefined, e.code);
         this.stop();
         return;
       }
@@ -234,8 +242,8 @@ export class OnlineSession {
     this.stop();
   }
 
-  private setKind(kind: OnlineKind, minVersion?: number): void {
-    this.emit({ kind, minVersion, uploading: this.uploading });
+  private setKind(kind: OnlineKind, minVersion?: number, authCode?: AuthError['code']): void {
+    this.emit({ kind, minVersion, authCode, uploading: this.uploading });
   }
 
   private emit(s: OnlineState): void {

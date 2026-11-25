@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
 import {
-  AuthError, ClientTooOldError, ConflictError,
+  AuthError, ClientTooOldError, ConflictError, OfflineError,
   type Api, type SaveEnvelope, type SubscriptionInfo,
 } from '../../src/core/api/api';
 import { memoryKV } from '../../src/core/api/mock';
@@ -228,5 +228,77 @@ describe('online sync', () => {
     expect(kv.getItem(UPLOADED)).toBeNull();
     expect(api.saves.length).toBe(0);
     r.session!.stop();
+  });
+
+  it('keeps a change made while a failed upload was in flight and uploads it after reconnect', async () => {
+    const api = fakeApi();
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    const realPut = api.putSave;
+    let n = 0;
+    api.putSave = async (baseRev, data) => {
+      n++;
+      if (n === 1) { await gate; throw new OfflineError(); }
+      return realPut(baseRev, data);
+    };
+    const r = await startSave(api, memoryKV(), { ...clock, pingMs: 60_000, retryMs: [10] });
+    S().adventure.level = 3; commit();
+    await tick(5);
+    S().adventure.level = 9; commit();
+    release();
+    await tick(80);
+    const last = api.saves[api.saves.length - 1].data as { adventure: { level: number } };
+    expect(last.adventure.level).toBe(9);
+    expect(r.session!.getState().kind).toBe('ready');
+    r.session!.stop();
+  });
+
+  it('asks to log in again when the token expired during an upload, and stops uploading', async () => {
+    const api = fakeApi();
+    const r = await startSave(api, memoryKV(), { ...clock, pingMs: 60_000, retryMs: [10] });
+    api.failPut = () => new AuthError('expired');
+    S().adventure.level = 2; commit();
+    await tick(40);
+    expect(r.session!.getState()).toMatchObject({ kind: 'kicked', authCode: 'expired' });
+    const puts = api.putCount;
+    S().adventure.level = 6; commit();
+    await tick(40);
+    expect(api.putCount).toBe(puts);
+  });
+
+  it('shows the offline state as soon as the browser goes offline', async () => {
+    const api = fakeApi();
+    let goOffline: (() => void) | undefined;
+    const r = await startSave(api, memoryKV(), {
+      ...clock, pingMs: 60_000, retryMs: [60_000],
+      onBrowserOffline: fn => { goOffline = fn; return () => { goOffline = undefined; }; },
+    });
+    expect(r.session!.getState().kind).toBe('ready');
+    goOffline?.();
+    expect(r.session!.getState().kind).toBe('offline');
+    r.session!.stop();
+    expect(goOffline).toBeUndefined();
+  });
+
+  it('ignores a too-new leftover local save when the account already has a server save', async () => {
+    const kv = memoryKV();
+    const local = freshSave();
+    kv.setItem('yuling:save', JSON.stringify({ ...local, version: SAVE_VERSION + 1 }));
+    const server = freshSave();
+    server.adventure.level = 12;
+    const api = fakeApi({ save: { version: SAVE_VERSION, rev: 3, updatedAt: 1, data: server } });
+    const r = await startSave(api, kv, { ...clock, pingMs: 60_000 });
+    expect(r.blocked).toBe(false);
+    expect(r.data.adventure.level).toBe(12);
+    expect(kv.getItem('yuling:save')).toBeTruthy();
+    r.session!.stop();
+  });
+
+  it('blocks on a too-new leftover local save when there is no server save', async () => {
+    const kv = memoryKV();
+    kv.setItem('yuling:save', JSON.stringify({ ...freshSave(), version: SAVE_VERSION + 1 }));
+    const r = await startSave(fakeApi(), kv, { ...clock, pingMs: 60_000, offerLocal: async () => true });
+    expect(r.blocked).toBe(true);
+    expect(r.session).toBeNull();
   });
 });
