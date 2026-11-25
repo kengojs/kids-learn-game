@@ -5,7 +5,7 @@ import type { Element, Quality, Reward } from '../data/types';
 import { addItem, itemCount, nextUid, regionState, type EquipInstance, type PetInstance, type SaveData } from './save';
 import type { Battle } from '../battle/battle';
 import type { Rng } from '../rng';
-import { newEquip, rollStats, dropEquip } from '../forge/forge';
+import { newEquip, rollStats, dropEquip, dropSetEquip } from '../forge/forge';
 import { hasPetLine } from './evolve';
 import { rollApt } from './pets';
 import { rebirthPoints } from './points';
@@ -207,6 +207,12 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng): Gains {
       }
       const egg = rollEgg(save, m.id, m.boss, rng); // now and then this monster's own egg
       if (egg) { addItem(egg, 1); g.items[egg] = (g.items[egg] ?? 0) + 1; }
+      const setPiece = dropSetEquip(save, m.level, rng.pick(['weapon','head','body','hands','feet']), rng, m.boss);
+      if (setPiece) { save.inventory.equipment.push(setPiece); g.equip.push(setPiece); }
+      if (rng.chance(cfg().gemDropRate ?? 0)) {
+        const gems = Object.keys(G().common.gems), gem = gems.length ? rng.pick(gems) : '';
+        if (gem) { addItem(gem, 1); g.items[gem] = (g.items[gem] ?? 0) + 1; }
+      }
     }
   }
   g.exp = Math.round(g.exp); g.expFull = Math.round(g.expFull ?? g.exp);

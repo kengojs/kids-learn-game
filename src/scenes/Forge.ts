@@ -6,18 +6,18 @@ import Phaser from 'phaser';
 import { equipArt } from '../ui/actor';
 import { C, W, Button, text, cardShape } from '../ui/kit';
 import { flash, confetti } from '../ui/fx';
-import { enter, topBar, toast, dialog, scrollList, qualityColor, qualityName } from './common';
+import { enter, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName } from './common';
 import { showEquipCard } from '../ui/equipcard';
 import { equipName } from './Hero';
 import { statText } from './Npc';
 import { G, cfg } from '../core/data/content';
 import { S, commit, itemCount } from '../core/progress/save';
 import { equipStats } from '../core/stats/stats';
-import { forgeUnlocked, enhance, enhanceRate, enhanceCost, failLevel, reroll, rerollCost, synthCheck, synthesize, synthLost, synthShardsFor, salvage, shardsFor, QUALITIES } from '../core/forge/forge';
+import { forgeUnlocked, enhance, enhanceRate, enhanceCost, failLevel, reroll, rerollCost, synthCheck, synthesize, synthLost, synthShardsFor, salvage, shardsFor, socketGem, removeGem, mergeGems, QUALITIES } from '../core/forge/forge';
 import { rng } from '../app';
 import type { Quality, Slot } from '../core/data/types';
 
-type Tab = 'enhance' | 'reroll' | 'synth' | 'salvage';
+type Tab = 'enhance' | 'reroll' | 'synth' | 'salvage' | 'socket';
 const SLOT_ZH: Record<Slot, string> = { weapon: '武器', head: '头', body: '身体', hands: '手', feet: '脚', acc: '饰品' };
 
 export class ForgeScene extends Phaser.Scene {
@@ -34,7 +34,7 @@ export class ForgeScene extends Phaser.Scene {
       text(this, W / 2, 400, `你现在 ${s.adventure.level} 级。`, 22, { color: C.muted });
       return;
     }
-    (['enhance', 'reroll', 'synth', 'salvage'] as Tab[]).forEach((t, i) => new Button(this, W / 2 + (i - 1.5) * 200, 112, { label: { enhance: '🔨 强化', reroll: '💠 洗练', synth: '⚗️ 合成', salvage: '🧩 分解' }[t], kind: t === tab ? 'go' : 'alt', w: 180, h: 54, onClick: () => this.scene.restart({ tab: t }) }));
+    (['enhance', 'reroll', 'synth', 'salvage', 'socket'] as Tab[]).forEach((t, i) => new Button(this, W / 2 + (i - 2) * 176, 112, { label: { enhance: '🔨 强化', reroll: '💠 洗练', synth: '⚗️ 合成', salvage: '🧩 分解', socket: '💎 镶嵌' }[t], kind: t === tab ? 'go' : 'alt', w: 160, h: 54, onClick: () => this.scene.restart({ tab: t }) }));
     // filters: quality and slot (two rows of chips over the list); '' = all
     const qf = d.qf ?? '', sf = d.sf ?? '';
     const list = s.inventory.equipment.filter(e => (!qf || e.quality === qf) && (!sf || G().common.equipment[e.base].slot === sf));
@@ -105,7 +105,7 @@ export class ForgeScene extends Phaser.Scene {
         const r = synthesize(s, this.picks, rng);
         if (!r.ok) { toast(this, r.why!, 'bad'); return; }
         commit();
-        if (r.success) { confetti(this); await showEquipCard(this, s, r.item!, `⚗️ 合成成功！得到 ${equipName(r.item!)}（${qualityName(r.item!.quality)}色 · ${SLOT_ZH[G().common.equipment[r.item!.base].slot]}）`); }
+        if (r.success) { confetti(this); await showEquipCard(this, s, r.item!, `⚗️ 合成成功！得到 ${equipName(r.item!)}（${qualityLabel(r.item!.quality)} · ${SLOT_ZH[G().common.equipment[r.item!.base].slot]}）`); }
         else toast(this, `合成失败，失去了 ${r.lost} 件`, 'bad');
         restart({ picks: [] });
       } }));
@@ -117,14 +117,46 @@ export class ForgeScene extends Phaser.Scene {
       if (!e) { R.add(text(this, 0, 0, '← 选一件不要的装备', 26, { color: C.muted })); return; }
       const worn = Object.values(s.inventory.equipped).includes(e.uid), n = shardsFor(e);
       R.add([equipArt(this, 0, -170, e.base, 80), text(this, 0, -100, `${equipName(e)}（${qualityName(e.quality)}）`, 28, { display: true, color: qualityColor(e.quality) }),
-        text(this, 0, -40, `分解后得到 ${qualityName(e.quality)}色碎片 ×${n}`, 24, { weight: 800 }),
-        text(this, 0, 0, `${qualityName(e.quality)}色本身 ${G().common.qualities.find(q => q.id === e.quality)?.shards ?? 1} 个，再加等级每 ${cfg().salvageLevelStep} 级多 1 个。合成同色装备时要用。分解后装备就没有了。`, 15, { color: C.muted, wrap: 560 })]);
+        text(this, 0, -40, `分解后得到 ${qualityLabel(e.quality)}碎片 ×${n}`, 24, { weight: 800 }),
+        text(this, 0, 0, `${qualityLabel(e.quality)}本身 ${G().common.qualities.find(q => q.id === e.quality)?.shards ?? 1} 个，再加等级每 ${cfg().salvageLevelStep} 级多 1 个。合成同色装备时要用。分解后装备就没有了。`, 15, { color: C.muted, wrap: 560 })]);
       R.add(new Button(this, 0, 120, { label: worn ? '穿着的不能分解' : '🧩 分解', kind: worn ? 'ghost' : 'go', w: 280, h: 72, onClick: async () => {
         if ((await dialog(this, `把「${equipName(e)}」分解成 ${n} 个碎片吗？`, ['分解', '算了'])) !== 0) return;
         const r = salvage(s, e.uid);
         if (!r.ok) { toast(this, r.why, 'bad'); return; }
-        commit(); toast(this, `得到 ${qualityName(r.quality)}色碎片 ×${r.shards}`, 'ok'); restart({ sel: null });
+        commit(); toast(this, `得到 ${qualityLabel(r.quality)}碎片 ×${r.shards}`, 'ok'); restart({ sel: null });
       } }));
+    }
+
+    if (tab === 'socket') {
+      if (!e) { R.add(text(this, 0, -120, '← 先选一件装备，再镶嵌或拆下宝石', 24, { color: C.muted })); }
+      else {
+        R.add([equipArt(this, 0, -220, e.base, 72), text(this, 0, -158, equipName(e), 25, { display: true, color: qualityColor(e.quality) })]);
+        const slots = e.sockets ?? [];
+        if (!slots.length) R.add(text(this, 0, -80, '这件装备没有宝石孔。', 21, { color: C.muted }));
+        slots.forEach((gemId, i) => {
+          const gem = gemId ? G().common.gems[gemId] : undefined;
+          const y = -100 + i * 78;
+          R.add(text(this, -250, y, `孔 ${i+1}：${gem?.name ?? '空孔'}`, 18, { align: 'left', color: gem ? C.leaf : C.muted }).setOrigin(0, 0.5));
+          if (gemId) R.add(new Button(this, 180, y, { label: '拆下（不损坏）', kind: 'alt', w: 180, h: 48, size: 15, onClick: () => { removeGem(s, e.uid, i); commit(); restart(); } }));
+          else {
+            // the child picks which gem: the best grade of each kind in the bag (at most 4 buttons in the dialog)
+            const owned = Object.values(G().common.gems).filter(g => itemCount(g.id) > 0).sort((a, b) => b.level - a.level);
+            const choices = owned.filter((g, k) => owned.findIndex(x => x.id.replace(/_\d+$/, '') === g.id.replace(/_\d+$/, '')) === k).slice(0, 4);
+            R.add(new Button(this, 180, y, { label: choices.length ? '💎 镶入宝石' : '没有宝石', kind: choices.length ? 'go' : 'ghost', w: 200, h: 48, size: 15, onClick: async () => {
+              if (!choices.length) return;
+              const desc = (id: string) => statText(G().common.gems[id].stats);
+              const pick = await dialog(this, `镶进孔 ${i + 1} 的是哪一颗？\n` + choices.map(g => `${g.name}：${desc(g.id)}`).join('\n'), [...choices.map(g => g.name), '算了']);
+              if (pick < 0 || pick >= choices.length) return;
+              const r = socketGem(s, e.uid, i, choices[pick].id);
+              if (!r.ok) toast(this, r.why, 'bad'); else { commit(); restart(); }
+            } }));
+          }
+        });
+      }
+      const gemIds = Object.keys(G().common.gems).filter(id => itemCount(id) > 0);
+      R.add(text(this, 0, 135, gemIds.length ? `背包宝石：${gemIds.map(id => `${G().common.gems[id].name} ×${itemCount(id)}`).join('　')}` : '背包里还没有宝石', 15, { color: C.muted, wrap: 560 }));
+      const mergeId = gemIds.find(id => itemCount(id) >= cfg().gemUpgradeCount && !!G().common.gems[`${id.replace(/_\d+$/, '')}_${G().common.gems[id].level + 1}`]);
+      R.add(new Button(this, 0, 220, { label: mergeId ? `合成 ${G().common.gems[mergeId].name}（${cfg().gemUpgradeCount} 合 1）` : '集齐 3 颗同级宝石后可合成', kind: mergeId ? 'go' : 'ghost', w: 380, h: 58, size: 16, onClick: () => { if (!mergeId) return; const r = mergeGems(s, mergeId); if (!r.ok) toast(this, r.why, 'bad'); else { commit(); toast(this, `合成了 ${G().common.gems[r.gem].name}`, 'ok'); restart(); } } }));
     }
   }
 }

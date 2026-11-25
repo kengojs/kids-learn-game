@@ -20,7 +20,7 @@ function hero(level: number, skills: string[], opts: { pet?: number; pets?: stri
   skills.forEach(k => { s.skills.owned[k] = 1; });
   s.skills.loadout = skills;
   if (opts.pet) for (const id of opts.pets ?? ['sprout_bunny']) { givePet(s, id); s.pets[s.pets.length - 1].level = opts.pet; }
-  (opts.gear ?? []).forEach(g => { const e = newEquip(s, g, 'white', rng); s.inventory.equipment.push(e); const slot = G().common.equipment[g].slot; s.inventory.equipped[slot === 'acc' ? 'acc1' : slot] = e.uid; });
+  (opts.gear ?? []).forEach(g => { const e = newEquip(s, g, G().common.equipment[g].quality, rng); s.inventory.equipment.push(e); const slot = G().common.equipment[g].slot; s.inventory.equipped[slot === 'acc' ? 'acc1' : slot] = e.uid; });
   if (opts.potions) s.inventory.items.potion_s = opts.potions;
   return s;
 }
@@ -94,7 +94,7 @@ function rate(mk: () => SaveData, id: string, p: Policy, n = 300) {
   return { win: wins / n, rounds: rounds / n, petDown: petDown / n };
 }
 
-const STARTER_GEAR = ['wood_wand', 'straw_hat', 'cloth_robe'];
+const STARTER_GEAR = ['wood_wand', 'straw_hat', 'cloth_robe']; // what the meadow smith sells
 describe('team battle rules', () => {
   it('everyone acts once per round in speed order', () => {
     const s = hero(5, ['strike'], { pet: 5 }), rng = makeRng(1);

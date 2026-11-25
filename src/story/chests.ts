@@ -7,7 +7,7 @@
 import { G, cfg, region } from '../core/data/content';
 import type { ExploreDef, Quality, Slot } from '../core/data/types';
 import { regionState, type SaveData, type EquipInstance } from '../core/progress/save';
-import { newEquip } from '../core/forge/forge';
+import { newEquip, dropSetEquip } from '../core/forge/forge';
 import { weaponType } from '../core/stats/stats';
 import type { Rng } from '../core/rng';
 
@@ -75,10 +75,16 @@ export const chestQuality = (rng: Rng): Quality =>
   rng.weighted(Object.entries(cfg().chestQuality).map(([q, weight]) => ({ q: q as Quality, weight: weight ?? 0 }))).q;
 
 /** open a chest after a right answer: the next slot's piece goes into the bag, the chest is marked open and the
-    count moves on. Already open (or not one of the scene's chests): null, nothing changes. */
-export function openChest(save: SaveData, regionId: string, exploreId: string, i: number, rng: Rng): EquipInstance | null {
+    count moves on. Already open (or not one of the scene's chests): null, nothing changes. A gem that came along
+    (cfg.gemDropRate) is put in the bag too and its id written to `out.gem`, so the scene can show it. */
+export function openChest(save: SaveData, regionId: string, exploreId: string, i: number, rng: Rng, out: { gem?: string } = {}): EquipInstance | null {
   if (i < 0 || i >= chestCount(exploreId) || chestOpened(regionId, exploreId, i)) return null;
-  const e = newEquip(save, chestBase(save, regionId), chestQuality(rng), rng);
+  const L = region(regionId).recLevel[1], slot = nextChestSlot(save);
+  const e = dropSetEquip(save, L, slot, rng) ?? newEquip(save, chestBase(save, regionId, slot), chestQuality(rng), rng);
+  if (rng.chance(cfg().gemDropRate)) {
+    const gems = Object.keys(G().common.gems);
+    if (gems.length) { const id = rng.pick(gems); save.inventory.items[id] = (save.inventory.items[id] ?? 0) + 1; out.gem = id; }
+  }
   save.inventory.equipment.push(e);
   regionState(regionId).flags[chestKey(exploreId, i)] = true;
   save.chests = (save.chests ?? 0) + 1;

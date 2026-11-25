@@ -3,7 +3,7 @@
 
 export type Element = 'fire' | 'water' | 'thunder' | 'wind' | 'earth' | 'light' | 'dark' | 'none';
 export type Kind = 'word' | 'sentence' | 'grammar';
-export type Quality = 'white' | 'green' | 'blue' | 'purple' | 'orange' | 'red';
+export type Quality = 'white' | 'green' | 'blue' | 'purple' | 'orange' | 'red' | 'set';
 export type Slot = 'weapon' | 'head' | 'body' | 'hands' | 'feet' | 'acc';
 export type EquipSlot = 'weapon' | 'head' | 'body' | 'hands' | 'feet' | 'acc1' | 'acc2';
 export type Stats = Record<string, number>;
@@ -48,9 +48,11 @@ export interface EquipDef { id: string; name: string; emoji: string; slot: Slot;
   /** a legendary's own effect: fixed stats (not scaled by quality, roll or enhance) and its story text */
   special: Stats; lore: string;
   /** weapons only: 法杖 / 剑 / 短刀 / 锤 / 弓 ('' for other slots) */
-  wtype: WeaponType | '' }
+  wtype: WeaponType | ''; setId?: string; effectId?: string; effectParams?: Record<string, number> }
 export interface QualityDef { id: Quality; name: string; color: number; affixes: number; statMul: number; rank: string; shards: number }
-export interface AffixDef { id: string; attr: string; slots: (Slot | '*')[]; min: number; max: number; weight: number }
+export interface AffixDef { id: string; attr: string; slots: (Slot | '*')[]; min: number; max: number; weight: number; tier?: number; levelMin?: number; prefix?: string; suffix?: string }
+export interface GemDef { id: string; name: string; level: number; stats: Stats; color: number }
+export interface EquipEffectDef { id: string; kind: string; value: number; params: Record<string, unknown> }
 export interface PetDef {
   id: string; name: string; emoji: string; element: Element; stats: Stats; growth: Stats; passive: Stats;
   /** require: the knowledge an egg needs to hatch (evolution steps are in petEvolutions) */
@@ -60,8 +62,8 @@ export interface PetDef {
 }
 /** one evolution step (GDD §8.1): rows with the same `from` are branches; `line` names the branch */
 export interface PetEvolution { id: string; from: string; to: string; level: number; rebirth: number; items: Record<string, number>; gold: number; points: number; line: string; desc: string }
-/** an equipment set (GDD §7.1): bonus = { pieces worn: stats } */
-export interface SetDef { id: string; name: string; emoji: string; pieces: string[]; bonus: Record<string, Stats>; desc: string }
+/** an equipment set (GDD §7): bonuses are data-driven by school and series. */
+export interface SetDef { id: string; name: string; emoji: string; pieces: string[]; bonus: Record<string, Stats>; desc: string; school?: string; cls?: HeroClass; direction?: string; level?: number; skillDamage?: number; manaReduce?: number; special?: string; specialChance?: number }
 export interface KnowledgeGate { kind?: Kind; tag?: string; mastered: number }
 /** skill and slots: the first life only; items and gold: every time the level is reached (each rebirth too) */
 export interface LevelReward { level: number; skill: string; slots: number; items: Record<string, number>; gold: number }
@@ -159,6 +161,11 @@ export interface Config {
   speakPass: number; speakTries: number;
   /** cutscene dodge: charge time in ms, and where the green window starts (share of the charge) */
   dodgeMs: number; dodgeGreen: number;
+  /** equipment v2 tuning, all authored in common.xlsx */
+  gearTierBonus: number[]; affixTierLevels: number[]; gemSlotsByQuality: Record<string, { min: number; max: number; chance: number }>;
+  gemLevelBonus: number; gemUnequipCost: number; gemUpgradeCount: number; gemDropRate: number; setSeriesLevelSpan: number; setDropRate: number; setBossDropRate: number;
+  equipLegendaryRate: number; setLegendaryRate: number; equipPowerFloor: number; equipPowerCeiling: number;
+  affixTierScale: number[]; affixTierWindow: number; legendEffectKinds: string[];
 }
 
 export interface Common {
@@ -174,6 +181,8 @@ export interface Common {
   equipment: Record<string, EquipDef>;
   qualities: QualityDef[];
   affixes: AffixDef[];
+  gems: Record<string, GemDef>;
+  equipEffects: Record<string, EquipEffectDef>;
   forgeRates: number[]; // index = target level (1-based), rate 0..1
   synthRates: Record<Quality, number>;
   pets: Record<string, PetDef>;

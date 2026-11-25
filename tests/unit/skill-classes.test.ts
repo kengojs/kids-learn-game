@@ -165,15 +165,14 @@ describe('pets: one more skill per evolution', () => {
 });
 
 describe('old saves', () => {
-  it('old hero skills become the class skills that replaced them, levels kept; gone ones leave the loadout', () => {
+  it('starts fresh instead of migrating old skills', () => {
     const old = { version: 3, skills: { owned: { strike: 1, sword_slash: 3, spark: 2, vine_bind: 1, fireball: 1 }, loadout: ['sword_slash', 'vine_bind', 'fireball'], slots: 4 } };
     const s = migrate(old);
-    expect(s.skills.owned).toMatchObject({ strike: 1, w_sword1: 3, m_thunder1: 2, fireball: 1 });
-    expect(s.skills.owned.sword_slash).toBeUndefined(); expect(s.skills.owned.vine_bind).toBeUndefined();
-    expect(s.skills.loadout).toEqual(['fireball']);
+    expect(s.skills.owned).toEqual({ strike: 1 });
+    expect(s.skills.loadout).toEqual(['strike']);
     expect(s.skills.cls).toBe('');
   });
-  it('a whole v3 save (every field filled) migrates without throwing, so no player save is ever dropped', () => {
+  it('a whole older save is deliberately discarded for equipment v2', () => {
     const v3 = JSON.parse(JSON.stringify(freshSave())) as Record<string, any>;
     v3.version = 3; delete v3.skills.cls;
     v3.skills.owned = { strike: 2, blade_flurry: 1, arrow_rain: 2, break_spell: 1, splash: 1 }; v3.skills.loadout = ['blade_flurry', 'break_spell', 'splash'];
@@ -181,8 +180,8 @@ describe('old saves', () => {
     let s!: SaveData;
     expect(() => { s = migrate(v3); }).not.toThrow();
     expect(s.version).toBe(SAVE_VERSION);
-    expect(s.skills.owned).toMatchObject({ strike: 2, w_blade1: 1, w_bow2: 2, m_water2: 1 });
+    expect(s.skills.owned).toEqual({ strike: 1 });
     expect(s.skills.loadout).toEqual(['strike']);
-    expect(s.adventure.level).toBe(15); expect(s.currencies.points).toBe(321);
+    expect(s.adventure.level).toBe(1); expect(s.currencies.points).toBe(0);
   });
 });

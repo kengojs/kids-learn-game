@@ -22,10 +22,10 @@ describe('rng', () => {
 });
 
 describe('save', () => {
-  it('migrates an unversioned save and fills missing fields', () => {
+  it('starts a clean character for an unversioned save', () => {
     const s = migrate({ currencies: { gold: 99 } });
     expect(s.version).toBe(SAVE_VERSION);
-    expect(s.currencies.gold).toBe(99);
+    expect(s.currencies.gold).toBe(newSave().currencies.gold);
     expect(s.currencies.points).toBe(0);
     expect(s.inventory.items).toEqual({});
   });

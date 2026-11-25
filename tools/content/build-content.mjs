@@ -95,6 +95,9 @@ const common = {
   equipment: byId(cb.equipment.map(e => equipRow(e, 1)), 'equipment'),
   qualities: cb.qualities.map(q => ({ ...q, color: hex(q.color) })),
   affixes: cb.affixes,
+  // socket gems and legendary/set combat effects are declarative rows in common.xlsx
+  gems: Object.fromEntries((cb.items ?? []).filter(i => i.kind === 'gem').map(i => { const v = i.value ?? {}; return [i.id, { id: i.id, name: i.name, level: Number(v.level ?? 1), stats: v.stats ?? {}, color: typeof v.color === 'number' ? v.color : parseInt(String(v.color ?? (i.quality === 'green' ? '#54cf7a' : i.quality === 'blue' ? '#4ea8ff' : '#ffae43')).replace(/^#|^0x/, ''), 16) }]; })),
+  equipEffects: Object.fromEntries((cb.equipment ?? []).filter(e => e.effectId).map(e => { let params = e.effectParams ?? {}; if (typeof params === 'string') try { params = JSON.parse(params); } catch { params = {}; } return [e.effectId, { id: e.effectId, kind: e.effectId, value: Number(params.strength ?? 1), params }]; })),
   forgeRates: [],
   synthRates: Object.fromEntries(cb.synth.map(r => [r.quality, r.rate])),
 
@@ -102,7 +105,7 @@ const common = {
   // one row per evolution step; several rows with the same `from` are branches the child picks between (GDD §8.1)
   petEvolutions: (cb.pet_evolutions ?? []).map(e => ({ id: e.id, from: e.from, to: e.to, level: Number(e.level || 1), rebirth: Number(e.rebirth || 0), items: e.items ?? {}, gold: Number(e.gold || 0), points: Number(e.points || 0), line: e.line ?? '', desc: e.desc ?? '' })),
   // equipment sets: bonus {"pieces worn": stats} (GDD §7.1)
-  sets: byId((cb.sets ?? []).map(s => ({ id: s.id, name: s.name, emoji: s.emoji ?? '', pieces: s.pieces ?? [], bonus: s.bonus ?? {}, desc: s.desc ?? '' })), 'sets'),
+  sets: byId((cb.sets ?? []).map(s => ({ id: s.id, name: s.name, emoji: s.emoji ?? '', pieces: s.pieces ?? [], bonus: s.bonus ?? {}, desc: s.desc ?? '', school: s.school ?? '', cls: s.cls ?? '', direction: s.direction ?? '', level: Number(s.level ?? 1), skillDamage: Number(s.skillDamage ?? 0), manaReduce: Number(s.manaReduce ?? 0), special: s.special ?? '', specialChance: Number(s.specialChance ?? 0) })), 'sets'),
   avatars: cb.avatars,
   // the 7-box sign-in week (GDD §9), one row per day
   checkinWeek: (cb.checkin ?? []).sort((a, b) => a.day - b.day).map(r => ({ ...(r.gold ? { gold: Number(r.gold) } : {}), ...(r.points ? { points: Number(r.points) } : {}), ...(r.items ? { items: r.items } : {}) })),
@@ -129,6 +132,12 @@ if (typeof config.chestMin !== 'number' || typeof config.chestMax !== 'number' |
 if (!Array.isArray(config.chestSlots) || !config.chestSlots.length || config.chestSlots.some(s => !['weapon', 'head', 'body', 'hands', 'feet', 'acc'].includes(s))) fail('config: chestSlots must list equipment slots');
 if (!config.chestQuality || typeof config.chestQuality !== 'object' || Object.keys(config.chestQuality).some(q => !common.qualities.some(x => x.id === q)) || !Object.values(config.chestQuality).some(v => v > 0)) fail('config: chestQuality must weigh known qualities');
 if (!config.monsterBaseStats || typeof config.monsterBaseStats !== 'object') fail('config: monsterBaseStats missing');
+for (const k of ['setSeriesLevelSpan', 'setDropRate', 'setBossDropRate', 'gemDropRate', 'gemUpgradeCount', 'gemUnequipCost', 'equipLegendaryRate', 'equipPowerFloor', 'equipPowerCeiling'])
+  if (typeof config[k] !== 'number') fail(`config: ${k} missing or not a number`);
+if (!Array.isArray(config.affixTierLevels) || !config.affixTierLevels.length || !Array.isArray(config.affixTierScale) || config.affixTierScale.length !== config.affixTierLevels.length) fail('config: affixTierLevels and affixTierScale must be matching arrays');
+if (common.qualities.filter(q => q.id === 'set').length !== 1) fail('qualities: must define the set quality');
+if (Object.values(common.sets).filter(x => x.school).length !== 90) fail(`sets: expected 90 generated level/school sets, found ${Object.values(common.sets).filter(x => x.school).length}`);
+for (const a of common.affixes) if (!Number.isInteger(Number(a.tier)) || !Number.isInteger(Number(a.levelMin)) || !a.prefix || !a.suffix || !(a.max >= a.min)) fail(`affixes ${a.id}: tier, levelMin, range and naming are required`);
 // 地宫挑战 (GDD §5.8)
 for (const k of ['floors', 'unlockLevel', 'winsPerFloor', 'levelStart', 'levelPerFloor', 'enemiesMin', 'enemiesMax', 'bossEvery', 'ownRes', 'expK', 'goldK', 'equipRate', 'roundPower'])
   if (typeof config.dungeon?.[k] !== 'number') fail(`config: dungeon.${k} missing or not a number`);

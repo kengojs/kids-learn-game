@@ -11,7 +11,7 @@ import { chapterStep, chapterScene } from '../story/story';
 import { heroMax, heroNow, type AfterBattle } from '../core/progress/vitals';
 import { cfg } from '../core/data/content';
 import type { DungeonRun } from '../core/progress/dungeon';
-import { revealEquip } from '../ui/loot';
+import { revealEquip, revealGems } from '../ui/loot';
 
 /** what a won 地宫 fight did: floor cleared (first time?), endless record, and the floor's clear reward */
 type DungeonResult = { cleared: boolean; firstClear: boolean; record: boolean; prize?: { name: string; emoji: string; gains: Gains } | null };
@@ -106,7 +106,13 @@ export class BattleEndScene extends Phaser.Scene {
     box.y = Math.min(H / 2 - 20, H - 12 - (top + h)) ;
     // equipment won (drops, and a 地宫 floor's prize): shown one by one once the card has landed (GDD §12.4.1)
     const won = d.win ? [...(d.gains?.equip ?? []), ...(d.dungeon?.prize?.gains.equip ?? [])] : [];
-    if (won.length) this.time.delayedCall(1400, () => void revealEquip(this, S(), won, { from: { x: W / 2, y: H / 2 - 220 } }));
+    // and socket gems (GDD §7.1.2), each kind with its own sparkle, after the equipment
+    const gems = d.win ? [d.gains?.items, d.dungeon?.prize?.gains.items].flatMap(m => Object.entries(m ?? {})).filter(([id]) => !!G().common.gems[id]).flatMap(([id, n]) => Array(Number(n)).fill(id) as string[]) : [];
+    if (won.length || gems.length) this.time.delayedCall(1400, async () => {
+      const from = { x: W / 2, y: H / 2 - 220 };
+      if (won.length) await revealEquip(this, S(), won, { from });
+      if (gems.length && this.scene.isActive()) await revealGems(this, gems, { from });
+    });
   }
 
   /** after a won 地宫 fight: the run's progress, then 下一战 / 撤退 (or the next floor once a floor is cleared) */

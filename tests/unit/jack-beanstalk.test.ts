@@ -48,9 +48,7 @@ describe('the region', () => {
     expect(Object.values(r.quests).length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeLessThanOrEqual(5);
-    const set = G().common.sets.beanstalk_set;
-    expect(set.pieces.length).toBeGreaterThanOrEqual(2);
-    for (const p of set.pieces) expect(G().common.equipment[p].region).toBe(R);
+    expect(Object.values(G().common.sets)).toHaveLength(91); // 90 series sets + 草原新手套
   });
   it('gives the golden hen when the tale is finished', () => {
     const r = region(R), pet = G().common.pets[r.storyPet];

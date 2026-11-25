@@ -37,6 +37,7 @@ export function equipStats(e: EquipInstance): Stats {
   const m = q.statMul * enhanceMul(e.enhance);
   for (const [k, v] of Object.entries(base.stats)) s[k] = (s[k] ?? 0) + v * (e.roll?.[k] ?? 1) * m;
   for (const a of e.affixes) s[a.attr] = (s[a.attr] ?? 0) + a.value;
+  for (const gemId of e.sockets ?? []) if (gemId) add(s, G().common.gems[gemId]?.stats ?? {});
   for (const [k, v] of Object.entries(base.special ?? {})) s[k] = (s[k] ?? 0) + v; // a legendary's own effect, never scaled
   return s;
 }
@@ -93,6 +94,20 @@ export function setBonus(bases: string[]): Stats {
   const s: Stats = {};
   for (const p of setProgress(bases)) for (const t of p.tiers) if (t.on) add(s, t.stats);
   return s;
+}
+/** Skill-specific set multipliers, using the highest reached piece tier of each set. */
+export function setSkillBonus(bases: string[]) {
+  const out: Record<string, { damage: number; manaReduce: number; special: string; chance: number }> = {};
+  for (const { set, have } of setProgress(bases)) {
+    if (!set.school) continue;
+    const tiers = Object.keys(set.bonus).map(Number).filter(n => have >= n).sort((a,b) => b-a);
+    if (!tiers.length) continue;
+    const damage = set.skillDamage ?? 0, manaReduce = tiers[0] >= 4 ? set.manaReduce ?? 0 : 0;
+    const special = tiers[0] >= 5 ? set.special ?? '' : '', chance = tiers[0] >= 5 ? set.specialChance ?? 0 : 0;
+    const prev = out[set.school] ?? { damage: 0, manaReduce: 0, special: '', chance: 0 };
+    out[set.school] = { damage: Math.max(prev.damage, damage), manaReduce: Math.max(prev.manaReduce, manaReduce), special: special || prev.special, chance: Math.max(prev.chance, chance) };
+  }
+  return out;
 }
 /** the bases the hero is wearing */
 export const wornBases = (save: SaveData) => SLOTS.map(sl => save.inventory.equipped[sl]).filter(Boolean).map(uid => save.inventory.equipment.find(x => x.uid === uid)?.base).filter((b): b is string => !!b);
