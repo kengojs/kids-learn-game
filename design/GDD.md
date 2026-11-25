@@ -1221,7 +1221,7 @@ assets/content-src/
 
 **网游客户端第一期（2026-11-25，见 `docs/architecture/online-server-spec.md`）**
 - **必须登录**：手机号 + 验证码；没有游客。localStorage 只存 token（`yuling:token`），**不再写存档**。
-- **存档只在服务器**：`commit()` 后立刻上传（同一时间一个请求，期间改动合并成下一次）；409 → 拉服务器存档、提示「进度已从服务器同步」、回村子。
+- **存档只在服务器**：会改进度的事都走动作（`POST /api/act`，§12.3.1）；白名单里的设置类改动 `commit()` 后立刻上传（同一时间一个请求，期间改动合并成下一次）；409 → 拉服务器存档、提示「进度已从服务器同步」、回村子。
 - **断网不能玩**：全屏遮罩「网络断开了，正在重新连接…」；按 1/2/5/10… 秒重试；连上后先把没传的存档传上去。
 - **顶号**：另一台设备登录 → 「你的账号在另一台设备上登录了」→ 重新登录；之后不再上传。
 - **426 / 存档太新**：停在「请更新游戏」类提示。
@@ -1239,7 +1239,8 @@ assets/content-src/
 | `/api/subscription` | GET | — | `{ status, trialEndsAt, expiresAt, plan }` |
 | `/api/purchase` | POST | `{ plan, days }` | 更新后的订阅（本地 mock 支付） |
 | `/api/save` | GET | — | `{ version, rev, updatedAt, data }`；空档为 204 |
-| `/api/save` | PUT | `{ baseRev, data }` | `{ rev, updatedAt }` 或 409（附服务端存档） |
+| `/api/save` | PUT | `{ baseRev, data }` | `{ rev, updatedAt }` 或 409（附服务端存档）；已有存档时只收白名单字段（§12.3.1） |
+| `/api/act` | POST | `{ name, args, baseRev }` | `{ rev, updatedAt, save, result }`；409 / 422 `bad_action` / 402 `locked`（§12.3.1） |
 | `/api/content/manifest` | GET | — | 内容 manifest |
 | `/api/learn/events` | POST | 事件数组（或 `{ events: [...] }`） | `{ ok: true }` |
 | `/api/report/summary?days=7` | GET | — | `{ minutes, mastered, accuracy }` |
@@ -1251,6 +1252,53 @@ assets/content-src/
 服务端直接调用 `src/core/progress/save.ts` 的 `SAVE_VERSION` 和 `migrate`。存档最多 1 MiB，拒绝新版本存档、低于版本 6 的旧存档或非法存档；每次写入递增 `rev`，冲突回传当前服务端存档。SQLite 是本地 Store，保留最近 50 次历史，并额外保留最近 30 天每天最后一份；`npm run server:restore -- <手机号> <rev>` 将历史版本作为新版本写入。学习事件最多保留每账号最近 5000 条。订阅、模拟购买、学习报告和全局勇者名字唯一均由服务端保存。
 
 开发服务端：`npm run server`，监听 `[::1]:8787`；数据库默认在 `server/data/server.sqlite`。服务端 SSR 构建输出到 `dist-server/`，均已加入 `.gitignore`。mock 实现仍用于客户端单元测试；正式客户端接口见 `src/core/api/api.ts`。
+
+### 12.3.1 结果由服务器算（2026-11-25，`online-server-spec.md` §2）
+
+孩子做的每件会改变进度的事（答题、开宝箱、打完一场仗、买卖、锻造……）都不再由手机自己改存档，而是发一个**动作**给服务器：
+`POST /api/act`，请求 `{ name, args, baseRev }`，服务器在自己那份存档上运行**同一套规则函数**，写库、`rev + 1`，返回 `{ rev, updatedAt, save, result }`，手机用返回的存档原地替换自己的（`replaceSave`）。
+- **一张动作表两边共用**：`src/core/actions/`（`runAction(save, name, args, ctx)`）。动作在存档的副本上跑，被拒绝时抛 `ActError(code, 中文说明)`，存档和 `rev` 都不动。随机数、时间都由服务器给（`ctx.rng`、`ctx.now/day`），手机传来的数一律不信。
+- **返回码**：200 成功；409 `conflict`（附服务器存档，手机换上它、回村子）；422 `{ error: 'bad_action', code, detail }`（拒绝，手机弹出 `detail`）；402 `locked`（试用 / 订阅已结束）。
+- **手机端**（`src/core/progress/online.ts › act`、`src/core/progress/act.ts`）：动作和上传排在同一条队里，一次只有一个请求；动作发出前先等正在传或待传的存档传完，动作进行中来的 `commit()` 等它结束再传。动作不自动重发：断网时进入「网络断开」遮罩并报错，场景什么都不改。动作进行中整个画面盖一层透明遮罩挡住连点，超过 0.4 秒再显示转圈。场景统一用 `scenes/common.ts › tryAct(scene, name, args)`：成功返回结果，失败弹中文提示并返回 `null`。
+- **服务器每次读档 / 动作前的日常整理**（`tidySave`）：换天时刷新每日委托、清掉过期的战斗票据，并把真实订阅状态写进 `save.subscription`。
+
+**动作表（42 个）**
+
+| 分类 | 动作 | 主要参数 | 服务器检查 |
+|---|---|---|---|
+| 战斗 | `battle.start` | `{ kind:'region', regionId, battleId }` 或 `{ kind:'dungeon', run }` | 区域开放、这场战斗已到；地宫已开放、楼层已到、连胜和服务器记录一致。发**战斗票据**（阵容、开始时间、开战时的答题数、推荐等级） |
+| | `battle.finish` | `{ ticketId, won, vit, petVit, potions, pets }` | 见下面「战斗票据」 |
+| 学习 | `learn.answer` | `{ itemId, source, questionType, correct, ms }` | 知识点存在；每题至少 `actMinAnswerMs` 毫秒；每分钟最多 `actMaxAnswersPerMin` 题；题目来源由服务器按队列判断 |
+| 故事 | `story.tags` | `{ regionId, knot, tags }` | 只收会改存档的标签（pet / skill / give / equip / gold / clear / flag），且必须是这个剧情段（含它跳转到的段）里真的写着的标签；剧情段要已经能看 |
+| | `story.finish` | `{ regionId, knot, vars }` | 只能按顺序读完当前章；羁绊剧情要羁绊等级够；`vars` 只留区域表里声明的 Ink 变量 |
+| | `storyPet.claim` | `{ regionId }` | 故事讲完才发伙伴 |
+| 探索 | `explore.chest` / `explore.finish` | `{ regionId, exploreId, index }` | 探索属于已到的章节；每个宝箱、每次探索奖励只发一次 |
+| 村子 | `checkin.claim`、`quest.accept`、`quest.turnIn`、`commission.claim` | 任务 / 委托 id | 今天还能签到；任务状态对；委托完成且没领过 |
+| 商店 | `shop.buy` / `shop.sell` / `item.sell` / `item.use` | `{ entry, currency, n }` 等 | 这家店在卖、钱够；东西在背包里 |
+| 装备 | `equip.wear` / `equip.remove` | `{ uid }` / `{ slot }` | 装备是自己的；等级、职业等穿戴条件（同 `equipCheck`） |
+| 锻造 | `forge.enhance` / `forge.reroll` / `forge.salvage` / `forge.synthesize` / `forge.lock` | 装备 uid | 材料、金币、锁定数 |
+| 宝石 | `gem.socket` / `gem.remove` / `gem.merge` | 装备 uid、孔位、宝石 id | 孔位、数量 |
+| 宠物 | `egg.hatch`、`pet.evolve`、`pet.rename`、`pet.release`、`pet.setActive` | 宠物 uid / 蛋 id | 孵蛋说「全答对」时，服务器自己记的最近 `hatchQuestions` 道题必须都对（且没被上一次孵蛋用过）；其余条件同原规则函数（`hatchEgg`、`evolvePet`、`releasePet`） |
+| 成长 | `points.alloc` / `points.reset`、`hero.rebirth`、`class.choose`、`skill.learn` / `skill.upgrade` | 属性、元素、职业、技能 id | 剩余点数、等级、学识积分 |
+| 状态 | `vitals.drink`、`vitals.fillAll` | 药水 id | 全部回满只在新手祝福期（或开发服务器）；**目前没有画面调用这两个**（喝药走 `item.use`） |
+| 勇者 | `profile.create` / `profile.edit` | `{ heroName, avatar, playerId }` | 名字合法且归这个账号（查服务器名字表）；改名改形象扣金币 |
+| 开发 | `debug.grant` | `{ gold, points }` | 只有 `DEV_CHEATS=1` 的服务器（或开发版 mock）接受，正式服务器拒绝 `not_dev` |
+
+**战斗票据**：`battle.start` 把阵容存进存档（`save.online.ticket`），`battle.finish` 只认这张票：
+1. 票据号对得上，且开战不超过 `ticketMaxMinutes` 分钟；
+2. 赢了的话，开战后答的题数 ≥ 敌人数量（每只怪至少答一题）；
+3. 用时 ≥ 答题数 × `actMinAnswerMs`；
+4. 赢了的话，冒险等级 ≥ 推荐等级 − `actMaxUnderLevel`；
+5. 击杀按票据上的阵容算，手机报的不算；上场宠物必须是自己的；喝掉的药水从背包里扣，背包里没有就拒绝；剩余 HP / MP 夹在各自的范围里。
+
+奖励、经验、掉落、章节推进、地宫连胜和首通奖励都由服务器用这场仗重算。被拒绝的动作不改存档，所以失败的 `battle.finish` 不会作废票据（下一次 `battle.start` 会换新票）。
+
+**`PUT /api/save` 改为白名单**（`server/merge.ts`）：服务器已有存档时，手机上传只收这些字段，其余一律用服务器的：`settings` 的 muted / storyZh / music（`clockOffsetDays` 只在 `DEV_CHEATS=1` 时收）、`skills.loadout`（只能是已学会、本职业能用、不超过格子数的技能）、`currentRegion`（只能是开放的区域）、`learn.grade` / `band` / `placed`、已有区域的 Ink 变量、`savedAt`。账号第一次上传（服务器还没存档，例如带旧本地存档进账号）仍整份接收。
+
+**还是直接 `commit()` 的地方**（都在白名单里）：声音和音乐开关、故事中文开关、技能栏、选择区域、学段小测（Placement）、跳过小测、开发面板的「跳天」、开通订阅后的界面刷新。
+
+**服务器配置**：`CONTENT_DIR`（默认 `public/content`，服务器启动时读内容表，规则函数要用）；`DEV_CHEATS=1` 打开开发动作和调时钟。新调参项在 `common.xlsx › config`（由 `tools/content/patch-act-config.mjs` 写入）：`actMinAnswerMs` 600、`actMaxAnswersPerMin` 40、`actMaxUnderLevel` 8、`ticketMaxMinutes` 30。
+实现：`src/core/actions/`、`server/routes/act.ts`、`server/merge.ts`、`server/content.ts`、`src/core/api/http.ts`、`mock.ts`、`src/core/progress/online.ts`、`act.ts`、`src/ui/online.ts`；测试 `tests/unit/server-act-actions.test.ts`、`server-act.test.ts`、`online-act.test.ts`。
 
 ### 12.4 内容数据格式（构建后 JSON）
 
@@ -1322,7 +1370,7 @@ assets/content-src/
 | config › equipPowerFloor / equipPowerCeiling | 0.8 / 1.2 | 装备威力范围测试 |
 
 留在代码里的数字是界面布局、动画时长、音效合成参数和题目生成的结构（梯子阶数、三合一），它们不是调参项。
-开发面板里「金币 +1000」只是测试按钮。
+开发面板里「金币 +1000」只是测试按钮（走 `debug.grant`，只有 `DEV_CHEATS=1` 的服务器或开发版 mock 接受，§12.3.1）。
 
 ### 12.5 可复用的现有代码
 
