@@ -108,7 +108,7 @@ export interface Config {
   eggDropRate: number; eggDropRateBoss: number; hatchQuestions: number;
   /** server checks on actions (online-server-spec §2.6): the fastest answer that counts, answers counted per minute,
      how far under a battle's recommended level a win still counts, minutes a battle ticket lives */
-  actMinAnswerMs: number; actMaxAnswersPerMin: number; actMaxUnderLevel: number; ticketMaxMinutes: number;
+  actMinAnswerMs: number; actMaxAnswersPerMin: number; actMaxUnderLevel: number; actKillsPerAnswer: number; ticketMaxMinutes: number;
   /** level at which the hero picks a class; study points to change it later */
   classLevel: number; classChangePoints: number;
   classes: { id: 'warrior' | 'mage'; name: string; emoji: string; desc: string }[];

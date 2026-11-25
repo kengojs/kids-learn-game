@@ -67,7 +67,8 @@ export function battleFinish(s: SaveData, raw: unknown, ctx: ActCtx): BattleFini
   need(t && t.id === ticketId, 'bad_ticket', '这场战斗的记录对不上');
   need(ctx.now - t.startedAt <= c.ticketMaxMinutes * 60000, 'ticket_expired', '这场战斗打得太久，没有记上');
   const answered = s.stats.answered - t.answersAtStart;
-  if (won) need(answered >= t.roster.length, 'too_few_answers', '这场战斗答题太少，没有记上');
+  // one answer can finish several enemies (splash, skills that hit everyone): ask for one answer per actKillsPerAnswer enemies
+  if (won) need(answered >= Math.max(1, Math.ceil(t.roster.length / Math.max(1, c.actKillsPerAnswer))), 'too_few_answers', '这场战斗答题太少，没有记上');
   need(ctx.now - t.startedAt >= answered * c.actMinAnswerMs, 'too_fast', '这场战斗打得太快，没有记上');
   if (won) need(s.adventure.level >= t.recLevel - c.actMaxUnderLevel, 'level_gap', '等级差太多，这场胜利没有记上');
 

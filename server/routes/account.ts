@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { SAVE_VERSION, migrate, SaveTooNewError } from '../../src/core/progress/save';
+import { SAVE_VERSION, migrate, newSave, SaveTooNewError } from '../../src/core/progress/save';
 import { nameKey } from '../../src/core/progress/names';
 import type { LearnEvent, SaveEnvelope } from '../../src/core/api/api';
 import type { Store } from '../store/types';
@@ -11,7 +11,9 @@ import { serverCtx, upkeep } from './act';
 
 const DAY = 86_400_000;
 const MAX_SAVE_BYTES = 1024 * 1024;
-export interface DataRouteDeps { store: Store; bodyMax: number; clock: () => number; trialDays?: number; manifestPath?: string; devCheats?: boolean }
+export interface DataRouteDeps { store: Store; bodyMax: number; clock: () => number; trialDays?: number; manifestPath?: string; devCheats?: boolean;
+  /** take an account's first save whole (a device's old local progress, brought along once); off = a fresh save plus the whitelisted fields */
+  legacyImport?: boolean }
 
 /** Dispatch authenticated save endpoints. */
 export async function handleSave(req: IncomingMessage, res: ServerResponse, path: string, user: AuthenticatedUser, deps: DataRouteDeps): Promise<boolean> {
@@ -43,9 +45,12 @@ export async function handleSave(req: IncomingMessage, res: ServerResponse, path
   if ((current?.rev ?? 0) !== body.baseRev) { fail(res, 409, 'conflict', 'save conflict', { server: current }); return true; }
   const time = deps.clock();
   const updatedAt = Math.max(time, (current?.updatedAt ?? 0) + 1);
-  // an account's first save is taken whole (a device's earlier progress, brought along once); after that only the
-  // whitelisted fields (§2.4): everything that is made or spent goes through POST /api/act
+  // an account's first save is taken whole only while legacy import is on (ALLOW_LEGACY_IMPORT, for the old local saves of
+  // the test families; turn it off before going public). Otherwise, and after the first save, only the whitelisted fields
+  // (§2.4) are taken: everything that is made or spent goes through POST /api/act
   let stored = migrated;
+  if (!current && !deps.legacyImport) stored = mergeClientSave(newSave(time), data, { dev: deps.devCheats });
+  if (!current && deps.legacyImport) delete (stored as { online?: unknown }).online; // server-only (battle tickets): never from a device
   if (current) {
     try { stored = mergeClientSave(migrate(current.data), data, { dev: deps.devCheats }); }
     catch (error) {

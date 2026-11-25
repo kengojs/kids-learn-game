@@ -45,8 +45,9 @@ export function shopSell(s: SaveData, raw: unknown) {
   return { gold: sell(s, e.uid) };
 }
 export function itemSell(s: SaveData, raw: unknown) {
-  const a = argsOf(raw);
-  return okOr(sellItem(s, str(a.id, 'id'), int(a.n ?? 1, 'n', 1, 99999)));
+  const a = argsOf(raw), id = str(a.id, 'id'), n = int(a.n ?? 1, 'n', 1, 99999);
+  need((s.inventory.items[id] ?? 0) >= n, 'not_enough', '没有这么多可以卖');
+  return okOr(sellItem(s, id, n));
 }
 export function itemUse(s: SaveData, raw: unknown, ctx: ActCtx) {
   return okOr(useItem(s, str(argsOf(raw).id, 'id'), ctx.rng));

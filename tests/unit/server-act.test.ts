@@ -7,7 +7,7 @@ import { createApp, type ServerConfig } from '../../server/app';
 import { mergeClientSave } from '../../server/merge';
 import { loadTestContent, freshSave } from './helpers';
 import { G, cfg } from '../../src/core/data/content';
-import { SAVE_VERSION, dayOf, type SaveData } from '../../src/core/progress/save';
+import { SAVE_VERSION, dayOf, newSave, type SaveData } from '../../src/core/progress/save';
 import { queue } from '../../src/core/learn/engine';
 
 beforeAll(loadTestContent);
@@ -290,5 +290,27 @@ describe('mergeClientSave', () => {
     c.settings.clockOffsetDays = 3;
     expect(mergeClientSave(s, c).settings.clockOffsetDays).toBe(0);
     expect(mergeClientSave(s, c, { dev: true }).settings.clockOffsetDays).toBe(3);
+  });
+});
+
+describe('review fixes (Claude)', () => {
+  it('one answer may win a fight against up to actKillsPerAnswer enemies', async () => {
+    seed(s => { s.regions.xinxin_meadow = { chapter: 0, quests: {}, questProgress: {}, bond: {}, cleared: false, flags: { 'read:ch1': true }, wins: {} }; });
+    const t = (await act('battle.start', { kind: 'region', regionId: 'xinxin_meadow', battleId: 'b_tut1' })).body.result.ticket;
+    const one = stored().online!.ticket!.roster[0];
+    patch(s => { s.online!.ticket!.roster = Array(cfg().actKillsPerAnswer).fill(one); });
+    await answer(1);
+    expect((await act('battle.finish', { ticketId: t.id, won: true, vit: { hp: 10, mp: 5 }, potions: {}, pets: [] })).status).toBe(200);
+  });
+  it('with legacy import off, an account\'s first upload cannot bring forged riches', async () => {
+    await new Promise<void>(resolve => server!.close(() => resolve()));
+    await boot({ legacyImport: false });
+    const forged = freshSave();
+    forged.currencies.gold = 999999;
+    forged.settings.muted = true;
+    const res = await fetch(base + '/api/save', { method: 'PUT', headers: hdrs(), body: JSON.stringify({ baseRev: rev(), data: forged }) });
+    expect(res.status).toBe(200);
+    expect(stored().currencies.gold).toBe(newSave(0).currencies.gold);
+    expect(stored().settings.muted).toBe(true);
   });
 });

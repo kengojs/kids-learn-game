@@ -25,6 +25,7 @@ function setKey(key, value, desc) {
 setKey('actMinAnswerMs', 600, '服务器：答一道题至少要这么多毫秒才算；一场战斗的用时至少是答题数 × 这个数');
 setKey('actMaxAnswersPerMin', 40, '服务器：每分钟最多算这么多次答题');
 setKey('actMaxUnderLevel', 8, '服务器：英雄等级比战斗推荐等级低超过这么多级时，胜利不算');
+setKey('actKillsPerAnswer', 3, '服务器：赢一场仗至少要答 敌人数 ÷ 这个数（向上取整）道题，一题可能打倒好几个敌人');
 setKey('ticketMaxMinutes', 30, '服务器：开战票据多少分钟后作废');
 await wb.xlsx.writeFile(path);
 console.log('patched act config:', path);

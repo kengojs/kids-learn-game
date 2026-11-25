@@ -8,7 +8,8 @@ export default defineConfig(({ isSsrBuild }) => ({
   server: {
     port: 5174,
     // real backend on 8787 (online-server-spec §1.2); VITE_API=mock skips it
-    proxy: { '/api': { target: 'http://[::1]:8787', changeOrigin: true } },
+    // API_TARGET points a second dev client at another server (e.g. a branch's server on 8789)
+    proxy: { '/api': { target: process.env.API_TARGET ?? 'http://[::1]:8787', changeOrigin: true } },
   },
   // the game's pages only: the old prototypes in prototypes/ are not scanned for packages
   optimizeDeps: { entries: ['index.html'] },
