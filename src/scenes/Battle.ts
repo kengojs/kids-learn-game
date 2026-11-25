@@ -103,6 +103,9 @@ export class BattleScene extends Phaser.Scene {
     this.clearPartyTimers();
     this.partyUnsub?.();
     this.partyUnsub = undefined;
+    // unlock unless we're still in a fighting party (e.g. left mid-fight → party null)
+    const p = getLiveSession()?.getParty();
+    if (!p || p.state !== 'fighting') getLiveSession()?.setPartyLocked(false);
   }
 
   /** owner for partyOf / heroOf / … — party mode uses playerId, solo uses ME */
@@ -130,6 +133,15 @@ export class BattleScene extends Phaser.Scene {
         go(this, 'Social', { tab: 'party' });
       },
     });
+    // if the round push already fired before we subscribed, pull a snapshot now
+    try {
+      const snap = await api.getParty();
+      if (snap.party) getLiveSession()?.handleServerEvent({ type: 'party', party: snap.party });
+      if (snap.round && snap.round.partyId === (this.partyId || snap.party?.id)) {
+        if (!this.partyId) this.partyId = snap.round.partyId;
+        this.onPartyEvent(snap.round);
+      }
+    } catch { /* offline / no party: stay on wait label until a round arrives */ }
   }
 
   private clearPartyTimers() {
@@ -322,7 +334,7 @@ export class BattleScene extends Phaser.Scene {
       const heroScale = n === 1 ? 120 : (mine ? 100 : 88);
       const c = this.add.container(hx, hy), ring = this.add.graphics();
       const wt = party.weapon;
-      const avatar = mine ? heroAvatar(S()) : (h.id === 'hero' ? 'boy1' : h.id);
+      const avatar = mine ? heroAvatar(S()) : (h.avatar || (h.id === 'hero' ? 'boy1' : h.id));
       const body = actorBody(this, avatar + (wt === 'staff' ? '' : '@' + wt), h.emoji, heroScale);
       const nameLabel = `${h.name}  Lv ${h.level}`;
       c.add([groundShadow(this, 0, n === 1 ? 64 : 52, n === 1 ? 130 : 100, n === 1 ? 26 : 20), ring, body,

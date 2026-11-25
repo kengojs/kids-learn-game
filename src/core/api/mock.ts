@@ -155,6 +155,7 @@ export function createMockApi(o: MockOptions): Api {
     startParty: () => authed(() => offline('单机模式不能组队')),
     setReady: () => authed(() => offline('单机模式不能组队')),
     partyCommand: () => authed(() => offline('单机模式不能组队')),
+    getParty: () => authed(() => ({ party: null, round: null })),
     openEvents: (onEvent, onClose) => {
       let closed = false;
       Promise.resolve().then(() => {

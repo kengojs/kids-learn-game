@@ -103,6 +103,8 @@ export interface Api {
   setReady(partyId: string, ready: boolean): Promise<{ ok: true }>;
   /** submit this round's commands for my units; optional answer when a command needs a question */
   partyCommand(partyId: string, round: number, cmds: Record<string, unknown>, answer?: { itemId: string; source: string; questionType: string; correct: boolean; ms: number }): Promise<{ ok: true }>;
+  /** current party + in-progress round (nulls when not in a party / not fighting) */
+  getParty(): Promise<{ party: PartyView | null; round: Extract<ServerEvent, { type: 'round' }> | null }>;
   /** open the push stream; calls onEvent for each event until close() or the server ends it */
   openEvents(onEvent: (e: ServerEvent) => void, onClose: (why: 'closed' | 'kicked' | 'error') => void): { close(): void };
 }

@@ -135,6 +135,7 @@ export function createHttpApi(o: HttpApiOptions): Api {
     setReady: (partyId, ready) => req<{ ok: true }>('POST', '/party/ready', { partyId, ready }),
     partyCommand: (partyId, round, cmds, answer) =>
       req<{ ok: true }>('POST', '/party/command', { partyId, round, cmds, answer }),
+    getParty: () => req<{ party: PartyView | null; round: Extract<ServerEvent, { type: 'round' }> | null }>('GET', '/party/current'),
 
     openEvents(onEvent, onClose) {
       const ctrl = new AbortController();

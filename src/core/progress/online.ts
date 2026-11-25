@@ -425,7 +425,7 @@ export class OnlineSession {
     }
     if (e.type === 'end') {
       this.applyPushSave(e.mine.rev, e.mine.save);
-      this.partyLocked = false;
+      this.syncPartyLock(null);
       this.opts.onPartyBattle?.(e);
       return;
     }
@@ -435,12 +435,20 @@ export class OnlineSession {
     }
     if (e.type === 'party') {
       this.party = e.party;
+      this.syncPartyLock(e.party);
       this.opts.onParty?.(e.party);
       return;
     }
     if (e.type === 'round' || e.type === 'submitted' || e.type === 'events') {
+      // still in a fight while rounds / events flow
+      if (this.party?.state === 'fighting') this.partyLocked = true;
       this.opts.onPartyBattle?.(e);
     }
+  }
+
+  /** lock follows "am I in a fighting party?"; unlock when party is null / not fighting */
+  private syncPartyLock(party: PartyView | null): void {
+    this.partyLocked = !!party && party.state === 'fighting';
   }
 }
 

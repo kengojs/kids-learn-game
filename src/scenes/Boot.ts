@@ -121,7 +121,20 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
   await refreshSubscription(api);
   if (s.profile?.playerId) api.claimName(s.profile.playerId, s.profile.heroName).catch(() => {});
   document.getElementById('boot')?.remove();
-  scene.scene.start(locked() ? 'Paywall' : !s.profile ? 'CreateHero' : 'Hub');
+  if (locked()) { scene.scene.start('Paywall'); return; }
+  if (!s.profile) { scene.scene.start('CreateHero'); return; }
+  // mid-fight reconnect: jump straight into the party battle
+  try {
+    const snap = await api.getParty();
+    if (snap.party?.state === 'fighting') {
+      liveSession?.handleServerEvent({ type: 'party', party: snap.party });
+      if (snap.round) liveSession?.handleServerEvent(snap.round);
+      scene.scene.start('Battle', { party: true, partyId: snap.party.id });
+      return;
+    }
+    if (snap.party) liveSession?.handleServerEvent({ type: 'party', party: snap.party });
+  } catch { /* no party / offline: fall through to Hub */ }
+  scene.scene.start('Hub');
 }
 
 function showSaveTooNew(scene: Phaser.Scene) {
