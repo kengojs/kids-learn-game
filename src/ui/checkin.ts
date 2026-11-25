@@ -4,12 +4,12 @@ import Phaser from 'phaser';
 import { C, W, H, Button, art, text, cardShape, pxBox } from './kit';
 import { PIXEL } from './pixel';
 import { burst, floatText } from './fx';
-import { gainsText, toast } from '../scenes/common';
-import { S, commit } from '../core/progress/save';
-import { checkinWeek, canCheckIn, checkIn, boxesTaken, nextBox } from '../core/progress/checkin';
+import { gainsText, toast, tryAct } from '../scenes/common';
+import { S } from '../core/progress/save';
+import { checkinWeek, canCheckIn, boxesTaken, nextBox } from '../core/progress/checkin';
 import { G } from '../core/data/content';
 import type { Reward } from '../core/data/types';
-import { rng } from '../app';
+import type { Gains } from '../core/progress/adventure';
 import { sfx } from '../core/audio';
 
 /** the picture and short lines for one box */
@@ -66,10 +66,10 @@ export function showCheckin(scene: Phaser.Scene, onClose?: () => void) {
   const close = () => { shade.destroy(); box.destroy(); onClose?.(); };
   const can0 = canCheckIn(save);
   const main = new Button(scene, -120, 215, {
-    label: can0 ? '✨ 签到领奖' : '明天再来哦', w: 280, h: 70, pulse: can0, onClick: () => {
-      const r = checkIn(save, rng);
-      if (!r) return;
-      commit();
+    label: can0 ? '✨ 签到领奖' : '明天再来哦', w: 280, h: 70, pulse: can0, onClick: async () => {
+      if (!canCheckIn(save)) return;
+      const r = await tryAct<{ box: number; gains: Gains }>(scene, 'checkin.claim');
+      if (!r || !box.active) return;
       draw();
       const c = cards[r.box], p = { x: W / 2 + c.x, y: H / 2 + c.y };
       // the stamp lands with a thump

@@ -3,7 +3,8 @@
 import Phaser from 'phaser';
 import { C, W, H, Button, art, text, cardShape, chip, groundShadow, pxBox, pxFrame } from '../ui/kit';
 import { PIXEL } from '../ui/pixel';
-import { enter, go, topBar, toast, dialog } from './common';
+import { enter, go, topBar, toast, dialog, tryAct } from './common';
+import { hasPetLine } from '../core/progress/evolve';
 import { lookOf } from '../ui/scenery';
 import { villageTexture, NPC_SPOTS, SIGN_Y, signX } from '../ui/village';
 import { showCheckin } from '../ui/checkin';
@@ -18,8 +19,8 @@ import { today } from '../core/progress/save';
 let classAsked = false; // the class choice pops up at most once per run of the game
 let autoCheckinDay = -1; // the sign-in panel opens by itself once a day, the first time the village is shown
 import { region, findBattle, cfg } from '../core/data/content';
-import { S, regionState, commit, nowMs } from '../core/progress/save';
-import { currentChapter, chapterStep, chapterScene, reviewable, grantStoryPet, fieldOpen, fieldUnlockChapter, bossRematch } from '../story/story';
+import { S, regionState, commit, nowMs, type PetInstance } from '../core/progress/save';
+import { currentChapter, chapterStep, chapterScene, reviewable, fieldOpen, fieldUnlockChapter, bossRematch } from '../story/story';
 import { showStoryPet } from '../ui/storypet';
 import { questStatus, rollCommissions, dueBondScene } from '../core/progress/quests';
 import { daysLeft } from '../core/progress/subscription';
@@ -183,8 +184,11 @@ export class HubScene extends Phaser.Scene {
     const cal = new Button(this, 860, 38, { label: '签到', emoji: '📅', kind: can ? 'go' : 'alt', w: 136, h: 52, size: 20, pulse: can, onClick: () => showCheckin(this, () => this.scene.restart({})) });
     if (can) { const dot = this.add.circle(62, -22, 9, 0xe2483d).setStrokeStyle(3, 0xffffff); cal.add(dot); }
     // a finished tale gives its own pet (also for saves that finished it earlier); the sign-in waits for the next visit
-    const storyPet = s.profile ? grantStoryPet(s, r.id) : null;
-    if (storyPet) { commit(); this.time.delayedCall(450, () => showStoryPet(this, storyPet, r.name, () => this.scene.restart({}))); }
+    const petDue = !!s.profile && !!r.storyPet && rs.cleared && !hasPetLine(s, r.storyPet);
+    if (petDue) this.time.delayedCall(450, async () => {
+      const p = await tryAct<PetInstance>(this, 'storyPet.claim', { regionId: r.id });
+      if (p && this.sys.isActive()) showStoryPet(this, p, r.name, () => this.scene.restart({}));
+    });
     // the class choice opens by itself once per visit to the game when the level is reached and none is picked (GDD §5)
     else if (s.profile && classDue(s) && !classAsked) this.time.delayedCall(700, async () => { classAsked = true; if (await chooseClassDialog(this)) this.scene.restart({}); }); // marked only once it really shows
     else if (can && s.profile && autoCheckinDay !== today()) { autoCheckinDay = today(); this.time.delayedCall(500, () => showCheckin(this, () => this.scene.restart({}))); }
@@ -241,16 +245,15 @@ export class HubScene extends Phaser.Scene {
   /** developer panel: move the clock (reviews, trial), add currencies, reset */
   private async debug() {
     const i = await dialog(this, '开发者工具：时间快进用来测试复习节点和试用期。', ['+1 天', '+7 天', '+1000 金币/积分', '清空存档'], { title: '🛠 调试', w: 1000 });
-    const s = S();
     if (i === 0 || i === 1) {
+      // the save's debug clock: only a DEV_CHEATS=1 server takes it (online-server-spec §2.4)
       shiftDays(i === 0 ? 1 : 7);
       await refreshSubscription(api);
       toast(this, `时间前进了 ${i === 0 ? 1 : 7} 天`);
       if (locked()) { go(this, 'Paywall'); return; }
     }
-    if (i === 2) { s.currencies.gold += 1000; s.currencies.points += 1000; }
+    if (i === 2 && !await tryAct(this, 'debug.grant', { gold: 1000, points: 1000 })) return;
     if (i === 3) { localStorage.clear(); location.reload(); return; }
-    commit();
     this.scene.restart({});
   }
 }

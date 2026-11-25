@@ -1,7 +1,7 @@
 /* Real HTTP backend (online-server-spec §1.1 / §1.4). Maps status codes and network failures to the error classes in api.ts. */
 import {
-  AuthError, ClientTooOldError, ConflictError, NameTakenError, OfflineError, SmsError,
-  type Api, type LearnEvent, type SaveEnvelope, type Session, type SubscriptionInfo,
+  ActionError, AuthError, ClientTooOldError, ConflictError, NameTakenError, OfflineError, SmsError,
+  type ActResult, type Api, type LearnEvent, type SaveEnvelope, type Session, type SubscriptionInfo,
 } from './api';
 import type { Manifest } from '../data/types';
 
@@ -13,7 +13,7 @@ export interface HttpApiOptions {
   timeoutMs?: number;
 }
 
-type ErrBody = { error?: string; message?: string; retryAfterMs?: number; minVersion?: number; minClientVersion?: number; server?: SaveEnvelope; taken?: string };
+type ErrBody = { error?: string; message?: string; retryAfterMs?: number; minVersion?: number; minClientVersion?: number; server?: SaveEnvelope; taken?: string; code?: string; detail?: string };
 
 export function createHttpApi(o: HttpApiOptions): Api {
   const fetchFn = o.fetchImpl ?? fetch.bind(globalThis);
@@ -66,6 +66,8 @@ export function createHttpApi(o: HttpApiOptions): Api {
     if (res.status === 409 && code === 'name_taken') throw new NameTakenError(err.taken ?? '');
     if (res.status === 409 && err.server) throw new ConflictError(err.server);
     if (res.status === 409) throw new ConflictError(err.server as SaveEnvelope);
+    if (res.status === 402) throw new ActionError('locked');
+    if (res.status === 422 && code === 'bad_action') throw new ActionError(err.code ?? 'refused', err.detail);
     if (res.status === 400 || res.status === 429) {
       const sms = code as SmsError['code'];
       if (sms === 'bad_phone' || sms === 'rate_limited' || sms === 'bad_code' || sms === 'expired_code' || sms === 'too_many_attempts')
@@ -84,6 +86,7 @@ export function createHttpApi(o: HttpApiOptions): Api {
     purchase: (plan, days) => req<SubscriptionInfo>('POST', '/purchase', { plan, days }),
     getSave: () => req<SaveEnvelope | null>('GET', '/save'),
     putSave: (baseRev, data) => req<{ rev: number; updatedAt: number }>('PUT', '/save', { baseRev, data }),
+    act: (name, args, baseRev) => req<ActResult>('POST', '/act', { name, args, baseRev }),
     getManifest: () => req<Manifest>('GET', '/content/manifest'),
     postLearnEvents: events => req<{ ok: true }>('POST', '/learn/events', events as LearnEvent[]),
     getSummary: days => req('GET', `/report/summary?days=${days}`),

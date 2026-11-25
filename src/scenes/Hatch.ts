@@ -4,14 +4,14 @@
    counts for learning like anywhere else. */
 import Phaser from 'phaser';
 import { C, W, H, Button, art, text, cardShape } from '../ui/kit';
-import { enter, go, backButton } from './common';
+import { enter, go, backButton, tryAct } from './common';
 import { burst, confetti } from '../ui/fx';
 import { G, cfg } from '../core/data/content';
-import { S, commit } from '../core/progress/save';
+import { S } from '../core/progress/save';
 import { nextQuestion } from '../core/learn/engine';
 import { askQuestion } from '../ui/question';
 import { recordAnswer } from './learning';
-import { hatchCheck, hatchEgg } from '../core/progress/shop';
+import { hatchCheck } from '../core/progress/shop';
 import { rng, day, now } from '../app';
 import { sfx } from '../core/audio';
 import { charArt } from '../ui/actor';
@@ -51,24 +51,28 @@ export class HatchScene extends Phaser.Scene {
       last = q.itemId;
       const t0 = Date.now();
       const a = await askQuestion(this, q, { cx: W / 2 + 60, top: 150, w: 1040, h: 620 });
-      recordAnswer(this, q, a.correct, Date.now() - t0);
+      await recordAnswer(this, q, a.correct, Date.now() - t0);
       this.dot(i, a.correct ? 'ok' : 'bad');
-      if (!a.correct) { this.finish(false); return; }
+      if (!a.correct) { void this.finish(false); return; }
       // the egg wobbles a bit more with every right answer
       this.tweens.add({ targets: this.eggArt, angle: { from: -6 - i * 2, to: 6 + i * 2 }, duration: 90, yoyo: true, repeat: 2 });
       sfx.tap();
     }
-    this.finish(true);
+    void this.finish(true);
   }
-  private finish(allRight: boolean) {
-    const s = S(), r = hatchEgg(s, this.egg, allRight, rng);
-    commit();
+  private async finish(allRight: boolean) {
+    // the server hatches only when it saw the last hatchQuestions answers right (egg.hatch); a miss changes nothing
+    const s = S();
+    const r: { ok: boolean; why?: string; pet?: string } = allRight
+      ? await tryAct(this, 'egg.hatch', { id: this.egg, allRight: true }) ?? { ok: false }
+      : { ok: false };
+    if (!this.sys.isActive()) return;
     const L = this.add.container(W / 2, H / 2).setDepth(600);
     L.add(this.add.rectangle(0, 0, W, H, 0x2a160a, 0.35).setInteractive());
     L.add(cardShape(this, 640, 400, 34, C.surface, C.line, { strokeW: 3, wood: true }));
-    if (r.ok) {
+    if (r.ok && r.pet) {
       const pet = G().common.pets[r.pet];
-      L.add([charArt(this, 0, -90, pet.id, pet.emoji, 120),text(this, 0, 10, r.why, 32, { display: true, color: C.leaf }),
+      L.add([charArt(this, 0, -90, pet.id, pet.emoji, 120),text(this, 0, 10, r.why ?? '', 32, { display: true, color: C.leaf }),
         text(this, 0, 56, '去宠物页看看它，记得带它出战哦', 18, { color: C.muted })]);
       L.add(new Button(this, -130, 140, { label: '🐾 看宠物', kind: 'go', w: 220, h: 64, onClick: () => go(this, 'Pets') }));
       L.add(new Button(this, 130, 140, { label: '← 背包', kind: 'alt', w: 220, h: 64, onClick: () => go(this, 'Bag', { tab: 'items' }) }));

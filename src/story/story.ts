@@ -50,13 +50,15 @@ export class StoryRun {
     return true;
   }
   /** keep the story's variables for the next chapters (called when a chapter is finished the right way) */
-  saveVars() {
+  saveVars() { regionState(this.regionId).vars = this.vars(); }
+  /** the story's variables worth keeping (the region's inkVars) */
+  vars() {
     const out: Record<string, string | number | boolean> = {};
     for (const k of region(this.regionId).inkVars ?? []) {
       const v = this.story.variablesState.$(k);
       if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') out[k] = v;
     }
-    regionState(this.regionId).vars = out;
+    return out;
   }
   /** next beat, or null when the knot ends */
   next(): Beat | null {

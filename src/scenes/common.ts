@@ -23,6 +23,8 @@ import { tileVillageTexture, TILE_K } from '../ui/tilemap';
 import { queue } from '../core/learn/engine';
 import { today, nowMs } from '../core/progress/save';
 import { forgeUnlocked } from '../core/forge/forge';
+import { act, actFailText } from '../core/progress/act';
+import { ActionError } from '../core/api/api';
 
 export function backdrop(scene: Phaser.Scene, top = C.skyTop, bottom = 0xcdeccf) {
   scenery(scene, top, bottom, 'meadow');
@@ -223,8 +225,21 @@ export function askText(scene: Phaser.Scene, title: string, initial: string, max
   });
 }
 
-/** the add-points window; `costLine` = what a reset costs (resetCostText), asked again before it is paid */
-export async function pointsDialog(scene: Phaser.Scene, who: string, free: () => number, alloc: () => Record<string, number>, put: (stat: string) => boolean, reset: () => { ok: boolean; why?: string }, costLine: () => string, gains?: Record<string, number>) {
+/** run an action on the server (online-server-spec §2.1) and give back its result; on a refusal the child is told why
+    and null comes back (a 409, a kick or a dropped connection already have their own screen) */
+export async function tryAct<R = any>(scene: Phaser.Scene, name: string, args: object = {}): Promise<R | null> {
+  try { return await act<R>(name, args); }
+  catch (e) {
+    if (!(e instanceof ActionError)) console.warn('[act]', name, e);
+    const msg = actFailText(e);
+    if (msg && scene.sys.isActive()) toast(scene, msg, 'bad');
+    return null;
+  }
+}
+
+/** the add-points window (points.alloc / points.reset on `target`: 'hero' or a pet uid); `costLine` = what a reset costs
+    (resetCostText), asked again before it is paid */
+export async function pointsDialog(scene: Phaser.Scene, who: string, target: string, free: () => number, alloc: () => Record<string, number>, costLine: () => string, gains?: Record<string, number>) {
   const ids = pointStatIds(), ps = gains ?? cfg().pointStats, name = (k: string) => G().common.attributes.find(a => a.id === k)?.name ?? k;
   for (;;) {
     const spentLine = Object.entries(alloc()).filter(([, n]) => n).map(([k, n]) => `${name(k)} ${n} 点`).join('、') || '还没加过';
@@ -233,9 +248,17 @@ export async function pointsDialog(scene: Phaser.Scene, who: string, free: () =>
 每 1 点：${ids.map(k => `${name(k)}+${ps[k]}`).join('　')}${gains ? '\n（宠物每点加多少看它天生哪项强：天生攻击高的，加攻击更多）' : ''}
 重置全部要：${costLine()}`;
     const i = await dialog(scene, msg, [...ids.map(k => `${name(k)}+${ps[k]}`), '重置', '完成'], { title: `✨ ${who} 加点`, w: 1180 });
-    if (i < ids.length) { if (put(ids[i])) { commit(); sfx.levelUp(); } else toast(scene, '没有剩余属性点了', 'bad'); continue; }
-    if (i === ids.length) { if ((await dialog(scene, `重置要花：${costLine()}
-确定把 ${who} 的属性点全部退回吗？`, ['重置', '算了'])) !== 0) continue; const r = reset(); if (r.ok) { commit(); toast(scene, '属性点已重置', 'ok'); } else toast(scene, r.why ?? '', 'bad'); continue; }
+    if (i < ids.length) {
+      if (free() <= 0) toast(scene, '没有剩余属性点了', 'bad');
+      else if (await tryAct(scene, 'points.alloc', { target, stat: ids[i] })) sfx.levelUp();
+      continue;
+    }
+    if (i === ids.length) {
+      if ((await dialog(scene, `重置要花：${costLine()}
+确定把 ${who} 的属性点全部退回吗？`, ['重置', '算了'])) !== 0) continue;
+      if (await tryAct(scene, 'points.reset', { target })) toast(scene, '属性点已重置', 'ok');
+      continue;
+    }
     return;
   }
 }

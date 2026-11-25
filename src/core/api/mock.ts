@@ -1,9 +1,11 @@
 /* Mock backend over a key-value store (localStorage in the browser, a Map in tests), with 100–300 ms
    latency, a real 409 on stale save writes, and a trial clock that expires. */
-import { AuthError, ConflictError, NameTakenError, SmsError, type Api, type LearnEvent, type SaveEnvelope, type Session, type SubscriptionInfo } from './api';
-import { SAVE_VERSION } from '../progress/save';
+import { ActionError, AuthError, ConflictError, NameTakenError, SmsError, type Api, type LearnEvent, type SaveEnvelope, type Session, type SubscriptionInfo } from './api';
+import { SAVE_VERSION, dayOf, migrate, newSave } from '../progress/save';
 import type { Manifest } from '../data/types';
 import { nameKey } from '../progress/names';
+import { ActError, runAction, tidySave } from '../actions';
+import { makeRng } from '../rng';
 
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void }
 export function memoryKV(): KV { const m = new Map<string, string>(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) }; }
@@ -13,6 +15,8 @@ export interface MockOptions { kv: KV; now: () => number; latency?: [number, num
   takenNames?: () => string[];
   /** when set, every authed call checks this token against the stored session (new login kicks the old one) */
   getToken?: () => string | null;
+  /** act: the development server's cheats (debug.grant, the full refill); `now` already carries the debug clock */
+  devCheats?: boolean;
 }
 
 export function createMockApi(o: MockOptions): Api {
@@ -105,6 +109,23 @@ export function createMockApi(o: MockOptions): Api {
       const rev = baseRev + 1, updatedAt = Math.max(o.now(), (cur?.updatedAt ?? 0) + 1);
       write('save', { version: SAVE_VERSION, rev, updatedAt, data });
       return { rev, updatedAt };
+    }),
+    // the same rule functions as POST /api/act, on this store's copy
+    act: (name, args, baseRev) => authed(() => {
+      const cur = read<SaveEnvelope>('save');
+      if ((cur?.rev ?? 0) !== baseRev) throw new ConflictError(cur!);
+      const subscription = sub();
+      if (subscription.status === 'expired') throw new ActionError('locked');
+      const now = o.now(), data = cur ? migrate(cur.data) : newSave(now);
+      const ctx = { rng: makeRng(Math.floor(Math.random() * 2 ** 32)), now, day: dayOf(now), dev: !!o.devCheats, nameOwner: (k: string) => owners()[k] };
+      tidySave(data, ctx);
+      data.subscription = { status: subscription.status, trialEndsAt: subscription.trialEndsAt, expiresAt: subscription.expiresAt, plan: subscription.plan };
+      let out;
+      try { out = runAction(data, name, args, ctx); }
+      catch (e) { throw e instanceof ActError ? new ActionError(e.code, e.detail) : e; }
+      const rev = baseRev + 1, updatedAt = Math.max(now, (cur?.updatedAt ?? 0) + 1);
+      write('save', { version: SAVE_VERSION, rev, updatedAt, data: out.save });
+      return { rev, updatedAt, save: out.save, result: out.result };
     }),
     getManifest: () => authed(() => ({ version: 'local', regions: [], knowledgeVersion: 'local' } as Manifest)),
     postLearnEvents: (events: LearnEvent[]) => authed(() => {

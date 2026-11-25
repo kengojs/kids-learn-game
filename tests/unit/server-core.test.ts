@@ -1,10 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
+import { loadTestContent } from './helpers';
 import { createServer, type Server, type IncomingMessage } from 'node:http';
 import { PassThrough } from 'node:stream';
 import { SqliteStore } from '../../server/store/sqlite';
 import { createApp } from '../../server/app';
 import { readBody } from '../../server/http';
 import { restoreRevision } from '../../server/store/restore';
+
+beforeAll(loadTestContent);
 
 class MemoryStore extends SqliteStore { constructor() { super(':memory:'); } }
 let store: MemoryStore;

@@ -5,23 +5,24 @@
    itself and the answer glows. Clues found go into the clue bag. At the end: the reward, then the story. */
 import Phaser from 'phaser';
 import { C, W, H, Button, Card, art, text, cardShape, darker, groundShadow } from '../ui/kit';
-import { enter, go, toast, gainsText, backButton, paintedBackdrop } from './common';
+import { enter, go, toast, gainsText, backButton, paintedBackdrop, tryAct } from './common';
 import { splitLine } from './Story';
 import { scenery } from '../ui/scenery';
 import { burst, floatText } from '../ui/fx';
 import { region } from '../core/data/content';
 import type { ExploreDef, ExploreObject } from '../core/data/types';
-import { S, commit } from '../core/progress/save';
-import { ExploreRun, finishExplore, spellTiles, type TapResult } from '../story/explore';
+import { S, type EquipInstance } from '../core/progress/save';
+import type { Gains } from '../core/progress/adventure';
+import { ExploreRun, spellTiles, type TapResult } from '../story/explore';
 import { speakerInfo } from '../story/story';
-import { answer } from '../core/learn/engine';
-import type { Question } from '../core/learn/questions';
+import { act, actFailText } from '../core/progress/act';
+import { ActionError } from '../core/api/api';
 import { rng, day, now } from '../app';
 import { sfx, say, stopVoice } from '../core/audio';
 import { charArt } from '../ui/actor';
 import { PIXEL, pixelizeTexture } from '../ui/pixel';
 import { tileFieldTexture, tileRoomTexture, TILE_K } from '../ui/tilemap';
-import { chestCount, chestSpots, chestOpened, openChest } from '../story/chests';
+import { chestCount, chestSpots, chestOpened } from '../story/chests';
 import { chestArt, chestIdle, chestOpenFx, revealEquip, revealGems } from '../ui/loot';
 import { nextQuestion } from '../core/learn/engine';
 import { askQuestion } from '../ui/question';
@@ -53,6 +54,7 @@ export class ExploreScene extends Phaser.Scene {
   private replay = false; // opened from the story review: ends back in the village, not in the chapter's story
   private chestLabel!: Phaser.GameObjects.Container; // 🎁 opened / all, under the clue bag
   private lastAsked?: string;                         // the last chest question's item, so the next one differs
+  private stepAt = 0;                                 // when the current step was shown (learn.answer's time)
 
   create(d: { id: string; replay?: boolean }) {
     this.regionId = S().currentRegion;
@@ -204,7 +206,7 @@ export class ExploreScene extends Phaser.Scene {
   private lines() { return this.phase === 'intro' ? this.def.intro : this.def.outro; }
   private showLine() {
     const line = this.lines()[this.lineIdx];
-    if (line === undefined) { this.phase === 'intro' ? this.startSteps() : this.finish(); return; }
+    if (line === undefined) { if (this.phase === 'intro') this.startSteps(); else void this.finish(); return; }
     this.drawPanel(line, { cont: true });
   }
   private nextLine() { this.lineIdx++; this.showLine(); }
@@ -234,6 +236,7 @@ export class ExploreScene extends Phaser.Scene {
   private startSteps() { this.phase = 'steps'; this.hit.disableInteractive(); this.showStep(); }
 
   private showStep() {
+    this.stepAt = Date.now();
     this.stepLayer.removeAll(true);
     this.glow.removeAll(true);
     this.drawStars();
@@ -342,10 +345,9 @@ export class ExploreScene extends Phaser.Scene {
   private stepDone(misses: number) {
     this.busy = true;
     const st = this.def.steps[this.run.step - 1];
-    if (st?.word && S().knowledge[st.word]) { // only words the child has met already, so a scene never starts a new word
-      const q = { itemId: st.word, kind: 'word', stage: 0, source: 'extra', type: 'explore', mode: 'choice', title: '', prompt: {} } as Question;
-      answer(S(), q, misses === 0, day(), now());
-    }
+    if (st?.word && S().knowledge[st.word]) // only words the child has met already, so a scene never starts a new word
+      void act('learn.answer', { itemId: st.word, source: 'extra', questionType: 'explore', correct: misses === 0, ms: Date.now() - this.stepAt })
+        .catch(() => undefined); // a quick step is simply not counted; the scene goes on either way
     this.glow.removeAll(true);
     this.drawStars();
     this.time.delayedCall(250, () => sfx.step());
@@ -400,7 +402,7 @@ export class ExploreScene extends Phaser.Scene {
       const head = text(this, W / 2, 112, '🎁 魔法宝箱：答对这道题就能打开！', 26, { display: true, color: C.sun }).setStroke('#3e1f0e', 7).setDepth(495);
       const t0 = Date.now();
       const a = await askQuestion(this, q, { cx: W / 2, top: 150, w: 1120, h: 600 });
-      recordAnswer(this, q, a.correct, Date.now() - t0);
+      await recordAnswer(this, q, a.correct, Date.now() - t0);
       correct = a.correct;
       dim.destroy(); head.destroy();
       hide.forEach(x => x.setVisible(true));
@@ -413,26 +415,30 @@ export class ExploreScene extends Phaser.Scene {
       this.busy = false;
       return;
     }
-    const extra: { gem?: string } = {};
-    const e = openChest(S(), this.regionId, this.exploreId, i, rng, extra);
-    commit();
+    const r = await tryAct<{ equip: EquipInstance; gem: string | null }>(this, 'explore.chest', { regionId: this.regionId, exploreId: this.exploreId, index: i });
+    if (!this.sys.isActive()) return;
+    if (!r) { this.busy = false; return; }
     c.disableInteractive();
-    if (!e) { this.busy = false; return; }
-    await chestOpenFx(this, c, e.quality);
-    await revealEquip(this, S(), [e], { from: { x: c.x, y: c.y - 30 } });
-    if (extra.gem) await revealGems(this, [extra.gem], { from: { x: c.x, y: c.y - 30 } });
+    await chestOpenFx(this, c, r.equip.quality);
+    await revealEquip(this, S(), [r.equip], { from: { x: c.x, y: c.y - 30 } });
+    if (r.gem) await revealGems(this, [r.gem], { from: { x: c.x, y: c.y - 30 } });
     this.drawChestLabel();
     this.busy = false;
   }
 
   /* ---------- the end ---------- */
-  private finish() {
+  private async finish() {
     if (this.phase === 'end') return;
     this.phase = 'end';
     this.hit.disableInteractive();
     this.panel.removeAll(true);
-    const g = finishExplore(S(), this.regionId, this.def, rng);
-    commit();
+    // already claimed (a replay) is no failure: the box just says so
+    let g: Gains | null = null;
+    try { g = await act<Gains>('explore.finish', { regionId: this.regionId, exploreId: this.exploreId }); }
+    catch (e) {
+      if (!(e instanceof ActionError && e.code === 'already_claimed')) { const m = actFailText(e); if (m) toast(this, m, 'bad'); }
+    }
+    if (!this.sys.isActive()) return;
     sfx.win();
     if (g?.gold) this.time.delayedCall(1300, () => sfx.coin());
     burst(this, W / 2, H / 2 - 60, 24);

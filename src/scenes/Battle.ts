@@ -12,21 +12,19 @@ import { landHit } from '../ui/hitfeel';
 import { actorBody, act, charArt, tintBody } from '../ui/actor';
 import { playFx } from '../ui/skillfx';
 import { askQuestion } from '../ui/question';
-import { enter, go, toast, dialog, WEAPON_ZH } from './common';
+import { enter, go, toast, dialog, tryAct, WEAPON_ZH } from './common';
 import {
   createBattle, expectedDamage, isSpell, streakMul, beginRound, runRound, canUse, weaponOk, petSkillReady, intentText, intentEmoji, intentAims, skillWords, unit, heroOf, petOf, partyOf, bench,
   canSummon, summonsLeft, faintedPets, roundAsks, potionsLeft, living, livingAllies, type Battle, type BEvent, type Unit, type Command, type Commands,
 } from '../core/battle/battle';
 import { nextQuestion } from '../core/learn/engine';
-import { G, cfg } from '../core/data/content';
-import type { SkillDef, WeaponType } from '../core/data/types';
-import { S, commit, heroAvatar } from '../core/progress/save';
-import { battleRewards } from '../core/progress/adventure';
-import { afterBattle, potionOf } from '../core/progress/vitals';
+import { G, cfg, findBattle } from '../core/data/content';
+import type { BattleDef, SkillDef, WeaponType } from '../core/data/types';
+import { S, heroAvatar } from '../core/progress/save';
+import { potionOf } from '../core/progress/vitals';
 import { recordAnswer } from './learning';
-import { recordBattle } from '../core/progress/quests';
-import { storyBattleWon } from '../story/story';
-import { dungeonBattle, dungeonWin, floorRoster, claimFloorReward, type DungeonRun } from '../core/progress/dungeon';
+import { floorRoster, type DungeonRun } from '../core/progress/dungeon';
+import type { BattleStartResult, BattleFinishResult } from '../core/actions/battle';
 import { day, now, rng } from '../app';
 import { music, sfx } from '../core/audio';
 import { weakTo } from '../core/stats/stats';
@@ -66,6 +64,9 @@ export class BattleScene extends Phaser.Scene {
 
   /** run: a 地宫 fight (GDD §5.8) — the line-up comes from the floor, and the end screen offers the next fight */
   private run?: DungeonRun;
+  /** battle.start's ticket: battle.finish settles the fight against it */
+  private ticket = '';
+  private ending = false;
   private heroDownSaid = false;
   /** a 地宫 fight: fetch the floor's monster pictures first (they are not loaded at start-up) */
   preload() {
@@ -75,7 +76,23 @@ export class BattleScene extends Phaser.Scene {
   create(d: { battle?: string; run?: DungeonRun }) {
     adoptDmonArt(this);
     this.run = d.run;
-    const ddef = d.run ? dungeonBattle(d.run, rng) : null, battleId = ddef?.id ?? d.battle!;
+    this.ticket = '';
+    this.ending = false;
+    void this.start(d);
+  }
+  /** the server hands out the ticket for this fight (and rolls a 地宫 line-up) before anything is drawn */
+  private async start(d: { battle?: string; run?: DungeonRun }) {
+    const wait = text(this, W / 2, H / 2, '准备战斗…', 26, { color: C.muted });
+    const args = d.run ? { kind: 'dungeon', run: d.run } : { kind: 'region', regionId: findBattle(d.battle!).region.id, battleId: d.battle };
+    const r = await tryAct<BattleStartResult>(this, 'battle.start', args);
+    if (!this.sys.isActive()) return;
+    wait.destroy();
+    if (!r) { go(this, d.run ? 'Dungeon' : 'Hub', d.run ? { floor: d.run.floor } : undefined); return; }
+    this.ticket = r.ticket.id;
+    this.build(d, r.def ?? null);
+  }
+  private build(d: { battle?: string; run?: DungeonRun }, ddef: BattleDef | null) {
+    const battleId = ddef?.id ?? d.battle!;
     // the dungeon is the boss den's dark tiles; elsewhere the painted field (hdart.ts) first
     const painted = PIXEL && !ddef ? hdBg(this, S().currentRegion + '_battle') : '';
     const cave = ddef && PIXEL && dungeonArtReady(this); // the floor's own dungeon, built from the GPT pieces (dungeonbg.ts)
@@ -427,7 +444,7 @@ export class BattleScene extends Phaser.Scene {
     const res = await askQuestion(this, q, QUESTION);
     const correct = res.correct;
     this.lastItem = q.itemId;
-    recordAnswer(this, q, correct, res.ms);
+    await recordAnswer(this, q, correct, res.ms);
     return correct;
   }
 
@@ -518,28 +535,29 @@ export class BattleScene extends Phaser.Scene {
     if (this.b.result) return;
     const i = await dialog(this, (this.run?.mode === 'climb' ? `撤退的话，这一层的连胜（${this.run.wins}/${cfg().dungeon.winsPerFloor}）要从头来。
 ` : '') + '撤退不会损失金币和物品（体力和魔力保持现在的样子）。可以先去野外练练，或者复习一下古语再来。', ['撤退', '继续战斗']);
-    if (i === 0) { this.b.result = 'lose'; this.end(); }
+    if (i === 0) { this.b.result = 'lose'; void this.end(); }
   }
 
-  private end() {
-    const s = S(), b = this.b;
-    // potions used in battle leave the bag
-    for (const [id, n] of Object.entries(partyOf(b).items)) { if (n > 0) s.inventory.items[id] = n; else delete s.inventory.items[id]; }
-    // HP/MP carry over to the next battle (blessing / gourd refills here; a level-up below fills too)
-    const vit = afterBattle(s, b);
-    if (b.result === 'win') {
-      const gains = battleRewards(s, b, rng);
-      recordBattle(s, b);
-      const advanced = this.run ? false : storyBattleWon(b.regionId, b.def.id);
-      const dg = this.run ? dungeonWin(s, this.run) : undefined;
-      const floorPrize = dg?.firstClear ? claimFloorReward(s, this.run!.floor, rng) : null; // first 闯关 clear of a floor
-      commit();
-      music.stop();
-      this.time.delayedCall(600, () => go(this, 'BattleEnd', { win: true, gains, vit, battle: b.def.id, advanced, answered: b.answered, correct: b.correct, run: dg?.run, dungeon: dg ? { ...dg, prize: floorPrize } : undefined }));
+  /** battle.finish: the server settles the fight by the ticket (afterBattle, rewards, story, 地宫) with the same rules */
+  private async end() {
+    if (this.ending) return;
+    this.ending = true;
+    const s = S(), b = this.b, party = partyOf(b);
+    // potions drunk: what the bag had minus what the party has left
+    const potions: Record<string, number> = {};
+    for (const [id, left] of Object.entries(party.items)) { const used = (s.inventory.items[id] ?? 0) - left; if (used > 0) potions[id] = used; }
+    const petVit = Object.fromEntries(Object.entries(party.pets).map(([uid, u]) => [uid, { hp: u.hp, mp: u.mp }]));
+    const hero = heroOf(b), won = b.result === 'win';
+    music.stop();
+    const r = await tryAct<BattleFinishResult>(this, 'battle.finish', {
+      ticketId: this.ticket, won, vit: { hp: hero.hp, mp: hero.mp }, petVit, potions, pets: party.entered,
+    });
+    if (!this.sys.isActive()) return;
+    if (r?.won) {
+      this.time.delayedCall(600, () => go(this, 'BattleEnd', { win: true, gains: r.gains, vit: r.vit, battle: b.def.id, advanced: r.advanced, answered: b.answered, correct: b.correct, run: r.run, dungeon: r.dungeon }));
     } else {
-      commit();
-      music.stop();
-      this.time.delayedCall(400, () => go(this, 'BattleEnd', { win: false, vit, battle: b.def.id, answered: b.answered, correct: b.correct, run: this.run }));
+      // a loss (or a win the server did not count): the 地宫 run starts over
+      this.time.delayedCall(400, () => go(this, 'BattleEnd', { win: false, vit: r?.vit, battle: b.def.id, answered: b.answered, correct: b.correct, run: this.run }));
     }
   }
 }

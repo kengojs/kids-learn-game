@@ -9,18 +9,17 @@
    marked on the stage. A hero line tagged # speak waits for the child to read its English aloud (ui/speech.ts). */
 import Phaser from 'phaser';
 import { C, W, H, Button, text, roundRect, cardShape } from '../ui/kit';
-import { enter, go, toast, gainsText, paintedBackdrop } from './common';
-import { StoryRun, applyTags, speakerInfo, currentChapter, finishReading, failOf, type Beat } from '../story/story';
+import { enter, go, toast, gainsText, paintedBackdrop, tryAct } from './common';
+import { StoryRun, speakerInfo, currentChapter, failOf, type Beat, type Tag } from '../story/story';
 import { S, commit, regionState } from '../core/progress/save';
 import { cfg, region, findBattle } from '../core/data/content';
-import { rng } from '../app';
+import type { Gains } from '../core/progress/adventure';
+import { SAVE_TAGS } from '../core/actions/story';
 import { sfx, say, stopVoice } from '../core/audio';
 import { charArt } from '../ui/actor';
 import { Stage, stopStage } from '../ui/stage';
 import { directionsOf, speakVerdict } from '../story/stage';
 import { listen, stopListening } from '../ui/speech';
-import { bondSceneSeen } from '../core/progress/quests';
-
 /** "English ｜ 中文" → both halves; a line without the bar is Chinese only */
 export function splitLine(s: string): { en: string; zh: string } {
   const i = s.indexOf('｜');
@@ -40,6 +39,7 @@ export class StoryScene extends Phaser.Scene {
   private back = 'Hub';
   private backData?: object;
   private ended = false;
+  private skipping = false;
   private fails = 0;
   private choicesMade = 0;
   /** a wrong turn written on a line with text: shown after that line */
@@ -53,7 +53,7 @@ export class StoryScene extends Phaser.Scene {
 
   create(d: { knot?: string; back?: string; backData?: object } = {}) {
     enter(this);
-    this.ended = false;
+    this.ended = this.skipping = false;
     this.fails = 0; this.choicesMade = 0; this.pendingFail = null;
     this.regionId = S().currentRegion;
     this.wasCleared = regionState(this.regionId).cleared;
@@ -70,7 +70,7 @@ export class StoryScene extends Phaser.Scene {
     if (this.isChapter && ch) this.titleText = text(this, W / 2, 60, `${region(this.regionId).name} · ${ch.title}`, 30, { display: true }).setStroke('#fff1d2', 8);
     this.stage = new Stage(this, this.regionId, S, open => this.titleText?.setVisible(!open));
     this.events.once('shutdown', () => stopListening());
-    new Button(this, W - 100, 50, { label: '跳过 ⏭', kind: 'ghost', w: 140, h: 48, onClick: () => this.skip() }).setDepth(100); // above the tap-to-continue area
+    new Button(this, W - 100, 50, { label: '跳过 ⏭', kind: 'ghost', w: 140, h: 48, onClick: () => void this.skip() }).setDepth(100); // above the tap-to-continue area
     this.zhButton();
     this.layer = this.add.container(0, 0);
     this.run = new StoryRun(this.regionId, knot, S().profile?.heroName ?? '勇者');
@@ -86,9 +86,13 @@ export class StoryScene extends Phaser.Scene {
     } }).setDepth(100);
   }
 
-  private apply(b: Beat) {
-    const g = applyTags(S(), this.regionId, b.tags, rng);
-    if (g) { toast(this, '获得：' + gainsText(g), 'ok'); commit(); }
+  /** a beat's reward tags, given by the server (story.tags); only the tags that change the save are sent */
+  private async apply(tags: Tag[]) {
+    const keep = tags.filter(t => SAVE_TAGS.includes(t.tag));
+    for (let i = 0; i < keep.length; i += 50) {
+      const g = await tryAct<Gains | null>(this, 'story.tags', { regionId: this.regionId, knot: this.knot, tags: keep.slice(i, i + 50) });
+      if (g && this.sys.isActive()) toast(this, '获得：' + gainsText(g), 'ok');
+    }
   }
 
   private cur: Beat | null = null;
@@ -98,8 +102,9 @@ export class StoryScene extends Phaser.Scene {
     this.layer.removeAll(true);
     stopVoice();
     this.cur = null;
-    if (!b) { this.end(); return; }
-    this.apply(b);
+    if (!b) { void this.end(); return; }
+    await this.apply(b.tags);
+    if (this.ended || this.skipping || !this.scene.isActive()) return;
     // the stage directions on this line play first (a cutscene); the line's text comes after them
     const ds = directionsOf(b.tags);
     if (ds.length) {
@@ -230,33 +235,38 @@ export class StoryScene extends Phaser.Scene {
     L.add(box);
   }
 
-  private skip() {
-    if (this.ended) return;
+  private async skip() {
+    if (this.ended || this.skipping) return;
+    this.skipping = true;
     stopStage(this.stage); stopListening();
     // skipping takes the first choice each time, and never a wrong turn: on one it goes back and takes the next option
+    const tags: Tag[] = [];
     for (let i = 0; i < 600; i++) {
       const b = this.run.next();
       if (!b) break;
-      this.apply(b);
+      tags.push(...b.tags);
       if (failOf(b) !== null) { if (this.run.retryNextOption()) continue; this.run.restore('start'); break; }
       if (b.kind === 'choice') this.run.choose(0);
     }
     this.pendingFail = null;
-    this.end();
+    await this.apply(tags);
+    if (this.scene.isActive()) await this.end();
   }
 
-  private end() {
+  private async end() {
     if (this.ended) return;
     this.ended = true;
     this.layer.removeAll(true);
     if (!this.isChapter) {
-      if (this.knot.startsWith('bond_')) { bondSceneSeen(this.regionId, this.knot); commit(); } // a bond scene plays once (GDD §10.8)
-      go(this, this.back, this.backData); return;
+      if (this.knot.startsWith('bond_')) await tryAct(this, 'story.finish', { regionId: this.regionId, knot: this.knot }); // a bond scene plays once (GDD §10.8)
+      if (this.scene.isActive()) go(this, this.back, this.backData);
+      return;
     }
     const ch = currentChapter(this.regionId);
-    this.run.saveVars(); // what the child chose carries on into the next chapters
-    finishReading(this.regionId);
-    commit();
+    // what the child chose carries on into the next chapters
+    const r = await tryAct(this, 'story.finish', { regionId: this.regionId, knot: this.knot, vars: this.run.vars() });
+    if (!this.scene.isActive()) return;
+    if (!r) { go(this, 'Hub'); return; }
     if (this.choicesMade > 0 && this.fails === 0) toast(this, '一次都没走偏！⭐', 'ok');
     // the tale was just finished: its 5-second clear animation, then the village (GDD §10.7)
     if (!this.wasCleared && regionState(this.regionId).cleared) { go(this, 'Clear', { region: this.regionId }); return; }

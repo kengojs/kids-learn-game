@@ -1,21 +1,31 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { SAVE_VERSION, migrate, SaveTooNewError } from '../../src/core/progress/save';
+import { SAVE_VERSION, migrate, newSave, SaveTooNewError } from '../../src/core/progress/save';
 import { nameKey } from '../../src/core/progress/names';
-import type { LearnEvent, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
+import type { LearnEvent, SaveEnvelope } from '../../src/core/api/api';
 import type { Store } from '../store/types';
 import type { AuthenticatedUser } from './auth';
 import { fail, json, readBody } from '../http';
+import { currentSubscription } from '../subscription';
+import { mergeClientSave } from '../merge';
+import { serverCtx, upkeep } from './act';
 
 const DAY = 86_400_000;
 const MAX_SAVE_BYTES = 1024 * 1024;
-export interface DataRouteDeps { store: Store; bodyMax: number; clock: () => number; trialDays?: number; manifestPath?: string }
+export interface DataRouteDeps { store: Store; bodyMax: number; clock: () => number; trialDays?: number; manifestPath?: string; devCheats?: boolean;
+  /** take an account's first save whole (a device's old local progress, brought along once); off = a fresh save plus the whitelisted fields */
+  legacyImport?: boolean }
 
 /** Dispatch authenticated save endpoints. */
 export async function handleSave(req: IncomingMessage, res: ServerResponse, path: string, user: AuthenticatedUser, deps: DataRouteDeps): Promise<boolean> {
   if (path !== '/api/save') return false;
   if (req.method === 'GET') {
     const save = deps.store.getSave(user.userId);
-    if (!save) { res.statusCode = 204; res.end(); } else json(res, 200, save);
+    if (!save) { res.statusCode = 204; res.end(); return true; }
+    // the daily upkeep (online-server-spec §2.4) is applied to what is sent; the stored copy gets it on the next write
+    let data;
+    try { data = migrate(save.data); }
+    catch { json(res, 200, save); return true; }
+    json(res, 200, { ...save, data: upkeep(data, user, serverCtx(data, deps.clock(), deps), deps) });
     return true;
   }
   if (req.method !== 'PUT') return false;
@@ -35,7 +45,20 @@ export async function handleSave(req: IncomingMessage, res: ServerResponse, path
   if ((current?.rev ?? 0) !== body.baseRev) { fail(res, 409, 'conflict', 'save conflict', { server: current }); return true; }
   const time = deps.clock();
   const updatedAt = Math.max(time, (current?.updatedAt ?? 0) + 1);
-  const next: SaveEnvelope = { version: SAVE_VERSION, rev: body.baseRev + 1, updatedAt, data: migrated };
+  // an account's first save is taken whole only while legacy import is on (ALLOW_LEGACY_IMPORT, for the old local saves of
+  // the test families; turn it off before going public). Otherwise, and after the first save, only the whitelisted fields
+  // (§2.4) are taken: everything that is made or spent goes through POST /api/act
+  let stored = migrated;
+  if (!current && !deps.legacyImport) stored = mergeClientSave(newSave(time), data, { dev: deps.devCheats });
+  if (!current && deps.legacyImport) delete (stored as { online?: unknown }).online; // server-only (battle tickets): never from a device
+  if (current) {
+    try { stored = mergeClientSave(migrate(current.data), data, { dev: deps.devCheats }); }
+    catch (error) {
+      if (error instanceof SaveTooNewError) { fail(res, 422, 'save_too_new', 'save too new', { version: error.version }); return true; }
+      throw error;
+    }
+  }
+  const next: SaveEnvelope = { version: SAVE_VERSION, rev: body.baseRev + 1, updatedAt, data: stored };
   if (current) deps.store.addSaveHistory(user.userId, current, time);
   deps.store.putSave(user.userId, next);
   json(res, 200, { rev: next.rev, updatedAt });
@@ -92,12 +115,6 @@ export async function handleAccount(req: IncomingMessage, res: ServerResponse, u
   return false;
 }
 
-function currentSubscription(store: Store, userId: string, time: number, trialDays = 7): SubscriptionInfo {
-  const subscription = store.getSubscription(userId) ?? { status: 'trial' as const, trialEndsAt: time + trialDays * DAY, expiresAt: null, plan: null };
-  store.initSubscription(userId, subscription);
-  const status = subscription.expiresAt && subscription.expiresAt > time ? 'active' : subscription.status === 'trial' && time < subscription.trialEndsAt ? 'trial' : 'expired';
-  return { ...subscription, status };
-}
 function validEvent(value: unknown): value is LearnEvent {
   if (!value || typeof value !== 'object') return false;
   const event = value as LearnEvent;

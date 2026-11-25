@@ -31,7 +31,7 @@ export function setToken(token: string | null): void {
 const useMock = import.meta.env.VITE_API === 'mock';
 export const api: Api = useMock
   ? createMockApi({
-    kv, now: () => nowMs(), trialDays: 7, getToken,
+    kv, now: () => nowMs(), trialDays: 7, getToken, devCheats: import.meta.env.DEV,
     takenNames: () => { try { return G().common.names?.taken ?? []; } catch { return []; } },
   })
   : createHttpApi({ baseUrl: '/api', getToken, clientVersion: SAVE_VERSION });

@@ -79,9 +79,9 @@ export class TrialScene extends Phaser.Scene {
       else if (q.type === 'word.cloze' || q.type === 'sent.blank') ok = await this.rune(q);
       else if (q.mode === 'arrange' && q.joiner === ' ') ok = await this.echo(q);
       else ok = (await askQuestion(this, q, { cx: W / 2, top: 130, w: 1120, h: 600 })).correct;
-      const r = recordAnswer(this, q, ok, Date.now() - t0);
+      const r = await recordAnswer(this, q, ok, Date.now() - t0);
       if (ok) right++;
-      points += r.points;
+      points += r?.points ?? 0;
       this.dot(i, ok ? 'ok' : 'bad');
     }
     this.summary(right, points);
