@@ -6,6 +6,7 @@ import Phaser from 'phaser';
 import { ICONS_HD, FRAMES_HD, BGS_HD } from './art-hd';
 import { queueDungeonArt } from './dungeonbg';
 import { DUNGEON_ART } from './dungeon-art';
+import { queueGearArt, gearArtKeys } from './gear-load';
 
 /** how many canvas pixels one game pixel gets (main.ts renders the 1280 x 800 game at this many times its size on
    sharp screens, so pictures with more pixels than their game size show them) */
@@ -28,6 +29,7 @@ export function loadHdArt(scene: Phaser.Scene): Promise<void> {
   for (const n of Object.keys(FRAMES_HD)) scene.load.image('hdf:' + n, 'assets/hd/frame/' + n + '.png');
   for (const n of Object.keys(BGS_HD)) scene.load.image('hdb:' + n, 'assets/hd/bg/' + n + '.png');
   queueDungeonArt(scene.load); // the 地宫 pieces (dungeonbg.ts builds each floor from them)
+  queueGearArt(scene.load); // the equipment frame pieces (gearframe.ts splices every equipment frame from them)
   return new Promise<void>(res => {
     scene.load.once('complete', () => {
       ready = true;
@@ -35,7 +37,7 @@ export function loadHdArt(scene: Phaser.Scene): Promise<void> {
         const k = 'hdi:' + n;
         if (scene.textures.exists(k)) iconImages.set(n, scene.textures.get(k).getSourceImage() as HTMLImageElement);
       }
-      for (const n of [...Object.keys(FRAMES_HD).map(n => 'hdf:' + n), ...Object.keys(BGS_HD).map(n => 'hdb:' + n), ...Object.keys(DUNGEON_ART).map(n => 'dg:' + n)])
+      for (const n of [...Object.keys(FRAMES_HD).map(n => 'hdf:' + n), ...Object.keys(BGS_HD).map(n => 'hdb:' + n), ...Object.keys(DUNGEON_ART).map(n => 'dg:' + n), ...gearArtKeys()])
         if (scene.textures.exists(n)) scene.textures.get(n).setFilter(Phaser.Textures.FilterMode.NEAREST);
       res();
     });

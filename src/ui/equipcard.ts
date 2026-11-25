@@ -12,12 +12,13 @@ import type { SaveData, EquipInstance } from '../core/progress/save';
 import { heroStats, equipScore, wornSlotFor, enhanceMul, fmt, attr, setOf, setProgress, wornBases } from '../core/stats/stats';
 import { expectedDamage } from '../core/battle/battle';
 import { equipLevel } from '../core/progress/adventure';
-import { C, W, H, Button, text, cardShape } from './kit';
+import { C, W, H, Button, text } from './kit';
 import { refMonster, monsterCombatant, rollGrade } from './info';
 import { qualityColor, qualityLabel } from '../scenes/common';
 import { sfx } from '../core/audio';
 import { equipArt } from './actor';
 import { equipmentName } from '../core/forge/forge';
+import { gearFrame } from './gearframe';
 
 const SLOT: Record<string, string> = { weapon: '武器', head: '头', body: '身体', hands: '手', feet: '脚', acc: '饰品' };
 const WTYPE_ZH: Record<string, string> = { staff: '法杖', sword: '剑', blade: '短刀', hammer: '锤子', bow: '弓' };
@@ -31,7 +32,7 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   const qc = e.quality === 'white' ? C.ink : qualityColor(e.quality);
 
   // header
-  box.add(cardShape(scene, 86, 86, 18, C.surface, qc, { strokeW: 3, shadow: 0 }).setPosition(L + 43, y + 45));
+  box.add(gearFrame(scene, e.quality, 86, 86, { k: 1 }).setPosition(L + 43, y + 45)); // its quality's spliced frame (gearframe.ts)
   box.add(equipArt(scene, L + 43, y + 45, e.base, 58));
   const name = text(scene, L + 100, y + 18, `${equipmentName(e)}${e.enhance ? ` +${e.enhance}` : ''}`, 24, { display: true, color: qc, align: 'left', wrap: w - 140 }).setOrigin(0, 0.5);
   box.add(name);
@@ -129,11 +130,11 @@ export function showEquipCard(scene: Phaser.Scene, save: SaveData, e: EquipInsta
     const w = 560;
     const shade = scene.add.rectangle(W / 2, H / 2, W, H, 0x17323a, 0).setInteractive().setDepth(1500);
     scene.tweens.add({ targets: shade, fillAlpha: 0.4, duration: 180 });
-    const { box: card, h: ch } = equipCard(scene, save, e, w);
+    const { box: card, h: ch } = equipCard(scene, save, e, w - 24); // narrower than the frame, so even the thick vine border keeps clear of the text
     const noteT = note ? text(scene, 0, 0, note, 14, { color: C.muted, wrap: w - 60 }) : null;
     const h = ch + 60 + (noteT ? noteT.height + 12 : 0) + 80;
     const box = scene.add.container(W / 2, H / 2).setDepth(1501);
-    box.add(cardShape(scene, w, h, 30, C.surface, C.line, { shadow: 14, wood: true }));
+    box.add(gearFrame(scene, e.quality, w, h, { k: 2, crest: true, fx: 'full' })); // 套装 / 橙 / 红 each have their own frame
     card.setY(-h / 2 + 30); box.add(card);
     if (noteT) { noteT.setPosition(0, -h / 2 + 30 + ch + 10 + noteT.height / 2); box.add(noteT); }
     box.add(new Button(scene, 0, h / 2 - 50, { label: '知道了', kind: 'go', w: 200, h: 58, size: 22, onClick: () => { shade.destroy(); box.destroy(); resolve(); } }));

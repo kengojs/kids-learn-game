@@ -5,6 +5,7 @@ import { C, W, H, text } from './kit';
 import { burst, confetti, flash } from './fx';
 import { equipArt } from './actor';
 import { equipmentName, specialKind } from '../core/forge/forge';
+import { gearFrame } from './gearframe';
 import { showEquipCard } from './equipcard';
 import { qualityColor, qualityLabel } from '../scenes/common';
 import { G } from '../core/data/content';
@@ -139,6 +140,10 @@ function revealOne(scene: Phaser.Scene, e: EquipInstance, from: { x: number; y: 
     }
     const halo = scene.add.circle(cx, cy, 90, col, 0.5).setScale(0);
     L.add(halo);
+    // the piece's own spliced frame (gearframe.ts) opens up where it lands
+    const frm = gearFrame(scene, e.quality, 210, 210, { k: 2, crest: true, fx: 'full' }).setPosition(cx, cy).setScale(0).setAlpha(0);
+    L.add(frm); extra.push(frm);
+    scene.tweens.add({ targets: frm, scale: 1, alpha: 1, duration: 360, delay: 380, ease: 'Back.out' });
     const pic = scene.add.container(from?.x ?? cx, from?.y ?? cy, [equipArt(scene, 0, 0, e.base, 120)]).setScale(0.2);
     L.add(pic);
     sfx.open();

@@ -37,7 +37,7 @@ const qRows = [
   ['white', '白', '0x9aa5ad', 0, 1, 'r0', 1], ['green', '绿', '0x2fa35e', 1, 1.25, 'r1', 2],
   ['blue', '蓝', '0x2f7fc6', 2, 1.6, 'r2', 3], ['purple', '紫', '0x8a5cf6', 3, 2, 'r3', 4],
   ['orange', '橙', '0xe8891c', 4, 2.6, 'r5', 6], ['red', '红', '0xd9363d', 5, 3.4, 'r6', 8],
-  ['set', '套装', '0x2fa35e', 0, 1.05, 'r0', 3],
+  ['set', '套装', '0x2fa35e', 0, 2.5, 'r0', 3], // set pieces about as strong as orange gear (user, 2026-11-25)
 ];
 for (const [id, name, color, affixes, statMul, rank, shards] of qRows) writeRow(sheet('qualities'), 'id', { id, name, color, affixes, statMul, rank, shards });
 

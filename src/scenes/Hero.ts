@@ -27,6 +27,7 @@ import { showInfo, heroSkillText, skillSummary, itemText, equipText, skillLines,
 import { expectedDamage } from '../core/battle/battle';
 import { storyPetRegion } from '../story/story';
 import { charArt, equipArt } from '../ui/actor';
+import { gearFrame } from '../ui/gearframe';
 import type { EquipSlot, Element, PetDef, SkillDef } from '../core/data/types';
 
 const SLOT_NAME: Record<EquipSlot, string> = { weapon: '武器', head: '头', body: '身体', hands: '手', feet: '脚', acc1: '饰品', acc2: '饰品' };
@@ -74,7 +75,7 @@ export class HeroScene extends Phaser.Scene {
     SLOTS.forEach((slot, i) => {
       const uid = s.inventory.equipped[slot], e = uid ? s.inventory.equipment.find(x => x.uid === uid) : undefined;
       const x = 690 + (i % 2) * 380, y = 190 + Math.floor(i / 2) * 120;
-      const c = this.add.container(x, y, [cardShape(this, 360, 104, 20, C.surface, e ? qualityColor(e.quality) : C.line, { strokeW: 3 }), text(this, -160, -34, SLOT_NAME[slot], 15, { color: C.muted, align: 'left' }).setOrigin(0, 0.5)]);
+      const c = this.add.container(x, y, [e ? gearFrame(this, e.quality, 360, 104, { k: 1 }) : cardShape(this, 360, 104, 20, C.surface, C.line, { strokeW: 3 }), text(this, -160, -34, SLOT_NAME[slot], 15, { color: C.muted, align: 'left' }).setOrigin(0, 0.5)]);
       if (e) {
         c.add([equipArt(this, -130, 8, e.base, 48), text(this, -90, -6, `${equipName(e)}（${qualityName(e.quality)}）`, 19, { weight: 800, align: 'left', color: qualityColor(e.quality) }).setOrigin(0, 0.5),
           text(this, -90, 22, statText(equipStats(e)), 13, { color: C.muted, align: 'left', wrap: 260 }).setOrigin(0, 0.5)]);
@@ -217,15 +218,15 @@ export class BagScene extends Phaser.Scene {
     if (eq) this.doll(sel && keyOf(sel), b => { sel = b; this.marks.forEach(m => m.active && m.setVisible(false)); this.showDetail(b, tab); });
     scrollList(this, cells, { x: gx - SLOT / 2 - 6, y: gy - SLOT / 2 - 6, w: cols * (SLOT + SLOT_GAP) + 16, h: BAG_ROWS * (SLOT + SLOT_GAP) + 4 }, (b, i, layer) => {
       const x = gx + (i % cols) * (SLOT + SLOT_GAP), y = gy + Math.floor(i / cols) * (SLOT + SLOT_GAP);
-      const c = this.add.container(x, y, [this.slotShape(0, 0, false)]);
+      const c = this.add.container(x, y, b?.kind === 'equip' ? [] : [this.slotShape(0, 0, false)]);
       if (!b) { c.setSize(SLOT, SLOT); layer.add(c); return; }
       const mark = this.slotShape(0, 0, true).setVisible(!!sel && keyOf(b) === keyOf(sel));
       this.marks.push(mark);
       c.add(mark);
       if (b.kind === 'equip') {
-        const def = G().common.equipment[b.e.base];
-        c.add(this.add.rectangle(0, SLOT / 2 - 12, SLOT - 28, 6, qualityColor(b.e.quality))); // the quality colour along the bottom
-        c.add(equipArt(this, 0, -4, b.e.base, 56)); void def;
+        // the piece's own spliced frame (gearframe.ts): its quality at a glance; the selection's gold shows round it
+        c.add(gearFrame(this, b.e.quality, SLOT - 4, SLOT - 4, { k: 1 }));
+        c.add(equipArt(this, 0, -2, b.e.base, 56));
         if (b.e.enhance) c.add(text(this, SLOT / 2 - 20, -SLOT / 2 + 18, `+${b.e.enhance}`, 16, { weight: 900, color: C.sunShade }).setStroke('#ffffff', 4));
         if (wornIds.includes(b.e.uid)) c.add(chip(this, -SLOT / 2 + 28, -SLOT / 2 + 18, '穿着', 'full').setScale(0.72));
       } else {
@@ -260,10 +261,10 @@ export class BagScene extends Phaser.Scene {
       const c = this.add.container(x, y);
       const mark = this.slotShape(0, 0, true).setScale(0.8).setVisible(!!e && e.uid === selKey);
       marks.push(mark); this.marks.push(mark);
-      c.add([this.slotShape(0, 0, false).setScale(0.8), mark]);
+      c.add(e ? mark : [this.slotShape(0, 0, false).setScale(0.8), mark]);
       if (e) {
-        c.add(this.add.rectangle(0, 30, 54, 5, qualityColor(e.quality)));
-        c.add(equipArt(this, 0, -3, e.base, 46));
+        c.add(gearFrame(this, e.quality, SLOT * 0.8 - 4, SLOT * 0.8 - 4, { k: 1 }));
+        c.add(equipArt(this, 0, -1, e.base, 46));
         if (e.enhance) c.add(text(this, 26, -28, `+${e.enhance}`, 14, { weight: 900, color: C.sunShade }).setStroke('#ffffff', 4));
         c.setSize(84, 84).setInteractive({ useHandCursor: true }).on('pointerup', () => {
           sfx.tap(); pick({ kind: 'equip', e }); mark.setVisible(true);

@@ -2,7 +2,7 @@
 import { showEquipCard } from '../ui/equipcard';
 import Phaser from 'phaser';
 import { C, Button, Bar, art, text, cardShape } from '../ui/kit';
-import { enter, go, topBar, toast, gainsText, qualityColor, scrollList } from './common';
+import { enter, go, topBar, toast, gainsText, scrollList } from './common';
 import type { QuestDef } from '../core/data/types';
 import { region, G, cfg } from '../core/data/content';
 import { classOf } from '../core/progress/classes';
@@ -14,6 +14,7 @@ import { rng } from '../app';
 import { sfx } from '../core/audio';
 import { showInfo, itemText, heroSkillText } from '../ui/info';
 import { charArt, equipArt } from '../ui/actor';
+import { gearFrame } from '../ui/gearframe';
 
 const STATUS: Record<string, string> = { locked: '🔒 还不能接', available: '❗ 可以接', active: '进行中', ready: '✅ 可以交', done: '已完成' };
 
@@ -76,7 +77,7 @@ export class NpcScene extends Phaser.Scene {
     const s = S(), p = priceOf(entry), isEq = entry.startsWith('equip:');
     const def = isEq ? G().common.equipment[entry.slice(6)] : G().common.items[entry];
     const c = this.add.container(820, cy);
-    c.add(cardShape(this, 760, 60, 16, C.surface, isEq ? qualityColor('white') : C.line, { strokeW: 2 }));
+    c.add(isEq ? gearFrame(this, 'white', 760, 60, { k: 1 }) : cardShape(this, 760, 60, 16, C.surface, C.line, { strokeW: 2 })); // the smith sells white gear: its plain frame
     c.add(isEq ? equipArt(this, -345, 0, entry.slice(6), 36) : art(this, -345, 0, def.emoji, 36));
     c.add(text(this, -315, -11, def.name + (isEq ? '' : `（有 ${itemCount(entry)}）`), 18, { weight: 800, align: 'left' }).setOrigin(0, 0.5));
     const desc = isEq ? `Lv${G().common.equipment[entry.slice(6)].level} 可穿 · ${statText(G().common.equipment[entry.slice(6)].stats)}（商店款，属性固定 100%）` : G().common.items[entry].desc;
