@@ -156,4 +156,54 @@ describe('OnlineSession social pushes', () => {
     session.setPartyLocked(false);
     session.stop();
   });
+
+  it('partyLocked follows fighting party pushes (null / lobby unlocks)', async () => {
+    const api = createMockApi({ kv: memoryKV(), now: () => 1, latency: [0, 0], trialDays: 7 });
+    const session = new OnlineSession({ api, baseRev: 0, pingMs: 1e9, retryMs: [1e9], userId: 'u1' });
+    session.start();
+    const fighting = {
+      id: 'pty1', hostId: 'u1',
+      battle: { kind: 'region' as const, regionId: 'r', battleId: 'b', name: 'x', recLevel: 1 },
+      members: [], state: 'fighting' as const,
+    };
+    session.handleServerEvent({ type: 'party', party: fighting });
+    await expect(session.act('shop.buy', {})).rejects.toBeInstanceOf(OfflineError);
+    session.handleServerEvent({ type: 'party', party: { ...fighting, state: 'lobby' } });
+    // lobby unlocks — act may still fail for other reasons, but not OfflineError('party')
+    try { await session.act('shop.buy', {}); } catch (e) {
+      expect(e).not.toBeInstanceOf(OfflineError);
+    }
+    session.handleServerEvent({ type: 'party', party: fighting });
+    await expect(session.act('shop.buy', {})).rejects.toBeInstanceOf(OfflineError);
+    session.handleServerEvent({ type: 'party', party: null });
+    try { await session.act('shop.buy', {}); } catch (e) {
+      expect(e).not.toBeInstanceOf(OfflineError);
+    }
+    session.stop();
+  });
+
+  it('getParty snapshot recovers a missed round for the client', async () => {
+    const round = {
+      type: 'round' as const, partyId: 'pty9', round: 2, battle: { parties: [] }, deadline: 9, waiting: ['u1'],
+    };
+    const party = {
+      id: 'pty9', hostId: 'u1',
+      battle: { kind: 'region' as const, regionId: 'r', battleId: 'b', name: 'x', recLevel: 1 },
+      members: [], state: 'fighting' as const,
+    };
+    const base = createMockApi({ kv: memoryKV(), now: () => 1, latency: [0, 0], trialDays: 7 });
+    const api: Api = {
+      ...base,
+      getParty: async () => ({ party, round }),
+    };
+    const snap = await api.getParty();
+    expect(snap.party?.id).toBe('pty9');
+    expect(snap.round?.round).toBe(2);
+    const session = new OnlineSession({ api, baseRev: 0, pingMs: 1e9, retryMs: [1e9], userId: 'u1' });
+    session.handleServerEvent({ type: 'party', party: snap.party });
+    session.handleServerEvent(snap.round!);
+    expect(session.getParty()?.state).toBe('fighting');
+    await expect(session.act('shop.buy', {})).rejects.toBeInstanceOf(OfflineError);
+    session.stop();
+  });
 });

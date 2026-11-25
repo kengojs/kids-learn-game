@@ -77,6 +77,7 @@ function fakeApi(opts: { save?: SaveEnvelope | null } = {}): Fake {
     startParty: async () => ({ ok: true as const }),
     setReady: async () => ({ ok: true as const }),
     partyCommand: async () => ({ ok: true as const }),
+    getParty: async () => ({ party: null, round: null }),
     openEvents: (onEvent, onClose) => {
       Promise.resolve().then(() => onEvent({ type: 'hello', serverTime: Date.now() }));
       return { close: () => onClose('closed') };

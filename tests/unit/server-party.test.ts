@@ -458,4 +458,140 @@ describe('server party §3.5 / §3.6', () => {
       expect(e.code).toBe('busy');
     }
   });
+
+  it('GET /api/party/current returns party + round snapshot', async () => {
+    const a = await login('13820000040');
+    const { regionId, battleId } = seedReady(a.userId, '快照甲');
+    hub.attach(a.userId, { write: () => true, end: () => {} });
+    const view = party.createParty(a.userId, regionId, battleId);
+    party.startParty(a.userId, view.id);
+    const r = await fetch(base + '/api/party/current', { headers: headers(a.token) });
+    expect(r.status).toBe(200);
+    const body = await r.json() as any;
+    expect(body.party?.id).toBe(view.id);
+    expect(body.party?.state).toBe('fighting');
+    expect(body.round?.type).toBe('round');
+    expect(body.round?.partyId).toBe(view.id);
+    expect(body.round?.battle).toBeTruthy();
+  });
+
+  it('party settle grants pet exp for the player owner (not only ME)', async () => {
+    const { givePet } = await import('../../src/core/progress/adventure');
+    const { setSave } = await import('../../src/core/progress/save');
+    const a = await login('13820000041');
+    const { regionId, battleId, data } = seedReady(a.userId, '宠经验甲');
+    setSave(data);
+    const petId = Object.keys(G().common.pets)[0];
+    const pet = givePet(data, petId)!;
+    data.activePet = pet.uid;
+    pet.exp = 0;
+    store.putSave(a.userId, { version: SAVE_VERSION, rev: 1, updatedAt: now, data });
+    hub.attach(a.userId, { write: () => true, end: () => {} });
+    const view = party.createParty(a.userId, regionId, battleId);
+    party.startParty(a.userId, view.id);
+    const p = (party as any).parties.get(view.id);
+    const bag = p.battleLive.parties.find((x: any) => x.owner === a.userId);
+    expect(bag.entered).toContain(pet.uid);
+    const exp0 = store.getSave(a.userId)!.data.pets.find((x: any) => x.uid === pet.uid)!.exp;
+    defendRound(view.id);
+    forceWin(view.id);
+    const after = store.getSave(a.userId)!.data.pets.find((x: any) => x.uid === pet.uid)!;
+    // level/exp may roll into level-up; either exp rose or level rose
+    expect(after.exp > exp0 || after.level > 1 || (after.exp === 0 && after.level > pet.level)).toBe(true);
+  });
+
+  it('partyCommand validates skill/item/summon before writing the save', async () => {
+    const a = await login('13820000042');
+    const { regionId, battleId } = seedReady(a.userId, '先校甲');
+    hub.attach(a.userId, { write: () => true, end: () => {} });
+    const view = party.createParty(a.userId, regionId, battleId);
+    party.startParty(a.userId, view.id);
+    const p = (party as any).parties.get(view.id);
+    const hero = p.battleLive.parties[0].hero;
+    const rev0 = store.getSave(a.userId)!.rev;
+    try {
+      party.partyCommand(a.userId, view.id, p.round, { [hero]: { kind: 'skill', skill: 'never-learned' } }, {
+        itemId: 'bogus', source: 'party', questionType: 'x', correct: true, ms: 1000,
+      });
+      expect.fail('should throw');
+    } catch (e: any) {
+      expect(e.code).toMatch(/bad_skill|bad_command/);
+    }
+    expect(store.getSave(a.userId)!.rev).toBe(rev0);
+    try {
+      party.partyCommand(a.userId, view.id, p.round, { [hero]: { kind: 'item', item: 'potion_s' } });
+      expect.fail('should throw');
+    } catch (e: any) {
+      expect(['no_item', 'need_answer', 'bad_item']).toContain(e.code);
+    }
+    expect(store.getSave(a.userId)!.rev).toBe(rev0);
+    try {
+      party.partyCommand(a.userId, view.id, p.round, { [hero]: { kind: 'summon', pet: 'other-player-pet' } });
+      expect.fail('should throw');
+    } catch (e: any) {
+      expect(e.code).toMatch(/bad_pet|bad_command|cant_summon/);
+    }
+    expect(store.getSave(a.userId)!.rev).toBe(rev0);
+  });
+
+  it('createParty / settle restore the previous live save (setSave)', async () => {
+    const { setSave: setLive, S, newSave: mk } = await import('../../src/core/progress/save');
+    const marker = mk(now);
+    marker.currencies.gold = 424242;
+    setLive(marker);
+    const a = await login('13820000043');
+    const { regionId, battleId } = seedReady(a.userId, '还原甲');
+    hub.attach(a.userId, { write: () => true, end: () => {} });
+    party.createParty(a.userId, regionId, battleId);
+    expect(S().currencies.gold).toBe(424242);
+    const view = (party as any).parties.values().next().value;
+    party.startParty(a.userId, view.id);
+    defendRound(view.id);
+    forceWin(view.id);
+    expect(S().currencies.gold).toBe(424242);
+  });
+
+  it('hero units carry profile.avatar from each save', async () => {
+    const a = await login('13820000044');
+    const b = await login('13820000045');
+    const sa = seedReady(a.userId, '头像甲');
+    const sb = seedReady(b.userId, '头像乙');
+    const avatars = G().common.avatars;
+    sa.data.profile!.avatar = avatars[1]?.id ?? avatars[0].id;
+    sb.data.profile!.avatar = avatars[2]?.id ?? avatars[0].id;
+    store.putSave(a.userId, { ...store.getSave(a.userId)!, data: sa.data });
+    store.putSave(b.userId, { ...store.getSave(b.userId)!, data: sb.data });
+    store.addFriend(a.userId, b.userId, now);
+    const view = joinParty(a, b, sa.regionId, sa.battleId, 'inv_av');
+    party.startParty(a.userId, view.id);
+    const p = (party as any).parties.get(view.id);
+    const aHero = p.battleLive.allies.find((u: any) => u.key === p.battleLive.parties.find((x: any) => x.owner === a.userId).hero);
+    const bHero = p.battleLive.allies.find((u: any) => u.key === p.battleLive.parties.find((x: any) => x.owner === b.userId).hero);
+    expect(aHero.avatar).toBe(sa.data.profile!.avatar);
+    expect(bHero.avatar).toBe(sb.data.profile!.avatar);
+  });
+});
+
+describe('stream replace does not drop the new connection', () => {
+  it('closing a replaced events stream does not call onStreamDrop for the new one', async () => {
+    const a = await login('13820000046');
+    const { regionId, battleId } = seedReady(a.userId, '顶流甲');
+    const view = party.createParty(a.userId, regionId, battleId);
+    party.startParty(a.userId, view.id);
+    const sink1 = { write: () => true, end: () => {} };
+    const sink2 = { write: () => true, end: () => {} };
+    hub.attach(a.userId, sink1);
+    party.onReconnect(a.userId);
+    hub.attach(a.userId, sink2); // replaces sink1
+    // simulate old stream's close callback: detach only if still current
+    expect(hub.detach(a.userId, sink1)).toBe(false);
+    const p = (party as any).parties.get(view.id);
+    const m = p.members.find((x: any) => x.playerId === a.userId);
+    expect(m.connected).toBe(true);
+    expect(m.droppedAt).toBeNull();
+    // current stream closing does drop
+    expect(hub.detach(a.userId, sink2)).toBe(true);
+    party.onStreamDrop(a.userId);
+    expect(m.connected).toBe(false);
+  });
 });

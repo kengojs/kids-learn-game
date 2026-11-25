@@ -130,6 +130,23 @@ describe('server friends', () => {
     await fetch(base + '/api/friends/' + b.userId, { method: 'DELETE', headers: headers(a.token) });
     expect(store.areFriends(a.userId, b.userId)).toBe(false);
   });
+  it('accept when either side is full keeps the request', async () => {
+    const a = await login('13800000050');
+    const b = await login('13800000051');
+    putHero(a.userId, '满应甲');
+    putHero(b.userId, '满应乙');
+    await fetch(base + '/api/friends/request', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ name: '满应乙' }) });
+    expect(store.getRequest(a.userId, b.userId)).toBeTruthy();
+    const { cfg } = await import('../../src/core/data/content');
+    const max = cfg().friendMax ?? 50;
+    for (let i = 0; i < max; i++) store.addFriend(b.userId, 'pad_' + i, now);
+    const r = await (await fetch(base + '/api/friends/respond', {
+      method: 'POST', headers: headers(b.token), body: JSON.stringify({ playerId: a.userId, accept: true }),
+    })).json() as any;
+    expect(r.error).toBe('friend_full');
+    expect(store.getRequest(a.userId, b.userId)).toBeTruthy();
+    expect(store.areFriends(a.userId, b.userId)).toBe(false);
+  });
   it('pushes friends on online/offline', async () => {
     const a = await login('13800000006');
     const b = await login('13800000007');
