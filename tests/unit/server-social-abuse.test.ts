@@ -193,7 +193,7 @@ describe('server social abuse checks', () => {
   it('rejects join without an invite, excess members, and start or invite by a non-host', async () => {
     // partyMax 5: host + 4 guests fill the party; the 6th is refused
     const host = await login('13830000021');
-    const guests = [];
+    const guests: Awaited<ReturnType<typeof login>>[] = [];
     for (let i = 0; i < 5; i++) guests.push(await login(`1383000003${i}`));
     const { regionId, battleId } = seed(host.userId, '队长甲');
     guests.forEach((g, i) => seed(g.userId, '队员' + i));

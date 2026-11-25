@@ -262,6 +262,27 @@ describe('server party dungeon', () => {
     expect(dungeonOf(store.getSave(b.userId)!.data).cleared).toBe(2);
   });
 
+  it('everyone dropping between fights calls the floor off and cancels the next-fight timer', async () => {
+    const a = await login('13830000045');
+    const b = await login('13830000046');
+    seedPlayer(a.userId, '断甲', { cleared: 1 });
+    seedPlayer(b.userId, '断乙', { cleared: 1 });
+    store.addFriend(a.userId, b.userId, now);
+    const view = joinDungeon(a, [b]);
+    party.startParty(a.userId, view.id);
+    forceWin(view.id);
+    const nextMs = (cfg().dungeon.party?.nextSec ?? 8) * 1000;
+    expect(timers.some(t => t.ms === nextMs)).toBe(true);
+    party.onStreamDrop(a.userId);
+    party.onStreamDrop(b.userId);
+    now += ((cfg().partyDropSec ?? 30) + 1) * 1000;
+    const grace = timers.filter(t => t.ms !== nextMs);
+    grace.forEach(t => t.fn());
+    expect((party as any).parties.get(view.id)).toBeUndefined();
+    expect(timers.some(t => t.ms === nextMs)).toBe(false);
+    expect(dungeonOf(store.getSave(a.userId)!.data).cleared).toBe(1);
+  });
+
   it('three wins clear the floor; leavers skip later fights and get nothing; first-clear reward only once; story stays put', async () => {
     const a = await login('13830000040');
     const b = await login('13830000041');
