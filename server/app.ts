@@ -4,8 +4,10 @@ import type { Store } from './store/types';
 import { fail } from './http';
 import { authenticate, checkClientVersion, handlePublicAuth, handleSession } from './routes/auth';
 import { handleAccount, handleSave } from './routes/account';
+import { handleAct } from './routes/act';
 
-export interface ServerConfig { minClientVersion?: number; trialDays?: number; tokenDays?: number; devSmsCode?: boolean; manifestPath?: string; maxBodyBytes?: number }
+/** devCheats (DEV_CHEATS=1): debug.grant, the full refill and the save's debug clock count; never on a real server */
+export interface ServerConfig { minClientVersion?: number; trialDays?: number; tokenDays?: number; devSmsCode?: boolean; manifestPath?: string; maxBodyBytes?: number; devCheats?: boolean }
 export interface AppDeps { store: Store; clock?: () => number; rng?: () => number; sms: SmsSender; config?: ServerConfig }
 
 /** Build the request handler with injected persistence, time, randomness, SMS, and config. */
@@ -13,7 +15,7 @@ export function createApp(deps: AppDeps) {
   const clock = deps.clock ?? Date.now;
   const config = deps.config ?? {};
   const authDeps = { store: deps.store, clock, rng: deps.rng ?? Math.random, sms: deps.sms, config, bodyMax: config.maxBodyBytes ?? 2 * 1024 * 1024 };
-  const dataDeps = { store: deps.store, clock, bodyMax: authDeps.bodyMax, trialDays: config.trialDays, manifestPath: config.manifestPath };
+  const dataDeps = { store: deps.store, clock, bodyMax: authDeps.bodyMax, trialDays: config.trialDays, manifestPath: config.manifestPath, devCheats: config.devCheats };
 
   async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://[::1]');
@@ -30,6 +32,7 @@ export function createApp(deps: AppDeps) {
       }
       if (handleSession(req, res, url.pathname, user)) return;
       if (await handleSave(req, res, url.pathname, user, dataDeps)) return;
+      if (await handleAct(req, res, url.pathname, user, dataDeps)) return;
       if (await handleAccount(req, res, url, user, dataDeps)) return;
       fail(res, 404, 'not_found');
     } catch (error: any) {
