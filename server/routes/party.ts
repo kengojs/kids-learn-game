@@ -20,6 +20,10 @@ export async function handleParty(req: IncomingMessage, res: ServerResponse, pat
     }
     if (req.method === 'POST' && path === '/api/party') {
       const body = await readBody(req, bodyMax);
+      if (body.kind === 'dungeon') {
+        json(res, 200, party.createDungeonParty(me));
+        return true;
+      }
       const regionId = String(body.regionId ?? '');
       const battleId = String(body.battleId ?? '');
       json(res, 200, party.createParty(me, regionId, battleId));

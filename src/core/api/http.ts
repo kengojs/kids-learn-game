@@ -134,6 +134,7 @@ export function createHttpApi(o: HttpApiOptions): Api {
     getRank: (board: RankBoard, period: RankPeriod, scope: RankScope) =>
       req<RankPage>('GET', `/rank?board=${board}&period=${period}&scope=${scope}`),
     createParty: (regionId, battleId) => req<PartyView>('POST', '/party', { regionId, battleId }),
+    createDungeonParty: () => req<PartyView>('POST', '/party', { kind: 'dungeon' }),
     inviteToParty: (partyId, playerId) => req<{ ok: true }>('POST', '/party/invite', { partyId, playerId }),
     answerInvite: (inviteId, accept) => req<PartyView | null>('POST', '/party/invite/answer', { inviteId, accept }),
     leaveParty: partyId => req<{ ok: true }>('POST', '/party/leave', { partyId }),
