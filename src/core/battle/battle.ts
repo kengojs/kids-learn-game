@@ -49,8 +49,14 @@ export interface Party {
   skills: SkillDef[]; items: Record<string, number>;
   /** the type of weapon the hero holds: weapon skills (剑技、锤技…) need the matching one */
   weapon: WeaponType;
+  /** the worn legendaries' play effects (GDD §7, equipment `effectId` + `effectParams`) */
   legendary: { id: string; params: Record<string, number> }[];
+  /** worn school sets: skill damage, mana cut and the 5-piece echo, by skill school */
   setEffects: ReturnType<typeof setSkillBonus>;
+  /** 真话徽章 (answer_skill): the next skill costs no mana */
+  freeSkill?: boolean;
+  /** the hero's combo rate before 羽光轻靴 (combo_boost) adds its per-streak share */
+  comboBase?: number;
 }
 export type BEvent =
   | { k: 'hit'; from: string; to: string; amount: number; crit: boolean; combo: number; counter: number; pierce: boolean; absorbed: number; element: Element; skill: string }
@@ -103,8 +109,6 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
   const avatar = G().common.avatars.find(a => a.id === heroAvatar(save));
   const hero: Unit = { ...blank(), key: `${owner}:hero`, id: 'hero', side: 'ally', role: 'hero', owner, name: save.profile?.heroName ?? '勇者', emoji: avatar?.emoji ?? '🧒',
     element: 'none', level: save.adventure.level, maxHp: hs.hp, hp: heroNow(save).hp, maxMp: hs.mp, mp: heroNow(save).mp, stats: hs };
-  const comboBoosts = Object.values(save.inventory.equipped).map(uid => save.inventory.equipment.find(e => e.uid === uid)).filter((e): e is NonNullable<typeof e> => !!e).map(e => G().common.equipment[e.base]).filter(e => e.effectId === 'combo_boost').length;
-  if (comboBoosts) hs.combo_rate = (hs.combo_rate ?? 0) + comboBoosts * Number(G().common.equipEffects.combo_boost?.params.ratio ?? 0.08);
   // the active pet first, then up to 3 more from the bag
   const bag = [...save.pets].sort((x, y) => (x.uid === save.activePet ? -1 : y.uid === save.activePet ? 1 : y.level - x.level)).slice(0, 4);
   const pets: Record<string, Unit> = {};
@@ -124,6 +128,7 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
     weapon: weaponType(save),
     legendary: Object.values(save.inventory.equipped).map(uid => save.inventory.equipment.find(e => e.uid === uid)).filter((e): e is NonNullable<typeof e> => !!e).map(e => G().common.equipment[e.base]).filter(e => !!e.effectId).map(e => ({ id: e.effectId!, params: e.effectParams ?? {} })),
     setEffects: setSkillBonus(wornBases(save)),
+    comboBase: hs.combo_rate ?? 0,
     items: Object.fromEntries(Object.entries(save.inventory.items).filter(([id]) => G().common.items[id]?.kind === 'potion')),
   };
   return { party, hero, pet: first };
@@ -357,15 +362,11 @@ export function runRound(b: Battle, cmds: Commands, correct: Record<string, bool
     b.answered++;
     if (correct[p.owner] ?? true) {
       b.correct++; p.streak++;
-      for (const fx of p.legendary) {
-        const every = Number(fx.params.streak ?? 3);
-        if (fx.id === 'answer_heal' && every > 0 && p.streak % every === 0) {
-          for (const u of livingAllies(b).filter(x => x.owner === p.owner)) { const amount = Math.max(1, Math.round(u.maxHp * Number(fx.params.heal ?? 0.05))); u.hp = Math.min(u.maxHp, u.hp + amount); ev.push({ k:'heal', to:u.key, amount }); }
-        }
-      }
+      ev.push(...streakLegends(b, p));
       continue;
     }
     p.streak = 0;
+    comboFromStreak(b, p);
     // wrong answer: the spell / potion fizzles and the whole party falls back to guarding
     if (needsQuestion(hc)) ev.push({ k: 'fizzle', who: p.hero, skill: hc!.kind === 'skill' ? hc!.skill : '', item: hc!.kind === 'item' ? hc!.item : undefined });
     if (pc?.kind === 'item') ev.push({ k: 'fizzle', who: p.pet!, skill: '', item: pc.item });
@@ -401,18 +402,22 @@ function allyAct(b: Battle, u: Unit, cmd: Command | undefined, correct: boolean,
       const s = p.skills.find(x => x.id === cmd.skill);
       if (!s || u.role !== 'hero' || !canUse(b, s, u.owner)) return [];
       if (!correct) { ev.push({ k: 'fizzle', who: u.key, skill: s.id }); break; }
-      u.mp -= s.mpCost;
-      const cost = s.mpCost;
+      if (p.freeSkill) p.freeSkill = false; // 真话徽章: this one is free
+      else u.mp -= s.mpCost;
       ev.push(...useSkill(b, u, s, cmd.target, rng, p));
-      for (const fx of p.legendary) if ((fx.id === 'answer_skill' || fx.id === 'star_echo') && p.streak >= Number(fx.params.streak ?? fx.params.freeEvery ?? 3)) u.mp = Math.min(u.maxMp, u.mp + cost);
       break;
     }
     case 'attack': {
       const t = enemyTarget(b, cmd.target);
-      const petFx = p.legendary.find(x => x.id === 'pet_element' || x.id === 'element_pet');
-      const element = u.role === 'pet' && petFx ? weaponElementFor(b, u.owner) : u.element;
+      // 橡叶守护衣 (pet_element): a pet's attack carries the hero's strongest element and hits a bit harder
+      const petFx = u.role === 'pet' ? legend(p, 'pet_element') : undefined;
+      const heroEl = petFx ? weaponElementFor(b, u.owner) : 'none';
+      const element = petFx && heroEl !== 'none' ? heroEl : u.element;
       if (t) ev.push({ k: 'cast', who: u.key, fx: u.role === 'pet' ? 'pounce' : 'slash', element, targets: [t.key] });
-      if (t) ev.push(...hit(b, u, t, (u.role === 'pet' ? C().petAttackPower : 1) * (u.role === 'pet' && petFx ? 1 + Number(petFx.params.ratio ?? 0.1) : 1), element, 'attack', rng, { canCounter: true }));
+      if (t) ev.push(...hit(b, u, t, (u.role === 'pet' ? C().petAttackPower : 1) * (petFx ? 1 + Number(petFx.params.ratio ?? 0.1) : 1), element, 'attack', rng, { canCounter: true }));
+      // 逐日长弓 (sun_arrow): now and then the hero's plain attack sends a fire arrow after it
+      const arrow = u.role === 'hero' ? legend(p, 'sun_arrow') : undefined;
+      if (t && arrow && t.alive && rng.chance(Number(arrow.params.chance ?? 0.35))) ev.push(...hit(b, u, t, Number(arrow.params.ratio ?? 0.5), 'fire', 'legend_sun_arrow', rng));
       break;
     }
     case 'petSkill': {
@@ -484,10 +489,14 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
   ev.push({ k: 'cast', who: from.key, fx: s.fx || 'slash', element: s.element, targets: (attacks ? targets : friends).map(t => t.key) });
   if (attacks) {
     for (const t of targets) {
-      const schoolSet = party?.setEffects[s.school], echoed = !!schoolSet && schoolSet.special === 'echo' && rng.chance(schoolSet.chance);
-      ev.push(...hit(b, from, t, s.power, s.element, s.id, rng, { pierce, canCounter: s.target === 'single', crit: eff('crit'), combo: eff('combo'), multi: echoed ? 2 : eff('multi') }));
-      const split = party?.legendary.find(x => x.id === 'sun_split' || x.id === 'fire_burst');
-      if (split && ((split.id === 'sun_split' && s.element === 'wind') || (split.id === 'fire_burst' && s.element === 'fire'))) {
+      // the school set's 5-piece echo, or 星花回响冠 (star_echo) while the answer streak is long enough: the skill hits twice
+      const schoolSet = party?.setEffects[s.school], star = party ? legend(party, 'star_echo') : undefined;
+      const echoed = (!!schoolSet && schoolSet.special === 'echo' && rng.chance(schoolSet.chance))
+        || (!!star && party!.streak >= Number(star.params.streak ?? 4) && rng.chance(Number(star.params.chance ?? 0.3)));
+      ev.push(...hit(b, from, t, s.power, s.element, s.id, rng, { pierce, canCounter: s.target === 'single', crit: eff('crit'), combo: eff('combo'), multi: echoed ? Math.max(2, eff('multi')) : eff('multi') }));
+      // 晨风分光弓 (sun_split): bow-school skills; 灯火寻路帽 (fire_burst): fire skills — a part of the hit jumps to another enemy
+      const split = party ? (s.school === 'bow' ? legend(party, 'sun_split') : s.element === 'fire' ? legend(party, 'fire_burst') : undefined) : undefined;
+      if (split) {
         const extra = living(b).find(x => x.key !== t.key);
         if (extra) ev.push(...hit(b, from, extra, s.power * Number(split.params.ratio ?? 0.4), s.element, 'legendary_split', rng));
       }
@@ -500,8 +509,9 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
       }
     }
   }
-  const shield = party?.legendary.find(x => x.id === 'moon_guard' || x.id === 'skill_shield');
-  if (shield) { const amount = Math.max(1, Math.round(from.maxHp * Number(shield.params.shieldRatio ?? shield.params.ratio ?? 0.04))); from.shield = Math.max(from.shield, amount); from.shieldTurns = Math.max(from.shieldTurns, 2); ev.push({ k:'shield', to:from.key, amount:from.shield }); }
+  // 虹桥法袍 (skill_shield): every skill the hero casts leaves a small shield
+  const shield = party ? legend(party, 'skill_shield') : undefined;
+  if (shield) ev.push(...giveShield(from, Number(shield.params.ratio ?? 0.06)));
   // support effects land on the caster, on the chosen teammate for 'ally' skills, or on the whole team (see `friends`)
   for (const fx of s.effects) for (const friend of friends) {
     if (fx.kind === 'shield') { friend.shield = Math.round(friend.maxHp * fx.value); friend.shieldTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'shield', to: friend.key, amount: friend.shield }); }
@@ -513,10 +523,43 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
   return ev;
 }
 
+/* ---- legendary play effects (GDD §7: equipment effectId + effectParams) ---- */
+/** the first worn legendary with this effect id, if any */
+const legend = (p: Party, id: string) => p.legendary.find(x => x.id === id);
+/** a shield of `ratio` × max HP on `u` (keeps a bigger one already up) */
+function giveShield(u: Unit, ratio: number): BEvent[] {
+  const amount = Math.max(1, Math.round(u.maxHp * ratio));
+  u.shield = Math.max(u.shield, amount); u.shieldTurns = Math.max(u.shieldTurns, 2);
+  return [{ k: 'shield', to: u.key, amount: u.shield }];
+}
+/** 羽光轻靴 (combo_boost): the hero's combo rate = its own + ratio × the answer streak (up to streakMax) */
+function comboFromStreak(b: Battle, p: Party) {
+  const fx = legend(p, 'combo_boost'), hero = b.allies.find(u => u.key === p.hero);
+  if (!fx || !hero) return;
+  hero.stats.combo_rate = (p.comboBase ?? 0) + Number(fx.params.ratio ?? 0.04) * Math.min(p.streak, cfg().streakMax ?? 5);
+}
+/** what a right answer sets off: 合唱铃杖 heals the team and 月湾守望坠 shields the hero every `streak` right answers in a row,
+    真话徽章 makes the next skill free every `streak`, 羽光轻靴 follows the streak */
+function streakLegends(b: Battle, p: Party): BEvent[] {
+  const ev: BEvent[] = [];
+  const every = (fx: { params: Record<string, number> }) => { const n = Number(fx.params.streak ?? 3); return n > 0 && p.streak % n === 0; };
+  const heal = legend(p, 'answer_heal'), guard = legend(p, 'moon_guard'), free = legend(p, 'answer_skill');
+  if (heal && every(heal)) for (const u of livingAllies(b).filter(x => x.owner === p.owner)) {
+    const amount = Math.max(1, Math.round(u.maxHp * Number(heal.params.heal ?? 0.05)));
+    u.hp = Math.min(u.maxHp, u.hp + amount); ev.push({ k: 'heal', to: u.key, amount });
+  }
+  const hero = b.allies.find(u => u.key === p.hero && u.alive);
+  if (guard && hero && every(guard)) ev.push(...giveShield(hero, Number(guard.params.shieldRatio ?? 0.08)));
+  if (free && every(free)) p.freeSkill = true;
+  comboFromStreak(b, p);
+  return ev;
+}
+/** the hero's strongest element damage (none when it has no element bonus at all) */
 function weaponElementFor(b: Battle, owner: string): Element {
   const hero = b.allies.find(u => u.owner === owner && u.role === 'hero');
   if (!hero) return 'none';
-  return (['fire','water','thunder','wind','earth'] as Element[]).sort((a,c) => (hero.stats[`dmg_${c}`] ?? 0) - (hero.stats[`dmg_${a}`] ?? 0))[0] ?? 'none';
+  const best = (['fire', 'water', 'thunder', 'wind', 'earth'] as Element[]).sort((a, c) => (hero.stats[`dmg_${c}`] ?? 0) - (hero.stats[`dmg_${a}`] ?? 0))[0];
+  return (hero.stats[`dmg_${best}`] ?? 0) > 0 ? best : 'none';
 }
 
 function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {

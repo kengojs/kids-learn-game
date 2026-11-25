@@ -1,4 +1,4 @@
-﻿/* P2 done-criterion (GDD §13): the 3 teaching battles and the Boss can be won; mashing random skills
+/* P2 done-criterion (GDD §13): the 3 teaching battles and the Boss can be won; mashing random skills
    at the Boss loses. Simulated with an 85%-accurate child commanding hero + pet each round. */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
@@ -94,7 +94,7 @@ function rate(mk: () => SaveData, id: string, p: Policy, n = 300) {
   return { win: wins / n, rounds: rounds / n, petDown: petDown / n };
 }
 
-const STARTER_GEAR = ['wood_wand', 'set_01_fire_head', 'set_01_fire_body'];
+const STARTER_GEAR = ['wood_wand', 'straw_hat', 'cloth_robe']; // what the meadow smith sells
 describe('team battle rules', () => {
   it('everyone acts once per round in speed order', () => {
     const s = hero(5, ['strike'], { pet: 5 }), rng = makeRng(1);

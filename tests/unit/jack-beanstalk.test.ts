@@ -48,7 +48,7 @@ describe('the region', () => {
     expect(Object.values(r.quests).length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeLessThanOrEqual(5);
-    expect(Object.values(G().common.sets)).toHaveLength(90);
+    expect(Object.values(G().common.sets)).toHaveLength(91); // 90 series sets + 草原新手套
   });
   it('gives the golden hen when the tale is finished', () => {
     const r = region(R), pet = G().common.pets[r.storyPet];

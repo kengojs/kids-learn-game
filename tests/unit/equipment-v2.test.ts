@@ -30,7 +30,7 @@ describe('equipment v2 content and rolls', () => {
   });
 
   it('creates 90 five-piece sets and gives the source-level series to the current class', () => {
-    const sets = Object.values(G().common.sets);
+    const sets = Object.values(G().common.sets).filter(x => x.school);
     expect(sets).toHaveLength(90);
     expect(new Set(sets.flatMap(x => x.pieces)).size).toBe(450);
     expect(sets.every(x => x.pieces.length === 5)).toBe(true);

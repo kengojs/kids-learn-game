@@ -22,7 +22,7 @@ import { charArt } from '../ui/actor';
 import { PIXEL, pixelizeTexture } from '../ui/pixel';
 import { tileFieldTexture, tileRoomTexture, TILE_K } from '../ui/tilemap';
 import { chestCount, chestSpots, chestOpened, openChest } from '../story/chests';
-import { chestArt, chestIdle, chestOpenFx, revealEquip } from '../ui/loot';
+import { chestArt, chestIdle, chestOpenFx, revealEquip, revealGems } from '../ui/loot';
 import { nextQuestion } from '../core/learn/engine';
 import { askQuestion } from '../ui/question';
 import { recordAnswer } from './learning';
@@ -413,12 +413,14 @@ export class ExploreScene extends Phaser.Scene {
       this.busy = false;
       return;
     }
-    const e = openChest(S(), this.regionId, this.exploreId, i, rng);
+    const extra: { gem?: string } = {};
+    const e = openChest(S(), this.regionId, this.exploreId, i, rng, extra);
     commit();
     c.disableInteractive();
     if (!e) { this.busy = false; return; }
     await chestOpenFx(this, c, e.quality);
     await revealEquip(this, S(), [e], { from: { x: c.x, y: c.y - 30 } });
+    if (extra.gem) await revealGems(this, [extra.gem], { from: { x: c.x, y: c.y - 30 } });
     this.drawChestLabel();
     this.busy = false;
   }

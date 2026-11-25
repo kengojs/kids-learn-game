@@ -10,7 +10,7 @@ import { dropSetEquip } from '../../src/core/forge/forge';
 beforeAll(loadTestContent);
 const REGIONS = () => G().regions.map(r => r.id); // every storybook, new ones included
 const shops = () => REGIONS().flatMap(id => Object.values(region(id).npcs).flatMap(n => n.shop));
-const setPieces = () => new Set(Object.values(G().common.sets).flatMap(s => s.pieces));
+const setPieces = () => new Set(Object.values(G().common.sets).filter(s => s.school).flatMap(s => s.pieces));
 
 describe('selling bag items', () => {
   it('a shop item sells for a share of its gold price', () => {
@@ -72,7 +72,7 @@ describe('set gear comes from monsters', () => {
     for (const e of shops()) if (e.startsWith('equip:')) expect(sets.has(e.slice(6)), e).toBe(false);
   });
   it('generates all series and makes class-prioritized set drops', () => {
-    const sets = Object.values(G().common.sets);
+    const sets = Object.values(G().common.sets).filter(s => s.school);
     expect(sets).toHaveLength(90);
     expect(new Set(sets.flatMap(s => s.pieces)).size).toBe(450);
     const s = freshSave(); s.skills.cls = 'warrior';

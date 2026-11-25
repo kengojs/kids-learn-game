@@ -139,8 +139,17 @@ export class ForgeScene extends Phaser.Scene {
           R.add(text(this, -250, y, `孔 ${i+1}：${gem?.name ?? '空孔'}`, 18, { align: 'left', color: gem ? C.leaf : C.muted }).setOrigin(0, 0.5));
           if (gemId) R.add(new Button(this, 180, y, { label: '拆下（不损坏）', kind: 'alt', w: 180, h: 48, size: 15, onClick: () => { removeGem(s, e.uid, i); commit(); restart(); } }));
           else {
-            const available = Object.keys(G().common.gems).find(id => itemCount(id) > 0);
-            R.add(new Button(this, 180, y, { label: available ? `镶入 ${G().common.gems[available].name}` : '没有宝石', kind: available ? 'go' : 'ghost', w: 200, h: 48, size: 15, onClick: () => { if (!available) return; const r = socketGem(s, e.uid, i, available); if (!r.ok) toast(this, r.why, 'bad'); else { commit(); restart(); } } }));
+            // the child picks which gem: the best grade of each kind in the bag (at most 4 buttons in the dialog)
+            const owned = Object.values(G().common.gems).filter(g => itemCount(g.id) > 0).sort((a, b) => b.level - a.level);
+            const choices = owned.filter((g, k) => owned.findIndex(x => x.id.replace(/_\d+$/, '') === g.id.replace(/_\d+$/, '')) === k).slice(0, 4);
+            R.add(new Button(this, 180, y, { label: choices.length ? '💎 镶入宝石' : '没有宝石', kind: choices.length ? 'go' : 'ghost', w: 200, h: 48, size: 15, onClick: async () => {
+              if (!choices.length) return;
+              const desc = (id: string) => statText(G().common.gems[id].stats);
+              const pick = await dialog(this, `镶进孔 ${i + 1} 的是哪一颗？\n` + choices.map(g => `${g.name}：${desc(g.id)}`).join('\n'), [...choices.map(g => g.name), '算了']);
+              if (pick < 0 || pick >= choices.length) return;
+              const r = socketGem(s, e.uid, i, choices[pick].id);
+              if (!r.ok) toast(this, r.why, 'bad'); else { commit(); restart(); }
+            } }));
           }
         });
       }

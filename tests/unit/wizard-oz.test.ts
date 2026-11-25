@@ -61,7 +61,7 @@ describe('the region', () => {
     expect(Object.values(r.quests).length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeLessThanOrEqual(5);
-    expect(Object.values(G().common.sets)).toHaveLength(90);
+    expect(Object.values(G().common.sets)).toHaveLength(91); // 90 series sets + 草原新手套
     expect(G().common.equipment.silver_shoes.name).toBe('银鞋子');
   });
   it('opens each field battle with the chapter it names', () => {

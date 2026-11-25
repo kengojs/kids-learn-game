@@ -136,7 +136,7 @@ for (const k of ['setSeriesLevelSpan', 'setDropRate', 'setBossDropRate', 'gemDro
   if (typeof config[k] !== 'number') fail(`config: ${k} missing or not a number`);
 if (!Array.isArray(config.affixTierLevels) || !config.affixTierLevels.length || !Array.isArray(config.affixTierScale) || config.affixTierScale.length !== config.affixTierLevels.length) fail('config: affixTierLevels and affixTierScale must be matching arrays');
 if (common.qualities.filter(q => q.id === 'set').length !== 1) fail('qualities: must define the set quality');
-if (Object.keys(common.sets).length !== 90) fail(`sets: expected 90 generated level/school sets, found ${Object.keys(common.sets).length}`);
+if (Object.values(common.sets).filter(x => x.school).length !== 90) fail(`sets: expected 90 generated level/school sets, found ${Object.values(common.sets).filter(x => x.school).length}`);
 for (const a of common.affixes) if (!Number.isInteger(Number(a.tier)) || !Number.isInteger(Number(a.levelMin)) || !a.prefix || !a.suffix || !(a.max >= a.min)) fail(`affixes ${a.id}: tier, levelMin, range and naming are required`);
 // 地宫挑战 (GDD §5.8)
 for (const k of ['floors', 'unlockLevel', 'winsPerFloor', 'levelStart', 'levelPerFloor', 'enemiesMin', 'enemiesMax', 'bossEvery', 'ownRes', 'expK', 'goldK', 'equipRate', 'roundPower'])

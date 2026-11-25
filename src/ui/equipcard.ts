@@ -94,8 +94,8 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   if (def.effectId || (def.special && Object.keys(def.special).length)) {
     section('传说特效', qualityColor('orange'), [
       ...Object.entries(def.special).map(([k, v]) => ({ s: `${sign(k, v)} ${attr(k)?.name ?? k}`, color: qualityColor('orange') })),
-      ...(def.effectId ? [{ s: `玩法特效：${G().common.equipEffects[def.effectId]?.kind ?? def.effectId}`, color: qualityColor('orange') }] : []),
-      { s: def.lore, color: C.muted },
+      // a relic's play effect is told in its lore line (the effect id is for the battle engine, not for children)
+      { s: def.effectId ? `✨ ${def.lore}` : def.lore, color: def.effectId ? qualityColor('orange') : C.muted },
     ]);
   }
   // 套装: the set this piece is in, how many different pieces are worn, and each tier (reached ones bright)

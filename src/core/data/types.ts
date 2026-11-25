@@ -165,7 +165,7 @@ export interface Config {
   gearTierBonus: number[]; affixTierLevels: number[]; gemSlotsByQuality: Record<string, { min: number; max: number; chance: number }>;
   gemLevelBonus: number; gemUnequipCost: number; gemUpgradeCount: number; gemDropRate: number; setSeriesLevelSpan: number; setDropRate: number; setBossDropRate: number;
   equipLegendaryRate: number; setLegendaryRate: number; equipPowerFloor: number; equipPowerCeiling: number;
-  affixTierScale: number; legendEffectKinds: string[];
+  affixTierScale: number[]; affixTierWindow: number; legendEffectKinds: string[];
 }
 
 export interface Common {

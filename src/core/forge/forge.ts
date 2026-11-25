@@ -53,8 +53,10 @@ export function dropEquip(save: SaveData, base: string, quality: Quality, rng: R
 
 /* ---- affixes ---- */
 export function rollAffix(slot: Slot, quality: Quality, rng: Rng, exclude: string[] = [], level = 1) {
-  const candidates = G().common.affixes.filter(a => (a.slots.includes('*') || a.slots.includes(slot)) && !exclude.includes(a.attr) && Number(a.levelMin ?? 1) <= level);
-  const pool = candidates;
+  // only the top cfg.affixTierWindow tiers this level reaches: a Lv50 piece rolls T5–T6, never the Lv1 T1 numbers
+  const reached = cfg().affixTierLevels.filter(L => L <= level).length || 1, low = reached - (cfg().affixTierWindow ?? 2) + 1;
+  const pool = G().common.affixes.filter(a => (a.slots.includes('*') || a.slots.includes(slot)) && !exclude.includes(a.attr)
+    && Number(a.levelMin ?? 1) <= level && Number(a.tier ?? 1) >= low);
   if (!pool.length) return null;
   const a = rng.weighted(pool);
   const raw = (a.min + rng() * (a.max - a.min)) * (1 + cfg().affixQualityStep * qIndex(quality));
@@ -67,12 +69,16 @@ export function rollAffixes(e: EquipInstance, rng: Rng) {
   for (let i = 0; i < qDef(e.quality).affixes; i++) { const a = rollAffix(slot, e.quality, rng, out.map(x => x.attr), G().common.equipment[e.base].level); if (a) out.push(a); }
   return out;
 }
-/** The two strongest affixes supply a short, readable prefix/suffix name. */
+/** a piece's shown name (GDD §7): set pieces and legendaries keep their own; other pieces are 前缀 + base + ·后缀, from
+    their two strongest affixes by worth (value × the attribute's `score`, so +5% crit outranks +12 HP). One affix: a
+    prefix only; none: the base name.
+ *  @example equipmentName(e) // '有力的牧羊杖·迅风' */
 export function equipmentName(e: EquipInstance) {
   const def = G().common.equipment[e.base], base = def?.name ?? e.base;
   if (e.quality === 'set' || def?.setId || def?.effectId || Object.keys(def?.special ?? {}).length) return base;
-  const top = [...e.affixes].sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, 2);
-  return `${top[0]?.prefix ?? ''}${base}${top[1]?.suffix ?? top[0]?.suffix ?? ''}`;
+  const worth = (a: EquipInstance['affixes'][number]) => Math.abs(a.value) * (G().common.attributes.find(x => x.id === a.attr)?.score ?? 1);
+  const [first, second] = [...e.affixes].sort((a, b) => worth(b) - worth(a));
+  return `${first?.prefix ?? ''}${base}${second?.suffix ?? ''}`;
 }
 
 export function socketGem(save: SaveData, uid: string, socket: number, gemId: string) {
@@ -261,4 +267,10 @@ function finishSynth(save: SaveData, bases: ReturnType<typeof synthBases>, q: Qu
     return { ok: true as const, success: true, rate, item: e };
   }
   return { ok: true as const, success: false, rate, lost: lose() };
+}
+
+/** what makes a piece special: a boss relic (传说, with a play effect) or a series set piece (套装); plain gear: null */
+export function specialKind(e: EquipInstance): 'legend' | 'set' | null {
+  const def = G().common.equipment[e.base];
+  return def?.effectId ? 'legend' : def?.setId ? 'set' : null;
 }
