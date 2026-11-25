@@ -6,6 +6,7 @@ import '@fontsource/nunito/800.css';
 import { W, H, C } from './ui/kit';
 import { RES } from './ui/hdart';
 import { Boot } from './scenes/Boot';
+import { LoginScene } from './scenes/Login';
 import { CreateHeroScene } from './scenes/CreateHero';
 import { PlacementScene } from './scenes/Placement';
 import { TrialScene } from './scenes/Trial';
@@ -32,7 +33,7 @@ const game = new Phaser.Game({
   dom: { createContainer: true }, // the hero-name <input>
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 2 },
-  scene: [Boot, CreateHeroScene, PlacementScene, StoryScene, ExploreScene, HubScene, BattleScene, BattleEndScene, ClearScene, NpcScene, HeroScene, SkillsScene, BagScene, PetsScene, ForgeScene, DungeonScene, QuestsScene, LearnScene, TrialScene, HatchScene, WorldScene, PaywallScene],
+  scene: [Boot, LoginScene, CreateHeroScene, PlacementScene, StoryScene, ExploreScene, HubScene, BattleScene, BattleEndScene, ClearScene, NpcScene, HeroScene, SkillsScene, BagScene, PetsScene, ForgeScene, DungeonScene, QuestsScene, LearnScene, TrialScene, HatchScene, WorldScene, PaywallScene],
 });
 
 // every scene sees the 1280 x 800 world through a camera zoomed by RES (input follows the camera)

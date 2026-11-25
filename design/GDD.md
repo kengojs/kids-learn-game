@@ -1215,27 +1215,41 @@ assets/content-src/
 ```
 
 **存档安全（2026-11-25）**：读不了的存档永远不会被覆盖。
-- **来自更新版本的存档**（版本号比这个游戏高，比如另一台设备装着旧版游戏，或开发时旧代码热重载）：本机和服务器上的都一个字也不写，游戏停在启动页，显示「这个存档来自更新版本的游戏，请先把游戏更新到最新版本再玩，你的进度都还在。」
-- **坏掉的本地存档**（JSON 读不出来）：先把原文另存到 `yuling:save:broken`，再照常从服务器那份或新存档开始。
-- 服务器那份要读得懂才会记下它的时间戳，所以读不懂的服务器存档不会被下一次上传覆盖。
-- 实现 `src/core/progress/sync.ts`（`startSave` 返回 `{ data, blocked }`）、`save.ts` 的 `SaveTooNewError`、启动页 `Boot.ts`；测试 `tests/unit/save-safety.test.ts`。起因：2026-11-25 开发时旧代码热重载到测试页，把一个版本 7 的测试存档当成坏档重置并覆盖了。
+- **来自更新版本的存档**（版本号比这个游戏高）：本机和服务器上的都一个字也不写，游戏停下，显示「这个存档来自更新版本的游戏…」。
+- **坏掉的本地遗留存档**（JSON 读不出来）：先把原文另存到 `yuling:save:broken`，再从服务器或新存档开始。
+- 实现 `src/core/progress/sync.ts`、`save.ts` 的 `SaveTooNewError`、启动页 `Boot.ts`；测试 `tests/unit/save-safety.test.ts`。
 
-### 12.3 Mock 后端接口（签名先定死，实现先用本地 mock）
+**网游客户端第一期（2026-11-25，见 `docs/architecture/online-server-spec.md`）**
+- **必须登录**：手机号 + 验证码；没有游客。localStorage 只存 token（`yuling:token`），**不再写存档**。
+- **存档只在服务器**：`commit()` 后立刻上传（同一时间一个请求，期间改动合并成下一次）；409 → 拉服务器存档、提示「进度已从服务器同步」、回村子。
+- **断网不能玩**：全屏遮罩「网络断开了，正在重新连接…」；按 1/2/5/10… 秒重试；连上后先把没传的存档传上去。
+- **顶号**：另一台设备登录 → 「你的账号在另一台设备上登录了」→ 重新登录；之后不再上传。
+- **426 / 存档太新**：停在「请更新游戏」类提示。
+- **旧本地存档**：服务器没有存档、本机还有 `yuling:save` → 问要不要带到账号；带上则 `PUT` 后改名为 `yuling:save:uploaded`。
+- 实现：`src/core/api/http.ts`、`src/core/progress/online.ts`、`sync.ts`、`src/scenes/Login.ts`、`src/ui/online.ts`；`VITE_API=mock` 用 mock，默认走 HTTP（开发代理 `/api` → `[::1]:8787`）。测试 `tests/unit/online-*.test.ts`。
 
-| 接口 | 方法 | 请求 | 返回 |
-|---|---|---|---|
-| `/auth/device` | POST | `{ deviceId }` | `{ userId, token }` |
-| `/subscription` | GET | — | `{ status: "trial"|"active"|"expired", trialEndsAt, expiresAt }` |
-| `/save` | GET | — | `{ version, updatedAt, data }` |
-| `/save` | PUT | `{ baseUpdatedAt, data }` | `{ updatedAt }` 或 409 冲突 |
-| `/content/manifest` | GET | — | `{ regions: [{ id, version, url, size }] , knowledgeVersion }` |
-| `/learn/events` | POST | `[{ itemId, questionType, correct, ms, at }]` | `{ ok: true }` |
-| `/report/summary` | GET | `?days=7` | `{ minutes, mastered: { words, sentences, grammar }, accuracy }` |
-| `/names/check` | POST | `{ names: [] }` | `{ <名字>: true（没人用）/ false }`（§3.2.1） |
-| `/names/claim` | POST | `{ playerId, name }` | `{ ok: true }` 或 409 已被占用；同时释放这个玩家的旧名字 |
+### 12.3 后端接口（签名在 `src/core/api/api.ts`，不许改）
 
-- mock 实现：`api/mock.ts` 用 localStorage，延迟 100–300ms，模拟 409 与过期。
-- 以后换真后端只改实现，不改调用方。
+所有接口在 `/api` 下；除登录相关外带 `Authorization: Bearer <token>`；每次带 `X-Client-Version`（存档版本），低于服务器 `minClientVersion` → **426**。
+
+| 接口 | 方法 | 请求 | 成功 | 失败 |
+|---|---|---|---|---|
+| `/auth/send-code` | POST | `{ phone }` | `{ retryAfterMs, devCode? }` | 400 `bad_phone`；429 `rate_limited` |
+| `/auth/login` | POST | `{ phone, code }` | `{ userId, token, phone }`（打码） | 400 `bad_code` / `expired_code`；429 `too_many_attempts` |
+| `/auth/resume` | POST | — | 同上 | 401 `kicked` / `expired` / `invalid` |
+| `/auth/logout` | POST | — | `{ ok: true }` | |
+| `/session/ping` | GET | — | `{ serverTime }` | 401 |
+| `/subscription` | GET | — | `{ status, trialEndsAt, expiresAt, plan }` | |
+| `/purchase` | POST | `{ plan, days }` | 同上 | |
+| `/save` | GET | — | `{ version, rev, updatedAt, data }`；无存档 **204** | |
+| `/save` | PUT | `{ baseRev, data }` | `{ rev, updatedAt }` | 409 `conflict`（带 `server`）；413；422 |
+| `/content/manifest` | GET | — | `{ regions, knowledgeVersion }` | |
+| `/learn/events` | POST | 事件数组 | `{ ok: true }` | |
+| `/report/summary` | GET | `?days=` | `{ minutes, mastered, accuracy }` | |
+| `/names/check` | POST | `{ names }` | `{ <名字>: 是否空闲 }` | |
+| `/names/claim` | POST | `{ playerId, name }` | `{ ok: true }` | 409 `name_taken` |
+
+- HTTP 实现：`api/http.ts`；本机无 mock：`api/mock.ts`（`VITE_API=mock`）。错误类：`AuthError`、`OfflineError`、`ClientTooOldError`、`SmsError`、`ConflictError`、`NameTakenError`、`SaveTooNewError`。
 
 ### 12.4 内容数据格式（构建后 JSON）
 

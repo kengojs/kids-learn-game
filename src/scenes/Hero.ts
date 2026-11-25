@@ -6,6 +6,8 @@ import { C, W, H, Button, Bar, art, text, cardShape, chip, pxFrame, pxBox } from
 import { sfx } from '../core/audio';
 import { PIXEL } from '../ui/pixel';
 import { enter, go, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName, pointsDialog, askText, WEAPON_ZH } from './common';
+import { api } from '../app';
+import { logoutToLogin } from './Boot';
 import { aptStat, growthRate, petGrade, petName, renamePet, releasePet } from '../core/progress/pets';
 import { heroPointsFree, petPointsFree, allocHero, allocPet, resetPoints, resetCostText, petPointGain } from '../core/progress/points';
 import { evolutionsFrom, evolveMissing, evolve, canEvolveSome, petRoot } from '../core/progress/evolve';
@@ -39,6 +41,14 @@ export class HeroScene extends Phaser.Scene {
   create() {
     enter(this);
     topBar(this, { label: '← 村子', to: 'Hub' });
+    new Button(this, W - 120, 40, {
+      label: '退出登录', kind: 'ghost', w: 140, h: 40, size: 16,
+      onClick: async () => {
+        if ((await dialog(this, '退出后需要重新用手机号登录才能继续玩。', ['退出登录', '再想想'], { title: '退出登录' })) !== 0) return;
+        try { await api.logout(); } catch { /* already invalid */ }
+        logoutToLogin(this.game);
+      },
+    });
     const s = S(), a = s.adventure, st = heroStats(s);
     const av = G().common.avatars.find(x => x.id === heroAvatar(s));
     const L = this.add.container(250, 420);

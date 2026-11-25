@@ -1,5 +1,4 @@
-/* Boot: content, FSRS, device login, save (local + mock server), voice manifest, subscription check,
-   then route to the paywall, hero creation or the region hub. */
+/* Boot: content → login (or resume) → server save → voice → subscription → paywall / create hero / hub. */
 import Phaser from 'phaser';
 import { C, W, H, text } from '../ui/kit';
 import { makeFxTextures } from '../ui/fx';
@@ -9,8 +8,9 @@ import { initFsrs } from '../core/learn/fsrs';
 import { startSave } from '../core/progress/sync';
 import { refreshSubscription, locked } from '../core/progress/subscription';
 import { initAudio, warmAudio } from '../core/audio';
-import { api, kv, day, now } from '../app';
+import { api, kv, day, now, getToken, setToken } from '../app';
 import { queue } from '../core/learn/engine';
+import { AuthError, ClientTooOldError, OfflineError } from '../core/api/api';
 
 /** how many upcoming learning items get their voice clips decoded ahead after boot */
 const WARM_ITEMS = 30;
@@ -21,14 +21,124 @@ import { G } from '../core/data/content';
 import { loadPackArt } from '../ui/packart';
 import { loadHdArt } from '../ui/hdart';
 import { PIXEL } from '../ui/pixel';
+import { dialog, toast, go } from './common';
+import { mountOnlineUi, type OnlineUiHandle } from '../ui/online';
+import type { OnlineSession } from '../core/progress/online';
+
+let liveSession: OnlineSession | null = null;
+let onlineUi: OnlineUiHandle | null = null;
+
+export function getLiveSession(): OnlineSession | null { return liveSession; }
+
+/** clear token, stop sync / overlays, go to the login scene */
+export function logoutToLogin(game: Phaser.Game): void {
+  setToken(null);
+  liveSession?.stop();
+  liveSession = null;
+  onlineUi?.destroy();
+  onlineUi = null;
+  for (const s of game.scene.scenes) {
+    if (s.sys.settings.active && s.scene.key !== 'Login') s.scene.stop();
+  }
+  game.scene.start('Login');
+}
+
+/** after a successful login (or resume): load save, mount overlays, enter the game */
+export async function continueAfterLogin(scene: Phaser.Scene): Promise<void> {
+  const msg = text(scene, W / 2, H / 2, '正在打开冒险日记…', 26, { color: C.muted }).setDepth(50);
+  try {
+    await enterGame(scene);
+  } catch (e) {
+    console.error(e);
+    msg.setText('加载失败：' + ((e as Error)?.message ?? e));
+  }
+}
+
+async function enterGame(scene: Phaser.Scene): Promise<void> {
+  liveSession?.stop();
+  onlineUi?.destroy();
+  liveSession = null;
+  onlineUi = null;
+
+  const result = await startSave(api, kv, {
+    offerLocal: async () => {
+      const i = await dialog(scene, '这台设备上还有以前的进度。要把它们带到这个账号吗？', ['带上', '不要，重新开始'], { title: '发现本地进度' });
+      return i === 0;
+    },
+    onConflict: () => {
+      toast(scene, '进度已从服务器同步', 'info');
+      if (scene.scene.isActive() && scene.scene.key !== 'Hub') go(scene, 'Hub');
+      else if (scene.game.scene.getScene('Hub')?.scene.isActive()) { /* already there */ }
+      else {
+        const active = scene.game.scene.getScenes(true)[0];
+        if (active) go(active, 'Hub');
+      }
+    },
+    isOnline: () => typeof navigator === 'undefined' ? true : navigator.onLine,
+    onBrowserOnline: fn => {
+      if (typeof window === 'undefined') return () => {};
+      window.addEventListener('online', fn);
+      return () => window.removeEventListener('online', fn);
+    },
+  });
+
+  if (result.clientTooOld) {
+    showUpdate(scene, result.minVersion);
+    return;
+  }
+  if (result.blocked) {
+    showSaveTooNew(scene);
+    return;
+  }
+
+  liveSession = result.session;
+  if (liveSession) {
+    onlineUi = mountOnlineUi(scene.game, liveSession, {
+      onRelogin: () => logoutToLogin(scene.game),
+    });
+  }
+
+  const s = S();
+  usePixelEmoji(scene);
+  if (!G().regions.some(r => r.id === s.currentRegion)) s.currentRegion = G().regions[0].id;
+  scene.sound.mute = s.settings.muted;
+  try {
+    const m = await fetch('audio/knowledge/manifest.json').then(r => (r.ok ? r.json() : {}));
+    initAudio(scene.game, m, 'audio/knowledge/');
+    setTimeout(() => void warmAudio(queue(S(), day(), now()).slice(0, WARM_ITEMS).flatMap(p => Object.values(p.item).filter((v): v is string => typeof v === 'string'))), 2500);
+  } catch { initAudio(scene.game, {}, ''); }
+  await refreshSubscription(api);
+  if (s.profile?.playerId) api.claimName(s.profile.playerId, s.profile.heroName).catch(() => {});
+  rollCommissions(s);
+  commit();
+  document.getElementById('boot')?.remove();
+  scene.scene.start(locked() ? 'Paywall' : !s.profile ? 'CreateHero' : 'Hub');
+}
+
+function showSaveTooNew(scene: Phaser.Scene) {
+  document.getElementById('boot')?.remove();
+  scene.children.removeAll();
+  scene.add.rectangle(W / 2, H / 2, W, H, C.bg);
+  text(scene, W / 2, H / 2 - 30, '这个存档来自更新版本的游戏', 34, { display: true });
+  text(scene, W / 2, H / 2 + 30, '请先把游戏更新到最新版本再玩，你的进度都还在。', 22, { color: C.muted });
+}
+
+function showUpdate(scene: Phaser.Scene, _min?: number) {
+  document.getElementById('boot')?.remove();
+  scene.children.removeAll();
+  scene.add.rectangle(W / 2, H / 2, W, H, C.bg);
+  text(scene, W / 2, H / 2 - 30, '请更新游戏', 34, { display: true });
+  text(scene, W / 2, H / 2 + 30, '这个版本太旧了，更新后再来玩吧。你的进度都还在。', 22, { color: C.muted });
+}
 
 export class Boot extends Phaser.Scene {
   constructor() { super('Boot'); }
-  create() {
+  create(data: { forceUpdate?: boolean; minVersion?: number } = {}) {
     installEmojiText();
     makeFxTextures(this);
     makeSkillTextures(this);
     pixelizeEffects(this);
+    if (data.forceUpdate) { showUpdate(this, data.minVersion); return; }
     const msg = text(this, W / 2, H / 2, '正在打开冒险日记…', 26, { color: C.muted });
     this.start().catch(e => { console.error(e); msg.setText('加载失败：' + (e?.message ?? e)); });
   }
@@ -37,31 +147,42 @@ export class Boot extends Phaser.Scene {
     borrowArt(Object.fromEntries(Object.values(G().common.pets).filter(p => p.art).map(p => [p.id, p.art!])));
     if (PIXEL) { await loadPackArt(this); await loadCharArt(this); await loadHdArt(this); }
     await initFsrs();
-    // until the login page lands (online-server-spec §1.4): log the mock account in with a fixed development number
-    try { await api.resume(); } catch { const DEV_PHONE = '13800000000'; await api.login(DEV_PHONE, (await api.sendCode(DEV_PHONE)).devCode ?? ''); }
-    if ((await startSave(api, kv)).blocked) { // a save from a newer version of the game: never play on (or over) it
-      document.getElementById('boot')?.remove();
-      this.add.rectangle(W / 2, H / 2, W, H, C.bg);
-      text(this, W / 2, H / 2 - 30, '这个存档来自更新版本的游戏', 34, { display: true });
-      text(this, W / 2, H / 2 + 30, '请先把游戏更新到最新版本再玩，你的进度都还在。', 22, { color: C.muted });
-      return;
+
+    const token = getToken();
+    if (token) {
+      try {
+        await api.resume();
+        await enterGame(this);
+        return;
+      } catch (e) {
+        if (e instanceof ClientTooOldError) { showUpdate(this, e.minVersion); return; }
+        if (e instanceof OfflineError) {
+          // cannot play offline: stay and retry resume, or go login if token is bad after reconnect
+          text(this, W / 2, H / 2 + 50, '网络断开了，正在重新连接…', 22, { color: C.muted });
+          await this.waitOnlineResume();
+          return;
+        }
+        if (e instanceof AuthError) setToken(null);
+        else setToken(null);
+      }
     }
-    const s = S();
-    usePixelEmoji(this);
-    if (!G().regions.some(r => r.id === s.currentRegion)) s.currentRegion = G().regions[0].id;
-    this.sound.mute = s.settings.muted;
-    try {
-      const m = await fetch('audio/knowledge/manifest.json').then(r => (r.ok ? r.json() : {}));
-      initAudio(this.game, m, 'audio/knowledge/');
-      // only what the child will hear soon: every text of the next WARM_ITEMS items in the learning queue
-      setTimeout(() => void warmAudio(queue(S(), day(), now()).slice(0, WARM_ITEMS).flatMap(p => Object.values(p.item).filter((v): v is string => typeof v === 'string'))), 2500);
-    } catch { initAudio(this.game, {}, ''); }
-    await refreshSubscription(api);
-    // a hero made before names were unique (save version 5): take its name now; a clash only waits for the real server
-    if (s.profile?.playerId) api.claimName(s.profile.playerId, s.profile.heroName).catch(() => {});
-    rollCommissions(s);
-    commit();
     document.getElementById('boot')?.remove();
-    this.scene.start(locked() ? 'Paywall' : !s.profile ? 'CreateHero' : 'Hub');
+    this.scene.start('Login');
+  }
+
+  private async waitOnlineResume() {
+    for (;;) {
+      await new Promise(r => setTimeout(r, 2000));
+      if (typeof navigator !== 'undefined' && !navigator.onLine) continue;
+      try {
+        await api.resume();
+        await enterGame(this);
+        return;
+      } catch (e) {
+        if (e instanceof ClientTooOldError) { showUpdate(this, e.minVersion); return; }
+        if (e instanceof AuthError) { setToken(null); document.getElementById('boot')?.remove(); this.scene.start('Login'); return; }
+        if (!(e instanceof OfflineError)) { setToken(null); document.getElementById('boot')?.remove(); this.scene.start('Login'); return; }
+      }
+    }
   }
 }
