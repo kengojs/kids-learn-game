@@ -45,7 +45,8 @@ export interface RankPage { board: RankBoard; period: RankPeriod; scope: RankSco
 export interface PartyMember { player: PlayerCard; ready: boolean; connected: boolean }
 export type PartyBattle =
   | { kind: 'region'; regionId: string; battleId: string; name: string; recLevel: number }
-  | { kind: 'dungeon'; floor: number; name: string; recLevel: number };
+  /** fight: 0 in lobby, 1..fights while clearing a floor (party-dungeon-spec §2) */
+  | { kind: 'dungeon'; floor: number; name: string; recLevel: number; fight: number; fights: number };
 export interface PartyView {
   id: string; hostId: string; battle: PartyBattle;
   members: PartyMember[]; state: 'lobby' | 'fighting' | 'over';

@@ -1,4 +1,4 @@
-/* 组队挑战地宫 — server (party-dungeon-spec §2 / §5). */
+/* 组队挑战地宫 — server (party-dungeon-spec §2 / §5): three fights per floor. */
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import { loadTestContent } from './helpers';
 import { createServer, type Server } from 'node:http';
@@ -20,16 +20,27 @@ let base: string;
 let now: number;
 let hub: Hub;
 let party: PartyService;
+/** captured setTimeout callbacks (next-fight / round / idle) so tests can fire them */
+let timers: { fn: () => void; ms: number; id: number }[];
+let timerSeq: number;
 
 beforeEach(async () => {
   store = new MemoryStore();
   now = 1_800_000_000_000;
   hub = new Hub();
+  timers = [];
+  timerSeq = 1;
   const actDeps = { store, bodyMax: 2e6, clock: () => now, trialDays: 7, devCheats: true };
   party = new PartyService({
     store, hub, clock: () => now, rng: () => 0.42, actDeps,
-    setTimeout: (() => 0) as unknown as typeof setTimeout,
-    clearTimeout: (() => {}) as unknown as typeof clearTimeout,
+    setTimeout: ((fn: () => void, ms?: number) => {
+      const id = timerSeq++;
+      timers.push({ fn, ms: ms ?? 0, id });
+      return id as unknown as ReturnType<typeof setTimeout>;
+    }) as unknown as typeof setTimeout,
+    clearTimeout: ((id: ReturnType<typeof setTimeout>) => {
+      timers = timers.filter(t => t.id !== (id as unknown as number));
+    }) as unknown as typeof clearTimeout,
   });
   server = createServer(createApp({
     store, hub, party, clock: () => now, rng: () => 0.42,
@@ -97,6 +108,23 @@ function forceWin(viewId: string) {
   (party as any).settle(p, 'win');
 }
 
+function forceLose(viewId: string) {
+  const p = (party as any).parties.get(viewId);
+  if (!p?.battleLive) return;
+  p.battleLive.allies.forEach((a: any) => { a.alive = false; a.hp = 0; });
+  p.battleLive.result = 'lose';
+  (party as any).settle(p, 'lose');
+}
+
+/** fire the next-fight timer (longest pending that matches nextSec) */
+function fireNextFight() {
+  const nextSec = (cfg().dungeon.party?.nextSec ?? 8) * 1000;
+  const i = timers.findIndex(t => t.ms === nextSec);
+  expect(i).toBeGreaterThanOrEqual(0);
+  const t = timers.splice(i, 1)[0];
+  t.fn();
+}
+
 describe('server party dungeon', () => {
   it('partyMax is 5; the 6th invitee is refused', async () => {
     expect(cfg().partyMax).toBe(5);
@@ -136,7 +164,6 @@ describe('server party dungeon', () => {
       expect(e.code).toBe('dungeon_locked');
       expect(e.detail).toMatch(/还没到/);
     }
-    // host unlocked, guest locked
     seedPlayer(a.userId, '高甲', { level: cfg().dungeon.unlockLevel + 5 });
     const view = party.createDungeonParty(a.userId);
     (party as any).invites.set('inv_lock', { id: 'inv_lock', partyId: view.id, fromId: a.userId, toId: b.userId, expiresAt: now + 60_000 });
@@ -146,7 +173,6 @@ describe('server party dungeon', () => {
     } catch (e: any) {
       expect(e.code).toBe('dungeon_locked');
     }
-    // both unlocked then guest level drops before start
     seedPlayer(b.userId, '高乙', { level: cfg().dungeon.unlockLevel + 5 });
     (party as any).invites.set('inv_ok', { id: 'inv_ok', partyId: view.id, fromId: a.userId, toId: b.userId, expiresAt: now + 60_000 });
     party.answerInvite(b.userId, 'inv_ok', true);
@@ -176,6 +202,8 @@ describe('server party dungeon', () => {
     expect(view.battle.kind).toBe('dungeon');
     if (view.battle.kind === 'dungeon') {
       expect(view.battle.floor).toBe(topFloor(store.getSave(a.userId)!.data));
+      expect(view.battle.fight).toBe(0);
+      expect(view.battle.fights).toBe(3);
       expect(view.battle.name).toContain(`第 ${view.battle.floor} 层`);
     }
     (party as any).invites.set('inv_f1', { id: 'inv_f1', partyId: view.id, fromId: a.userId, toId: b.userId, expiresAt: now + 60_000 });
@@ -190,7 +218,51 @@ describe('server party dungeon', () => {
     if (after.battle.kind === 'dungeon') expect(after.battle.floor).toBe(8); // min(11, 8)
   });
 
-  it('win settles: everyone clears the floor; first-clear only gets floorReward; leavers get nothing; story stays put', async () => {
+  it('three-fight flow: win 1 stays fighting, nextSec opens fight 2; lose on 2 → lobby, cleared unchanged', async () => {
+    const a = await login('13830000035');
+    const b = await login('13830000036');
+    seedPlayer(a.userId, '连甲', { cleared: 2 });
+    seedPlayer(b.userId, '连乙', { cleared: 2 });
+    store.addFriend(a.userId, b.userId, now);
+    const view = joinDungeon(a, [b]);
+    const ends: any[] = [];
+    hub.attach(a.userId, { write: e => { if (e.type === 'end') ends.push(e); return true; }, end: () => {} });
+    hub.attach(b.userId, { write: () => true, end: () => {} });
+    party.startParty(a.userId, view.id);
+    let p = (party as any).parties.get(view.id);
+    expect(p.state).toBe('fighting');
+    expect(p.fightIndex).toBe(1);
+    expect(p.battleLive.def.name).toMatch(/第 1\/3 战/);
+    expect(p.battleLive.def.name).not.toMatch(/Boss/);
+
+    const exp0 = store.getSave(a.userId)!.data.adventure.exp;
+    forceWin(view.id);
+    p = (party as any).parties.get(view.id);
+    expect(p.state).toBe('fighting'); // not lobby
+    expect(p.battleLive).toBeNull();
+    expect(dungeonOf(store.getSave(a.userId)!.data).cleared).toBe(2); // not cleared yet
+    const end1 = ends[ends.length - 1];
+    expect(end1.mine.result.next).toEqual({ fight: 2, fights: 3 });
+    expect(end1.mine.result.fight).toBe(1);
+    expect(end1.mine.result.floorReward).toBeNull();
+    expect(end1.mine.result.gains).toBeTruthy();
+    // fight 1 rewards already on the save that the next fight will load
+    expect(store.getSave(a.userId)!.data.adventure.exp).toBeGreaterThan(exp0);
+
+    fireNextFight();
+    p = (party as any).parties.get(view.id);
+    expect(p.fightIndex).toBe(2);
+    expect(p.battleLive).toBeTruthy();
+    expect(p.battleLive.def.name).toMatch(/第 2\/3 战/);
+
+    forceLose(view.id);
+    p = (party as any).parties.get(view.id);
+    expect(p.state).toBe('lobby');
+    expect(dungeonOf(store.getSave(a.userId)!.data).cleared).toBe(2);
+    expect(dungeonOf(store.getSave(b.userId)!.data).cleared).toBe(2);
+  });
+
+  it('three wins clear the floor; leavers skip later fights and get nothing; first-clear reward only once; story stays put', async () => {
     const a = await login('13830000040');
     const b = await login('13830000041');
     const c = await login('13830000042');
@@ -202,7 +274,6 @@ describe('server party dungeon', () => {
     const view = joinDungeon(a, [b, c]);
     if (view.battle.kind === 'dungeon') expect(view.battle.floor).toBe(5);
     const ends: any[] = [];
-    // attach after joinDungeon — Hub.attach replaces the previous writer
     hub.attach(a.userId, { write: e => { if (e.type === 'end') ends.push({ who: 'a', e }); return true; }, end: () => {} });
     hub.attach(b.userId, { write: e => { if (e.type === 'end') ends.push({ who: 'b', e }); return true; }, end: () => {} });
     hub.attach(c.userId, { write: e => { if (e.type === 'end') ends.push({ who: 'c', e }); return true; }, end: () => {} });
@@ -210,33 +281,48 @@ describe('server party dungeon', () => {
     const goldC0 = store.getSave(c.userId)!.data.currencies.gold;
     const expC0 = store.getSave(c.userId)!.data.adventure.exp;
     party.startParty(a.userId, view.id);
-    const p = (party as any).parties.get(view.id);
-    expect(p.battleLive.dungeon.floor).toBe(5);
-    expect(p.battleLive.enemies.length).toBeGreaterThanOrEqual(4);
-    // C leaves mid-fight → no rewards, no clear
+    const p0 = (party as any).parties.get(view.id);
+    expect(p0.battleLive.dungeon.floor).toBe(5);
+    expect(p0.battleLive.enemies.length).toBeGreaterThanOrEqual(4);
+    // C leaves mid fight 1 → no rewards this fight, no later fights, no clear
     party.leave(c.userId, view.id);
+    forceWin(view.id);
+    const endC1 = ends.filter(x => x.who === 'c').pop()?.e.mine.result;
+    expect(endC1?.gains ?? null).toBeNull();
+    expect(party.currentOf(c.userId).party).toBeNull();
+
+    fireNextFight();
+    let p = (party as any).parties.get(view.id);
+    expect(p.fightIndex).toBe(2);
+    expect(p.battleLive.parties.map((x: any) => x.owner)).not.toContain(c.userId);
+    forceWin(view.id);
+    fireNextFight();
+    p = (party as any).parties.get(view.id);
+    expect(p.fightIndex).toBe(3);
+    expect(p.battleLive.def.name).toMatch(/Boss/);
     forceWin(view.id);
 
     const aSave = store.getSave(a.userId)!.data;
     const bSave = store.getSave(b.userId)!.data;
     const cSave = store.getSave(c.userId)!.data;
     expect(dungeonOf(aSave).cleared).toBeGreaterThanOrEqual(5);
-    expect(dungeonOf(bSave).cleared).toBe(10); // unchanged higher
-    expect(dungeonOf(cSave).cleared).toBe(4); // left: no clear
-    expect(aSave.regions[G().regions[0].id].chapter).toBe(chapA); // story not advanced
+    expect(dungeonOf(bSave).cleared).toBe(10);
+    expect(dungeonOf(cSave).cleared).toBe(4);
+    expect(aSave.regions[G().regions[0].id].chapter).toBe(chapA);
     expect(cSave.currencies.gold).toBe(goldC0);
     expect(cSave.adventure.exp).toBe(expC0);
 
-    const endA = ends.find(x => x.who === 'a')?.e.mine.result;
-    const endB = ends.find(x => x.who === 'b')?.e.mine.result;
-    const endC = ends.find(x => x.who === 'c')?.e.mine.result;
+    const endA = ends.filter(x => x.who === 'a').pop()?.e.mine.result;
+    const endB = ends.filter(x => x.who === 'b').pop()?.e.mine.result;
     expect(endA?.floor).toBe(5);
+    expect(endA?.fight).toBe(3);
+    expect(endA?.next).toBeUndefined();
     expect(endA?.floorReward).toBeTruthy();
     expect(endA?.gains).toBeTruthy();
     expect(endB?.floor).toBe(5);
     expect(endB?.floorReward).toBeNull();
     expect(endB?.gains).toBeTruthy();
-    expect(endC?.gains ?? null).toBeNull();
+    expect(p.state).toBe('lobby');
   });
 
   it('more monsters → more exp for every reward-earning member (not split)', async () => {
@@ -252,11 +338,10 @@ describe('server party dungeon', () => {
       const p = (party as any).parties.get(view.id);
       const n = p.battleLive.enemies.length;
       const exp0 = store.getSave(host.userId)!.data.adventure.exp;
-      forceWin(view.id);
+      forceWin(view.id); // fight 1 rewards only — enough to compare counts
       const exp1 = store.getSave(host.userId)!.data.adventure.exp;
       return { n, gained: exp1 - exp0 };
     };
-    // fixed rng → deterministic counts; 2-player vs 4-player
     const small = await make('13830000050', '经少', 2);
     const big = await make('13830000060', '经多', 4);
     expect(big.n).toBeGreaterThan(small.n);
@@ -272,6 +357,8 @@ describe('server party dungeon', () => {
     const view = await r.json() as any;
     expect(view.battle.kind).toBe('dungeon');
     expect(view.battle.floor).toBe(1);
+    expect(view.battle.fight).toBe(0);
+    expect(view.battle.fights).toBe(3);
     expect(view.battle.name).toMatch(/组队地宫/);
   });
 });

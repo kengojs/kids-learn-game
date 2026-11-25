@@ -67,8 +67,10 @@ interface PartyState {
   members: MemberState[];
   state: PartyView['state'];
   battleLive: Battle | null;
-  /** floor locked in when a dungeon fight starts (settle uses this, not a recompute) */
+  /** floor locked in when a dungeon run starts (settle uses this, not a recompute) */
   fightFloor: number | null;
+  /** dungeon: which fight of the floor (1..fights); 0 in lobby / region parties */
+  fightIndex: number;
   round: number;
   deadline: number;
   lastActivity: number;
@@ -94,6 +96,7 @@ export class PartyService {
   private busy = new Set<string>(); // in solo battle (client can set via markBusy; optional)
   private roundTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private nextFightTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly setTimeoutFn: typeof setTimeout;
   private readonly clearTimeoutFn: typeof clearTimeout;
 
@@ -200,6 +203,7 @@ export class PartyService {
       state: 'lobby',
       battleLive: null,
       fightFloor: null,
+      fightIndex: 0,
       round: 0,
       deadline: 0,
       lastActivity: now,
@@ -219,14 +223,16 @@ export class PartyService {
     this.requireDungeon(save);
     const now = this.deps.clock();
     const id = 'pty_' + randomBytes(8).toString('hex');
+    const fights = cfg().dungeon.party?.fights ?? 3;
     const p: PartyState = {
       id,
       hostId,
-      battle: { kind: 'dungeon', floor: topFloor(save), name: '', recLevel: floorLevel(topFloor(save)) },
+      battle: { kind: 'dungeon', floor: topFloor(save), name: '', recLevel: floorLevel(topFloor(save)), fight: 0, fights },
       members: [{ playerId: hostId, ready: true, connected: this.deps.hub.online(hostId), droppedAt: null, leftFight: false, noReward: false, submitted: false, cmds: {}, answerOk: true }],
       state: 'lobby',
       battleLive: null,
       fightFloor: null,
+      fightIndex: 0,
       round: 0,
       deadline: 0,
       lastActivity: now,
@@ -297,21 +303,13 @@ export class PartyService {
     if (p.hostId !== hostId) throw new PartyError('not_host', '只有队长才能开打', 403);
     if (p.state !== 'lobby') throw new PartyError('busy', '已经在打了');
     if (!p.members.every(m => m.ready)) throw new PartyError('not_ready', '还有人没准备好');
-    const hostSave = this.loadSave(p.hostId);
-    const others = p.members.filter(m => m.playerId !== p.hostId).map(m => ({
-      save: this.loadSave(m.playerId),
-      owner: m.playerId,
-    }));
-    const rng = makeRng(Math.floor(this.deps.rng() * 2 ** 32));
     if (p.battle.kind === 'dungeon') {
       for (const m of p.members) this.requireDungeon(this.loadSave(m.playerId));
-      const floor = this.dungeonFloor(p);
-      const def = partyDungeonBattle(floor, p.members.length, rng);
-      p.fightFloor = floor;
-      p.battleLive = createBattle(hostSave, def.id, rng, others, { def, floor }, p.hostId);
+      p.fightFloor = this.dungeonFloor(p);
+      p.fightIndex = 1;
     } else {
       p.fightFloor = null;
-      p.battleLive = createBattle(hostSave, p.battle.battleId, rng, others, undefined, p.hostId);
+      p.fightIndex = 0;
     }
     p.state = 'fighting';
     p.round = 0;
@@ -320,7 +318,7 @@ export class PartyService {
       m.submitted = false; m.cmds = {}; m.answerOk = true; m.leftFight = false; m.noReward = false;
     }
     this.pushParty(p);
-    this.beginNewRound(p);
+    this.beginDungeonOrRegionFight(p);
   }
 
   partyCommand(playerId: string, partyId: string, round: number, cmds: Record<string, unknown>, answer?: {
@@ -468,11 +466,15 @@ export class PartyService {
     let battle = p.battle;
     if (p.battle.kind === 'dungeon') {
       const floor = p.state === 'fighting' && p.fightFloor != null ? p.fightFloor : this.dungeonFloor(p);
+      const fights = cfg().dungeon.party?.fights ?? 3;
+      const fight = p.state === 'fighting' ? p.fightIndex : 0;
       battle = {
         kind: 'dungeon',
         floor,
         name: `🏰 组队地宫 · 第 ${floor} 层`,
         recLevel: floorLevel(floor),
+        fight,
+        fights,
       };
     }
     return {
@@ -486,6 +488,42 @@ export class PartyService {
         connected: m.connected && !this.isDropped(m),
       })),
     };
+  }
+
+  /** active (not mid-left) members for the next dungeon fight */
+  private activeMembers(p: PartyState): MemberState[] {
+    return p.members.filter(m => !m.leftFight);
+  }
+
+  /** start the live battle for the current fightIndex (dungeon) or the region battle */
+  private beginDungeonOrRegionFight(p: PartyState) {
+    const active = this.activeMembers(p);
+    if (!active.length) { this.abortFight(p); return; }
+    if (!active.some(m => m.playerId === p.hostId)) {
+      p.hostId = active[0].playerId;
+    }
+    const hostSave = this.loadSave(p.hostId);
+    const others = active.filter(m => m.playerId !== p.hostId).map(m => ({
+      save: this.loadSave(m.playerId),
+      owner: m.playerId,
+    }));
+    const rng = makeRng(Math.floor(this.deps.rng() * 2 ** 32));
+    if (p.battle.kind === 'dungeon') {
+      const floor = p.fightFloor ?? this.dungeonFloor(p);
+      p.fightFloor = floor;
+      const def = partyDungeonBattle(floor, active.length, p.fightIndex, rng);
+      p.battleLive = createBattle(hostSave, def.id, rng, others, { def, floor }, p.hostId);
+    } else {
+      p.battleLive = createBattle(hostSave, p.battle.battleId, rng, others, undefined, p.hostId);
+    }
+    p.round = 0;
+    p.deadline = 0;
+    p.correct = {};
+    for (const m of active) {
+      m.submitted = false; m.cmds = {}; m.answerOk = true;
+    }
+    this.pushParty(p);
+    this.beginNewRound(p);
   }
 
   /** party dungeon floor = lowest topFloor among current (non-left) members */
@@ -637,15 +675,16 @@ export class PartyService {
   private settle(p: PartyState, result: 'win' | 'lose') {
     const b = p.battleLive!;
     const time = this.deps.clock();
+    const dungeon = p.battle.kind === 'dungeon';
+    const fights = cfg().dungeon.party?.fights ?? 3;
+    const fight = dungeon ? p.fightIndex : 0;
+    const moreFights = dungeon && result === 'win' && fight > 0 && fight < fights;
     // kills from roster (same as ticket rule)
     if (result === 'win') {
       b.kills = {};
       for (const id of b.def.waves.flat()) b.kills[id] = (b.kills[id] ?? 0) + 1;
     }
     for (const m of p.members) {
-      if (m.leftFight && m.noReward && result === 'win') {
-        // still afterBattle only
-      }
       const env = this.deps.store.getSave(m.playerId);
       if (!env) continue;
       let data: SaveData;
@@ -675,49 +714,68 @@ export class PartyService {
           if (p.battle.kind === 'region') {
             // storyBattleWon only advances when this fight is their current chapter battle (no skipping)
             advanced = storyBattleWon(p.battle.regionId, p.battle.battleId);
-          } else {
-            // party dungeon: one win clears this floor; first clear also gets claimFloorReward
+          } else if (!moreFights) {
+            // party dungeon: only the last fight of the set clears the floor + first-clear reward
             // (does not touch online.run / solo dungeon ticket)
             floor = p.fightFloor ?? b.dungeon?.floor ?? this.dungeonFloor(p);
             const d = dungeonOf(data);
             const firstClear = floor > d.cleared;
             d.cleared = Math.max(d.cleared, floor);
             if (firstClear) floorReward = claimFloorReward(data, floor, ctx.rng);
+          } else {
+            floor = p.fightFloor ?? b.dungeon?.floor ?? this.dungeonFloor(p);
           }
-        } else if (p.battle.kind === 'dungeon') {
+        } else if (dungeon) {
           floor = p.fightFloor ?? b.dungeon?.floor ?? undefined;
         }
         return { vit, gains, advanced, floor, floorReward };
       });
       const updatedAt = Math.max(time, (env.updatedAt ?? 0) + 1);
-      const next: SaveEnvelope = { version: SAVE_VERSION, rev: env.rev + 1, updatedAt, data };
+      const nextEnv: SaveEnvelope = { version: SAVE_VERSION, rev: env.rev + 1, updatedAt, data };
       this.deps.store.addSaveHistory(m.playerId, env, time);
-      this.deps.store.putSave(m.playerId, next);
+      this.deps.store.putSave(m.playerId, nextEnv);
       updateRanksFromSave(this.deps.store, m.playerId, env.data, data, time);
+      const next = moreFights && !m.leftFight ? { fight: fight + 1, fights } : undefined;
       const mine: ActResult = {
-        rev: next.rev, updatedAt, save: data,
-        result: { won: result === 'win', vit, gains, advanced, floor, floorReward },
+        rev: nextEnv.rev, updatedAt, save: data,
+        result: { won: result === 'win', vit, gains, advanced, floor, fight: dungeon ? fight : undefined, fights: dungeon ? fights : undefined, next, floorReward },
       };
       this.deps.hub.push(m.playerId, { type: 'end', partyId: p.id, result, mine });
     }
-    // back to lobby
+    this.clearRound(p);
+    p.battleLive = null;
+    p.round = 0;
+    p.deadline = 0;
+    if (moreFights) {
+      // stay fighting; schedule next fight with each member's fresh save (HP/MP carry over)
+      p.lastActivity = time;
+      this.pushParty(p);
+      this.armNextFight(p);
+      return;
+    }
+    this.returnToLobby(p, time);
+  }
+
+  /** after a floor run ends (win all / lose / abort path): lobby, drop leavers */
+  private returnToLobby(p: PartyState, time = this.deps.clock()) {
+    this.clearNextFight(p);
     p.state = 'lobby';
     p.battleLive = null;
     p.fightFloor = null;
+    p.fightIndex = 0;
     p.round = 0;
+    p.deadline = 0;
     for (const m of p.members) {
       if (m.leftFight) continue;
       m.ready = m.playerId === p.hostId;
       m.submitted = false;
       m.noReward = false;
     }
-    // drop members who left
     const gone = p.members.filter(m => m.leftFight).map(m => m.playerId);
     p.members = p.members.filter(m => !m.leftFight);
     for (const id of gone) this.byPlayer.delete(id);
     if (!p.members.length) { this.dissolve(p, 'empty'); return; }
-    // host left during fight: keep party with first remaining as host? Spec: 战斗中队长离开不影响战斗.
-    // After settle, if host gone, promote first member.
+    // Spec: 战斗中队长离开不影响战斗; after settle, promote first remaining
     if (!p.members.some(m => m.playerId === p.hostId)) {
       p.hostId = p.members[0].playerId;
       p.members[0].ready = true;
@@ -727,14 +785,33 @@ export class PartyService {
     this.armIdle(p);
   }
 
+  private armNextFight(p: PartyState) {
+    this.clearNextFight(p);
+    const ms = Math.max(0, (cfg().dungeon.party?.nextSec ?? 8) * 1000);
+    this.nextFightTimers.set(p.id, this.setTimeoutFn(() => {
+      this.nextFightTimers.delete(p.id);
+      if (this.parties.get(p.id) !== p || p.state !== 'fighting') return;
+      p.fightIndex += 1;
+      this.beginDungeonOrRegionFight(p);
+    }, ms));
+  }
+
+  private clearNextFight(p: PartyState) {
+    const t = this.nextFightTimers.get(p.id);
+    if (t) this.clearTimeoutFn(t);
+    this.nextFightTimers.delete(p.id);
+  }
+
   private abortFight(p: PartyState) {
     // nobody settles
+    this.clearNextFight(p);
     this.dissolve(p, 'all_gone');
   }
 
   private dissolve(p: PartyState, _why: string) {
     this.clearRound(p);
     this.clearIdle(p);
+    this.clearNextFight(p);
     for (const m of p.members) {
       this.byPlayer.delete(m.playerId);
       this.deps.hub.push(m.playerId, { type: 'party', party: null });
