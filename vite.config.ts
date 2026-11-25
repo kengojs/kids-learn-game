@@ -1,9 +1,10 @@
 import { defineConfig } from 'vitest/config';
 
 // base './' so the build also works from the file:// URLs Capacitor uses inside the app.
-export default defineConfig({
+// the server bundle (npm run server:build, an SSR build) needs no copy of public/ (art, audio)
+export default defineConfig(({ isSsrBuild }) => ({
   base: './',
-  build: { chunkSizeWarningLimit: 2500 },
+  build: { chunkSizeWarningLimit: 2500, copyPublicDir: !isSsrBuild },
   server: {
     port: 5174,
     // real backend on 8787 (online-server-spec §1.2); VITE_API=mock skips it
@@ -12,4 +13,4 @@ export default defineConfig({
   // the game's pages only: the old prototypes in prototypes/ are not scanned for packages
   optimizeDeps: { entries: ['index.html'] },
   test: { include: ['tests/unit/**/*.test.ts'] },
-});
+}));
