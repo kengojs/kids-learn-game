@@ -67,3 +67,20 @@
 ## 6. 文档
 
 - GDD §12.3.2「组队打怪」后面加「组队挑战地宫」一段（规则表要点、数值键、代码和测试位置），§5.8 地宫里加一句指过去；§5.1 站位一段改成新的排法。
+
+## 7. 先组队，再选地宫（2026-11-25 第二次改）
+
+用户原话：组队应该是先组队，再选择挑战具体哪个地宫。组队当前只保留挑战地宫玩法。
+
+| 项 | 规则 |
+|---|---|
+| 只剩地宫 | 伙伴 → 组队 页**不再列区域战斗**，只有一个大按钮「建队」（等级不够时灰掉、写「N 级开放」）。建好的队伍就是地宫队伍。服务器 `POST /api/party` 不带参数 / `{ kind: 'dungeon' }` 都建地宫队伍；带 `regionId` 的旧请求返回 `422 party_kind`「组队现在只能挑战地宫」。区域战斗组队的代码路径可以留着（不删存量代码和它的测试），但入口全部去掉。 |
+| 可选的层 | 队伍能挑战的最高层 `maxFloor` = 队员 `topFloor` 的最小值（就是原来自动算的那一层）。能选 `1..maxFloor` 任意一层。 |
+| 谁来选 | **队长**在大厅里选：标题下一行「挑战：第 N 层」，两边「‹」「›」按钮（到头时灰掉），再加「最高层」按钮跳到 `maxFloor`。队员只看到「挑战：第 N 层（队长选）」。 |
+| 默认 | 建队时、和每次打完回大厅时，选中的层 = `maxFloor`（最新还没过的那层）。 |
+| 人员变动 | 有人进出后重算 `maxFloor`；如果选中的层 > 新的 `maxFloor`，自动降到 `maxFloor`（推送 party 更新）。有人离开使 `maxFloor` 变高时**不**自动升高。 |
+| 开打 | 用选中的层（`p.fightFloor = p.chosenFloor`，开打时再校验一次 ≤ `maxFloor`）。三场、boss、奖励等 §1 规则不变：打低层也照样每场拿打怪奖励；`cleared = max(cleared, floor)`、第一次过的人拿 `claimFloorReward` 的规则也不变（打已经过的层，自然拿不到）。 |
+| 接口 | `POST /api/party/floor { partyId, floor }`：只有队长、只在大厅（`lobby`）能改；`floor` 必须是 1..maxFloor 的整数，否则 `422 bad_floor`；不是队长 `403 not_host`；战斗中 `409 not_lobby`。客户端 `api.setPartyFloor(partyId, floor)`（http.ts 实现，mock 返回 `ActionError('offline')`）。`PartyView.battle`（dungeon）加 `maxFloor: number`，`floor` 是选中的层。 |
+
+测试（`tests/unit/`）：建队默认 = maxFloor；队长改层生效、队员改被拒、越界被拒、战斗中改被拒；有人加入使 maxFloor 变低时选中层自动降；开打用选中的层（低于 maxFloor 时第 3 场赢了 `cleared` 不变、没有 floorReward，打怪奖励照拿）；打完回大厅重置为新的 maxFloor；`{ regionId }` 建队被拒 `party_kind`。现有测试里建区域队伍的地方改成直接调用 `PartyService` 的内部方法或删去入口相关的断言——不要删规则测试。
+GDD §12.3.2 组队那几段同步改。
