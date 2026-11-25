@@ -1,0 +1,126 @@
+/* battle.start / battle.finish (online-server-spec §2.3): the fight itself runs on the device; the server hands out a
+   ticket when it starts (rolling the 地宫 line-up itself) and settles it at the end with the same rule functions
+   Battle.ts used (afterBattle, battleRewards, recordBattle, storyBattleWon, dungeonWin, claimFloorReward). */
+import { G, cfg, region } from '../data/content';
+import type { BattleDef } from '../data/types';
+import { itemCount, addItem, regionState, type BattleTicket, type SaveData } from '../progress/save';
+import { createBattle, heroOf, partyOf, type Battle } from '../battle/battle';
+import { afterBattle, type AfterBattle } from '../progress/vitals';
+import { battleRewards, type Gains } from '../progress/adventure';
+import { recordBattle, regionOpen } from '../progress/quests';
+import { currentChapter, fieldOpen, bossRematch, storyBattleWon } from '../../story/story';
+import {
+  dungeonUnlocked, floorOpen, dungeonBattle, dungeonWin, claimFloorReward, floorLevel,
+  type DungeonMode, type DungeonRun,
+} from '../progress/dungeon';
+import { argsOf, bool, int, isObj, need, num, oneOf, onlineOf, str, type ActCtx } from './core';
+
+export interface BattleStartResult { ticket: BattleTicket; def?: BattleDef; run?: DungeonRun }
+export interface BattleFinishResult {
+  won: boolean; vit: AfterBattle; gains: Gains | null; advanced: boolean;
+  /** 地宫: the run after this fight, the floor cleared / record, the first-clear prize */
+  run?: DungeonRun;
+  dungeon?: { run: DungeonRun; cleared: boolean; firstClear: boolean; record: boolean; prize: ReturnType<typeof claimFloorReward> };
+}
+
+/** may this region battle be fought now: the current chapter's battle, a field the story has opened, the boss rematch,
+    or any battle won before */
+function battleAllowed(regionId: string, battleId: string) {
+  const r = region(regionId), b = r.battles[battleId], rs = regionState(regionId);
+  if (!b) return false;
+  if ((rs.wins[battleId] ?? 0) > 0) return true;
+  if (currentChapter(regionId)?.battle === battleId) return true;
+  if (b.field && fieldOpen(regionId, battleId)) return true;
+  return bossRematch(regionId)?.id === battleId;
+}
+
+export function battleStart(s: SaveData, raw: unknown, ctx: ActCtx): BattleStartResult {
+  const a = argsOf(raw), kind = oneOf(a.kind, 'kind', ['region', 'dungeon'] as const);
+  const base = { id: `t${ctx.now.toString(36)}${ctx.rng.int(0, 2 ** 30).toString(36)}`, startedAt: ctx.now, answersAtStart: s.stats.answered };
+  const on = onlineOf(s);
+  if (kind === 'region') {
+    const regionId = str(a.regionId, 'regionId'), battleId = str(a.battleId, 'battleId');
+    need(G().regions.some(r => r.id === regionId), 'bad_region');
+    need(regionOpen(s, regionId), 'region_locked', '这个故事还没开放');
+    need(battleAllowed(regionId, battleId), 'battle_locked', '这场战斗还不能打');
+    const def = region(regionId).battles[battleId];
+    on.ticket = { ...base, kind, regionId, battleId, roster: def.waves.flat(), recLevel: def.recLevel };
+    return { ticket: on.ticket };
+  }
+  need(dungeonUnlocked(s), 'dungeon_locked', `冒险等级 ${cfg().dungeon.unlockLevel} 级开放地宫`);
+  const r = isObj(a.run) ? a.run : {};
+  const mode = oneOf(r.mode, 'run.mode', ['climb', 'endless'] as const) as DungeonMode;
+  const floor = int(r.floor, 'run.floor', 1, 100000), wins = int(r.wins ?? 0, 'run.wins', 0, 100000);
+  need(floorOpen(s, floor), 'floor_locked', '这一层还没开放');
+  // a run goes on only from the server's own record of it; anything else starts over
+  const prev = on.run;
+  need(wins === 0 || (prev && prev.mode === mode && prev.floor === floor && prev.wins === wins), 'bad_run');
+  const run: DungeonRun = { mode, floor, wins };
+  const def = dungeonBattle(run, ctx.rng);
+  on.ticket = { ...base, kind, floor, mode, wins, def, roster: def.waves.flat(), recLevel: floorLevel(floor) };
+  return { ticket: on.ticket, def, run };
+}
+
+export function battleFinish(s: SaveData, raw: unknown, ctx: ActCtx): BattleFinishResult {
+  const a = argsOf(raw), c = cfg(), on = onlineOf(s), t = on.ticket;
+  const ticketId = str(a.ticketId, 'ticketId'), won = bool(a.won, 'won');
+  need(t && t.id === ticketId, 'bad_ticket', '这场战斗的记录对不上');
+  need(ctx.now - t.startedAt <= c.ticketMaxMinutes * 60000, 'ticket_expired', '这场战斗打得太久，没有记上');
+  const answered = s.stats.answered - t.answersAtStart;
+  if (won) need(answered >= t.roster.length, 'too_few_answers', '这场战斗答题太少，没有记上');
+  need(ctx.now - t.startedAt >= answered * c.actMinAnswerMs, 'too_fast', '这场战斗打得太快，没有记上');
+  if (won) need(s.adventure.level >= t.recLevel - c.actMaxUnderLevel, 'level_gap', '等级差太多，这场胜利没有记上');
+
+  const b: Battle = t.kind === 'dungeon'
+    ? createBattle(s, t.def!.id, ctx.rng, [], { def: t.def!, floor: t.floor! })
+    : createBattle(s, t.battleId!, ctx.rng);
+  const party = partyOf(b);
+  // pets that went onto the field: the player's own, no more than a party can bring out
+  const pets = Array.isArray(a.pets) ? a.pets : [];
+  need(pets.every(p => typeof p === 'string' && party.bag.includes(p)) && new Set(pets).size === pets.length
+    && pets.length <= Math.min(party.bag.length, 1 + c.summonMax), 'bad_pets');
+  // potions drunk in the fight leave the bag
+  const potions = a.potions === undefined ? {} : a.potions;
+  need(isObj(potions), 'bad_args', 'potions');
+  for (const [id, n] of Object.entries(potions)) {
+    int(n, 'potions', 0, 999);
+    need(G().common.items[id]?.kind === 'potion', 'bad_potion');
+    need(itemCount(id) >= (n as number), 'no_potion', '药水不够');
+  }
+  for (const [id, n] of Object.entries(potions)) addItem(id, -(n as number));
+  // HP/MP left: clamped to the unit's own range
+  const fit = (u: { hp: number; mp: number; maxHp: number; maxMp: number; alive: boolean }, v: unknown, name: string) => {
+    need(isObj(v), 'bad_args', name);
+    const hp = num(v.hp, name + '.hp', -1e9, 1e9), mp = num(v.mp, name + '.mp', -1e9, 1e9);
+    u.hp = Math.round(Math.max(0, Math.min(u.maxHp, hp)));
+    u.mp = Math.round(Math.max(0, Math.min(u.maxMp, mp)));
+    u.alive = u.hp > 0;
+  };
+  fit(heroOf(b), a.vit, 'vit');
+  if (a.petVit !== undefined) {
+    need(isObj(a.petVit), 'bad_args', 'petVit');
+    for (const [uid, v] of Object.entries(a.petVit)) if (party.pets[uid]) fit(party.pets[uid], v, 'petVit');
+  }
+  party.entered = pets as string[];
+  b.result = won ? 'win' : 'lose';
+
+  const vit = afterBattle(s, b);
+  const out: BattleFinishResult = { won, vit, gains: null, advanced: false };
+  if (won) {
+    // the kills are the ticket's line-up, never the device's count
+    b.kills = {};
+    for (const id of t.roster) b.kills[id] = (b.kills[id] ?? 0) + 1;
+    out.gains = battleRewards(s, b, ctx.rng);
+    recordBattle(s, b);
+    if (t.kind === 'region') out.advanced = storyBattleWon(t.regionId!, t.battleId!);
+    else {
+      const dg = dungeonWin(s, { mode: t.mode!, floor: t.floor!, wins: t.wins! });
+      const prize = dg.firstClear ? claimFloorReward(s, t.floor!, ctx.rng) : null;
+      on.run = dg.run;
+      out.run = dg.run;
+      out.dungeon = { ...dg, prize };
+    }
+  } else if (t.kind === 'dungeon') delete on.run;
+  delete on.ticket;
+  return out;
+}

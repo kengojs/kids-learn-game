@@ -1,7 +1,7 @@
 /* The save file: one versioned JSON object. Migrations upgrade old saves step by step, so a save written
    by any earlier build still loads. The rule layer mutates `S()` directly; callers persist with commit(). */
-import type { EquipSlot, HeroClass, Quality, Stats } from '../data/types';
-import type { DungeonSave } from './dungeon';
+import type { BattleDef, EquipSlot, HeroClass, Quality, Stats } from '../data/types';
+import type { DungeonMode, DungeonRun, DungeonSave } from './dungeon';
 import { cfg, G } from '../data/content';
 import { newPlayerId } from './names';
 
@@ -67,6 +67,26 @@ export interface SaveData {
   dungeon?: DungeonSave;
   /** magic chests opened in all (GDD §10.4.1): the next chest gives cfg.chestSlots[chests % length]; missing = 0 */
   chests?: number;
+  /** written only by the server's actions (online-server-spec §2.3); a client PUT never changes it */
+  online?: OnlineRecord;
+}
+
+/** a battle the server has let start (battle.start); battle.finish must name it */
+export interface BattleTicket {
+  id: string; kind: 'region' | 'dungeon'; regionId?: string; battleId?: string;
+  /** the dungeon fight's floor, its run (mode and wins before this fight) and the battle the server rolled */
+  floor?: number; mode?: DungeonMode; wins?: number; def?: BattleDef;
+  /** every enemy of every wave */
+  roster: string[]; recLevel: number; startedAt: number; answersAtStart: number;
+}
+export interface OnlineRecord {
+  ticket?: BattleTicket;
+  /** the dungeon run after the last won fight, so the next fight goes on from it */
+  run?: DungeonRun;
+  /** recent learn.answer calls (time, right or not), for the per-minute limit and egg hatching */
+  answers?: { at: number; correct: boolean }[];
+  /** answers up to this time have already hatched an egg */
+  hatchUsedAt?: number;
 }
 
 /** the hero's character id for art: the one the child chose, or the first character before one is chosen (never the emoji fallback) */
@@ -187,6 +207,13 @@ let data: SaveData = newSave();
 let listener: ((d: SaveData) => void) | null = null;
 export const S = () => data;
 export function setSave(d: SaveData) { data = d; }
+/** put `next`'s contents into the live save object itself, so a `const s = S()` taken earlier sees the new values */
+export function replaceSave(next: SaveData) {
+  if (next === data) return;
+  const live = data as unknown as Record<string, unknown>;
+  for (const k of Object.keys(live)) delete live[k];
+  Object.assign(live, next);
+}
 /** called after every change worth keeping; the app wires this to localStorage + the API */
 export function onCommit(f: (d: SaveData) => void) { listener = f; }
 export function commit() { data.savedAt = Date.now(); listener?.(data); }
@@ -194,8 +221,15 @@ export function nextUid(prefix: string) { return `${prefix}_${(data.uidSeq++).to
 
 /* ---- time: one "day" is a local calendar day; the debug clock can shift it ---- */
 export function dayOf(ms: number) { return Math.floor((ms - new Date(ms).getTimezoneOffset() * 60000) / 86400000); }
-export const nowMs = () => Date.now() + data.settings.clockOffsetDays * 86400000;
-export const today = () => dayOf(nowMs());
+/** while an action runs (core/actions) "now" is the caller's clock (the server's), not this device's */
+let fixedClock: { now: number; day: number } | null = null;
+export function withClock<T>(clock: { now: number; day: number }, f: () => T): T {
+  const old = fixedClock;
+  fixedClock = clock;
+  try { return f(); } finally { fixedClock = old; }
+}
+export const nowMs = () => fixedClock ? fixedClock.now : Date.now() + data.settings.clockOffsetDays * 86400000;
+export const today = () => fixedClock ? fixedClock.day : dayOf(nowMs());
 
 export function regionState(id: string): RegionState {
   return (data.regions[id] ??= { chapter: 0, quests: {}, questProgress: {}, bond: {}, cleared: false, flags: {}, wins: {} });
