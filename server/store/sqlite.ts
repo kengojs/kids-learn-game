@@ -1,0 +1,73 @@
+import { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+import { SAVE_VERSION } from '../../src/core/progress/save';
+import type { LearnEvent, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
+import type { CodeRecord, Store, User } from './types';
+
+export class SqliteStore implements Store {
+  private db: DatabaseSync;
+  constructor(path = 'server/data/server.sqlite') {
+    if (path !== ':memory:') {
+      const { mkdirSync } = requireFs();
+      mkdirSync(path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))), { recursive: true });
+    }
+    this.db = new DatabaseSync(path);
+    this.db.exec(`PRAGMA journal_mode=WAL;
+      CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, phone TEXT UNIQUE NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS codes(phone TEXT PRIMARY KEY, hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL, sent_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS phone_sends(phone TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS ip_sends(ip TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS sessions(user_id TEXT PRIMARY KEY REFERENCES users(id), token_hash TEXT UNIQUE NOT NULL, expires_at INTEGER NOT NULL, last_seen INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS kicked_tokens(token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS saves(user_id TEXT PRIMARY KEY REFERENCES users(id), version INTEGER NOT NULL, rev INTEGER NOT NULL, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS save_history(user_id TEXT NOT NULL, rev INTEGER NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL, saved_at INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(user_id,rev));
+      CREATE TABLE IF NOT EXISTS subscriptions(user_id TEXT PRIMARY KEY, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS learn_events(user_id TEXT NOT NULL, item_id TEXT NOT NULL, question_type TEXT NOT NULL, correct INTEGER NOT NULL, ms INTEGER NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS learn_events_user_at ON learn_events(user_id,at);
+      CREATE TABLE IF NOT EXISTS names(name_key TEXT PRIMARY KEY, player_id TEXT NOT NULL);`);
+    const historyColumns=this.db.prepare('PRAGMA table_info(save_history)').all() as {name:string}[];
+    if(!historyColumns.some(c=>c.name==='version'))this.db.exec(`ALTER TABLE save_history ADD COLUMN version INTEGER NOT NULL DEFAULT ${SAVE_VERSION}`);
+  }
+  userByPhone(phone: string) { const r = this.db.prepare('SELECT * FROM users WHERE phone=?').get(phone) as any; return r && { id: r.id, phone: r.phone, createdAt: r.created_at } as User; }
+  createUser(phone: string, now: number) { const id = `u_${randomUUID().replace(/-/g,'')}`; this.db.prepare('INSERT OR IGNORE INTO users VALUES(?,?,?)').run(id, phone, now); return this.userByPhone(phone)!; }
+  putCode(c: CodeRecord) { this.db.prepare('INSERT OR REPLACE INTO codes VALUES(?,?,?,?,?)').run(c.phone,c.hash,c.expiresAt,c.attempts,c.sentAt); }
+  getCode(phone: string) { const r=this.db.prepare('SELECT * FROM codes WHERE phone=?').get(phone) as any; return r&&{phone:r.phone,hash:r.hash,expiresAt:r.expires_at,attempts:r.attempts,sentAt:r.sent_at} as CodeRecord; }
+  deleteCode(phone: string) { this.db.prepare('DELETE FROM codes WHERE phone=?').run(phone); }
+  countCodesSince(phone: string,since:number) { return Number((this.db.prepare('SELECT count(*) n FROM phone_sends WHERE phone=? AND at>=?').get(phone,since) as any).n); }
+  recordCodeSent(phone:string,at:number) { this.db.prepare('DELETE FROM phone_sends WHERE at<?').run(at-86_400_000); this.db.prepare('DELETE FROM ip_sends WHERE at<?').run(at-86_400_000); this.db.prepare('INSERT INTO phone_sends VALUES(?,?)').run(phone,at); }
+  countIpCodesSince(ip:string,since:number) { return Number((this.db.prepare('SELECT count(*) n FROM ip_sends WHERE ip=? AND at>=?').get(ip,since) as any).n); }
+  recordIpCode(ip:string,at:number) { this.db.prepare('DELETE FROM phone_sends WHERE at<?').run(at-86_400_000); this.db.prepare('DELETE FROM ip_sends WHERE at<?').run(at-86_400_000); this.db.prepare('INSERT INTO ip_sends VALUES(?,?)').run(ip,at); }
+  getSession(userId:string) { const r=this.db.prepare('SELECT * FROM sessions WHERE user_id=?').get(userId) as any; return r&&{tokenHash:r.token_hash,expiresAt:r.expires_at,lastSeen:r.last_seen}; }
+  replaceSession(userId:string,tokenHash:string,expiresAt:number,now:number) { const old=this.getSession(userId);if(old)this.db.prepare('INSERT OR REPLACE INTO kicked_tokens VALUES(?,?)').run(old.tokenHash,expiresAt);this.db.prepare('DELETE FROM kicked_tokens WHERE expires_at<=?').run(now);this.db.prepare('INSERT OR REPLACE INTO sessions VALUES(?,?,?,?)').run(userId,tokenHash,expiresAt,now); }
+  sessionByToken(tokenHash:string) { const r=this.db.prepare('SELECT s.*,u.id,u.phone,u.created_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?').get(tokenHash) as any; return r&&{user:{id:r.id,phone:r.phone,createdAt:r.created_at},expiresAt:r.expires_at,lastSeen:r.last_seen}; }
+  sessionByUser(userId:string) { return this.getSession(userId); }
+  wasKicked(tokenHash:string) { return !!this.db.prepare('SELECT 1 FROM kicked_tokens WHERE token_hash=?').get(tokenHash); }
+  touchSession(userId:string,expiresAt:number,now:number) { this.db.prepare('UPDATE sessions SET expires_at=?,last_seen=? WHERE user_id=?').run(expiresAt,now,userId); }
+  deleteSession(userId:string) { this.db.prepare('DELETE FROM sessions WHERE user_id=?').run(userId); }
+  getSave(userId:string) { const r=this.db.prepare('SELECT * FROM saves WHERE user_id=?').get(userId) as any; return r&&{version:r.version,rev:r.rev,updatedAt:r.updated_at,data:JSON.parse(r.data)} as SaveEnvelope; }
+  putSave(userId:string,s:SaveEnvelope) { this.db.prepare('INSERT OR REPLACE INTO saves VALUES(?,?,?,?,?)').run(userId,s.version,s.rev,s.updatedAt,JSON.stringify(s.data)); }
+  addSaveHistory(userId:string,s:SaveEnvelope,now:number) {
+    this.db.prepare('INSERT OR REPLACE INTO save_history(user_id,rev,version,updated_at,saved_at,data) VALUES(?,?,?,?,?,?)').run(userId,s.rev,s.version,s.updatedAt,now,JSON.stringify(s.data));
+    this.db.prepare(`DELETE FROM save_history WHERE user_id=? AND rev NOT IN (
+      SELECT rev FROM save_history WHERE user_id=? ORDER BY rev DESC LIMIT 50
+    ) AND rev NOT IN (
+      SELECT h.rev FROM save_history h WHERE h.user_id=? AND h.saved_at>=? AND h.saved_at=(
+        SELECT MAX(day_entry.saved_at) FROM save_history day_entry
+        WHERE day_entry.user_id=h.user_id AND day_entry.saved_at>=?
+          AND date(day_entry.saved_at/1000,'unixepoch')=date(h.saved_at/1000,'unixepoch')
+      )
+    )`).run(userId,userId,userId,now-30*86_400_000,now-30*86_400_000);
+  }
+  saveHistory(userId:string) { return (this.db.prepare('SELECT version,rev,updated_at,data FROM save_history WHERE user_id=? ORDER BY rev DESC').all(userId) as any[]).map(r=>({version:r.version,rev:r.rev,updatedAt:r.updated_at,data:JSON.parse(r.data)})); }
+  initSubscription(userId:string,s:SubscriptionInfo) { this.db.prepare('INSERT OR IGNORE INTO subscriptions VALUES(?,?)').run(userId,JSON.stringify(s)); }
+  getSubscription(userId:string) { const r=this.db.prepare('SELECT data FROM subscriptions WHERE user_id=?').get(userId) as any; return r&&JSON.parse(r.data) as SubscriptionInfo; }
+  putSubscription(userId:string,s:SubscriptionInfo) { this.db.prepare('INSERT OR REPLACE INTO subscriptions VALUES(?,?)').run(userId,JSON.stringify(s)); }
+  addLearnEvents(userId:string,events:LearnEvent[]) { const ins=this.db.prepare('INSERT INTO learn_events VALUES(?,?,?,?,?,?)'); this.db.exec('BEGIN'); try { for(const e of events) ins.run(userId,e.itemId,e.questionType,e.correct?1:0,e.ms,e.at); this.db.prepare('DELETE FROM learn_events WHERE rowid IN (SELECT rowid FROM learn_events WHERE user_id=? ORDER BY at DESC LIMIT -1 OFFSET 5000)').run(userId); this.db.exec('COMMIT'); } catch(e) { this.db.exec('ROLLBACK'); throw e; } }
+  learnEvents(userId:string,since:number) { return (this.db.prepare('SELECT item_id,question_type,correct,ms,at FROM learn_events WHERE user_id=? AND at>=? ORDER BY at').all(userId,since) as any[]).map(r=>({itemId:r.item_id,questionType:r.question_type,correct:!!r.correct,ms:r.ms,at:r.at})); }
+  claimName(key:string,playerId:string) { const q=this.db.prepare('SELECT player_id FROM names WHERE name_key=?').get(key) as any; if(q&&q.player_id!==playerId)return false; this.db.prepare('DELETE FROM names WHERE player_id=?').run(playerId); this.db.prepare('INSERT OR REPLACE INTO names VALUES(?,?)').run(key,playerId); return true; }
+  namesFor(playerId:string) { return (this.db.prepare('SELECT name_key FROM names WHERE player_id=?').all(playerId) as any[]).map(r=>r.name_key); }
+  nameOwner(key:string) { const r=this.db.prepare('SELECT player_id FROM names WHERE name_key=?').get(key) as any; return r?.player_id as string|undefined; }
+  close() { this.db.close(); }
+}
+function requireFs() { return { mkdirSync: (p:string,o:{recursive:boolean}) => mkdir(p,o) }; }
+import { mkdirSync as mkdir } from 'node:fs';

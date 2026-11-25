@@ -1,4 +1,4 @@
-# 《语灵勇者》设计文档（GDD）v0.1
+﻿# 《语灵勇者》设计文档（GDD）v0.1
 
 > 暂定名，可改。本文档是开发的唯一依据：改设计先改这里，再改代码。
 > 标注「初值」的数字都是第一版，全部放在配置表里，后期随时调。
@@ -1220,22 +1220,29 @@ assets/content-src/
 - 服务器那份要读得懂才会记下它的时间戳，所以读不懂的服务器存档不会被下一次上传覆盖。
 - 实现 `src/core/progress/sync.ts`（`startSave` 返回 `{ data, blocked }`）、`save.ts` 的 `SaveTooNewError`、启动页 `Boot.ts`；测试 `tests/unit/save-safety.test.ts`。起因：2026-11-25 开发时旧代码热重载到测试页，把一个版本 7 的测试存档当成坏档重置并覆盖了。
 
-### 12.3 Mock 后端接口（签名先定死，实现先用本地 mock）
+### 12.3 在线后端接口（2026-11-25）
 
 | 接口 | 方法 | 请求 | 返回 |
 |---|---|---|---|
-| `/auth/device` | POST | `{ deviceId }` | `{ userId, token }` |
-| `/subscription` | GET | — | `{ status: "trial"|"active"|"expired", trialEndsAt, expiresAt }` |
-| `/save` | GET | — | `{ version, updatedAt, data }` |
-| `/save` | PUT | `{ baseUpdatedAt, data }` | `{ updatedAt }` 或 409 冲突 |
-| `/content/manifest` | GET | — | `{ regions: [{ id, version, url, size }] , knowledgeVersion }` |
-| `/learn/events` | POST | `[{ itemId, questionType, correct, ms, at }]` | `{ ok: true }` |
-| `/report/summary` | GET | `?days=7` | `{ minutes, mastered: { words, sentences, grammar }, accuracy }` |
-| `/names/check` | POST | `{ names: [] }` | `{ <名字>: true（没人用）/ false }`（§3.2.1） |
-| `/names/claim` | POST | `{ playerId, name }` | `{ ok: true }` 或 409 已被占用；同时释放这个玩家的旧名字 |
+| `/api/auth/send-code` | POST | `{ phone }` | `{ retryAfterMs, devCode? }` |
+| `/api/auth/login` | POST | `{ phone, code }` | `{ userId, token, phone }` |
+| `/api/auth/resume`、`/api/auth/logout` | POST | — | session / `{ ok: true }` |
+| `/api/session/ping` | GET | — | `{ serverTime }` |
+| `/api/subscription` | GET | — | `{ status, trialEndsAt, expiresAt, plan }` |
+| `/api/purchase` | POST | `{ plan, days }` | 更新后的订阅（本地 mock 支付） |
+| `/api/save` | GET | — | `{ version, rev, updatedAt, data }`；空档为 204 |
+| `/api/save` | PUT | `{ baseRev, data }` | `{ rev, updatedAt }` 或 409（附服务端存档） |
+| `/api/content/manifest` | GET | — | 内容 manifest |
+| `/api/learn/events` | POST | `{ events: [...] }` | `{ ok: true }` |
+| `/api/report/summary?days=7` | GET | — | `{ minutes, mastered, accuracy }` |
+| `/api/names/check` | POST | `{ names: [] }` | `{ <名字>: true/false }`（§5.0） |
+| `/api/names/claim` | POST | `{ playerId, name }` | `{ ok: true }` 或 409 `name_taken` |
 
-- mock 实现：`api/mock.ts` 用 localStorage，延迟 100–300ms，模拟 409 与过期。
-- 以后换真后端只改实现，不改调用方。
+除登录外请求都需带 Bearer token 和 `X-Client-Version`；客户端低于服务端最低版本返回 426。登录验证码为五分钟有效，单手机号 60 秒冷却、每日最多 10 条、每 IP 每小时最多 30 条，每条最多试 5 次。验证码只存哈希。开发短信在日志打印验证码，`SMS_PROVIDER=dev` 时返回 `devCode`。账号唯一有效会话，新登录使旧 token 得到 401 `kicked`。Token 30 天未使用过期，访问时续期。
+
+服务端直接调用 `src/core/progress/save.ts` 的 `SAVE_VERSION` 和 `migrate`。存档最多 1 MiB，拒绝新版本存档、低于版本 6 的旧存档或非法存档；每次写入递增 `rev`，冲突回传当前服务端存档。SQLite 是本地 Store，保留最近 50 次历史，并额外保留最近 30 天每天最后一份；`npm run server:restore -- <手机号> <rev>` 将历史版本作为新版本写入。学习事件最多保留每账号最近 5000 条。订阅、模拟购买、学习报告和全局勇者名字唯一均由服务端保存。
+
+开发服务端：`npm run server`，监听 `[::1]:8787`；数据库默认在 `server/data/server.sqlite`。服务端 SSR 构建输出到 `dist-server/`，均已加入 `.gitignore`。mock 实现仍用于客户端单元测试；正式客户端接口见 `src/core/api/api.ts`。
 
 ### 12.4 内容数据格式（构建后 JSON）
 
@@ -1349,3 +1356,4 @@ assets/content-src/
 - 宠物出战数量（1 只还是可切换多只）。
 - 口语题（需要语音评测服务）何时加入。
 - 合规：教育类 App 备案、隐私政策（儿童个人信息）。上线前需要确认。
+

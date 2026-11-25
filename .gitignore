@@ -191,3 +191,7 @@ $RECYCLE.BIN/
 # the exported game art in public/assets/ is what git keeps (design/ASSETS.md)
 tools/art-gen/out/
 tools/art-gen/logs/
+
+# Online server runtime/build data
+server/data/
+dist-server/
