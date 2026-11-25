@@ -1,7 +1,7 @@
 /* Party battles (online-server-spec §3.5). Ephemeral in-memory state; saves written on settle. */
 import { randomBytes } from 'node:crypto';
-import { cfg, region } from '../src/core/data/content';
-import { SAVE_VERSION, migrate, newSave, setSave, type SaveData } from '../src/core/progress/save';
+import { G, cfg, region } from '../src/core/data/content';
+import { SAVE_VERSION, migrate, newSave, setSave, addItem, type SaveData } from '../src/core/progress/save';
 import { createBattle, beginRound, runRound, heroOf, needsQuestion, partyOf, type Battle, type Command, type Commands } from '../src/core/battle/battle';
 import { afterBattle } from '../src/core/progress/vitals';
 import { battleRewards } from '../src/core/progress/adventure';
@@ -188,7 +188,7 @@ export class PartyService {
     this.invites.delete(inviteId);
     if (inv.expiresAt <= this.deps.clock()) throw new PartyError('invite_expired', '邀请已经过期了');
     if (!accept) return null;
-    if (this.busy.has(playerId)) throw new PartyError('busy', '先打完这场再加入吧');
+    if (this.busy.has(playerId) || this.hasSoloTicket(playerId)) throw new PartyError('busy', '先打完这场再加入吧');
     if (this.byPlayer.has(playerId)) throw new PartyError('already_in_party', '你已经在一支队伍里了', 409);
     const p = this.parties.get(inv.partyId);
     if (!p || p.state !== 'lobby') throw new PartyError('no_party', '队伍已经散了', 404);
@@ -338,6 +338,12 @@ export class PartyService {
     const env = this.deps.store.getSave(playerId);
     if (!env) throw new PartyError('no_save', '还没有存档');
     return migrate(env.data);
+  }
+
+  /** solo fight ticket still open → busy (online-server-spec §3.5) */
+  private hasSoloTicket(playerId: string): boolean {
+    try { return !!this.loadSave(playerId).online?.ticket; }
+    catch { return false; }
   }
 
   private view(p: PartyState): PartyView {
@@ -502,6 +508,16 @@ export class PartyService {
       const ctx = serverCtx(data, time, this.deps.actDeps);
       upkeep(data, { userId: m.playerId, phone: '', token: '', time }, ctx, this.deps.actDeps);
       setSave(data);
+      // potions drunk this fight: bag started from the save, battle party.items is what's left (server counts, never trusts the client)
+      try {
+        const bag = partyOf(b, m.playerId);
+        for (const [id, left] of Object.entries(bag.items)) {
+          if (G().common.items[id]?.kind !== 'potion') continue;
+          const have = data.inventory.items[id] ?? 0;
+          const used = have - left;
+          if (used > 0) addItem(id, -used);
+        }
+      } catch { /* party missing: skip */ }
       const vit = afterBattle(data, b, m.playerId);
       let gains = null;
       let advanced = false;
@@ -509,6 +525,7 @@ export class PartyService {
       if (giveReward) {
         gains = battleRewards(data, b, ctx.rng);
         recordBattle(data, b);
+        // storyBattleWon only advances when this fight is their current chapter battle (no skipping)
         advanced = storyBattleWon(p.battle.regionId, p.battle.battleId);
       }
       const updatedAt = Math.max(time, (env.updatedAt ?? 0) + 1);
