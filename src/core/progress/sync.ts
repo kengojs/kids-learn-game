@@ -15,6 +15,8 @@ export const UPLOADED = 'yuling:save:uploaded';
 export interface StartSaveOpts {
   /** ask whether to bring a leftover local save onto this account; tests pass a fixed answer */
   offerLocal?: (local: SaveData) => Promise<boolean>;
+  /** server account id (= social playerId) */
+  userId?: string;
   pingMs?: number;
   retryMs?: number[];
   isOnline?: () => boolean;
@@ -126,6 +128,7 @@ export async function startSave(api: Api, kv: KV, opts: StartSaveOpts = {}): Pro
   const sessionOpts: OnlineSessionOpts = {
     api,
     baseRev,
+    userId: opts.userId,
     pingMs: opts.pingMs,
     retryMs: opts.retryMs,
     isOnline: opts.isOnline,

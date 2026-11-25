@@ -109,6 +109,9 @@ export interface Config {
   /** server checks on actions (online-server-spec §2.6): the fastest answer that counts, answers counted per minute,
      how far under a battle's recommended level a win still counts, minutes a battle ticket lives */
   actMinAnswerMs: number; actMaxAnswersPerMin: number; actMaxUnderLevel: number; actKillsPerAnswer: number; ticketMaxMinutes: number;
+  /** online social (online-server-spec §3.0) */
+  friendMax: number; friendReqPerDay: number; friendPendingMax: number; rankTop: number;
+  partyMax: number; partyRoundSec: number; partyDropSec: number; partyInviteMin: number; partyIdleMin: number;
   /** level at which the hero picks a class; study points to change it later */
   classLevel: number; classChangePoints: number;
   classes: { id: 'warrior' | 'mage'; name: string; emoji: string; desc: string }[];

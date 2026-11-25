@@ -218,11 +218,166 @@
 `npm run content`、`npx tsc --noEmit`、`npm test` 全部通过；`npm run server` + 游戏能完整玩一遍：
 登录 → 签到 → 打一场仗拿奖励 → 强化一件装备 → 商店买东西 → 孵蛋 → 刷新页面，数据都在。GDD §12 更新（动作表、白名单、检查规则）。
 
-## 3. 第三期：联机功能（第二期验收后派发）
+## 3. 第三期：联机功能（2026-11-25 派发；主力 Cursor（auto 模型），Codex 复查，Claude 验收）
 
-- 好友（按玩家名字加好友、同意 / 拒绝）、排行榜（地宫最深层、无尽最长连胜，每日 / 总榜）。
-- 组队打怪：服务器推送用 **SSE**（`text/event-stream`，Node 自带，不用装 WebSocket 库）+ 普通请求发指令；战斗规则已经支持多个队伍（按 owner 分）。
-- 具体要求在第二期验收后写。
+三件事：**好友**、**排行榜**、**组队打怪**。服务器仍然是唯一能改存档的地方（第二期的规则全部照旧）。
+
+### 3.0 共同要求
+
+- **孩子安全**：没有任何自由文字聊天、私信、头像上传。玩家之间只看得到**勇者名字、头像、冒险等级、是否在线**。
+  手机号、userId 以外的账号信息永远不出服务器（接口里的玩家 id 用 `playerId` = 现有的 userId 即可，但不返回手机号）。
+- 一个玩家用一个对外的「名片」：`PlayerCard { playerId, name, avatar, level, online }`（`name` = `profile.heroName`，`avatar` = `profile.avatar`，
+  `level` = `adventure.level`；`online` 见 3.4）。
+- 所有新接口都要登录（`Authorization: Bearer`），被顶号的 token 一律 401（同第一期）。
+- 规则不重写：组队战斗用 `src/core/battle/battle.ts` 的 `createBattle`（`friends` 参数）、`beginRound`、`runRound`；结算用
+  `afterBattle(save, b, owner)`、`battleRewards`、`recordBattle`、`storyBattleWon`；答题用第二期 `learn.answer` 动作的同一套检查。
+  需要给规则函数加 `owner` 参数时，默认值保持原行为，原有测试照样通过。
+- 新的调参项全部进 `common.xlsx › config`（补丁脚本 `tools/content/patch-social-config.mjs`）：
+
+  | key | 值 | 意思 |
+  |---|---|---|
+  | `friendMax` | 50 | 好友上限 |
+  | `friendReqPerDay` | 20 | 每天最多发出的好友申请 |
+  | `friendPendingMax` | 20 | 待处理的申请最多几条（超出的旧申请自动过期） |
+  | `rankTop` | 50 | 排行榜显示前几名 |
+  | `partyMax` | 3 | 一队最多几人（含队长） |
+  | `partyRoundSec` | 60 | 每回合等队员下指令的最长秒数，超时按「防御」 |
+  | `partyDropSec` | 30 | 推送断开多久算掉线（掉线的人每回合自动「防御」） |
+  | `partyInviteMin` | 5 | 邀请几分钟后失效 |
+  | `partyIdleMin` | 10 | 队伍多久没开打 / 没人操作就解散 |
+
+### 3.1 接口约定（Cursor 写进 `src/core/api/api.ts`，`http.ts` 和 `mock.ts` 都实现；签名按这里）
+
+```ts
+export interface PlayerCard { playerId: string; name: string; avatar: string; level: number; online: boolean }
+export interface FriendList { friends: PlayerCard[]; incoming: PlayerCard[]; outgoing: PlayerCard[] }
+export type RankBoard = 'dungeon' | 'endless';
+export type RankPeriod = 'day' | 'all';
+export type RankScope = 'all' | 'friends';
+export interface RankRow { rank: number; value: number; player: PlayerCard }
+export interface RankPage { board: RankBoard; period: RankPeriod; scope: RankScope; rows: RankRow[]; me: RankRow | null }
+export interface PartyMember { player: PlayerCard; ready: boolean; connected: boolean }
+export interface PartyView {
+  id: string; hostId: string; battle: { kind: 'region'; regionId: string; battleId: string; name: string; recLevel: number };
+  members: PartyMember[]; state: 'lobby' | 'fighting' | 'over';
+}
+/** one server push (SSE `event:` name = type) */
+export type ServerEvent =
+  | { type: 'hello'; serverTime: number }
+  | { type: 'friends'; list: FriendList }                       // 名单有变化（新申请、对方同意、上下线）
+  | { type: 'invite'; inviteId: string; from: PlayerCard; party: PartyView; expiresAt: number }
+  | { type: 'party'; party: PartyView | null }                  // 队伍有变化；null = 我已不在队伍里
+  | { type: 'round'; partyId: string; round: number; battle: unknown; deadline: number; waiting: string[] } // 新回合：整场战斗状态
+  | { type: 'submitted'; partyId: string; waiting: string[] }   // 谁还没下指令（playerId）
+  | { type: 'events'; partyId: string; events: unknown[]; battle: unknown } // 这回合的结果（BEvent[]）和之后的状态
+  | { type: 'end'; partyId: string; result: 'win' | 'lose'; mine: ActResult }  // 我的结算：新存档、rev、BattleFinishResult
+  | { type: 'save'; rev: number; updatedAt: number; save: unknown } // 服务器在别处改了我的存档（例如组队里答题）
+  | { type: 'kicked' };                                         // 账号在别处登录，推送结束
+
+// Api 新增：
+getFriends(): Promise<FriendList>;
+requestFriend(name: string): Promise<{ ok: true }>;          // 按勇者名字；错误码见 3.2
+respondFriend(playerId: string, accept: boolean): Promise<{ ok: true }>;
+removeFriend(playerId: string): Promise<{ ok: true }>;
+getRank(board: RankBoard, period: RankPeriod, scope: RankScope): Promise<RankPage>;
+createParty(regionId: string, battleId: string): Promise<PartyView>;
+inviteToParty(partyId: string, playerId: string): Promise<{ ok: true }>;
+answerInvite(inviteId: string, accept: boolean): Promise<PartyView | null>;
+leaveParty(partyId: string): Promise<{ ok: true }>;
+startParty(partyId: string): Promise<{ ok: true }>;          // 只有队长；所有人 ready 才能开
+setReady(partyId: string, ready: boolean): Promise<{ ok: true }>;
+partyCommand(partyId: string, round: number, cmds: Record<string, unknown>, answer?: { itemId: string; source: string; questionType: string; correct: boolean; ms: number }): Promise<{ ok: true }>;
+/** open the push stream; calls onEvent for each event until close() or the server ends it */
+openEvents(onEvent: (e: ServerEvent) => void, onClose: (why: 'closed' | 'kicked' | 'error') => void): { close(): void };
+```
+
+错误统一用 `ActionError(code, detail)`（HTTP 422 / 403 / 404 / 409），`detail` 是给孩子看的中文。
+
+### 3.2 好友
+
+- 路由：`GET /api/friends`、`POST /api/friends/request {name}`、`POST /api/friends/respond {playerId, accept}`、`DELETE /api/friends/:playerId`。
+- 按**勇者名字**（`names` 表，和创建角色的名字检查同一张表，大小写 / 全半角按现有 `name_key` 规则）找人。错误码：
+  `no_player`「没有叫这个名字的勇者」、`self`、`already_friends`、`already_sent`、`friend_full`（任一方满 `friendMax`）、`too_many_requests`（当天超 `friendReqPerDay`，按服务器日期）。
+- 对方已经向我发过申请时，我再申请 = 直接成为好友。拒绝不通知对方（对方的「已发出」里悄悄消失）。删除是双向的。
+- 表：`friends(a, b, since)`（a<b 存一行）、`friend_requests(from_id, to_id, at)`；都进 `Store` 接口，内存库测试。
+- 每次变化给双方在线的推送流发 `friends` 事件（整份名单）。
+
+### 3.3 排行榜
+
+- 两个榜：`dungeon` = 地宫闯关最高层（`dungeon.cleared`），`endless` = 无尽最长连胜（`dungeon.endlessBest`）。
+- 两个周期：`all`（历史最好）和 `day`（**服务器日期**当天打出的最好成绩；`day_key` 用第二期日常整理的同一个日期函数）。
+- 两个范围：`all` 全服、`friends` 我和我的好友。
+- 写入时机：服务器上任何动作 / 组队结算之后，比较新旧存档的这两个数，变大才写（`rank(board, period_key, player_id, value, at)`，`period_key` = `'all'` 或日期）。
+  服务器启动时用现有存档补一次 `all`（只增不减）。
+- 排序：值大在前；同值先达到的在前（`at` 小）。`rows` 取前 `rankTop`；`me` 总是带上（不在榜上则 `null`）。值为 0 的不上榜。
+- 路由：`GET /api/rank?board=&period=&scope=`。
+
+### 3.4 推送流和在线
+
+- `GET /api/events`：`text/event-stream`，每条 `event: <type>\ndata: <json>\n\n`；连上先发 `hello`；每 15 秒发一行注释 `: ping` 保活。
+  **token 放 `Authorization` 头**，所以客户端**不用 `EventSource`**，用 `fetch` 读 `ReadableStream` 自己按行解析（`http.ts` 已有带 token 的 fetch）。
+- 一个账号同时只保留一条流：新流打开时关掉旧流。账号被顶号时给旧流发 `kicked` 然后关闭。
+- `online` = 这个玩家现在有一条打开的推送流。上线 / 下线时给在线的好友发 `friends`。
+- 断线重连：客户端 1s、2s、5s、10s 重试（同第一期 `RETRY_MS`）；重连后服务器补发当前的 `party`（和进行中的 `round`），客户端按状态恢复。
+- 服务器端用一个 `Hub`（`server/hub.ts`）管理 `playerId → 流`，`createApp` 注入，测试可直接读推送。
+
+### 3.5 组队打怪
+
+**流程**
+1. 队长在村子的「组队」页选一场**自己已经打开的**区域战斗（和 `battle.start` 同样的检查：区域开放、这场仗已解锁），`createParty` → 队伍进 `lobby`，队长 `ready`。
+2. 队长从好友列表里**只能邀请在线好友**；对方任何场景下都会弹出邀请框（「XX 邀请你一起打 YY」[一起去] [下次吧]），`partyInviteMin` 分钟失效。
+   一个人同时只能在一个队伍里；正在单人战斗中的人也能收到邀请，但要打完才能加入（`busy`）。
+3. 加入者点「准备好了」；所有人 ready 后队长「开打」→ `fighting`，服务器 `createBattle(队长存档, battleId, rng, 其他队员 [{save, owner: playerId}])`，
+   **owner 一律用 playerId**（队长也是，不用 `ME`）。
+4. 每回合：服务器 `beginRound` → 给全队推 `round`（整场状态 + 截止时间 + 还在等谁）。
+   每个人只给**自己 owner 的单位**下指令（`partyCommand`，`round` 必须是当前回合，单位 key 必须属于自己，否则 `not_yours` / `stale_round`）。
+   需要答题的指令（`needsQuestion`）必须带 `answer`：服务器对**这个人的存档**跑和 `learn.answer` 完全相同的检查和记分（速度、频率、itemId、source 由服务器重算），
+   结果决定 `correct[unitKey]`，并给他推 `save`。
+   所有**在线且活着**的人都提交了，或到了 `partyRoundSec` → 没提交的人的勇者按 `{kind:'defend'}`、宠物按 `defend` → `runRound` → 推 `events`。
+5. 打完（`b.result`）→ 每个人分别结算到**自己的存档**（一次写入、rev+1）：
+   - `afterBattle(save, b, playerId)`（血量魔力按他自己单位的剩余）；
+   - 赢了：`battleRewards`（击杀数用这场的怪物名单，同第二期票据规则）、`recordBattle`；
+     `storyBattleWon` **只对「这场仗正是他主线下一场」的人**调用（不能帮人跳章节；做不到判断时就只给队长调）；
+   - 输了：只有 `afterBattle`；
+   - 推 `end`（`mine` = 他自己的 `{rev, updatedAt, save, result}`），然后更新排行榜（3.3）。
+6. 结算后队伍回到 `lobby`（可以再打一次），或 `partyIdleMin` 没动静解散。
+
+**掉线、离开、顶号**
+- 推送流断开超过 `partyDropSec` 的人算掉线：每回合自动防御，不等他；重连回来接着下指令。
+- 战斗中主动离开（`leaveParty`）= 他的单位留在场上自动防御，结算时他**只拿 `afterBattle`，不拿奖励**。
+- 全队都掉线 / 离开 → 战斗作废（谁也不结算、不扣东西），队伍解散。
+- 队长离开 lobby → 队伍解散并通知所有人；战斗中队长离开不影响战斗。
+- 被顶号的人等同掉线。
+- 组队战斗中，客户端**不上传存档、不发其他动作**（Battle 场景期间 `act()` 队列只走 `partyCommand`）；服务器的 `save` / `end` 推送用 `replaceSave` + 更新 rev。
+
+**防作弊**（服务器测试都要有）：给别人的单位下指令、旧回合的指令、没 `answer` 却声称答对、同一回合交两次（第二次 `already_sent`）、
+没被邀请就加入、邀请过期、离线好友邀请、不是好友邀请、队长以外的人 `startParty`、没 ready 就开打、超员。
+
+**客户端画面**
+- 村子顶栏加一个按钮「👥 伙伴」（放得下的位置，按钮用 `kit.ts` 的 `Button`），打开新场景 `Social`：三个页签 **好友 / 排行榜 / 组队**。
+  - 好友：输入名字加好友（`askText`），收到的申请 [同意] [拒绝]，好友列表（在线的亮绿点），删除要二次确认。
+  - 排行榜：榜（地宫闯关 / 无尽连胜）× 周期（今天 / 总榜）× 范围（全服 / 好友）切换；前 50 名 + 底部固定一行「我」。
+  - 组队：选战斗（只列已打开的区域战斗）→ 建队 → 邀请在线好友 → 队员列表和 ready 状态 → 开打。
+  - **长列表都在固定区域里滚动（`scrollList`），不撑大面板。**
+- 邀请弹框放在一直存在的 `OnlineOverlay` 场景里，任何场景都能弹。
+- 战斗：复用 `Battle.ts` 的画面，加一个「组队模式」驱动：状态和回合结果来自推送，不在本地 `runRound`；
+  画面显示所有队员的勇者和宠物（名字标在头上）、本回合倒计时、「等 XX 下指令…」；我答完题后显示「等队友…」。
+  结算画面用 `end` 里我的结果，复用 `BattleEnd`。
+- `mock.ts`（`VITE_API=mock`）：好友和排行榜返回空列表，组队相关接口返回 `ActionError('offline', '单机模式不能组队')`，`openEvents` 只发 `hello`。
+
+### 3.6 测试（`tests/unit/server-social*.test.ts`、`server-rank*.test.ts`、`server-party*.test.ts`、`online-social*.test.ts`）
+
+- 服务器用 `createApp` + 内存 Store + 注入时钟 / 随机数；推送用 `Hub` 直接读，或真起 `node:http` 用 fetch 读流。
+- 好友：3.2 每个错误码；互相申请直接成好友；删除双向；上下线推 `friends`。
+- 排行榜：动作后上榜、只增不减、`day` 跨天清零、同值按时间、`friends` 范围、`me`、启动补榜。
+- 组队：两人、三人完整打赢一场，每人存档都拿到奖励且 rev 各加一；超时自动防御；掉线 / 离开 / 全员掉线作废；3.5 防作弊全部；
+  `storyBattleWon` 不帮人跳章节。
+- 客户端：`http.ts` 的流解析（分块到达、一条消息跨两块、注释行、断开重连）；`save` / `end` 推送更新存档和 rev。
+
+### 3.7 完成标准
+
+`npm run content`、`npx tsc --noEmit`、`npm test`（现有 576 个 + 新测试）全部通过；GDD §12 加「联机：好友、排行榜、组队」一节；
+`AGENTS.md` 规则照旧（不安装、不提交到 main、不 push、不合并、**不启动也不留下任何开发服务器**）。
 
 ## 4. 不在本计划内（以后单独决定）
 

@@ -10,7 +10,11 @@ const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const maskPhone = (phone: string) => `${phone.slice(0, 3)}****${phone.slice(-4)}`;
 
 export interface AuthConfig { tokenDays?: number; devSmsCode?: boolean; minClientVersion?: number; trialDays?: number }
-export interface AuthDeps { store: Store; clock: () => number; rng: () => number; sms: SmsSender; config: AuthConfig; bodyMax: number }
+export interface AuthDeps {
+  store: Store; clock: () => number; rng: () => number; sms: SmsSender; config: AuthConfig; bodyMax: number;
+  /** fired when a new login replaces this account's session (kick the old push stream) */
+  onSessionReplace?: (userId: string) => void;
+}
 export interface AuthenticatedUser { userId: string; phone: string; token: string; time: number }
 
 /** Handle code delivery and login, which are gated by client version but do not require a session. */
@@ -59,6 +63,7 @@ export async function handlePublicAuth(req: IncomingMessage, res: ServerResponse
     const token = randomBytes(32).toString('hex');
     const tokenDays = config.tokenDays ?? 30;
     store.replaceSession(user.id, hash(token), time + tokenDays * DAY, time);
+    deps.onSessionReplace?.(user.id);
     const trialEndsAt = time + (config.trialDays ?? 7) * DAY;
     store.initSubscription(user.id, { status: 'trial', trialEndsAt, expiresAt: null, plan: null });
     json(res, 200, { userId: user.id, token, phone: maskPhone(phone) });

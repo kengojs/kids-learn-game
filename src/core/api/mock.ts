@@ -1,6 +1,9 @@
 /* Mock backend over a key-value store (localStorage in the browser, a Map in tests), with 100–300 ms
    latency, a real 409 on stale save writes, and a trial clock that expires. */
-import { ActionError, AuthError, ConflictError, NameTakenError, SmsError, type Api, type LearnEvent, type SaveEnvelope, type Session, type SubscriptionInfo } from './api';
+import {
+  ActionError, AuthError, ConflictError, NameTakenError, SmsError,
+  type Api, type FriendList, type LearnEvent, type RankPage, type SaveEnvelope, type Session, type SubscriptionInfo,
+} from './api';
 import { SAVE_VERSION, dayOf, migrate, newSave } from '../progress/save';
 import type { Manifest } from '../data/types';
 import { nameKey } from '../progress/names';
@@ -8,7 +11,7 @@ import { ActError, runAction, tidySave } from '../actions';
 import { makeRng } from '../rng';
 
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void }
-export function memoryKV(): KV { const m = new Map<string, string>(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) }; }
+export function memoryKV(): KV { const m = new Map<string, string>(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); } }; }
 
 export interface MockOptions { kv: KV; now: () => number; latency?: [number, number]; trialDays: number; manifestUrl?: string; summary?: (days: number) => ReturnType<Api['getSummary']>;
   /** names other (pretend) players already have, so the "taken" path can be tried without a server */
@@ -52,6 +55,8 @@ export function createMockApi(o: MockOptions): Api {
     for (const n of o.takenNames?.() ?? []) m[nameKey(n)] ??= 'p_other';
     return m;
   };
+
+  const offline = (msg: string) => { throw new ActionError('offline', msg); };
 
   return {
     checkNames: names => wait(() => { const m = owners(); return Object.fromEntries(names.map(n => [n, !m[nameKey(n)]])); }),
@@ -137,5 +142,33 @@ export function createMockApi(o: MockOptions): Api {
       const since = o.now() - days * DAY, ev = (read<LearnEvent[]>('events') ?? []).filter(e => e.at >= since);
       return { minutes: Math.round(ev.reduce((s, e) => s + e.ms, 0) / 60000), mastered: { words: 0, sentences: 0, grammar: 0 }, accuracy: ev.length ? ev.filter(e => e.correct).length / ev.length : 0 };
     }),
+    // offline / mock: empty social lists; party refused (online-server-spec §3.5)
+    getFriends: () => authed((): FriendList => ({ friends: [], incoming: [], outgoing: [] })),
+    requestFriend: () => authed(() => offline('单机模式不能加好友')),
+    respondFriend: () => authed(() => offline('单机模式不能加好友')),
+    removeFriend: () => authed(() => offline('单机模式不能加好友')),
+    getRank: (board, period, scope) => authed((): RankPage => ({ board, period, scope, rows: [], me: null })),
+    createParty: () => authed(() => offline('单机模式不能组队')),
+    inviteToParty: () => authed(() => offline('单机模式不能组队')),
+    answerInvite: () => authed(() => offline('单机模式不能组队')),
+    leaveParty: () => authed(() => offline('单机模式不能组队')),
+    startParty: () => authed(() => offline('单机模式不能组队')),
+    setReady: () => authed(() => offline('单机模式不能组队')),
+    partyCommand: () => authed(() => offline('单机模式不能组队')),
+    getParty: () => authed(() => ({ party: null, round: null })),
+    openEvents: (onEvent, onClose) => {
+      let closed = false;
+      Promise.resolve().then(() => {
+        if (closed) return;
+        onEvent({ type: 'hello', serverTime: o.now() });
+      });
+      return {
+        close: () => {
+          if (closed) return;
+          closed = true;
+          onClose('closed');
+        },
+      };
+    },
   };
 }

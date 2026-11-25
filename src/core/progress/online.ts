@@ -1,7 +1,7 @@
-/* Network status and save upload queue (online-server-spec §1.2 / §1.4). No Phaser dependency — the UI only subscribes. */
+/* Network status and save upload queue (online-server-spec §1.2 / §1.4 / §3). No Phaser dependency — the UI only subscribes. */
 import {
   AuthError, ClientTooOldError, ConflictError, OfflineError,
-  type ActResult, type Api, type SaveEnvelope,
+  type ActResult, type Api, type PartyView, type SaveEnvelope, type ServerEvent,
 } from '../api/api';
 import { migrate, onCommit, replaceSave, setSave, SaveTooNewError, type SaveData } from './save';
 
@@ -21,11 +21,14 @@ export interface OnlineState {
 }
 
 type Listener = (s: OnlineState) => void;
+type EventListener = (e: ServerEvent) => void;
 
 export interface OnlineSessionOpts {
   api: Api;
   /** starting server revision (0 = no save yet) */
   baseRev: number;
+  /** server account id (= social playerId) */
+  userId?: string;
   pingMs?: number;
   retryMs?: number[];
   /** browser online check; default true when no navigator */
@@ -36,6 +39,12 @@ export interface OnlineSessionOpts {
   onBrowserOffline?: (fn: () => void) => () => void;
   /** after a 409: server save was applied; UI should toast and return to the village */
   onConflict?: (server: SaveData) => void;
+  /** party invite pushed while any scene is up */
+  onInvite?: (e: Extract<ServerEvent, { type: 'invite' }>) => void;
+  /** party view changed (null = left / dissolved) */
+  onParty?: (party: PartyView | null) => void;
+  /** battle push events for party mode */
+  onPartyBattle?: (e: Extract<ServerEvent, { type: 'round' | 'submitted' | 'events' | 'end' }>) => void;
   /** setInterval / clearInterval so tests can drive time */
   setInterval?: typeof setInterval;
   clearInterval?: typeof clearInterval;
@@ -65,11 +74,20 @@ export class OnlineSession {
   private readonly clearIntervalFn: typeof clearInterval;
   private readonly setTimeoutFn: typeof setTimeout;
   private readonly clearTimeoutFn: typeof clearTimeout;
+  private eventStream: { close(): void } | null = null;
+  private eventRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private eventRetryStep = 0;
+  private eventListeners = new Set<EventListener>();
+  /** while in a party fight: skip putSave / act; only partyCommand goes out */
+  private partyLocked = false;
+  private party: PartyView | null = null;
+  private userId: string;
 
   constructor(opts: OnlineSessionOpts) {
     this.opts = opts;
     this.api = opts.api;
     this.baseRev = opts.baseRev;
+    this.userId = opts.userId ?? '';
     // browsers throw "Illegal invocation" when the timer functions are called as methods of another object: bind them
     this.setIntervalFn = opts.setInterval ?? setInterval.bind(globalThis);
     this.clearIntervalFn = opts.clearInterval ?? clearInterval.bind(globalThis);
@@ -78,6 +96,13 @@ export class OnlineSession {
   }
 
   getState(): OnlineState { return this.state; }
+  getParty(): PartyView | null { return this.party; }
+  getBaseRev(): number { return this.baseRev; }
+  getUserId(): string { return this.userId; }
+  setUserId(id: string): void { this.userId = id; }
+
+  /** party fight: block upload/act until unlock */
+  setPartyLocked(locked: boolean): void { this.partyLocked = locked; }
 
   subscribe(fn: Listener): () => void {
     this.listeners.add(fn);
@@ -85,10 +110,17 @@ export class OnlineSession {
     return () => this.listeners.delete(fn);
   }
 
-  /** wire commit() → immediate upload; start the 10 s ping */
+  /** subscribe to every server push (tests / Social / Battle) */
+  onEvent(fn: EventListener): () => void {
+    this.eventListeners.add(fn);
+    return () => this.eventListeners.delete(fn);
+  }
+
+  /** wire commit() → immediate upload; start the 10 s ping and the push stream */
   start(): void {
     onCommit(d => {
       if (this.stopped || this.state.kind === 'kicked' || this.state.kind === 'client_too_old' || this.state.kind === 'save_too_new') return;
+      if (this.partyLocked) return; // party fight: server owns the save
       this.pending = d;
       void this.flush();
     });
@@ -98,6 +130,7 @@ export class OnlineSession {
       if (this.state.kind === 'offline') void this.tryReconnect();
     }) ?? null;
     this.unsubOffline = this.opts.onBrowserOffline?.(() => this.enterOffline()) ?? null;
+    this.openEventStream();
   }
 
   /** stop ping and uploads (logout / kicked) */
@@ -107,6 +140,10 @@ export class OnlineSession {
     this.pingTimer = null;
     if (this.retryTimer) this.clearTimeoutFn(this.retryTimer);
     this.retryTimer = null;
+    if (this.eventRetryTimer) this.clearTimeoutFn(this.eventRetryTimer);
+    this.eventRetryTimer = null;
+    this.eventStream?.close();
+    this.eventStream = null;
     this.unsubBrowser?.();
     this.unsubBrowser = null;
     this.unsubOffline?.();
@@ -114,9 +151,21 @@ export class OnlineSession {
     onCommit(() => {});
   }
 
+  /** apply a server-pushed save (party answer / settle) */
+  applyPushSave(rev: number, save: unknown): void {
+    try {
+      replaceSave(migrate(save));
+      this.baseRev = rev;
+      this.pending = null;
+    } catch (e) {
+      if (e instanceof SaveTooNewError) this.blockSaveTooNew();
+      else throw e;
+    }
+  }
+
   /** wait until the current upload chain settles (tests) */
   async flush(): Promise<void> {
-    if (this.blocked()) return;
+    if (this.blocked() || this.partyLocked) return;
     // an action in flight owns baseRev; it flushes what piled up once it is back
     if (this.uploading || this.acting) return;
     if (!this.pending) return;
@@ -164,6 +213,7 @@ export class OnlineSession {
     if (this.state.kind === 'client_too_old') throw new ClientTooOldError(this.state.minVersion ?? 0);
     if (this.state.kind === 'save_too_new') throw new SaveTooNewError(0);
     if (this.stopped) throw new AuthError('invalid');
+    if (this.partyLocked) throw new OfflineError('party');
     if (this.state.kind === 'offline' || (this.opts.isOnline && !this.opts.isOnline())) {
       this.enterOffline();
       throw new OfflineError();
@@ -330,6 +380,78 @@ export class OnlineSession {
   private emit(s: OnlineState): void {
     this.state = s;
     for (const fn of this.listeners) fn(s);
+  }
+
+  private openEventStream(): void {
+    if (this.stopped || this.eventStream) return;
+    this.eventStream = this.api.openEvents(
+      e => this.handleServerEvent(e),
+      why => {
+        this.eventStream = null;
+        if (this.stopped) return;
+        if (why === 'kicked') {
+          this.setKind('kicked', undefined, 'kicked');
+          this.stop();
+          return;
+        }
+        this.scheduleEventRetry();
+      },
+    );
+  }
+
+  private scheduleEventRetry(): void {
+    if (this.eventRetryTimer || this.stopped) return;
+    const schedule = this.opts.retryMs ?? RETRY_MS;
+    const ms = schedule[Math.min(this.eventRetryStep, schedule.length - 1)];
+    this.eventRetryStep++;
+    this.eventRetryTimer = this.setTimeoutFn(() => {
+      this.eventRetryTimer = null;
+      this.openEventStream();
+    }, ms);
+  }
+
+  /** handle one push; also used by tests */
+  handleServerEvent(e: ServerEvent): void {
+    this.eventRetryStep = 0;
+    // one listener failing (say a scene that is already gone) must not keep the push from the others
+    for (const fn of [...this.eventListeners]) {
+      try { fn(e); } catch (err) { console.error('push listener failed', e.type, err); }
+    }
+    if (e.type === 'kicked') {
+      this.setKind('kicked', undefined, 'kicked');
+      this.stop();
+      return;
+    }
+    if (e.type === 'save') {
+      this.applyPushSave(e.rev, e.save);
+      return;
+    }
+    if (e.type === 'end') {
+      this.applyPushSave(e.mine.rev, e.mine.save);
+      this.syncPartyLock(null);
+      this.opts.onPartyBattle?.(e);
+      return;
+    }
+    if (e.type === 'invite') {
+      this.opts.onInvite?.(e);
+      return;
+    }
+    if (e.type === 'party') {
+      this.party = e.party;
+      this.syncPartyLock(e.party);
+      this.opts.onParty?.(e.party);
+      return;
+    }
+    if (e.type === 'round' || e.type === 'submitted' || e.type === 'events') {
+      // still in a fight while rounds / events flow
+      if (this.party?.state === 'fighting') this.partyLocked = true;
+      this.opts.onPartyBattle?.(e);
+    }
+  }
+
+  /** lock follows "am I in a fighting party?"; unlock when party is null / not fighting */
+  private syncPartyLock(party: PartyView | null): void {
+    this.partyLocked = !!party && party.state === 'fighting';
   }
 }
 

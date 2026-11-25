@@ -62,7 +62,11 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
   setActor(null);
   onlineUi = null;
 
+  let userId = '';
+  try { userId = (await api.resume()).userId; } catch { /* token already validated upstream */ }
+
   const result = await startSave(api, kv, {
+    userId,
     offerLocal: async () => {
       const i = await dialog(scene, '这台设备上还有以前的进度。要把它们带到这个账号吗？', ['带上', '不要，重新开始'], { title: '发现本地进度' });
       return i === 0;
@@ -117,7 +121,20 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
   await refreshSubscription(api);
   if (s.profile?.playerId) api.claimName(s.profile.playerId, s.profile.heroName).catch(() => {});
   document.getElementById('boot')?.remove();
-  scene.scene.start(locked() ? 'Paywall' : !s.profile ? 'CreateHero' : 'Hub');
+  if (locked()) { scene.scene.start('Paywall'); return; }
+  if (!s.profile) { scene.scene.start('CreateHero'); return; }
+  // mid-fight reconnect: jump straight into the party battle
+  try {
+    const snap = await api.getParty();
+    if (snap.party?.state === 'fighting') {
+      liveSession?.handleServerEvent({ type: 'party', party: snap.party });
+      if (snap.round) liveSession?.handleServerEvent(snap.round);
+      scene.scene.start('Battle', { party: true, partyId: snap.party.id });
+      return;
+    }
+    if (snap.party) liveSession?.handleServerEvent({ type: 'party', party: snap.party });
+  } catch { /* no party / offline: fall through to Hub */ }
+  scene.scene.start('Hub');
 }
 
 function showSaveTooNew(scene: Phaser.Scene) {

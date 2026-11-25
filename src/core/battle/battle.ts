@@ -39,6 +39,8 @@ export interface Unit {
   charged: number; intent: Intent | null; aim: string; monster?: MonsterDef; phase: number; alive: boolean;
   /** a pet's skills: one per form on its evolution path (GDD §8.1); `skill` = the first, kept for old callers */
   skill?: SkillDef; skills?: SkillDef[]; cd: number; uid?: string;
+  /** hero look id from the owner's save (`profile.avatar`); used to draw teammates in co-op */
+  avatar?: string;
 }
 /** kept for older imports */
 export type Fighter = Unit;
@@ -108,9 +110,10 @@ function enemy(b: Battle, id: string): Unit {
 /** a player's party from their save; `owner` keys it (ME for this device, a friend's id later) */
 export function makeParty(save: SaveData, owner: string): { party: Party; hero: Unit; pet: Unit | null } {
   const hs = heroStats(save);
-  const avatar = G().common.avatars.find(a => a.id === heroAvatar(save));
+  const avatarId = heroAvatar(save);
+  const avatar = G().common.avatars.find(a => a.id === avatarId);
   const hero: Unit = { ...blank(), key: `${owner}:hero`, id: 'hero', side: 'ally', role: 'hero', owner, name: save.profile?.heroName ?? '勇者', emoji: avatar?.emoji ?? '🧒',
-    element: 'none', level: save.adventure.level, maxHp: hs.hp, hp: heroNow(save).hp, maxMp: hs.mp, mp: heroNow(save).mp, stats: hs };
+    element: 'none', level: save.adventure.level, maxHp: hs.hp, hp: heroNow(save).hp, maxMp: hs.mp, mp: heroNow(save).mp, stats: hs, avatar: avatarId };
   // the active pet first, then up to 3 more from the bag
   const bag = [...save.pets].sort((x, y) => (x.uid === save.activePet ? -1 : y.uid === save.activePet ? 1 : y.level - x.level)).slice(0, 4);
   const pets: Record<string, Unit> = {};
@@ -136,11 +139,12 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
   return { party, hero, pet: first };
 }
 
-/** `friends` are extra parties (co-op later); the battle itself does not care how many there are */
-export function createBattle(save: SaveData, battleId: string, rng: Rng, friends: { save: SaveData; owner: string }[] = [], dungeon?: { def: BattleDef; floor: number }): Battle {
+/** `friends` are extra parties (co-op); the battle itself does not care how many there are.
+ *  `hostOwner` defaults to ME (solo); party battles pass the host's playerId so every party is keyed by playerId. */
+export function createBattle(save: SaveData, battleId: string, rng: Rng, friends: { save: SaveData; owner: string }[] = [], dungeon?: { def: BattleDef; floor: number }, hostOwner = ME): Battle {
   const { battle, region } = dungeon ? { battle: dungeon.def, region: { id: save.currentRegion } } : findBattle(battleId);
   const b: Battle = { def: battle, regionId: region.id, dungeon: dungeon ? { floor: dungeon.floor, level: battle.recLevel } : undefined, round: 0, wave: 0, allies: [], enemies: [], parties: [], order: [], result: null, kills: {}, seq: 1, answered: 0, correct: 0 };
-  for (const p of [{ save, owner: ME }, ...friends]) {
+  for (const p of [{ save, owner: hostOwner }, ...friends]) {
     const { party, hero, pet } = makeParty(p.save, p.owner);
     b.parties.push(party); b.allies.push(hero);
     if (pet) b.allies.push(pet);

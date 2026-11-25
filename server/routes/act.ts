@@ -8,9 +8,11 @@ import type { Store } from '../store/types';
 import type { AuthenticatedUser } from './auth';
 import { currentSubscription } from '../subscription';
 import { fail, json, readBody } from '../http';
+import { updateRanksFromSave } from '../social/rank';
+import type { Hub } from '../hub';
 
 const DAY = 86_400_000;
-export interface ActDeps { store: Store; bodyMax: number; clock: () => number; trialDays?: number; devCheats?: boolean }
+export interface ActDeps { store: Store; bodyMax: number; clock: () => number; trialDays?: number; devCheats?: boolean; hub?: Hub }
 
 /** the server's "now" for this save: its own clock (the save's debug clock only with DEV_CHEATS=1) */
 export function serverCtx(data: SaveData, time: number, deps: ActDeps): ActCtx {
@@ -53,6 +55,7 @@ export async function handleAct(req: IncomingMessage, res: ServerResponse, path:
   const next: SaveEnvelope = { version: SAVE_VERSION, rev: body.baseRev + 1, updatedAt, data: out.save };
   if (current) deps.store.addSaveHistory(user.userId, current, time);
   deps.store.putSave(user.userId, next);
+  updateRanksFromSave(deps.store, user.userId, current?.data, out.save, time);
   json(res, 200, { rev: next.rev, updatedAt, save: out.save, result: out.result });
   return true;
 }

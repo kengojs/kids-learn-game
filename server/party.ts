@@ -1,0 +1,691 @@
+/* Party battles (online-server-spec §3.5). Ephemeral in-memory state; saves written on settle. */
+import { randomBytes } from 'node:crypto';
+import { G, cfg, region } from '../src/core/data/content';
+import { SAVE_VERSION, migrate, newSave, setSave, addItem, S, type SaveData } from '../src/core/progress/save';
+import { createBattle, beginRound, runRound, heroOf, needsQuestion, partyOf, canUse, canSummon, potionsLeft, type Battle, type Command, type Commands } from '../src/core/battle/battle';
+import { afterBattle } from '../src/core/progress/vitals';
+import { battleRewards } from '../src/core/progress/adventure';
+import { recordBattle, regionOpen } from '../src/core/progress/quests';
+import { storyBattleWon } from '../src/story/story';
+import { battleAllowed } from '../src/core/actions/battle';
+import { learnAnswer } from '../src/core/actions/learn';
+import { ActError } from '../src/core/actions/core';
+import { makeRng } from '../src/core/rng';
+import type { ActResult, PartyView, ServerEvent, SaveEnvelope } from '../src/core/api/api';
+import type { Store } from './store/types';
+import type { Hub } from './hub';
+import { playerCard } from './social/cards';
+import { updateRanksFromSave } from './social/rank';
+import { serverCtx, upkeep, type ActDeps } from './routes/act';
+
+/** run `fn` with `save` as the live S(); restore whatever was live before */
+function withLiveSave<T>(save: SaveData, fn: () => T): T {
+  const prev = S();
+  setSave(save);
+  try { return fn(); }
+  finally { setSave(prev); }
+}
+
+export class PartyError extends Error {
+  constructor(public code: string, public detail: string, public status = 422) {
+    super(detail);
+  }
+}
+
+interface MemberState {
+  playerId: string;
+  ready: boolean;
+  /** stream currently open */
+  connected: boolean;
+  /** when the push stream dropped; null while connected */
+  droppedAt: number | null;
+  /** left mid-fight: only afterBattle, no rewards */
+  leftFight: boolean;
+  /** forfeited rewards (left) */
+  noReward: boolean;
+  submitted: boolean;
+  cmds: Commands;
+  answerOk: boolean;
+}
+
+interface Invite {
+  id: string;
+  partyId: string;
+  fromId: string;
+  toId: string;
+  expiresAt: number;
+}
+
+interface PartyState {
+  id: string;
+  hostId: string;
+  battle: PartyView['battle'];
+  members: MemberState[];
+  state: PartyView['state'];
+  battleLive: Battle | null;
+  round: number;
+  deadline: number;
+  lastActivity: number;
+  /** playerId → correct for this round's question */
+  correct: Record<string, boolean>;
+}
+
+export interface PartyDeps {
+  store: Store;
+  hub: Hub;
+  clock: () => number;
+  rng: () => number;
+  actDeps: ActDeps;
+  /** real timers for round / idle; tests may inject */
+  setTimeout?: typeof setTimeout;
+  clearTimeout?: typeof clearTimeout;
+}
+
+export class PartyService {
+  private parties = new Map<string, PartyState>();
+  private byPlayer = new Map<string, string>(); // playerId → partyId
+  private invites = new Map<string, Invite>();
+  private busy = new Set<string>(); // in solo battle (client can set via markBusy; optional)
+  private roundTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly setTimeoutFn: typeof setTimeout;
+  private readonly clearTimeoutFn: typeof clearTimeout;
+
+  constructor(private deps: PartyDeps) {
+    this.setTimeoutFn = deps.setTimeout ?? setTimeout.bind(globalThis);
+    this.clearTimeoutFn = deps.clearTimeout ?? clearTimeout.bind(globalThis);
+  }
+
+  markBusy(playerId: string, busy: boolean) {
+    if (busy) this.busy.add(playerId); else this.busy.delete(playerId);
+  }
+
+  /** tests / clock: process due round deadlines and idle dissolves */
+  tick(now = this.deps.clock()) {
+    for (const p of this.parties.values()) {
+      if (p.state === 'fighting' && p.members.some(m => !m.connected && !m.leftFight)) this.maybeResolveRound(p);
+      if (this.parties.get(p.id) !== p) continue;
+      if (p.state === 'fighting' && p.deadline && now >= p.deadline) this.resolveRound(p);
+      if (now - p.lastActivity >= (cfg().partyIdleMin ?? 10) * 60_000) this.dissolve(p, 'idle');
+    }
+    for (const [id, inv] of [...this.invites]) {
+      if (inv.expiresAt <= now) this.invites.delete(id);
+    }
+  }
+
+  onReconnect(playerId: string) {
+    const p = this.partyOf(playerId);
+    if (!p) return;
+    const m = p.members.find(x => x.playerId === playerId);
+    if (!m) return;
+    m.connected = true;
+    m.droppedAt = null;
+    this.pushParty(p);
+    if (p.state === 'fighting' && p.battleLive) {
+      this.deps.hub.push(playerId, {
+        type: 'round',
+        partyId: p.id,
+        round: p.round,
+        battle: this.snapBattle(p.battleLive),
+        deadline: p.deadline,
+        waiting: this.waitingIds(p),
+      });
+    }
+  }
+
+  onStreamDrop(playerId: string) {
+    const p = this.partyOf(playerId);
+    if (!p) return;
+    const m = p.members.find(x => x.playerId === playerId);
+    if (!m) return;
+    m.connected = false;
+    m.droppedAt = this.deps.clock();
+    this.pushParty(p);
+    if (p.state !== 'fighting') return;
+    this.maybeResolveRound(p);
+    // look again once the grace time is over: then they count as dropped (auto-defend), and a fight everyone dropped is called off
+    this.setTimeoutFn(() => {
+      if (this.parties.get(p.id) === p && p.state === 'fighting') this.maybeResolveRound(p);
+    }, (cfg().partyDropSec ?? 30) * 1000 + 50);
+  }
+
+  /** snapshot for reconnect / late join: current party view + in-progress round push, if any */
+  currentOf(playerId: string): {
+    party: PartyView | null;
+    round: Extract<ServerEvent, { type: 'round' }> | null;
+  } {
+    const p = this.partyOf(playerId);
+    if (!p) return { party: null, round: null };
+    const m = p.members.find(x => x.playerId === playerId);
+    if (!m || m.leftFight) return { party: null, round: null };
+    const party = this.view(p);
+    if (p.state === 'fighting' && p.battleLive) {
+      return {
+        party,
+        round: {
+          type: 'round',
+          partyId: p.id,
+          round: p.round,
+          battle: this.snapBattle(p.battleLive),
+          deadline: p.deadline,
+          waiting: this.waitingIds(p),
+        },
+      };
+    }
+    return { party, round: null };
+  }
+
+  createParty(hostId: string, regionId: string, battleId: string): PartyView {
+    if (this.byPlayer.has(hostId)) throw new PartyError('already_in_party', '你已经在一支队伍里了', 409);
+    const save = this.loadSave(hostId);
+    withLiveSave(save, () => {
+      if (!regionOpen(save, regionId)) throw new PartyError('region_locked', '这个故事还没开放');
+      if (!battleAllowed(regionId, battleId)) throw new PartyError('battle_locked', '这场战斗还不能打');
+    });
+    const def = region(regionId).battles[battleId];
+    if (!def) throw new PartyError('bad_battle', '没有这场战斗', 404);
+    const now = this.deps.clock();
+    const id = 'pty_' + randomBytes(8).toString('hex');
+    const p: PartyState = {
+      id,
+      hostId,
+      battle: { kind: 'region', regionId, battleId, name: def.name, recLevel: def.recLevel },
+      members: [{ playerId: hostId, ready: true, connected: this.deps.hub.online(hostId), droppedAt: null, leftFight: false, noReward: false, submitted: false, cmds: {}, answerOk: true }],
+      state: 'lobby',
+      battleLive: null,
+      round: 0,
+      deadline: 0,
+      lastActivity: now,
+      correct: {},
+    };
+    this.parties.set(id, p);
+    this.byPlayer.set(hostId, id);
+    this.armIdle(p);
+    this.pushParty(p);
+    return this.view(p);
+  }
+
+  invite(hostId: string, partyId: string, targetId: string): void {
+    const p = this.needParty(partyId);
+    if (p.hostId !== hostId) throw new PartyError('not_host', '只有队长才能邀请', 403);
+    if (p.state !== 'lobby') throw new PartyError('busy', '战斗中不能邀请');
+    if (p.members.length >= (cfg().partyMax ?? 3)) throw new PartyError('party_full', '队伍满了');
+    if (!this.deps.store.areFriends(hostId, targetId)) throw new PartyError('not_friends', '只能邀请好友');
+    if (!this.deps.hub.online(targetId)) throw new PartyError('offline', '对方现在不在线');
+    if (this.byPlayer.has(targetId)) throw new PartyError('already_in_party', '对方已经在队伍里了', 409);
+    if (this.busy.has(targetId)) { /* still allow invite; they accept after solo fight */ }
+    const now = this.deps.clock();
+    const inviteId = 'inv_' + randomBytes(6).toString('hex');
+    const expiresAt = now + (cfg().partyInviteMin ?? 5) * 60_000;
+    this.invites.set(inviteId, { id: inviteId, partyId, fromId: hostId, toId: targetId, expiresAt });
+    const from = playerCard(this.deps.store, this.deps.hub, hostId);
+    this.deps.hub.push(targetId, { type: 'invite', inviteId, from, party: this.view(p), expiresAt });
+    p.lastActivity = now;
+    this.armIdle(p);
+  }
+
+  answerInvite(playerId: string, inviteId: string, accept: boolean): PartyView | null {
+    const inv = this.invites.get(inviteId);
+    if (!inv || inv.toId !== playerId) throw new PartyError('no_invite', '没有这条邀请', 404);
+    this.invites.delete(inviteId);
+    if (inv.expiresAt <= this.deps.clock()) throw new PartyError('invite_expired', '邀请已经过期了');
+    if (!accept) return null;
+    if (this.busy.has(playerId) || this.hasSoloTicket(playerId)) throw new PartyError('busy', '先打完这场再加入吧');
+    if (this.byPlayer.has(playerId)) throw new PartyError('already_in_party', '你已经在一支队伍里了', 409);
+    const p = this.parties.get(inv.partyId);
+    if (!p || p.state !== 'lobby') throw new PartyError('no_party', '队伍已经散了', 404);
+    if (p.members.length >= (cfg().partyMax ?? 3)) throw new PartyError('party_full', '队伍满了');
+    p.members.push({
+      playerId, ready: false, connected: this.deps.hub.online(playerId), droppedAt: null,
+      leftFight: false, noReward: false, submitted: false, cmds: {}, answerOk: true,
+    });
+    this.byPlayer.set(playerId, p.id);
+    p.lastActivity = this.deps.clock();
+    this.armIdle(p);
+    this.pushParty(p);
+    return this.view(p);
+  }
+
+  setReady(playerId: string, partyId: string, ready: boolean): void {
+    const p = this.needParty(partyId);
+    const m = p.members.find(x => x.playerId === playerId);
+    if (!m) throw new PartyError('not_in_party', '你不在这支队伍里', 403);
+    if (p.state !== 'lobby') throw new PartyError('busy', '战斗中不能改准备');
+    m.ready = !!ready;
+    p.lastActivity = this.deps.clock();
+    this.armIdle(p);
+    this.pushParty(p);
+  }
+
+  startParty(hostId: string, partyId: string): void {
+    const p = this.needParty(partyId);
+    if (p.hostId !== hostId) throw new PartyError('not_host', '只有队长才能开打', 403);
+    if (p.state !== 'lobby') throw new PartyError('busy', '已经在打了');
+    if (!p.members.every(m => m.ready)) throw new PartyError('not_ready', '还有人没准备好');
+    const hostSave = this.loadSave(p.hostId);
+    const others = p.members.filter(m => m.playerId !== p.hostId).map(m => ({
+      save: this.loadSave(m.playerId),
+      owner: m.playerId,
+    }));
+    const rng = makeRng(Math.floor(this.deps.rng() * 2 ** 32));
+    p.battleLive = createBattle(hostSave, p.battle.battleId, rng, others, undefined, p.hostId);
+    p.state = 'fighting';
+    p.round = 0;
+    p.lastActivity = this.deps.clock();
+    for (const m of p.members) {
+      m.submitted = false; m.cmds = {}; m.answerOk = true; m.leftFight = false; m.noReward = false;
+    }
+    this.pushParty(p);
+    this.beginNewRound(p);
+  }
+
+  partyCommand(playerId: string, partyId: string, round: number, cmds: Record<string, unknown>, answer?: {
+    itemId: string; source: string; questionType: string; correct: boolean; ms: number;
+  }): void {
+    this.tick();
+    const p = this.needParty(partyId);
+    const m = p.members.find(x => x.playerId === playerId);
+    if (!m || m.leftFight) throw new PartyError('not_in_party', '你不在这支队伍里', 403);
+    if (p.state !== 'fighting' || !p.battleLive) throw new PartyError('not_fighting', '还没开打');
+    if (round !== p.round) throw new PartyError('stale_round', '这一回合已经过了');
+    if (m.submitted) throw new PartyError('already_sent', '这一回合已经交过指令了');
+    // validate the whole command set first (ownership, shape, skill / potion / summon) — before any save write
+    const parsed = this.parseCommands(p.battleLive, playerId, cmds);
+    const party = partyOf(p.battleLive, playerId);
+    const needsQ = needsQuestion(parsed[party.hero]) || (!!party.pet && needsQuestion(parsed[party.pet]));
+
+    let answerOk = true;
+    if (needsQ) {
+      if (!answer) throw new PartyError('need_answer', '这个指令需要答题');
+      const env = this.deps.store.getSave(playerId);
+      const time = this.deps.clock();
+      const data = env ? migrate(env.data) : newSave(time);
+      const ctx = serverCtx(data, time, this.deps.actDeps);
+      upkeep(data, { userId: playerId, phone: '', token: '', time }, ctx, this.deps.actDeps);
+      try {
+        withLiveSave(data, () => learnAnswer(data, answer, ctx));
+        answerOk = !!answer.correct;
+        const updatedAt = Math.max(time, (env?.updatedAt ?? 0) + 1);
+        const next: SaveEnvelope = { version: SAVE_VERSION, rev: (env?.rev ?? 0) + 1, updatedAt, data };
+        if (env) this.deps.store.addSaveHistory(playerId, env, time);
+        this.deps.store.putSave(playerId, next);
+        updateRanksFromSave(this.deps.store, playerId, env?.data, data, time);
+        this.deps.hub.push(playerId, { type: 'save', rev: next.rev, updatedAt, save: data });
+      } catch (e) {
+        if (e instanceof ActError) throw new PartyError(e.code, e.detail ?? e.code);
+        throw e;
+      }
+    }
+
+    m.cmds = parsed;
+    m.answerOk = answerOk;
+    m.submitted = true;
+    p.correct[playerId] = answerOk;
+    p.lastActivity = this.deps.clock();
+    this.broadcast(p, { type: 'submitted', partyId: p.id, waiting: this.waitingIds(p) });
+    this.maybeResolveRound(p);
+  }
+
+  /** parse + validate every command; throw before any side effect */
+  private parseCommands(b: Battle, playerId: string, cmds: Record<string, unknown>): Commands {
+    const party = partyOf(b, playerId);
+    const parsed: Commands = {};
+    for (const [key, raw] of Object.entries(cmds)) {
+      const u = b.allies.find(x => x.key === key);
+      if (!u || u.owner !== playerId) throw new PartyError('not_yours', '只能给自己的单位下指令', 403);
+      if (!raw || typeof raw !== 'object') throw new PartyError('bad_command', '指令不对');
+      const cmd = raw as Command & Record<string, unknown>;
+      const kind = cmd.kind;
+      if (kind === 'defend' || kind === 'attack' || kind === 'petSkill') {
+        parsed[key] = cmd as Command;
+        continue;
+      }
+      if (kind === 'skill') {
+        const skillId = typeof (cmd as { skill?: unknown }).skill === 'string' ? (cmd as { skill: string }).skill : '';
+        if (!skillId) throw new PartyError('bad_command', '没有这个技能');
+        const skill = party.skills.find(s => s.id === skillId);
+        if (!skill) throw new PartyError('bad_skill', '还没学会这个技能');
+        if (!canUse(b, skill, playerId)) throw new PartyError('cant_use', '现在用不了这个技能');
+        parsed[key] = { kind: 'skill', skill: skillId, target: (cmd as { target?: string }).target };
+        continue;
+      }
+      if (kind === 'item') {
+        const itemId = typeof (cmd as { item?: unknown }).item === 'string' ? (cmd as { item: string }).item : '';
+        if (!itemId) throw new PartyError('bad_command', '没有这个药水');
+        if (G().common.items[itemId]?.kind !== 'potion') throw new PartyError('bad_item', '只能用药水');
+        if (potionsLeft(b, parsed, itemId, playerId) <= 0) throw new PartyError('no_item', '药水不够了');
+        parsed[key] = { kind: 'item', item: itemId, target: (cmd as { target?: string }).target };
+        continue;
+      }
+      if (kind === 'summon') {
+        const pet = typeof (cmd as { pet?: unknown }).pet === 'string' ? (cmd as { pet: string }).pet : '';
+        if (!pet) throw new PartyError('bad_command', '没有这只宠物');
+        if (!party.bag.includes(pet) || !party.pets[pet]) throw new PartyError('bad_pet', '这只宠物不在背包里');
+        if (!canSummon(b, playerId)) throw new PartyError('cant_summon', '现在不能召唤');
+        parsed[key] = { kind: 'summon', pet };
+        continue;
+      }
+      throw new PartyError('bad_command', '指令不对');
+    }
+    return parsed;
+  }
+
+  leave(playerId: string, partyId: string): void {
+    const p = this.needParty(partyId);
+    const m = p.members.find(x => x.playerId === playerId);
+    if (!m) throw new PartyError('not_in_party', '你不在这支队伍里', 403);
+    if (p.state === 'lobby') {
+      if (playerId === p.hostId) { this.dissolve(p, 'host_left'); return; }
+      p.members = p.members.filter(x => x.playerId !== playerId);
+      this.byPlayer.delete(playerId);
+      this.deps.hub.push(playerId, { type: 'party', party: null });
+      this.pushParty(p);
+      return;
+    }
+    // fighting: stay as auto-defend, no rewards
+    m.leftFight = true;
+    m.noReward = true;
+    m.connected = false;
+    m.submitted = true;
+    m.cmds = this.defendCmds(p, playerId);
+    this.byPlayer.delete(playerId);
+    this.deps.hub.push(playerId, { type: 'party', party: null });
+    this.pushParty(p);
+    if (this.everyoneGone(p)) { this.abortFight(p); return; }
+    this.maybeResolveRound(p);
+  }
+
+  /* ---- internals ---- */
+
+  private partyOf(playerId: string) {
+    const id = this.byPlayer.get(playerId);
+    return id ? this.parties.get(id) : undefined;
+  }
+
+  private needParty(partyId: string) {
+    const p = this.parties.get(partyId);
+    if (!p) throw new PartyError('no_party', '队伍已经散了', 404);
+    return p;
+  }
+
+  private loadSave(playerId: string): SaveData {
+    const env = this.deps.store.getSave(playerId);
+    if (!env) throw new PartyError('no_save', '还没有存档');
+    return migrate(env.data);
+  }
+
+  /** solo fight ticket still open → busy (online-server-spec §3.5) */
+  private hasSoloTicket(playerId: string): boolean {
+    try { return !!this.loadSave(playerId).online?.ticket; }
+    catch { return false; }
+  }
+
+  private view(p: PartyState): PartyView {
+    return {
+      id: p.id,
+      hostId: p.hostId,
+      battle: p.battle,
+      state: p.state,
+      members: p.members.filter(m => !m.leftFight || p.state === 'fighting').map(m => ({
+        player: playerCard(this.deps.store, this.deps.hub, m.playerId),
+        ready: m.ready,
+        connected: m.connected && !this.isDropped(m),
+      })),
+    };
+  }
+
+  private isDropped(m: MemberState): boolean {
+    if (m.connected || m.droppedAt == null) return false;
+    return this.deps.clock() - m.droppedAt >= (cfg().partyDropSec ?? 30) * 1000;
+  }
+
+  private waitingIds(p: PartyState): string[] {
+    return p.members
+      .filter(m => !m.leftFight && !m.submitted && !this.isDropped(m) && this.memberAlive(p, m.playerId))
+      .map(m => m.playerId);
+  }
+
+  private memberAlive(p: PartyState, playerId: string): boolean {
+    if (!p.battleLive) return true;
+    try {
+      const h = heroOf(p.battleLive, playerId);
+      const party = partyOf(p.battleLive, playerId);
+      const pet = party.pet ? p.battleLive.allies.find(u => u.key === party.pet) : undefined;
+      return h.alive || !!(pet && pet.alive);
+    } catch { return false; }
+  }
+
+  private everyoneGone(p: PartyState) {
+    // a stream that just closed (a page refresh, a short blip) is not gone yet: only past partyDropSec, or left
+    return p.members.every(m => m.leftFight || this.isDropped(m));
+  }
+
+  private pushParty(p: PartyState) {
+    const v = this.view(p);
+    for (const m of p.members) {
+      if (m.leftFight) continue;
+      this.deps.hub.push(m.playerId, { type: 'party', party: v });
+    }
+  }
+
+  private broadcast(p: PartyState, ev: ServerEvent) {
+    for (const m of p.members) {
+      if (m.leftFight) continue;
+      this.deps.hub.push(m.playerId, ev);
+    }
+  }
+
+  private snapBattle(b: Battle) {
+    return JSON.parse(JSON.stringify(b));
+  }
+
+  private beginNewRound(p: PartyState) {
+    if (!p.battleLive) return;
+    const rng = makeRng(Math.floor(this.deps.rng() * 2 ** 32));
+    beginRound(p.battleLive, rng);
+    p.round = p.battleLive.round;
+    p.deadline = this.deps.clock() + (cfg().partyRoundSec ?? 60) * 1000;
+    p.correct = {};
+    for (const m of p.members) {
+      if (m.leftFight) continue;
+      m.submitted = false;
+      m.cmds = {};
+      m.answerOk = true;
+      if (this.isDropped(m) || !this.memberAlive(p, m.playerId)) {
+        m.submitted = true;
+        m.cmds = this.defendCmds(p, m.playerId);
+      }
+    }
+    this.broadcast(p, {
+      type: 'round',
+      partyId: p.id,
+      round: p.round,
+      battle: this.snapBattle(p.battleLive),
+      deadline: p.deadline,
+      waiting: this.waitingIds(p),
+    });
+    this.armRound(p);
+    if (!this.waitingIds(p).length) this.resolveRound(p);
+  }
+
+  private maybeResolveRound(p: PartyState) {
+    // refresh dropped auto-defend
+    for (const m of p.members) {
+      if (m.leftFight || m.submitted) continue;
+      if (this.isDropped(m) || !this.memberAlive(p, m.playerId)) {
+        m.submitted = true;
+        m.cmds = this.defendCmds(p, m.playerId);
+      }
+    }
+    if (this.everyoneGone(p)) { this.abortFight(p); return; }
+    if (!this.waitingIds(p).length) this.resolveRound(p);
+  }
+
+  private resolveRound(p: PartyState) {
+    if (p.state !== 'fighting' || !p.battleLive) return;
+    this.clearRound(p);
+    // fill missing with defend
+    const cmds: Commands = {};
+    const correct: Record<string, boolean> = {};
+    for (const m of p.members) {
+      if (m.leftFight && !m.submitted) {
+        m.cmds = this.defendCmds(p, m.playerId);
+        m.submitted = true;
+      }
+      if (!m.submitted) {
+        m.cmds = this.defendCmds(p, m.playerId);
+        m.submitted = true;
+      }
+      Object.assign(cmds, m.cmds);
+      correct[m.playerId] = m.answerOk;
+    }
+    const rng = makeRng(Math.floor(this.deps.rng() * 2 ** 32));
+    const events = runRound(p.battleLive, cmds, correct, rng);
+    this.broadcast(p, { type: 'events', partyId: p.id, events, battle: this.snapBattle(p.battleLive) });
+    if (p.battleLive.result) {
+      this.settle(p, p.battleLive.result);
+      return;
+    }
+    this.beginNewRound(p);
+  }
+
+  private defendCmds(p: PartyState, playerId: string): Commands {
+    if (!p.battleLive) return {};
+    try {
+      const party = partyOf(p.battleLive, playerId);
+      const out: Commands = {};
+      const h = p.battleLive.allies.find(u => u.key === party.hero);
+      if (h?.alive) out[party.hero] = { kind: 'defend' };
+      if (party.pet) {
+        const pet = p.battleLive.allies.find(u => u.key === party.pet);
+        if (pet?.alive) out[party.pet] = { kind: 'defend' };
+      }
+      return out;
+    } catch { return {}; }
+  }
+
+  private settle(p: PartyState, result: 'win' | 'lose') {
+    const b = p.battleLive!;
+    const time = this.deps.clock();
+    // kills from roster (same as ticket rule)
+    if (result === 'win') {
+      b.kills = {};
+      for (const id of b.def.waves.flat()) b.kills[id] = (b.kills[id] ?? 0) + 1;
+    }
+    for (const m of p.members) {
+      if (m.leftFight && m.noReward && result === 'win') {
+        // still afterBattle only
+      }
+      const env = this.deps.store.getSave(m.playerId);
+      if (!env) continue;
+      let data: SaveData;
+      try { data = migrate(env.data); } catch { continue; }
+      const ctx = serverCtx(data, time, this.deps.actDeps);
+      upkeep(data, { userId: m.playerId, phone: '', token: '', time }, ctx, this.deps.actDeps);
+      const { vit, gains, advanced } = withLiveSave(data, () => {
+        // potions drunk this fight: bag started from the save, battle party.items is what's left (server counts, never trusts the client)
+        try {
+          const bag = partyOf(b, m.playerId);
+          for (const [id, left] of Object.entries(bag.items)) {
+            if (G().common.items[id]?.kind !== 'potion') continue;
+            const have = data.inventory.items[id] ?? 0;
+            const used = have - left;
+            if (used > 0) addItem(id, -used);
+          }
+        } catch { /* party missing: skip */ }
+        const vit = afterBattle(data, b, m.playerId);
+        let gains = null as ReturnType<typeof battleRewards> | null;
+        let advanced = false;
+        const giveReward = result === 'win' && !m.noReward;
+        if (giveReward) {
+          gains = battleRewards(data, b, ctx.rng, m.playerId);
+          recordBattle(data, b);
+          // storyBattleWon only advances when this fight is their current chapter battle (no skipping)
+          advanced = storyBattleWon(p.battle.regionId, p.battle.battleId);
+        }
+        return { vit, gains, advanced };
+      });
+      const updatedAt = Math.max(time, (env.updatedAt ?? 0) + 1);
+      const next: SaveEnvelope = { version: SAVE_VERSION, rev: env.rev + 1, updatedAt, data };
+      this.deps.store.addSaveHistory(m.playerId, env, time);
+      this.deps.store.putSave(m.playerId, next);
+      updateRanksFromSave(this.deps.store, m.playerId, env.data, data, time);
+      const mine: ActResult = {
+        rev: next.rev, updatedAt, save: data,
+        result: { won: result === 'win', vit, gains, advanced },
+      };
+      this.deps.hub.push(m.playerId, { type: 'end', partyId: p.id, result, mine });
+    }
+    // back to lobby
+    p.state = 'lobby';
+    p.battleLive = null;
+    p.round = 0;
+    for (const m of p.members) {
+      if (m.leftFight) continue;
+      m.ready = m.playerId === p.hostId;
+      m.submitted = false;
+      m.noReward = false;
+    }
+    // drop members who left
+    const gone = p.members.filter(m => m.leftFight).map(m => m.playerId);
+    p.members = p.members.filter(m => !m.leftFight);
+    for (const id of gone) this.byPlayer.delete(id);
+    if (!p.members.length) { this.dissolve(p, 'empty'); return; }
+    // host left during fight: keep party with first remaining as host? Spec: 战斗中队长离开不影响战斗.
+    // After settle, if host gone, promote first member.
+    if (!p.members.some(m => m.playerId === p.hostId)) {
+      p.hostId = p.members[0].playerId;
+      p.members[0].ready = true;
+    }
+    p.lastActivity = time;
+    this.pushParty(p);
+    this.armIdle(p);
+  }
+
+  private abortFight(p: PartyState) {
+    // nobody settles
+    this.dissolve(p, 'all_gone');
+  }
+
+  private dissolve(p: PartyState, _why: string) {
+    this.clearRound(p);
+    this.clearIdle(p);
+    for (const m of p.members) {
+      this.byPlayer.delete(m.playerId);
+      this.deps.hub.push(m.playerId, { type: 'party', party: null });
+    }
+    for (const [id, inv] of [...this.invites]) if (inv.partyId === p.id) this.invites.delete(id);
+    this.parties.delete(p.id);
+  }
+
+  private armRound(p: PartyState) {
+    this.clearRound(p);
+    const delay = Math.max(0, p.deadline - this.deps.clock());
+    this.roundTimers.set(p.id, this.setTimeoutFn(() => {
+      this.roundTimers.delete(p.id);
+      if (this.parties.get(p.id) === p) this.resolveRound(p);
+    }, delay));
+  }
+
+  private clearRound(p: PartyState) {
+    const t = this.roundTimers.get(p.id);
+    if (t) this.clearTimeoutFn(t);
+    this.roundTimers.delete(p.id);
+  }
+
+  private armIdle(p: PartyState) {
+    this.clearIdle(p);
+    const ms = (cfg().partyIdleMin ?? 10) * 60_000;
+    this.idleTimers.set(p.id, this.setTimeoutFn(() => {
+      this.idleTimers.delete(p.id);
+      const cur = this.parties.get(p.id);
+      if (cur === p && this.deps.clock() - p.lastActivity >= ms) this.dissolve(p, 'idle');
+    }, ms));
+  }
+
+  private clearIdle(p: PartyState) {
+    const t = this.idleTimers.get(p.id);
+    if (t) this.clearTimeoutFn(t);
+    this.idleTimers.delete(p.id);
+  }
+}

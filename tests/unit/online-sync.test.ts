@@ -65,6 +65,23 @@ function fakeApi(opts: { save?: SaveEnvelope | null } = {}): Fake {
     checkNames: async names => Object.fromEntries(names.map(n => [n, true])),
     claimName: async () => ({ ok: true as const }),
     act: async () => { throw new Error('not used here'); },
+    getFriends: async () => ({ friends: [], incoming: [], outgoing: [] }),
+    requestFriend: async () => ({ ok: true as const }),
+    respondFriend: async () => ({ ok: true as const }),
+    removeFriend: async () => ({ ok: true as const }),
+    getRank: async (board, period, scope) => ({ board, period, scope, rows: [], me: null }),
+    createParty: async () => { throw new Error('not used'); },
+    inviteToParty: async () => ({ ok: true as const }),
+    answerInvite: async () => null,
+    leaveParty: async () => ({ ok: true as const }),
+    startParty: async () => ({ ok: true as const }),
+    setReady: async () => ({ ok: true as const }),
+    partyCommand: async () => ({ ok: true as const }),
+    getParty: async () => ({ party: null, round: null }),
+    openEvents: (onEvent, onClose) => {
+      Promise.resolve().then(() => onEvent({ type: 'hello', serverTime: Date.now() }));
+      return { close: () => onClose('closed') };
+    },
   };
   return api;
 }
