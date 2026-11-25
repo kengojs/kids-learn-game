@@ -106,7 +106,8 @@ export function petEvolve(s: SaveData, raw: unknown) {
 export function petRename(s: SaveData, raw: unknown) {
   const a = argsOf(raw), p = petOf(s, a.uid), name = typeof a.name === 'string' ? a.name.trim() : '';
   const len = [...name].length;
-  need(len >= 1 && len <= cfg().petNameMax, 'bad_name', `名字要 1–${cfg().petNameMax} 个字`);
+  // empty = back to the species name (Pets page)
+  need(len <= cfg().petNameMax, 'bad_name', `名字最多 ${cfg().petNameMax} 个字`);
   okOr(renamePet(s, p.uid, name));
   return { name: p.name ?? null };
 }

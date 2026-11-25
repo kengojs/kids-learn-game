@@ -4,7 +4,8 @@ import Phaser from 'phaser';
 import { C, W, H, Button, text, cardShape } from './kit';
 import { burst, confetti } from './fx';
 import { G } from '../core/data/content';
-import { S, commit, type PetInstance } from '../core/progress/save';
+import { S, type PetInstance } from '../core/progress/save';
+import { tryAct } from '../scenes/common';
 import { petInstStats } from '../core/stats/stats';
 import { statText } from '../scenes/Npc';
 import { sfx } from '../core/audio';
@@ -51,7 +52,7 @@ export function showStoryPet(scene: Phaser.Scene, p: PetInstance, taleName: stri
   const active = save.activePet === p.uid;
   box.add(new Button(scene, -110, 205, {
     label: active ? '好的！' : `⭐ 让${d.name}首发`, w: 300, h: 70, pulse: true,
-    onClick: () => { save.activePet = p.uid; commit(); close(); },
+    onClick: async () => { if (active || await tryAct(scene, 'pet.setActive', { uid: p.uid })) close(); },
   }));
   if (!active) box.add(new Button(scene, 175, 205, { label: '以后再说', kind: 'alt', w: 200, h: 70, onClick: close }));
 

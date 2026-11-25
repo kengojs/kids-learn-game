@@ -6,9 +6,9 @@
 import Phaser from 'phaser';
 import { RES } from '../ui/hdart';
 import { C, Button, Card, text, cardShape } from '../ui/kit';
-import { enter, title, go, toast } from './common';
+import { enter, title, go, toast, tryAct } from './common';
 import { G, cfg } from '../core/data/content';
-import { S, nowMs, commit } from '../core/progress/save';
+import { S } from '../core/progress/save';
 import { cleanName, nameProblem, randomNames, newPlayerId, profileChangeCost, type NameRules } from '../core/progress/names';
 import { NameTakenError } from '../core/api/api';
 import { api, rng } from '../app';
@@ -129,16 +129,15 @@ export class CreateHeroScene extends Phaser.Scene {
         else toast(this, '现在连不上，等一下再试', 'bad');
         return;
       }
+      const r = edit ? await tryAct<{ gold: number }>(this, 'profile.edit', { heroName: name, avatar })
+        : await tryAct(this, 'profile.create', { heroName: name, avatar, playerId });
+      if (!this.sys.isActive()) return;
+      if (!r) { busy = false; goBtn.setEnabled(true); return; }
       if (edit) {
-        s.currencies.gold -= cost.gold;
-        s.profile = { ...s.profile!, heroName: cost.rename ? name : s.profile!.heroName, avatar };
-        commit();
         toast(this, cost.gold ? `修改好了（花了 🪙${cost.gold}）` : '修改好了', 'ok');
         go(this, 'Hero');
         return;
       }
-      s.profile = { heroName: name, avatar, createdAt: nowMs(), playerId };
-      commit();
       go(this, 'Placement', { next: 'Story' }); // then pick a grade and find the start
     } });
     const refreshCost = () => {

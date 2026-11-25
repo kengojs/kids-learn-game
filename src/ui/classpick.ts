@@ -4,9 +4,9 @@ import Phaser from 'phaser';
 import { C, W, H, Button, art, text, cardShape } from './kit';
 import { PIXEL } from './pixel';
 import { cfg } from '../core/data/content';
-import { S, commit } from '../core/progress/save';
-import { chooseClass, classOf, schoolsOf } from '../core/progress/classes';
-import { WEAPON_ZH, toast } from '../scenes/common';
+import { S } from '../core/progress/save';
+import { classOf, schoolsOf } from '../core/progress/classes';
+import { WEAPON_ZH, tryAct } from '../scenes/common';
 import { sfx } from '../core/audio';
 
 /** show the choice; resolves true when a class was picked or changed */
@@ -28,11 +28,10 @@ export function chooseClassDialog(scene: Phaser.Scene): Promise<boolean> {
       box.add(text(scene, x, -40, c.desc, 15, { color: C.muted, wrap: 440 }));
       schoolsOf(c.id).forEach((sc, j) => box.add(text(scene, x - 210, 6 + j * 30, `${sc.emoji} ${sc.name}（${WEAPON_ZH[sc.weapon]}）：${sc.trait}`, 15, { align: 'left', wrap: 430 }).setOrigin(0, 0.5)));
       box.add(new Button(scene, x, 200, { label: mine ? '现在就是' : `选${c.name}${cost ? `（📖${cost}）` : ''}`, kind: mine ? 'ghost' : 'go', w: 260, h: 56, size: 22,
-        onClick: () => {
+        onClick: async () => {
           if (mine) return;
-          const r = chooseClass(S(), c.id);
-          if (!r.ok) { toast(scene, r.why, 'bad'); return; }
-          commit(); sfx.levelUp(); close(true);
+          if (!await tryAct(scene, 'class.choose', { cls: c.id })) return;
+          sfx.levelUp(); close(true);
         } }));
     });
     box.add(new Button(scene, 0, 284, { label: '以后再说', kind: 'alt', w: 200, h: 48, size: 18, onClick: () => close(false) }));

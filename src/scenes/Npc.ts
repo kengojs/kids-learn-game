@@ -2,15 +2,15 @@
 import { showEquipCard } from '../ui/equipcard';
 import Phaser from 'phaser';
 import { C, Button, Bar, art, text, cardShape } from '../ui/kit';
-import { enter, go, topBar, toast, gainsText, scrollList } from './common';
+import { enter, go, topBar, toast, gainsText, scrollList, tryAct } from './common';
 import type { QuestDef } from '../core/data/types';
 import { region, G, cfg } from '../core/data/content';
 import { classOf } from '../core/progress/classes';
 import { chooseClassDialog } from '../ui/classpick';
-import { S, commit, itemCount } from '../core/progress/save';
-import { questStatus, questProgress, acceptQuest, turnIn, bond, bondLevel } from '../core/progress/quests';
-import { buy, priceOf, learnCheck } from '../core/progress/shop';
-import { rng } from '../app';
+import { S, itemCount } from '../core/progress/save';
+import { questStatus, questProgress, bond, bondLevel } from '../core/progress/quests';
+import { priceOf, learnCheck } from '../core/progress/shop';
+import type { Gains } from '../core/progress/adventure';
 import { sfx } from '../core/audio';
 import { showInfo, itemText, heroSkillText } from '../ui/info';
 import { charArt, equipArt } from '../ui/actor';
@@ -67,8 +67,13 @@ export class NpcScene extends Phaser.Scene {
     c.add(text(this, -360, -26, `${q.title}　${STATUS[st]}`, 22, { weight: 800, align: 'left' }).setOrigin(0, 0.5));
     c.add(text(this, -360, 6, q.desc, 15, { color: C.muted, align: 'left', wrap: 540 }).setOrigin(0, 0.5));
     c.add(text(this, -360, 34, (st === 'active' || st === 'ready' ? `进度 ${prog}/${q.goal.n}　` : '') + '奖励：' + rewardText(q.reward), 15, { color: C.leaf, align: 'left', wrap: 540 }).setOrigin(0, 0.5));
-    if (st === 'available') c.add(new Button(this, 300, 0, { label: '接受', w: 120, h: 56, size: 22, onClick: () => { acceptQuest(s, r.id, q.id); commit(); toast(this, '接下了任务：' + q.title, 'ok'); this.scene.restart(d); } }));
-    if (st === 'ready') c.add(new Button(this, 300, 0, { label: '交任务', w: 120, h: 56, size: 22, pulse: true, onClick: () => { const g = turnIn(s, r.id, q.id, rng); commit(); toast(this, '完成！' + gainsText(g), 'ok'); this.scene.restart(d); } }));
+    if (st === 'available') c.add(new Button(this, 300, 0, { label: '接受', w: 120, h: 56, size: 22, onClick: async () => {
+      if (await tryAct(this, 'quest.accept', { regionId: r.id, questId: q.id })) { toast(this, '接下了任务：' + q.title, 'ok'); this.scene.restart(d); }
+    } }));
+    if (st === 'ready') c.add(new Button(this, 300, 0, { label: '交任务', w: 120, h: 56, size: 22, pulse: true, onClick: async () => {
+      const g = await tryAct<Gains>(this, 'quest.turnIn', { regionId: r.id, questId: q.id });
+      if (g) { toast(this, '完成！' + gainsText(g), 'ok'); this.scene.restart(d); }
+    } }));
     return c;
   }
   /** one shop line: icon, name, what it does, the price buttons (potions can also be bought five at a time) */
@@ -117,11 +122,10 @@ export class NpcScene extends Phaser.Scene {
     });
     return c;
   }
-  private buy(entry: string, cur: 'gold' | 'points', d: { npc: string }, n = 1) {
-    const r = buy(S(), entry, cur, rng, n);
-    if (!r.ok) { toast(this, r.why, 'bad'); return; }
+  private async buy(entry: string, cur: 'gold' | 'points', d: { npc: string }, n = 1) {
+    if (!await tryAct(this, 'shop.buy', { entry, currency: cur, n })) return;
     const learnt = entry.startsWith('skill:') ? G().common.skills[entry.slice(6)].name : '';
-    commit(); sfx.coin(); toast(this, learnt ? `学会了「${learnt}」！去英雄页把它放进技能栏` : n > 1 ? `买到了 ${n} 个！` : '买到了！', 'ok'); this.scene.restart(d);
+    sfx.coin(); toast(this, learnt ? `学会了「${learnt}」！去英雄页把它放进技能栏` : n > 1 ? `买到了 ${n} 个！` : '买到了！', 'ok'); this.scene.restart(d);
   }
 }
 

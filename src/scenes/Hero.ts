@@ -5,22 +5,22 @@ import { WOOD } from '../ui/kit';
 import { C, W, H, Button, Bar, art, text, cardShape, chip, pxFrame, pxBox } from '../ui/kit';
 import { sfx } from '../core/audio';
 import { PIXEL } from '../ui/pixel';
-import { enter, go, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName, pointsDialog, askText, WEAPON_ZH } from './common';
+import { enter, go, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName, pointsDialog, askText, tryAct, WEAPON_ZH } from './common';
 import { api } from '../app';
 import { logoutToLogin } from './Boot';
-import { aptStat, growthRate, petGrade, petName, renamePet, releasePet } from '../core/progress/pets';
-import { heroPointsFree, petPointsFree, allocHero, allocPet, resetPoints, resetCostText, petPointGain } from '../core/progress/points';
-import { evolutionsFrom, evolveMissing, evolve, canEvolveSome, petRoot } from '../core/progress/evolve';
+import { aptStat, growthRate, petGrade, petName } from '../core/progress/pets';
+import { heroPointsFree, petPointsFree, resetCostText, petPointGain } from '../core/progress/points';
+import { evolutionsFrom, evolveMissing, canEvolveSome, petRoot } from '../core/progress/evolve';
 import { sortEquip, sortItems } from '../core/progress/bag';
 import { statText } from './Npc';
 import { G, cfg } from '../core/data/content';
 import { S, commit, heroAvatar, itemCount, type EquipInstance } from '../core/progress/save';
 import { heroStats, equipStats, SLOTS, fmt, ELEMENTS, petInstStats, attr, setProgress, wornBases } from '../core/stats/stats';
-import { expNeed, levelCap, rebirthCheck, rebirth, eggFor } from '../core/progress/adventure';
+import { expNeed, levelCap, rebirthCheck, eggFor } from '../core/progress/adventure';
 import { blessed, heroNow, petNow, petMaxMp, vitLine } from '../core/progress/vitals';
-import { equip, unequip, equipCheck, sell, sellPrice, useItem, itemSellPrice, sellItem, hatchCheck, toggleLoadout, loadoutMax, upgradeSkill, skillUpCost } from '../core/progress/shop';
+import { equipCheck, sellPrice, itemSellPrice, hatchCheck, toggleLoadout, loadoutMax, skillUpCost } from '../core/progress/shop';
 import { rankName, gateText, learntWords } from '../core/learn/engine';
-import { classOf, classDef, commonSkills, learnCheck, learnSkill, schoolsOf, schoolSkills, skillNeeds, usableClass } from '../core/progress/classes';
+import { classOf, classDef, commonSkills, learnCheck, schoolsOf, schoolSkills, skillNeeds, usableClass } from '../core/progress/classes';
 import { chooseClassDialog } from '../ui/classpick';
 import { petSkillIds } from '../core/progress/classes';
 import { equipCard } from '../ui/equipcard';
@@ -77,7 +77,7 @@ export class HeroScene extends Phaser.Scene {
     // 加点 shows only while there are free points (GDD §6.1); the rebirth button then sits alone in the middle
     const free = heroPointsFree(s);
     if (free > 0) L.add(new Button(this, 105, 250, { label: `✨ 加点（${free}）`, kind: 'go', w: 190, h: 60, pulse: true,
-      onClick: async () => { await pointsDialog(this, s.profile?.heroName ?? '勇者', () => heroPointsFree(s), () => s.adventure.alloc ?? {}, k => allocHero(s, k), () => resetPoints(s, null), () => resetCostText(s.adventure.level)); this.scene.restart(); } }));
+      onClick: async () => { await pointsDialog(this, s.profile?.heroName ?? '勇者', 'hero', () => heroPointsFree(s), () => s.adventure.alloc ?? {}, () => resetCostText(s.adventure.level)); this.scene.restart(); } }));
     L.add(new Button(this, free > 0 ? -105 : 0, 250, {
       label: chk.awakening ? '✨ 觉醒' : '🔄 转生', kind: chk.ok ? 'go' : 'ghost', w: 190, h: 60,
       onClick: () => (chk.ok ? this.rebirth() : toast(this, chk.needSage ? '觉醒需要达到最高魔法阶位「贤者」' : `到 ${levelCap(a)} 级才能${chk.awakening ? '觉醒' : '转生'}`, 'bad')),
@@ -94,7 +94,7 @@ export class HeroScene extends Phaser.Scene {
           text(this, -90, 22, statText(equipStats(e)), 13, { color: C.muted, align: 'left', wrap: 260 }).setOrigin(0, 0.5)]);
         c.setSize(360, 104).setInteractive({ useHandCursor: true }).on('pointerup', async () => {
           const i = await dialog(this, equipText(s, e), ['卸下', '关闭'], { title: `${G().common.equipment[e.base].emoji} ${equipName(e)}`, w: 900 });
-          if (i === 0) { unequip(s, slot); commit(); this.scene.restart(); }
+          if (i === 0 && await tryAct(this, 'equip.remove', { slot })) this.scene.restart();
         });
       } else c.add(text(this, 0, 8, '空', 20, { color: C.line }));
     });
@@ -117,8 +117,8 @@ export class HeroScene extends Phaser.Scene {
     let i = await dialog(this, '选一种元素抗性（+5%）', [...els.map(e => EL(e).emoji + EL(e).name), '更多…'], { w: 1100 });
     let el: Element = els[i];
     if (i === els.length) { i = await dialog(this, '选一种元素抗性（+5%）', more.map(e => EL(e).emoji + EL(e).name), { w: 900 }); el = more[i]; }
-    rebirth(s, el); commit();
-    toast(this, '转生成功！', 'ok');
+    if (el === undefined || !await tryAct(this, 'hero.rebirth', { element: el })) return;
+    toast(this, chk.awakening ? '觉醒成功！' : '转生成功！', 'ok');
     this.scene.restart();
   }
 }
@@ -177,7 +177,10 @@ export class SkillsScene extends Phaser.Scene {
       if (!toggleLoadout(s, k.id)) toast(this, '技能栏满了，先拿下一个', 'bad'); else { commit(); this.scene.restart(); }
     });
     if (own && mine) {
-      c.add(new Button(this, 70, 56, { label: `升级 📖${skillUpCost(s, k.id)}`, kind: 'ghost', w: 140, h: 36, size: 15, onClick: () => { if (upgradeSkill(s, k.id)) { commit(); toast(this, `${k.name} 升到 Lv${s.skills.owned[k.id]}`, 'ok'); this.scene.restart(); } else toast(this, '学识积分不够', 'bad'); } }));
+      c.add(new Button(this, 70, 56, { label: `升级 📖${skillUpCost(s, k.id)}`, kind: 'ghost', w: 140, h: 36, size: 15, onClick: async () => {
+        const r = await tryAct<{ level: number }>(this, 'skill.upgrade', { id: k.id });
+        if (r) { toast(this, `${k.name} 升到 Lv${r.level}`, 'ok'); this.scene.restart(); }
+      } }));
       c.add(text(this, -70, 56, inL ? '✅ 出战中' : '点一下看详情', 15, { color: inL ? C.leaf : C.muted, weight: 800 }));
     } else if (own) {
       c.add(text(this, 0, 56, `转成${classDef(k.cls as 'warrior' | 'mage')?.name}才能用`, 15, { color: C.muted, weight: 800 }));
@@ -185,7 +188,7 @@ export class SkillsScene extends Phaser.Scene {
     } else if (chk.ok && k.learnPoints && (k.cls === 'warrior' || k.cls === 'mage')) {
       c.add(text(this, -70, 56, '可以学了！', 15, { color: C.leaf, weight: 800 }));
       c.add(new Button(this, 70, 56, { label: `学习 📖${k.learnPoints}`, kind: 'go', w: 140, h: 36, size: 15, pulse: s.currencies.points >= k.learnPoints,
-        onClick: () => { const r = learnSkill(s, k.id); toast(this, r.why, r.ok ? 'ok' : 'bad'); if (r.ok) { commit(); sfx.levelUp(); this.scene.restart(); } } }));
+        onClick: async () => { const r = await tryAct<{ why: string }>(this, 'skill.learn', { id: k.id }); if (r) { toast(this, r.why, 'ok'); sfx.levelUp(); this.scene.restart(); } } }));
     } else {
       const miss = needs.find(n => !n.ok);
       c.add(text(this, 0, 56, miss ? `🔒 ${miss.what}` : k.learnPoints ? `🔒 书爷爷教（📖${k.learnPoints}）` : '🔒 剧情里学会', 14, { color: C.muted, weight: 800, wrap: 270 }));
@@ -333,16 +336,16 @@ export class BagScene extends Phaser.Scene {
       body = equipText(s, e);
       if (worn) {
         const slot = Object.entries(s.inventory.equipped).find(([, u]) => u === e.uid)?.[0] as EquipSlot;
-        P.add(new Button(this, 0, btnY, { label: '卸下', kind: 'alt', w: 180, h: 58, size: 22, onClick: () => { unequip(s, slot); commit(); this.scene.restart({ tab, sel: e.uid }); } }));
+        P.add(new Button(this, 0, btnY, { label: '卸下', kind: 'alt', w: 180, h: 58, size: 22, onClick: async () => { if (await tryAct(this, 'equip.remove', { slot })) this.scene.restart({ tab, sel: e.uid }); } }));
       } else {
         const chk = equipCheck(s, e.uid);
-        P.add(new Button(this, -w / 4 - 5, btnY, { label: '穿上', kind: chk.ok ? 'go' : 'ghost', w: w / 2 - 40, h: 58, size: 22, onClick: () => {
-          const r = equip(s, e.uid);
-          if (!r.ok) toast(this, r.why, 'bad'); else { commit(); toast(this, `穿上了 ${equipName(e)}`, 'ok'); this.scene.restart({ tab, sel: e.uid }); }
+        P.add(new Button(this, -w / 4 - 5, btnY, { label: '穿上', kind: chk.ok ? 'go' : 'ghost', w: w / 2 - 40, h: 58, size: 22, onClick: async () => {
+          if (!chk.ok) { toast(this, chk.why, 'bad'); return; }
+          if (await tryAct(this, 'equip.wear', { uid: e.uid })) { toast(this, `穿上了 ${equipName(e)}`, 'ok'); this.scene.restart({ tab, sel: e.uid }); }
         } }));
         P.add(new Button(this, w / 4 + 5, btnY, { label: `卖 🪙${sellPrice(s, e.uid)}`, kind: 'alt', w: w / 2 - 40, h: 58, size: 20, onClick: async () => {
           if (e.enhance >= 3 || e.quality !== 'white') { const k = await dialog(this, `确定卖掉 ${equipName(e)} 吗？`, ['卖掉', '不卖']); if (k !== 0) return; }
-          sell(s, e.uid); commit(); this.scene.restart({ tab });
+          if (await tryAct(this, 'shop.sell', { uid: e.uid })) this.scene.restart({ tab });
         } }));
       }
     } else {
@@ -357,20 +360,20 @@ export class BagScene extends Phaser.Scene {
           const k = await dialog(this, `${it.name} 一个卖 🪙${each}，你有 ${b.n} 个。`, ['卖 1 个', `全卖 🪙${each * b.n}`, '不卖'], { title: '卖掉' });
           if (k === 2 || k < 0) return; n = k === 1 ? b.n : 1;
         } else if (it.quality !== 'white') { const k = await dialog(this, `确定卖掉 ${it.name} 吗？`, ['卖掉', '不卖']); if (k !== 0) return; }
-        const r = sellItem(s, b.id, n);
-        if (!r.ok) { toast(this, r.why, 'bad'); return; }
-        sfx.coin(); commit(); toast(this, `卖掉 ${r.n} 个，得到 🪙${r.gold}`, 'ok');
+        const r = await tryAct<{ n: number; gold: number }>(this, 'item.sell', { id: b.id, n });
+        if (!r) return;
+        sfx.coin(); toast(this, `卖掉 ${r.n} 个，得到 🪙${r.gold}`, 'ok');
         this.scene.restart(b.n - r.n > 0 ? { tab, sel: b.id } : { tab });
       } }));
       if (it.kind === 'book' || it.kind === 'egg') {
-        P.add(new Button(this, useX, btnY, { label: it.kind === 'egg' ? '孵化' : '学习', emoji: it.kind === 'egg' ? '🥚' : '📖', kind: 'go', w: useW, h: 58, size: 22, onClick: () => {
+        P.add(new Button(this, useX, btnY, { label: it.kind === 'egg' ? '孵化' : '学习', emoji: it.kind === 'egg' ? '🥚' : '📖', kind: 'go', w: useW, h: 58, size: 22, onClick: async () => {
           if (it.kind === 'egg') { const c = hatchCheck(s, b.id); if (c.ok) go(this, 'Hatch', { egg: b.id }); else toast(this, c.why, 'bad'); return; } // hatching is a 5-question quiz
-          const r = useItem(s, b.id); toast(this, r.why, r.ok ? 'ok' : 'bad'); if (r.ok) { commit(); this.scene.restart({ tab }); }
+          const r = await tryAct<{ why: string }>(this, 'item.use', { id: b.id }); if (r) { toast(this, r.why, 'ok'); this.scene.restart({ tab }); }
         } }));
       } else if (it.kind === 'potion' || it.kind === 'refill') {
         P.add(text(this, 0, btnY - 50, it.kind === 'refill' ? vitLine(s) : '战斗中也能用（要先答对一道题）', 14, { color: C.muted, wrap: w - 40 }));
-        P.add(new Button(this, useX, btnY, { label: '喝下', emoji: it.emoji, kind: 'go', w: useW, h: 58, size: 22, onClick: () => {
-          const r = useItem(s, b.id); toast(this, r.why, r.ok ? 'ok' : 'bad'); if (r.ok) { sfx.heal(); commit(); this.scene.restart({ tab }); }
+        P.add(new Button(this, useX, btnY, { label: '喝下', emoji: it.emoji, kind: 'go', w: useW, h: 58, size: 22, onClick: async () => {
+          const r = await tryAct<{ why: string }>(this, 'item.use', { id: b.id }); if (r) { toast(this, r.why, 'ok'); sfx.heal(); this.scene.restart({ tab }); }
         } }));
       }
     }
@@ -425,13 +428,12 @@ export class PetsScene extends Phaser.Scene {
       c.add(new Button(this, 184, 70, { label: '改名', kind: 'alt', w: 60, h: 48, size: 17, onClick: async () => {
         const n = await askText(this, `给 ${petName(p)} 起个名字`, p.name ?? '', cfg().petNameMax, { hint: `最多 ${cfg().petNameMax} 个字；空着就叫回「${d.name}」`, placeholder: d.name });
         if (n === null) return;
-        renamePet(s, p.uid, n); commit(); this.scene.restart();
+        if (await tryAct(this, 'pet.rename', { uid: p.uid, name: n })) this.scene.restart();
       } }));
       if (!tale) c.add(new Button(this, 254, 70, { label: '放生', kind: 'alt', w: 60, h: 48, size: 17, onClick: async () => {
         if ((await dialog(this, `真的要放生 ${petName(p)}（Lv ${p.level}）吗？放生后就找不回来了。`, ['放生', '不了'], { title: '🕊️ 放生' })) !== 0) return;
-        const r = releasePet(s, p.uid);
-        toast(this, r.why, r.ok ? 'ok' : 'bad');
-        if (r.ok) { commit(); this.scene.restart(); }
+        const r = await tryAct<{ why: string }>(this, 'pet.release', { uid: p.uid });
+        if (r) { toast(this, r.why, 'ok'); this.scene.restart(); }
       } }));
       if (tale) { // fairy-tale friends wear a ribbon on the card
         const rib = PIXEL ? pxFrame(this.add.graphics(), -300, -118, 168, 32, 12, C.coral, 0x9e3526) : this.add.graphics().fillStyle(C.coral, 1).fillRoundedRect(-300, -118, 168, 30, 12);
@@ -458,8 +460,8 @@ export class PetsScene extends Phaser.Scene {
         void showInfo(this, `${d.emoji} ${petName(p)}  Lv ${p.level}`, lines.join('\n'));
       });
       const pf = petPointsFree(p); // shown only while there are free points
-      if (pf > 0) c.add(new Button(this, -220, 70, { label: `✨ 加点（${pf}）`, kind: 'go', w: 128, h: 48, size: 18, pulse: true, onClick: async () => { await pointsDialog(this, d.name, () => petPointsFree(p), () => p.alloc ?? {}, k => allocPet(p, k), () => resetPoints(s, p.uid), () => resetCostText(p.level), petPointGain(p)); this.scene.restart(); } }));
-      c.add(new Button(this, -86, 70, { label: active ? '首发中' : '设为首发', kind: active ? 'ghost' : 'go', w: 120, h: 48, size: 19, onClick: () => { s.activePet = p.uid; commit(); this.scene.restart(); } }));
+      if (pf > 0) c.add(new Button(this, -220, 70, { label: `✨ 加点（${pf}）`, kind: 'go', w: 128, h: 48, size: 18, pulse: true, onClick: async () => { await pointsDialog(this, d.name, p.uid, () => petPointsFree(p), () => p.alloc ?? {}, () => resetCostText(p.level), petPointGain(p)); this.scene.restart(); } }));
+      c.add(new Button(this, -86, 70, { label: active ? '首发中' : '设为首发', kind: active ? 'ghost' : 'go', w: 120, h: 48, size: 19, onClick: async () => { if (!active && await tryAct(this, 'pet.setActive', { uid: p.uid })) this.scene.restart(); } }));
       // evolution (GDD §8.1): one button; the picker lists every line from this form
       const evos = evolutionsFrom(p.base);
       if (evos.length) {
@@ -533,9 +535,8 @@ export class PetsScene extends Phaser.Scene {
         new Button(this, x, 190, { label: `进化成${to.name}`, kind: miss.length ? 'ghost' : 'go', w: 240, h: 54, size: 18, onClick: async () => {
           if (miss.length) { toast(this, '还差：' + miss.join('、'), 'bad'); return; }
           if (evos.length > 1 && (await dialog(this, `走「${e.line}」进化成 ${to.name}？选了以后不能换别的线。`, ['进化', '再想想'])) !== 0) return;
-          const r = evolve(s, uid, e.id);
-          if (!r.ok) { toast(this, r.why, 'bad'); return; }
-          commit(); close(); sfx.levelUp(); toast(this, `进化成 ${to.name}！`, 'ok'); this.scene.restart();
+          if (!await tryAct(this, 'pet.evolve', { uid, evoId: e.id })) return;
+          close(); sfx.levelUp(); toast(this, `进化成 ${to.name}！`, 'ok'); this.scene.restart();
         } })]);
     });
     box.add(new Button(this, 0, h / 2 - 32, { label: '关闭', kind: 'alt', w: 180, h: 50, size: 20, onClick: close }));

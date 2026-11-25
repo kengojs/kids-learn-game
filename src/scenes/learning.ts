@@ -1,23 +1,20 @@
 /* What every answered question does, wherever it was asked (battle, trial): credit it in the learning engine,
-   log it, and tell the child what moved (points, stage, review node, mastery, rank). */
+   log it, and tell the child what moved (points, stage, review node, mastery, rank). The crediting is the server's
+   learn.answer action (online-server-spec §2.2); null when it was not credited (too fast, offline…). */
 import Phaser from 'phaser';
 import { C, W } from '../ui/kit';
 import { floatText, flash } from '../ui/fx';
-import { toast } from './common';
-import { S, commit } from '../core/progress/save';
-import { answer, rankName, type AnswerResult } from '../core/learn/engine';
+import { toast, tryAct } from './common';
+import { rankName, type AnswerResult } from '../core/learn/engine';
 import type { Question } from '../core/learn/questions';
 import { knowledgeItem } from '../core/data/content';
-import { api, day, now } from '../app';
+import { api, now } from '../app';
 
-export function recordAnswer(scene: Phaser.Scene, q: Question, correct: boolean, ms: number, at = { x: W - 120, y: 100 }): AnswerResult {
-  const s = S();
-  const r = answer(s, q, correct, day(), now());
-  s.stats.learnMs += ms;
+export async function recordAnswer(scene: Phaser.Scene, q: Question, correct: boolean, ms: number, at = { x: W - 120, y: 100 }): Promise<AnswerResult | null> {
   const evt = { itemId: q.itemId, questionType: q.type, correct, ms, at: now() };
-  s.stats.events.push(evt); if (s.stats.events.length > 300) s.stats.events.splice(0, s.stats.events.length - 300);
   void api.postLearnEvents([evt]).catch(() => undefined);
-  if (!s.stats.days.includes(day())) s.stats.days.push(day());
+  const r = await tryAct<AnswerResult>(scene, 'learn.answer', { itemId: q.itemId, source: q.source, questionType: q.type, correct, ms: Math.round(ms) });
+  if (!r || !scene.sys.isActive()) return r;
   const k = knowledgeItem(q.itemId)!;
   const nm = k.kind === 'word' ? k.en : k.kind === 'sentence' ? k.en : k.title;
   if (r.points) floatText(scene, at.x, at.y, `📖 +${r.points}`, C.leaf);
@@ -29,6 +26,5 @@ export function recordAnswer(scene: Phaser.Scene, q: Question, correct: boolean,
   else if (r.events.includes('stageUp')) toast(scene, `「${nm}」升到第 ${r.stage} 阶`, 'ok');
   if (r.events.includes('rusty')) toast(scene, `「${nm}」有点生疏了，多复习一下`, 'info');
   if (r.events.includes('rankUp')) { flash(scene); toast(scene, `🔮 魔法阶位提升：${rankName(r.rank)}！`, 'ok'); }
-  commit();
   return r;
 }

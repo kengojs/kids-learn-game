@@ -1,16 +1,17 @@
 /* Quests, learning progress, world map, and the paywall. */
 import Phaser from 'phaser';
 import { C, W, H, Button, Bar, art, text, cardShape, chip } from '../ui/kit';
-import { enter, go, topBar, toast, gainsText, paged, scrollList, MENU_BOX } from './common';
+import { enter, go, topBar, toast, gainsText, paged, scrollList, tryAct, MENU_BOX } from './common';
+import type { Gains } from '../core/progress/adventure';
 import { hdBg } from '../ui/hdart';
 import { PIXEL } from '../ui/pixel';
 import { rewardText } from './Npc';
 import { G, region, knowledgeItem, findMonster, bandIdx } from '../core/data/content';
 import { S, commit, regionState, nowMs } from '../core/progress/save';
-import { questStatus, questProgress, claimCommission, rollCommissions, regionOpen } from '../core/progress/quests';
+import { questStatus, questProgress, rollCommissions, regionOpen } from '../core/progress/quests';
 import { summary, masteredCount, rankName, nextRank, ladderOf, stageName, queue, bandProgress, isAssumed } from '../core/learn/engine';
 import { daysLeft, purchase, locked } from '../core/progress/subscription';
-import { api, day, now, rng } from '../app';
+import { api, day, now } from '../app';
 import type { Kind } from '../core/data/types';
 
 const QS: Record<string, string> = { locked: '🔒', available: '❗ 去找 TA 接', active: '进行中', ready: '✅ 去交', done: '✔ 完成' };
@@ -47,9 +48,10 @@ export class QuestsScene extends Phaser.Scene {
         text(this, -190, -36, `讨伐 ${m.name} ×${c.n}`, 22, { weight: 800, align: 'left' }).setOrigin(0, 0.5),
         text(this, -190, -4, `奖励：${rewardText(t.reward)}`, 15, { color: C.leaf, align: 'left', wrap: 300 }).setOrigin(0, 0.5),
         new Bar(this, -60, 34, 260, 16, C.leaf).set(c.done / c.n, false), text(this, 100, 34, `${c.done}/${c.n}`, 15, { weight: 800 })]);
-      if (!c.claimed) box.add(new Button(this, 210, 0, { label: c.done >= c.n ? '领取' : '未完成', kind: c.done >= c.n ? 'go' : 'ghost', w: 120, h: 54, size: 20, onClick: () => {
-        const g = claimCommission(s, c.id, rng); if (!g) { toast(this, '还没打够', 'bad'); return; }
-        commit(); toast(this, '领取：' + gainsText(g), 'ok'); this.scene.restart();
+      if (!c.claimed) box.add(new Button(this, 210, 0, { label: c.done >= c.n ? '领取' : '未完成', kind: c.done >= c.n ? 'go' : 'ghost', w: 120, h: 54, size: 20, onClick: async () => {
+        if (c.done < c.n) { toast(this, '还没打够', 'bad'); return; }
+        const g = await tryAct<Gains>(this, 'commission.claim', { id: c.id });
+        if (g) { toast(this, '领取：' + gainsText(g), 'ok'); this.scene.restart(); }
       } }));
       else box.add(text(this, 210, 0, '已领取', 18, { color: C.muted }));
     });
