@@ -1,9 +1,9 @@
 /* Network status and save upload queue (online-server-spec §1.2 / §1.4). No Phaser dependency — the UI only subscribes. */
 import {
   AuthError, ClientTooOldError, ConflictError, OfflineError,
-  type Api, type SaveEnvelope,
+  type ActResult, type Api, type SaveEnvelope,
 } from '../api/api';
-import { migrate, onCommit, setSave, SaveTooNewError, type SaveData } from './save';
+import { migrate, onCommit, replaceSave, setSave, SaveTooNewError, type SaveData } from './save';
 
 /** retry waits after a disconnect, in ms (1, 2, 5, 10, then stay at 10) */
 export const RETRY_MS = [1000, 2000, 5000, 10000];
@@ -16,6 +16,8 @@ export interface OnlineState {
   authCode?: AuthError['code'];
   /** true while a putSave is in flight */
   uploading: boolean;
+  /** true while an action (POST /api/act) is in flight: the UI blocks clicks */
+  acting?: boolean;
 }
 
 type Listener = (s: OnlineState) => void;
@@ -48,6 +50,9 @@ export class OnlineSession {
   private baseRev: number;
   private pending: SaveData | null = null;
   private uploading = false;
+  private upload: Promise<void> | null = null;
+  private acting = false;
+  private actions: Promise<unknown> = Promise.resolve();
   private stopped = false;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -111,13 +116,19 @@ export class OnlineSession {
 
   /** wait until the current upload chain settles (tests) */
   async flush(): Promise<void> {
-    if (this.stopped || this.state.kind === 'kicked' || this.state.kind === 'client_too_old' || this.state.kind === 'save_too_new') return;
-    if (this.uploading) return;
+    if (this.blocked()) return;
+    // an action in flight owns baseRev; it flushes what piled up once it is back
+    if (this.uploading || this.acting) return;
     if (!this.pending) return;
     if (this.opts.isOnline && !this.opts.isOnline()) {
       this.enterOffline();
       return;
     }
+    this.upload = this.uploadOnce();
+    await this.upload;
+  }
+
+  private async uploadOnce(): Promise<void> {
     this.uploading = true;
     this.emit({ ...this.state, uploading: true });
     const snap = JSON.parse(JSON.stringify(this.pending)) as SaveData;
@@ -137,18 +148,87 @@ export class OnlineSession {
     }
   }
 
+  /** Run one action on the server (online-server-spec §2.1). Actions and uploads share one queue: the saves waiting to
+      go up go first, an upload commit()ed meanwhile waits for the action. On success the server's save replaces the live
+      one in place. Nothing is ever sent twice: a 409 takes the server's save (as an upload's does), a dropped connection
+      shows the offline overlay; either way the error is thrown so the screen can give its buttons back. */
+  act<R = unknown>(name: string, args: unknown = {}): Promise<ActResult<R>> {
+    const run = this.actions.then(() => this.actOnce<R>(name, args));
+    this.actions = run.catch(() => {});
+    return run;
+  }
+
+  private async actOnce<R>(name: string, args: unknown): Promise<ActResult<R>> {
+    await this.drainUploads();
+    if (this.state.kind === 'kicked') throw new AuthError(this.state.authCode ?? 'kicked');
+    if (this.state.kind === 'client_too_old') throw new ClientTooOldError(this.state.minVersion ?? 0);
+    if (this.state.kind === 'save_too_new') throw new SaveTooNewError(0);
+    if (this.stopped) throw new AuthError('invalid');
+    if (this.state.kind === 'offline' || (this.opts.isOnline && !this.opts.isOnline())) {
+      this.enterOffline();
+      throw new OfflineError();
+    }
+    this.acting = true;
+    this.emit({ ...this.state, acting: true });
+    try {
+      const r = await this.api.act(name, args, this.baseRev) as ActResult<R>;
+      this.baseRev = r.rev;
+      try { replaceSave(migrate(r.save)); }
+      catch (e) {
+        if (e instanceof SaveTooNewError) this.blockSaveTooNew();
+        throw e;
+      }
+      this.retryStep = 0;
+      return r;
+    } catch (e) {
+      this.handleActError(e);
+      throw e;
+    } finally {
+      this.acting = false;
+      this.emit({ ...this.state, acting: false });
+      if (this.pending && !this.stopped && this.state.kind === 'ready') void this.flush();
+    }
+  }
+
+  /** the uploads queued before an action go up first, so its baseRev is the server's */
+  private async drainUploads(): Promise<void> {
+    for (;;) {
+      if (this.uploading && this.upload) { await this.upload; continue; }
+      if (this.pending && this.state.kind === 'ready' && !this.stopped) { await this.flush(); if (this.pending) return; continue; }
+      return;
+    }
+  }
+
+  private handleActError(e: unknown): void {
+    if (e instanceof ConflictError) { this.takeServer(e.server); return; }
+    if (e instanceof AuthError) { this.pending = null; this.setKind('kicked', undefined, e.code); this.stop(); return; }
+    if (e instanceof ClientTooOldError) { this.pending = null; this.setKind('client_too_old', e.minVersion); this.stop(); return; }
+    if (e instanceof OfflineError || e instanceof TypeError) this.enterOffline();
+    // ActionError (refused, 402 locked) and the rest: the save is as it was, nothing to do here
+  }
+
+  /** after a 409: the server's save becomes the live one (online-server-spec §1.2) */
+  private takeServer(env: SaveEnvelope): boolean {
+    try {
+      const server = migrate(env.data);
+      this.baseRev = env.rev;
+      setSave(server);
+      this.pending = null;
+      this.opts.onConflict?.(server);
+      return true;
+    } catch (me) {
+      if (me instanceof SaveTooNewError) this.blockSaveTooNew();
+      return false;
+    }
+  }
+
+  private blocked(): boolean {
+    return this.stopped || this.state.kind === 'kicked' || this.state.kind === 'client_too_old' || this.state.kind === 'save_too_new';
+  }
+
   private async handleUploadError(e: unknown, snap: SaveData): Promise<void> {
     if (e instanceof ConflictError) {
-      try {
-        const server = migrate(e.server.data);
-        this.baseRev = e.server.rev;
-        setSave(server);
-        this.pending = null;
-        this.opts.onConflict?.(server);
-      } catch (me) {
-        if (me instanceof SaveTooNewError) this.blockSaveTooNew();
-        else this.pending ??= snap;
-      }
+      if (!this.takeServer(e.server) && this.state.kind !== 'save_too_new') this.pending ??= snap;
       return;
     }
     if (e instanceof AuthError) {
@@ -244,7 +324,7 @@ export class OnlineSession {
   }
 
   private setKind(kind: OnlineKind, minVersion?: number, authCode?: AuthError['code']): void {
-    this.emit({ kind, minVersion, authCode, uploading: this.uploading });
+    this.emit({ kind, minVersion, authCode, uploading: this.uploading, acting: this.acting });
   }
 
   private emit(s: OnlineState): void {

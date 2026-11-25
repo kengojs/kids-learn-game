@@ -64,6 +64,7 @@ function fakeApi(opts: { save?: SaveEnvelope | null } = {}): Fake {
     getSummary: async () => ({ minutes: 0, mastered: { words: 0, sentences: 0, grammar: 0 }, accuracy: 0 }),
     checkNames: async names => Object.fromEntries(names.map(n => [n, true])),
     claimName: async () => ({ ok: true as const }),
+    act: async () => { throw new Error('not used here'); },
   };
   return api;
 }

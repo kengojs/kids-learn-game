@@ -23,6 +23,7 @@ export function mountOnlineUi(game: Phaser.Game, session: OnlineSession, opts: {
 
 class OnlineOverlayScene extends Phaser.Scene {
   private root: Phaser.GameObjects.Container | null = null;
+  private spinTimer: Phaser.Time.TimerEvent | null = null;
   private unsub: (() => void) | null = null;
   constructor(private session: OnlineSession, private onRelogin: () => void) {
     super({ key: 'OnlineOverlay' });
@@ -36,7 +37,12 @@ class OnlineOverlayScene extends Phaser.Scene {
   private paint(s: OnlineState) {
     this.root?.destroy(true);
     this.root = null;
-    if (s.kind === 'ready') return;
+    this.spinTimer?.remove();
+    this.spinTimer = null;
+    if (s.kind === 'ready') {
+      if (s.acting) this.paintActing();
+      return;
+    }
 
     const layer = this.add.container(0, 0).setDepth(10000);
     this.root = layer;
@@ -75,5 +81,20 @@ class OnlineOverlayScene extends Phaser.Scene {
       layer.add(text(this, W / 2, H / 2 - 40, title, 32, { display: true }));
       layer.add(text(this, W / 2, H / 2 + 30, body, 20, { color: C.muted, wrap: 640 }));
     }
+  }
+
+  /** an action is on its way to the server: swallow clicks (no double taps); a small spinner only if it takes a while */
+  private paintActing() {
+    const layer = this.add.container(0, 0).setDepth(10000);
+    this.root = layer;
+    layer.add(this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.001).setInteractive());
+    this.spinTimer = this.time.delayedCall(400, () => {
+      this.spinTimer = null;
+      if (this.root !== layer) return;
+      const ring = this.add.arc(W - 56, H - 56, 22, 20, 320, false).setStrokeStyle(6, C.gold, 1).setClosePath(false);
+      ring.isFilled = false;
+      layer.add(ring);
+      this.tweens.add({ targets: ring, angle: 360, duration: 800, repeat: -1 });
+    });
   }
 }

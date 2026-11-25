@@ -15,7 +15,7 @@ import { AuthError, ClientTooOldError, OfflineError } from '../core/api/api';
 /** how many upcoming learning items get their voice clips decoded ahead after boot */
 const WARM_ITEMS = 30;
 import { S, commit } from '../core/progress/save';
-import { rollCommissions } from '../core/progress/quests';
+import { setActor } from '../core/progress/act';
 import { usePixelEmoji, installEmojiText, pixelizeEffects, loadCharArt, borrowArt } from '../ui/pixel';
 import { G } from '../core/data/content';
 import { loadPackArt } from '../ui/packart';
@@ -35,6 +35,7 @@ export function logoutToLogin(game: Phaser.Game): void {
   setToken(null);
   liveSession?.stop();
   liveSession = null;
+  setActor(null);
   onlineUi?.destroy();
   onlineUi = null;
   for (const s of game.scene.scenes) {
@@ -58,6 +59,7 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
   liveSession?.stop();
   onlineUi?.destroy();
   liveSession = null;
+  setActor(null);
   onlineUi = null;
 
   const result = await startSave(api, kv, {
@@ -96,6 +98,7 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
   }
 
   liveSession = result.session;
+  setActor(liveSession);
   if (liveSession) {
     onlineUi = mountOnlineUi(scene.game, liveSession, {
       onRelogin: () => logoutToLogin(scene.game),
@@ -104,7 +107,7 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
 
   const s = S();
   usePixelEmoji(scene);
-  if (!G().regions.some(r => r.id === s.currentRegion)) s.currentRegion = G().regions[0].id;
+  if (!G().regions.some(r => r.id === s.currentRegion)) { s.currentRegion = G().regions[0].id; commit(); }
   scene.sound.mute = s.settings.muted;
   try {
     const m = await fetch('audio/knowledge/manifest.json').then(r => (r.ok ? r.json() : {}));
@@ -113,8 +116,6 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
   } catch { initAudio(scene.game, {}, ''); }
   await refreshSubscription(api);
   if (s.profile?.playerId) api.claimName(s.profile.playerId, s.profile.heroName).catch(() => {});
-  rollCommissions(s);
-  commit();
   document.getElementById('boot')?.remove();
   scene.scene.start(locked() ? 'Paywall' : !s.profile ? 'CreateHero' : 'Hub');
 }
