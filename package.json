@@ -11,6 +11,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run",
+    "server:build": "vite build --ssr server/main.ts --outDir dist-server --emptyOutDir --configLoader native && vite build --ssr server/restore.ts --outDir dist-server --emptyOutDir false --configLoader native",
+    "server": "npm run server:build && node dist-server/main.js",
+    "server:restore": "node dist-server/restore.js",
     "cap:sync": "npm run build && cap sync"
   },
   "dependencies": {
