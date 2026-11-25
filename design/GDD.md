@@ -1300,6 +1300,24 @@ assets/content-src/
 **服务器配置**：`CONTENT_DIR`（默认 `public/content`，服务器启动时读内容表，规则函数要用）；`DEV_CHEATS=1` 打开开发动作和调时钟；`ALLOW_LEGACY_IMPORT`（默认开，`=0` 关）见上。开发时客户端 `vite` 的 `/api` 代理目标可用 `API_TARGET` 改（默认 `http://[::1]:8787`）。新调参项在 `common.xlsx › config`（由 `tools/content/patch-act-config.mjs` 写入）：`actMinAnswerMs` 600、`actMaxAnswersPerMin` 40、`actMaxUnderLevel` 8、`actKillsPerAnswer` 3（打赢至少要答对 ⌈敌人数 ÷ 3⌉ 题）、`ticketMaxMinutes` 30。
 实现：`src/core/actions/`、`server/routes/act.ts`、`server/merge.ts`、`server/content.ts`、`src/core/api/http.ts`、`mock.ts`、`src/core/progress/online.ts`、`act.ts`、`src/ui/online.ts`；测试 `tests/unit/server-act-actions.test.ts`、`server-act.test.ts`、`online-act.test.ts`。
 
+### 12.3.2 联机：好友、排行榜、组队（2026-11-25，`online-server-spec.md` §3）
+
+孩子之间**没有自由文字聊天、私信、头像上传**。互相只看得见勇者名字、头像、冒险等级、是否在线（`PlayerCard`）。对外 id 用账号的 `userId`（不返回手机号）。
+
+**推送流** `GET /api/events`（`text/event-stream`）：登录后客户端用带 token 的 `fetch` 读流（不用 `EventSource`）。连上先发 `hello`，每 15 秒 `: ping` 保活；一个账号只保留一条流，新流或顶号会给旧流发 `kicked` 并关闭。`online` = 现在有打开的推送流；上下线时给在线好友推整份 `friends` 名单。断线按 1/2/5/10 秒重连，重连后服务器补发当前 `party` 和进行中的 `round`。
+
+**好友** `GET/POST/DELETE /api/friends*`：按勇者名字申请（`names` 表 + 存档桥到 `userId`）。错误码：`no_player` / `self` / `already_friends` / `already_sent` / `friend_full` / `too_many_requests`。对方也申请过则直接成好友；拒绝不通知；删除双向。上限与每日申请数见 `friendMax` / `friendReqPerDay` / `friendPendingMax`。
+
+**排行榜** `GET /api/rank?board=&period=&scope=`：`dungeon`（地宫最高层）与 `endless`（无尽最长连胜）× `day`/`all` × `all`/`friends`。动作或组队结算后分数变大才写；同值先达到的在前；值为 0 不上榜；`me` 总是带回。服务器启动时用现有存档补一次 `all`。
+
+**组队打怪**：队长在「伙伴 → 组队」选已打开的区域战斗建队 → 邀请在线好友 → 全员 ready 后开打。战斗用 `createBattle(..., hostOwner=队长userId)`，每回合服务器 `beginRound` / `runRound`，客户端只下自己单位的指令（`partyCommand`）；需要答题的指令由服务器对**该队员存档**跑与 `learn.answer` 相同的检查。超时 / 掉线自动防御；战斗中离开只拿 `afterBattle` 不拿奖励；全员掉线作废。结算每人各自写档、`rev+1`，推 `end`（`mine` 为自己的结果），然后回 lobby。`storyBattleWon` 只在这场确实是他主线下一场时推进。组队战斗期间客户端不上传存档、不发其他动作。
+
+**客户端**：村子顶栏「👥 伙伴」→ `Social` 场景（好友 / 排行榜 / 组队，长列表 `scrollList`）；邀请弹框在 `OnlineOverlay`；组队战斗复用 `Battle` + 推送驱动。`VITE_API=mock` 时好友/排行榜为空，组队接口返回 `ActionError('offline')`，`openEvents` 只发 `hello`。
+
+**调参**（`common.xlsx › config`，`tools/content/patch-social-config.mjs`）：`friendMax` 50、`friendReqPerDay` 20、`friendPendingMax` 20、`rankTop` 50、`partyMax` 3、`partyRoundSec` 60、`partyDropSec` 30、`partyInviteMin` 5、`partyIdleMin` 10。
+
+实现：`server/hub.ts`、`server/party.ts`、`server/social/*`、`server/routes/{friends,rank,events,party}.ts`、`src/core/api/{api,http,mock}.ts`、`src/core/progress/online.ts`、`src/scenes/Social.ts`、`src/ui/online.ts`；测试 `tests/unit/server-social*.test.ts`、`server-rank*.test.ts`、`server-party*.test.ts`、`online-social*.test.ts`。
+
 ### 12.4 内容数据格式（构建后 JSON）
 
 ```jsonc
