@@ -14,6 +14,7 @@ import { HatchScene } from './scenes/Hatch';
 import { StoryScene } from './scenes/Story';
 import { ExploreScene } from './scenes/Explore';
 import { HubScene } from './scenes/Hub';
+import { SocialScene } from './scenes/Social';
 import { BattleScene } from './scenes/Battle';
 import { BattleEndScene } from './scenes/BattleEnd';
 import { ClearScene } from './scenes/Clear';
@@ -33,7 +34,7 @@ const game = new Phaser.Game({
   dom: { createContainer: true }, // the hero-name <input>
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 2 },
-  scene: [Boot, LoginScene, CreateHeroScene, PlacementScene, StoryScene, ExploreScene, HubScene, BattleScene, BattleEndScene, ClearScene, NpcScene, HeroScene, SkillsScene, BagScene, PetsScene, ForgeScene, DungeonScene, QuestsScene, LearnScene, TrialScene, HatchScene, WorldScene, PaywallScene],
+  scene: [Boot, LoginScene, CreateHeroScene, PlacementScene, StoryScene, ExploreScene, HubScene, SocialScene, BattleScene, BattleEndScene, ClearScene, NpcScene, HeroScene, SkillsScene, BagScene, PetsScene, ForgeScene, DungeonScene, QuestsScene, LearnScene, TrialScene, HatchScene, WorldScene, PaywallScene],
 });
 
 // every scene sees the 1280 x 800 world through a camera zoomed by RES (input follows the camera)

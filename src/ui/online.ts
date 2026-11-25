@@ -1,12 +1,16 @@
-/* Full-screen offline mask and kick dialog above every scene (online-server-spec §1.2). Subscribes to OnlineSession. */
+/* Full-screen offline mask, kick dialog, and party invites above every scene (online-server-spec §1.2 / §3.5). */
 import Phaser from 'phaser';
 import { C, W, H, Button, text, cardShape } from './kit';
 import { RES } from './hdart';
 import type { OnlineSession, OnlineState } from '../core/progress/online';
+import type { ServerEvent } from '../core/api/api';
+import { api } from '../app';
+import { go, toast } from '../scenes/common';
+import { ActionError } from '../core/api/api';
 
 export interface OnlineUiHandle { destroy(): void }
 
-/** mount a always-on Phaser scene that paints the offline / kicked / update overlays */
+/** mount a always-on Phaser scene that paints the offline / kicked / update overlays and party invites */
 export function mountOnlineUi(game: Phaser.Game, session: OnlineSession, opts: { onRelogin: () => void }): OnlineUiHandle {
   const key = 'OnlineOverlay';
   if (game.scene.getScene(key)) {
@@ -23,16 +27,91 @@ export function mountOnlineUi(game: Phaser.Game, session: OnlineSession, opts: {
 
 class OnlineOverlayScene extends Phaser.Scene {
   private root: Phaser.GameObjects.Container | null = null;
+  private inviteLayer: Phaser.GameObjects.Container | null = null;
   private spinTimer: Phaser.Time.TimerEvent | null = null;
   private unsub: (() => void) | null = null;
+  private unsubEv: (() => void) | null = null;
+  private inviteQueue: Extract<ServerEvent, { type: 'invite' }>[] = [];
+  private showingInvite = false;
+
   constructor(private session: OnlineSession, private onRelogin: () => void) {
     super({ key: 'OnlineOverlay' });
   }
   create() {
     if (RES !== 1) this.cameras.main.setZoom(RES).centerOn(W / 2, H / 2);
     this.unsub = this.session.subscribe(s => this.paint(s));
+    this.unsubEv = this.session.onEvent(e => {
+      if (e.type === 'invite') {
+        this.inviteQueue.push(e);
+        void this.showNextInvite();
+      }
+      if (e.type === 'end') {
+        // party fight settled: Battle scene listens too; if nobody is in Battle, go to BattleEnd
+        const battle = this.game.scene.getScene('Battle');
+        if (!battle || !battle.sys.isActive()) {
+          const mine = e.mine;
+          const r = mine.result as { won?: boolean; gains?: unknown; vit?: unknown; advanced?: boolean };
+          go(this, 'BattleEnd', {
+            win: e.result === 'win',
+            gains: r?.gains ?? undefined,
+            vit: r?.vit,
+            battle: '',
+            advanced: !!r?.advanced,
+            answered: 0,
+            correct: 0,
+          });
+        }
+      }
+    });
   }
-  shutdown() { this.unsub?.(); this.unsub = null; }
+  shutdown() {
+    this.unsub?.(); this.unsub = null;
+    this.unsubEv?.(); this.unsubEv = null;
+  }
+
+  private async showNextInvite() {
+    if (this.showingInvite || !this.inviteQueue.length) return;
+    this.showingInvite = true;
+    const e = this.inviteQueue.shift()!;
+    this.inviteLayer?.destroy(true);
+    const layer = this.add.container(0, 0).setDepth(11000);
+    this.inviteLayer = layer;
+    layer.add(this.add.rectangle(W / 2, H / 2, W, H, 0x17323a, 0.55).setInteractive());
+    layer.add(cardShape(this, 720, 280, 28, C.surface, C.line, { shadow: 14, wood: true }).setPosition(W / 2, H / 2));
+    const battleName = e.party.battle.name;
+    layer.add(text(this, W / 2, H / 2 - 70, `${e.from.name} 邀请你一起打`, 28, { display: true }));
+    layer.add(text(this, W / 2, H / 2 - 20, battleName, 22, { color: C.muted, wrap: 600 }));
+    await new Promise<void>(resolve => {
+      layer.add(new Button(this, W / 2 - 130, H / 2 + 70, {
+        label: '一起去', kind: 'go', w: 220, h: 56, size: 22,
+        onClick: async () => {
+          try {
+            await api.answerInvite(e.inviteId, true);
+            toast(this, '已加入队伍', 'ok');
+            const active = this.game.scene.getScenes(true).find(s => s.scene.key !== 'OnlineOverlay');
+            if (active) go(active, 'Social', { tab: 'party' });
+          } catch (err) {
+            const msg = err instanceof ActionError ? (err.detail ?? err.code) : '加入失败';
+            toast(this, msg, 'bad');
+          }
+          layer.destroy(true);
+          if (this.inviteLayer === layer) this.inviteLayer = null;
+          resolve();
+        },
+      }));
+      layer.add(new Button(this, W / 2 + 130, H / 2 + 70, {
+        label: '下次吧', kind: 'alt', w: 220, h: 56, size: 22,
+        onClick: async () => {
+          try { await api.answerInvite(e.inviteId, false); } catch { /* ignore */ }
+          layer.destroy(true);
+          if (this.inviteLayer === layer) this.inviteLayer = null;
+          resolve();
+        },
+      }));
+    });
+    this.showingInvite = false;
+    void this.showNextInvite();
+  }
 
   private paint(s: OnlineState) {
     this.root?.destroy(true);

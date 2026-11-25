@@ -62,7 +62,11 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
   setActor(null);
   onlineUi = null;
 
+  let userId = '';
+  try { userId = (await api.resume()).userId; } catch { /* token already validated upstream */ }
+
   const result = await startSave(api, kv, {
+    userId,
     offerLocal: async () => {
       const i = await dialog(scene, '这台设备上还有以前的进度。要把它们带到这个账号吗？', ['带上', '不要，重新开始'], { title: '发现本地进度' });
       return i === 0;

@@ -25,7 +25,7 @@ import { potionOf } from '../core/progress/vitals';
 import { recordAnswer } from './learning';
 import { floorRoster, type DungeonRun } from '../core/progress/dungeon';
 import type { BattleStartResult, BattleFinishResult } from '../core/actions/battle';
-import { day, now, rng } from '../app';
+import { api, day, now, rng } from '../app';
 import { music, sfx } from '../core/audio';
 import { weakTo } from '../core/stats/stats';
 import { PIXEL, queueDmonArt, adoptDmonArt } from '../ui/pixel';
@@ -34,6 +34,8 @@ import { region } from '../core/data/content';
 import { tileFieldTexture, battleKind, TILE_K } from '../ui/tilemap';
 import { hdBg, bgScale } from '../ui/hdart';
 import { dungeonBackground, dungeonArtReady } from '../ui/dungeonbg';
+import { getLiveSession } from './Boot';
+import { ActionError, type ServerEvent } from '../core/api/api';
 
 const TUTORIAL: Record<string, string> = {
   answer: '新手教学：选一个技能，然后回答古语题。答对 = 咒语放出来；答错 = 这回合放不出来。',
@@ -68,17 +70,143 @@ export class BattleScene extends Phaser.Scene {
   private ticket = '';
   private ending = false;
   private heroDownSaid = false;
+  /** party co-op: state comes from the push stream */
+  private partyMode = false;
+  private partyId = '';
+  private partyRound = 0;
+  private partyWaitTxt?: Phaser.GameObjects.Text;
+  private partyUnsub?: () => void;
+  private myOwner = '';
   /** a 地宫 fight: fetch the floor's monster pictures first (they are not loaded at start-up) */
   preload() {
     const run = (this.sys.settings.data as { run?: DungeonRun } | undefined)?.run;
     if (run) queueDmonArt(this, floorRoster(run.floor).monsters);
   }
-  create(d: { battle?: string; run?: DungeonRun }) {
+  create(d: { battle?: string; run?: DungeonRun; party?: boolean; partyId?: string }) {
     adoptDmonArt(this);
     this.run = d.run;
     this.ticket = '';
     this.ending = false;
+    this.partyMode = !!d.party;
+    this.partyId = d.partyId ?? '';
+    this.myOwner = getLiveSession()?.getUserId() ?? '';
+    if (this.partyMode) { void this.startParty(); return; }
     void this.start(d);
+  }
+  shutdown() { this.partyUnsub?.(); this.partyUnsub = undefined; }
+
+  /** co-op: wait for round pushes; commands go through partyCommand */
+  private async startParty() {
+    getLiveSession()?.setPartyLocked(true);
+    const wait = text(this, W / 2, H / 2, '组队战斗准备中…', 26, { color: C.muted });
+    this.partyUnsub = getLiveSession()?.onEvent(e => this.onPartyEvent(e));
+    // if a round was already pushed before we got here, Social may have navigated on 'round'
+    wait.destroy();
+    enter(this, { stage: true });
+    music.play('battle');
+    this.roundTxt = text(this, W / 2, 60, '', 17, { color: C.muted }).setStroke('#ffffff', 4);
+    this.partyWaitTxt = text(this, W / 2, 90, '等待回合…', 18, { color: C.muted });
+    this.orderLayer = this.add.container(0, 0);
+    this.allyLayer = this.add.container(0, 0);
+    this.enemyLayer = this.add.container(0, 0);
+    this.panel = this.add.container(0, 0);
+    new Button(this, 90, 36, {
+      label: '离开', kind: 'ghost', w: 130, h: 46,
+      onClick: async () => {
+        try { await api.leaveParty(this.partyId); } catch { /* ignore */ }
+        getLiveSession()?.setPartyLocked(false);
+        go(this, 'Social', { tab: 'party' });
+      },
+    });
+  }
+
+  private onPartyEvent(e: ServerEvent) {
+    if (!this.sys.isActive() || !this.partyMode) return;
+    if (e.type === 'round' && e.partyId === this.partyId) {
+      this.b = e.battle as Battle;
+      this.partyRound = e.round;
+      this.views = {};
+      this.allyLayer?.removeAll(true);
+      this.enemyLayer?.removeAll(true);
+      this.drawPartyAllies();
+      this.drawEnemies();
+      this.refresh();
+      const left = Math.max(0, Math.ceil((e.deadline - Date.now()) / 1000));
+      this.partyWaitTxt?.setText(e.waiting.length ? `等 ${e.waiting.length} 人下指令…（${left}s）` : '本回合开始');
+      this.roundTxt?.setText(`第 ${e.round} 回合`);
+      void this.partyPickCommands(e.waiting);
+    }
+    if (e.type === 'submitted' && e.partyId === this.partyId) {
+      this.partyWaitTxt?.setText(e.waiting.length ? `等队友…还剩 ${e.waiting.length} 人` : '结算中…');
+    }
+    if (e.type === 'events' && e.partyId === this.partyId) {
+      this.b = e.battle as Battle;
+      void this.play(e.events as BEvent[]);
+    }
+    if (e.type === 'end' && e.partyId === this.partyId) {
+      this.ending = true;
+      getLiveSession()?.setPartyLocked(false);
+      const r = e.mine.result as BattleFinishResult;
+      go(this, 'BattleEnd', {
+        win: e.result === 'win',
+        gains: r?.gains ?? undefined,
+        vit: r?.vit,
+        battle: this.b?.def?.id ?? '',
+        advanced: !!r?.advanced,
+        answered: this.b?.answered ?? 0,
+        correct: this.b?.correct ?? 0,
+      });
+    }
+  }
+
+  private drawPartyAllies() {
+    // show every ally party (names on heads); layout spreads them
+    const allies = this.b.allies.filter(u => u.alive || u.role === 'hero');
+    allies.forEach((u, i) => {
+      const x = 140 + (i % 4) * 160, y = u.role === 'hero' ? 250 : 310;
+      const c = this.add.container(x, y), ring = this.add.graphics();
+      const body = actorBody(this, u.role === 'hero' ? heroAvatar(S()) : u.id, u.emoji, u.role === 'hero' ? 100 : 72);
+      c.add([groundShadow(this, 0, 48, 90, 20), ring, body, text(this, 0, -80, u.name, 15, { weight: 800 }).setStroke('#ffffff', 4)]);
+      const { hp, hpText } = this.bar(c, 70, 140);
+      this.allyLayer.add(c);
+      this.views[u.key] = { c, body, hp, hpText, ring };
+    });
+  }
+
+  private async partyPickCommands(waiting: string[]) {
+    if (!waiting.includes(this.myOwner) || this.busy || this.ending) return;
+    this.busy = true;
+    const party = partyOf(this.b, this.myOwner);
+    const cmds: Commands = {};
+    // auto-pick: hero skill 0 or defend, pet attack
+    const hero = heroOf(this.b, this.myOwner);
+    const skill = party.skills[0];
+    if (hero.alive && skill && canUse(this.b, skill, this.myOwner)) {
+      cmds[party.hero] = { kind: 'skill', skill: skill.id, target: living(this.b)[0]?.key };
+    } else if (hero.alive) {
+      cmds[party.hero] = { kind: 'defend' };
+    }
+    if (party.pet) {
+      const pet = this.b.allies.find(u => u.key === party.pet);
+      if (pet?.alive) cmds[party.pet] = { kind: 'attack', target: living(this.b)[0]?.key };
+    }
+    let answer: { itemId: string; source: string; questionType: string; correct: boolean; ms: number } | undefined;
+    if (roundAsks(this.b, cmds, this.myOwner)) {
+      const q = nextQuestion(S(), day(), now(), rng);
+      if (q) {
+        const res = await askQuestion(this, q, QUESTION);
+        const ms = Math.max(600, res.ms);
+        // do NOT call recordAnswer / act — the server credits the answer inside partyCommand
+        answer = { itemId: q.itemId, source: q.source, questionType: q.type, correct: res.correct, ms };
+      }
+    }
+    this.partyWaitTxt?.setText('等队友…');
+    try {
+      await api.partyCommand(this.partyId, this.partyRound, cmds as Record<string, unknown>, answer);
+    } catch (e) {
+      toast(this, e instanceof ActionError ? (e.detail ?? e.code) : '指令失败', 'bad');
+    }
+    this.busy = false;
   }
   /** the server hands out the ticket for this fight (and rolls a 地宫 line-up) before anything is drawn */
   private async start(d: { battle?: string; run?: DungeonRun }) {

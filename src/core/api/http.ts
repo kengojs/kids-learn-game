@@ -1,7 +1,8 @@
-/* Real HTTP backend (online-server-spec §1.1 / §1.4). Maps status codes and network failures to the error classes in api.ts. */
+/* Real HTTP backend (online-server-spec §1.1 / §1.4 / §3). Maps status codes and network failures to the error classes in api.ts. */
 import {
   ActionError, AuthError, ClientTooOldError, ConflictError, NameTakenError, OfflineError, SmsError,
-  type ActResult, type Api, type LearnEvent, type SaveEnvelope, type Session, type SubscriptionInfo,
+  type ActResult, type Api, type FriendList, type LearnEvent, type PartyView, type RankBoard, type RankPage,
+  type RankPeriod, type RankScope, type SaveEnvelope, type ServerEvent, type Session, type SubscriptionInfo,
 } from './api';
 import type { Manifest } from '../data/types';
 
@@ -14,6 +15,30 @@ export interface HttpApiOptions {
 }
 
 type ErrBody = { error?: string; message?: string; retryAfterMs?: number; minVersion?: number; minClientVersion?: number; server?: SaveEnvelope; taken?: string; code?: string; detail?: string };
+
+/** parse SSE chunks into ServerEvents (exported for unit tests) */
+export function parseSseChunk(buffer: string, onEvent: (e: ServerEvent) => void): string {
+  const parts = buffer.split('\n\n');
+  const rest = parts.pop() ?? '';
+  for (const block of parts) {
+    const lines = block.split('\n');
+    let type = '';
+    const dataLines: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith(':')) continue; // comment / ping
+      if (line.startsWith('event:')) type = line.slice(6).trim();
+      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+    }
+    if (!dataLines.length) continue;
+    try {
+      const data = JSON.parse(dataLines.join('\n')) as ServerEvent;
+      // prefer payload.type; fall back to SSE event name
+      if (!data.type && type) (data as { type: string }).type = type;
+      onEvent(data);
+    } catch { /* skip malformed */ }
+  }
+  return rest;
+}
 
 export function createHttpApi(o: HttpApiOptions): Api {
   const fetchFn = o.fetchImpl ?? fetch.bind(globalThis);
@@ -65,9 +90,12 @@ export function createHttpApi(o: HttpApiOptions): Api {
     }
     if (res.status === 409 && code === 'name_taken') throw new NameTakenError(err.taken ?? '');
     if (res.status === 409 && err.server) throw new ConflictError(err.server);
-    if (res.status === 409) throw new ConflictError(err.server as SaveEnvelope);
     if (res.status === 402) throw new ActionError('locked');
     if (res.status === 422 && code === 'bad_action') throw new ActionError(err.code ?? 'refused', err.detail);
+    // social / party refusals (online-server-spec §3.1)
+    if (res.status === 403 || res.status === 404 || res.status === 422 || res.status === 409) {
+      throw new ActionError(code || 'refused', err.detail ?? err.message);
+    }
     if (res.status === 400 || res.status === 429) {
       const sms = code as SmsError['code'];
       if (sms === 'bad_phone' || sms === 'rate_limited' || sms === 'bad_code' || sms === 'expired_code' || sms === 'too_many_attempts')
@@ -92,5 +120,61 @@ export function createHttpApi(o: HttpApiOptions): Api {
     getSummary: days => req('GET', `/report/summary?days=${days}`),
     checkNames: names => req<Record<string, boolean>>('POST', '/names/check', { names }),
     claimName: (playerId, name) => req<{ ok: true }>('POST', '/names/claim', { playerId, name }),
+
+    getFriends: () => req<FriendList>('GET', '/friends'),
+    requestFriend: name => req<{ ok: true }>('POST', '/friends/request', { name }),
+    respondFriend: (playerId, accept) => req<{ ok: true }>('POST', '/friends/respond', { playerId, accept }),
+    removeFriend: playerId => req<{ ok: true }>('DELETE', `/friends/${encodeURIComponent(playerId)}`),
+    getRank: (board: RankBoard, period: RankPeriod, scope: RankScope) =>
+      req<RankPage>('GET', `/rank?board=${board}&period=${period}&scope=${scope}`),
+    createParty: (regionId, battleId) => req<PartyView>('POST', '/party', { regionId, battleId }),
+    inviteToParty: (partyId, playerId) => req<{ ok: true }>('POST', '/party/invite', { partyId, playerId }),
+    answerInvite: (inviteId, accept) => req<PartyView | null>('POST', '/party/invite/answer', { inviteId, accept }),
+    leaveParty: partyId => req<{ ok: true }>('POST', '/party/leave', { partyId }),
+    startParty: partyId => req<{ ok: true }>('POST', '/party/start', { partyId }),
+    setReady: (partyId, ready) => req<{ ok: true }>('POST', '/party/ready', { partyId, ready }),
+    partyCommand: (partyId, round, cmds, answer) =>
+      req<{ ok: true }>('POST', '/party/command', { partyId, round, cmds, answer }),
+
+    openEvents(onEvent, onClose) {
+      const ctrl = new AbortController();
+      let closed = false;
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        ctrl.abort();
+      };
+      void (async () => {
+        const headers: Record<string, string> = { 'X-Client-Version': String(o.clientVersion), Accept: 'text/event-stream' };
+        const token = o.getToken();
+        if (token) headers.Authorization = 'Bearer ' + token;
+        try {
+          const res = await fetchFn(root + '/events', { method: 'GET', headers, signal: ctrl.signal });
+          if (!res.ok) {
+            if (res.status === 401) { onClose('kicked'); return; }
+            onClose('error');
+            return;
+          }
+          const reader = res.body?.getReader();
+          if (!reader) { onClose('error'); return; }
+          const dec = new TextDecoder();
+          let buf = '';
+          let why: 'closed' | 'kicked' | 'error' = 'closed';
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            buf = parseSseChunk(buf, e => {
+              if (e.type === 'kicked') why = 'kicked';
+              onEvent(e);
+            });
+          }
+          if (!closed) onClose(why);
+        } catch {
+          if (!closed) onClose(ctrl.signal.aborted ? 'closed' : 'error');
+        }
+      })();
+      return { close };
+    },
   };
 }
