@@ -1215,10 +1215,18 @@ assets/content-src/
 ```
 
 **存档安全（2026-11-25）**：读不了的存档永远不会被覆盖。
-- **来自更新版本的存档**（版本号比这个游戏高，比如另一台设备装着旧版游戏，或开发时旧代码热重载）：本机和服务器上的都一个字也不写，游戏停在启动页，显示「这个存档来自更新版本的游戏，请先把游戏更新到最新版本再玩，你的进度都还在。」
-- **坏掉的本地存档**（JSON 读不出来）：先把原文另存到 `yuling:save:broken`，再照常从服务器那份或新存档开始。
-- 服务器那份要读得懂才会记下它的时间戳，所以读不懂的服务器存档不会被下一次上传覆盖。
-- 实现 `src/core/progress/sync.ts`（`startSave` 返回 `{ data, blocked }`）、`save.ts` 的 `SaveTooNewError`、启动页 `Boot.ts`；测试 `tests/unit/save-safety.test.ts`。起因：2026-11-25 开发时旧代码热重载到测试页，把一个版本 7 的测试存档当成坏档重置并覆盖了。
+- **来自更新版本的存档**（版本号比这个游戏高）：本机和服务器上的都一个字也不写，游戏停下，显示「这个存档来自更新版本的游戏…」。
+- **坏掉的本地遗留存档**（JSON 读不出来）：先把原文另存到 `yuling:save:broken`，再从服务器或新存档开始。
+- 实现 `src/core/progress/sync.ts`、`save.ts` 的 `SaveTooNewError`、启动页 `Boot.ts`；测试 `tests/unit/save-safety.test.ts`。
+
+**网游客户端第一期（2026-11-25，见 `docs/architecture/online-server-spec.md`）**
+- **必须登录**：手机号 + 验证码；没有游客。localStorage 只存 token（`yuling:token`），**不再写存档**。
+- **存档只在服务器**：`commit()` 后立刻上传（同一时间一个请求，期间改动合并成下一次）；409 → 拉服务器存档、提示「进度已从服务器同步」、回村子。
+- **断网不能玩**：全屏遮罩「网络断开了，正在重新连接…」；按 1/2/5/10… 秒重试；连上后先把没传的存档传上去。
+- **顶号**：另一台设备登录 → 「你的账号在另一台设备上登录了」→ 重新登录；之后不再上传。
+- **426 / 存档太新**：停在「请更新游戏」类提示。
+- **旧本地存档**：服务器没有存档、本机还有 `yuling:save` → 问要不要带到账号；带上则 `PUT` 后改名为 `yuling:save:uploaded`。
+- 实现：`src/core/api/http.ts`、`src/core/progress/online.ts`、`sync.ts`、`src/scenes/Login.ts`、`src/ui/online.ts`；`VITE_API=mock` 用 mock，默认走 HTTP（开发代理 `/api` → `[::1]:8787`）。测试 `tests/unit/online-*.test.ts`。
 
 ### 12.3 在线后端接口（2026-11-25）
 
@@ -1233,7 +1241,7 @@ assets/content-src/
 | `/api/save` | GET | — | `{ version, rev, updatedAt, data }`；空档为 204 |
 | `/api/save` | PUT | `{ baseRev, data }` | `{ rev, updatedAt }` 或 409（附服务端存档） |
 | `/api/content/manifest` | GET | — | 内容 manifest |
-| `/api/learn/events` | POST | `{ events: [...] }` | `{ ok: true }` |
+| `/api/learn/events` | POST | 事件数组（或 `{ events: [...] }`） | `{ ok: true }` |
 | `/api/report/summary?days=7` | GET | — | `{ minutes, mastered, accuracy }` |
 | `/api/names/check` | POST | `{ names: [] }` | `{ <名字>: true/false }`（§5.0） |
 | `/api/names/claim` | POST | `{ playerId, name }` | `{ ok: true }` 或 409 `name_taken` |

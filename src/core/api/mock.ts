@@ -10,7 +10,10 @@ export function memoryKV(): KV { const m = new Map<string, string>(); return { g
 
 export interface MockOptions { kv: KV; now: () => number; latency?: [number, number]; trialDays: number; manifestUrl?: string; summary?: (days: number) => ReturnType<Api['getSummary']>;
   /** names other (pretend) players already have, so the "taken" path can be tried without a server */
-  takenNames?: () => string[] }
+  takenNames?: () => string[];
+  /** when set, every authed call checks this token against the stored session (new login kicks the old one) */
+  getToken?: () => string | null;
+}
 
 export function createMockApi(o: MockOptions): Api {
   const [lo, hi] = o.latency ?? [100, 300];
@@ -18,6 +21,17 @@ export function createMockApi(o: MockOptions): Api {
   const read = <T>(k: string): T | null => { const s = o.kv.getItem('api:' + k); return s ? JSON.parse(s) as T : null; };
   const write = (k: string, v: unknown) => o.kv.setItem('api:' + k, JSON.stringify(v));
   const DAY = 86400000;
+  /** when getToken is set, missing / wrong token → AuthError (a new login kicks the old session) */
+  const authed = <T>(v: () => T) => wait(() => {
+    if (o.getToken) {
+      const s = read<Session>('auth');
+      if (!s) throw new AuthError('invalid');
+      const t = o.getToken();
+      if (!t) throw new AuthError('invalid');
+      if (t !== s.token) throw new AuthError('kicked');
+    }
+    return v();
+  });
 
   function sub(): SubscriptionInfo {
     let s = read<SubscriptionInfo>('subscription');
@@ -62,31 +76,43 @@ export function createMockApi(o: MockOptions): Api {
       write('auth', s);
       return s;
     }),
-    resume: () => wait(() => { const s = read<Session>('auth'); if (!s) throw new AuthError('invalid'); return s; }),
-    logout: () => wait(() => { o.kv.setItem('api:auth', ''); return { ok: true as const }; }),
-    ping: () => wait(() => { if (!read<Session>('auth')) throw new AuthError('invalid'); return { serverTime: o.now() }; }),
-    getSubscription: () => wait(sub),
-    purchase: (plan, days) => wait(() => {
+    resume: () => wait(() => {
+      const s = read<Session>('auth');
+      if (!s) throw new AuthError('invalid');
+      if (o.getToken) {
+        const t = o.getToken();
+        if (!t) throw new AuthError('invalid');
+        if (t !== s.token) throw new AuthError('kicked');
+      }
+      return s;
+    }),
+    logout: () => authed(() => { o.kv.setItem('api:auth', ''); return { ok: true as const }; }),
+    ping: () => authed(() => {
+      if (!o.getToken && !read<Session>('auth')) throw new AuthError('invalid');
+      return { serverTime: o.now() };
+    }),
+    getSubscription: () => authed(sub),
+    purchase: (plan, days) => authed(() => {
       const s = sub(), from = Math.max(o.now(), s.expiresAt ?? 0);
       const next: SubscriptionInfo = { status: 'active', trialEndsAt: s.trialEndsAt, expiresAt: from + days * DAY, plan };
       write('subscription', next);
       return next;
     }),
-    getSave: () => wait(() => read<SaveEnvelope>('save')),
-    putSave: (baseRev, data) => wait(() => {
+    getSave: () => authed(() => read<SaveEnvelope>('save')),
+    putSave: (baseRev, data) => authed(() => {
       const cur = read<SaveEnvelope>('save');
       if ((cur?.rev ?? 0) !== baseRev) throw new ConflictError(cur!);
       const rev = baseRev + 1, updatedAt = Math.max(o.now(), (cur?.updatedAt ?? 0) + 1);
       write('save', { version: SAVE_VERSION, rev, updatedAt, data });
       return { rev, updatedAt };
     }),
-    getManifest: () => wait(() => ({ version: 'local', regions: [], knowledgeVersion: 'local' } as Manifest)),
-    postLearnEvents: (events: LearnEvent[]) => wait(() => {
+    getManifest: () => authed(() => ({ version: 'local', regions: [], knowledgeVersion: 'local' } as Manifest)),
+    postLearnEvents: (events: LearnEvent[]) => authed(() => {
       const all = read<LearnEvent[]>('events') ?? [];
       write('events', [...all, ...events].slice(-5000));
       return { ok: true as const };
     }),
-    getSummary: days => o.summary ? o.summary(days) : wait(() => {
+    getSummary: days => o.summary ? o.summary(days) : authed(() => {
       const since = o.now() - days * DAY, ev = (read<LearnEvent[]>('events') ?? []).filter(e => e.at >= since);
       return { minutes: Math.round(ev.reduce((s, e) => s + e.ms, 0) / 60000), mastered: { words: 0, sentences: 0, grammar: 0 }, accuracy: ev.length ? ev.filter(e => e.correct).length / ev.length : 0 };
     }),
