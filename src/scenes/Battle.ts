@@ -6,7 +6,7 @@
    ⑤ everyone acts in order, enemies on the intents (and targets) shown above their heads.
    Bodies are the characters' pixel pictures (else emoji); every move plays its skill effect. */
 import Phaser from 'phaser';
-import { C, W, H, Button, Bar, text, groundShadow, roundRect, cardShape, chip } from '../ui/kit';
+import { C, W, H, Button, Bar, text, groundShadow, roundRect, cardShape } from '../ui/kit';
 import { floatText, flash, burst, impact } from '../ui/fx';
 import { landHit } from '../ui/hitfeel';
 import { actorBody, act, charArt, tintBody } from '../ui/actor';
@@ -36,6 +36,7 @@ import { tileFieldTexture, battleKind, TILE_K } from '../ui/tilemap';
 import { hdBg, bgScale } from '../ui/hdart';
 import { dungeonBackground, dungeonArtReady } from '../ui/dungeonbg';
 import { getLiveSession } from './Boot';
+import { allySlots, enemySlots, FORMATION } from '../ui/formation';
 import { ActionError, type ServerEvent } from '../core/api/api';
 
 const TUTORIAL: Record<string, string> = {
@@ -44,11 +45,12 @@ const TUTORIAL: Record<string, string> = {
   intent: '新手教学：看敌人头上的图标和箭头。它要用 💥 技能打谁，谁就要小心——打你就用 🛡️ 岩石护盾，打宠物就让宠物防御！',
 };
 const EL = (id: string) => G().common.elements.find(e => e.id === id);
-/* the fight fills the top ~460 px; the command panel and the question sit low and short underneath */
-const HERO_POS = { x: 190, y: 262 }, PET_POS = { x: 420, y: 302 };
+/* the fight fills the top ~460 px; the command panel and the question sit low and short underneath.
+   Units stand in slanted rows (ui/formation.ts): heroes left, pets one column in front, monsters right. */
 const PANEL = { top: 522, h: 274 }, QUESTION = { cx: W / 2, top: 470, w: 1240, h: 326 };
 
-interface View { c: Phaser.GameObjects.Container; body: Phaser.GameObjects.Container; hp: Bar; hpText: Phaser.GameObjects.Text; ring: Phaser.GameObjects.Graphics; mp?: Bar; status?: Phaser.GameObjects.Text }
+/** `top` = the body's top edge (-size/2): the name, bars and the intent bubble sit above it */
+interface View { c: Phaser.GameObjects.Container; body: Phaser.GameObjects.Container; hp: Bar; hpText: Phaser.GameObjects.Text; ring: Phaser.GameObjects.Graphics; mp?: Bar; status?: Phaser.GameObjects.Text; top?: number }
 
 export class BattleScene extends Phaser.Scene {
   constructor() { super('Battle'); }
@@ -315,7 +317,7 @@ export class BattleScene extends Phaser.Scene {
     const cave = ddef && PIXEL && dungeonArtReady(this); // the floor's own dungeon, built from the GPT pieces (dungeonbg.ts)
     const field = painted || cave || !PIXEL ? '' : tileFieldTexture(this, ddef ? 'den' : battleKind(battleId, lookOf(region(S().currentRegion).themeTags)), 'battle');
     enter(this, field || painted || cave ? { backdrop: false } : { stage: true });
-    if (cave) dungeonBackground(this, d.run!.floor, { wallH: 230, keepClear: [[HERO_POS.x - 90, PET_POS.x + 80]] });
+    if (cave) dungeonBackground(this, d.run!.floor, { wallH: 230, keepClear: [[FORMATION.heroX - 80, FORMATION.heroX + FORMATION.petAhead + 2 * FORMATION.stepX + 70]] });
     if (painted) this.add.image(W / 2, H / 2, painted).setScale(bgScale(S().currentRegion + '_battle')).setDepth(-8);
     else if (field) this.add.image(0, 0, field).setOrigin(0, 0).setScale(TILE_K).setDepth(-8);
     this.heroDownSaid = false;
@@ -338,7 +340,7 @@ export class BattleScene extends Phaser.Scene {
 
   /* ---- views ---- */
   private bar(c: Phaser.GameObjects.Container, y: number, w: number) {
-    const hp = new Bar(this, 0, y, w, 20, C.hp), hpText = text(this, 0, y, '', 13, { weight: 800 });
+    const hp = new Bar(this, 0, y, w, 17, C.hp), hpText = text(this, 0, y, '', 11, { weight: 800 }).setStroke('#ffffff', 3);
     c.add([hp, hpText]);
     return { hp, hpText };
   }
@@ -346,53 +348,49 @@ export class BattleScene extends Phaser.Scene {
     for (const k of Object.keys(this.views)) if (unit(this.b, k)?.side === 'ally' || !unit(this.b, k)) { this.views[k].c.destroy(); delete this.views[k]; }
     this.allyLayer.removeAll(true);
     const parties = this.b.parties;
-    const n = Math.max(1, parties.length);
-    // solo / one party keeps the classic spots; 2–3 parties fan out so every hero + pet fits
+    const solo = parties.length <= 1;
+    const slots = allySlots(parties.length);
     parties.forEach((party, pi) => {
       const mine = party.owner === this.own();
       const h = this.b.allies.find(u => u.key === party.hero);
       if (!h) return;
-      const hx = n === 1 ? HERO_POS.x : 110 + pi * (n === 2 ? 280 : 200);
-      const hy = n === 1 ? HERO_POS.y : 250;
-      const heroScale = n === 1 ? 120 : (mine ? 100 : 88);
-      const c = this.add.container(hx, hy), ring = this.add.graphics();
+      const { hero: hs, pet: ps } = slots[pi] ?? slots[slots.length - 1];
+      const size = solo ? 112 : (mine ? 100 : 90), top = -size / 2;
+      const c = this.add.container(hs.x, hs.y), ring = this.add.graphics();
       const wt = party.weapon;
       const avatar = mine ? heroAvatar(S()) : (h.avatar || (h.id === 'hero' ? 'boy1' : h.id));
-      const body = actorBody(this, avatar + (wt === 'staff' ? '' : '@' + wt), h.emoji, heroScale);
-      const nameLabel = `${h.name}  Lv ${h.level}`;
-      c.add([groundShadow(this, 0, n === 1 ? 64 : 52, n === 1 ? 130 : 100, n === 1 ? 26 : 20), ring, body,
-        text(this, 0, n === 1 ? -96 : -84, nameLabel, n === 1 ? 19 : 15, { weight: 800 }).setStroke('#ffffff', 5)]);
-      if (mine) {
-        // bright mark on my hero so the child knows which one they command
-        c.add(text(this, 0, n === 1 ? -122 : -108, '★ 我', 14, { weight: 800, color: C.sunShade }).setStroke('#ffffff', 4));
-      }
-      const { hp, hpText } = this.bar(c, n === 1 ? 84 : 70, n === 1 ? 220 : 160);
-      const mp = new Bar(this, 0, n === 1 ? 106 : 90, n === 1 ? 220 : 160, n === 1 ? 14 : 11, C.mp); c.add(mp);
-      const status = text(this, 0, n === 1 ? -124 : (mine ? -128 : -110), '', 14, { color: C.blue, weight: 800 }); c.add(status);
+      const body = actorBody(this, avatar + (wt === 'staff' ? '' : '@' + wt), h.emoji, size);
+      // top to bottom: status, name (a star = the hero I command in a party), HP, MP, body
+      c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, body,
+        text(this, 0, top - 46, `${mine && !solo ? '★ ' : ''}${h.name}  Lv ${h.level}`, solo ? 17 : 15, { weight: 800, color: mine && !solo ? C.sunShade : C.ink }).setStroke('#ffffff', 5)]);
+      const { hp, hpText } = this.bar(c, top - 24, 130);
+      const mp = new Bar(this, 0, top - 8, 130, 12, C.mp); c.add(mp);
+      const status = text(this, 0, top - 68, '', 14, { color: C.blue, weight: 800 }).setStroke('#ffffff', 4); c.add(status);
       this.allyLayer.add(c);
-      this.views[h.key] = { c, body, hp, hpText, ring, mp, status };
-      this.hitArea(c, h, n === 1 ? 170 : 140, n === 1 ? 240 : 200);
+      this.views[h.key] = { c, body, hp, hpText, ring, mp, status, top };
+      this.hitArea(c, h, size + 40, size + 90);
 
       const pet = party.pet ? this.b.allies.find(u => u.key === party.pet) : undefined;
       if (pet && pet.alive) {
-        const px = n === 1 ? PET_POS.x : hx + (n === 2 ? 150 : 120);
-        const py = n === 1 ? PET_POS.y : 310;
-        const pc = this.add.container(px, py), pring = this.add.graphics();
-        const pbody = actorBody(this, pet.id, pet.emoji, n === 1 ? 84 : 68);
+        const psize = solo ? 84 : 72, ptop = -psize / 2;
+        const pc = this.add.container(ps.x, ps.y), pring = this.add.graphics();
+        const pbody = actorBody(this, pet.id, pet.emoji, psize);
         const bob = this.add.container(0, 0, [pbody]);
         const el = EL(pet.element);
-        pc.add([groundShadow(this, 0, 48, 96, 20), pring, bob,
-          text(this, 0, -72, `${pet.name}  Lv ${pet.level}`, n === 1 ? 16 : 13, { weight: 800 }).setStroke('#ffffff', 5),
-          text(this, 0, 106, `${el?.emoji ?? ''} ${mine || n === 1 ? '宠物' : h.name}`, 12, { color: C.muted })]);
-        const bars = this.bar(pc, 66, n === 1 ? 170 : 140);
-        const pmp = new Bar(this, 0, 86, n === 1 ? 170 : 140, 11, C.mp); pc.add(pmp);
-        const pstatus = text(this, 0, -98, '', 13, { color: C.blue, weight: 800 }); pc.add(pstatus);
+        pc.add([groundShadow(this, 0, psize * 0.5 + 4, psize * 1.1, psize * 0.24), pring, bob,
+          // the pet stands right in front of its owner, on the same row: no owner label needed
+          text(this, 0, ptop - 44, `${el?.emoji ?? ''}${pet.name}  Lv ${pet.level}`, solo ? 15 : 13, { weight: 800 }).setStroke('#ffffff', 5)]);
+        const bars = this.bar(pc, ptop - 24, 110);
+        const pmp = new Bar(this, 0, ptop - 8, 110, 12, C.mp); pc.add(pmp);
+        const pstatus = text(this, 0, ptop - 68, '', 13, { color: C.blue, weight: 800 }).setStroke('#ffffff', 4); pc.add(pstatus);
         this.allyLayer.add(pc);
-        this.views[pet.key] = { c: pc, body: pbody, hp: bars.hp, hpText: bars.hpText, ring: pring, mp: pmp, status: pstatus };
+        this.views[pet.key] = { c: pc, body: pbody, hp: bars.hp, hpText: bars.hpText, ring: pring, mp: pmp, status: pstatus, top: ptop };
         this.tweens.add({ targets: bob, y: -8, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-        this.hitArea(pc, pet, 150, 200);
+        this.hitArea(pc, pet, psize + 50, psize + 90);
       }
     });
+    // lower rows stand in front
+    this.allyLayer.sort('y');
   }
   private hitArea(c: Phaser.GameObjects.Container, u: Unit, w: number, h: number) {
     c.setSize(w, h).setInteractive({ useHandCursor: true }).on('pointerup', () => toast(this, this.describe(u)));
@@ -409,27 +407,31 @@ export class BattleScene extends Phaser.Scene {
     this.enemyLayer.removeAll(true);
     const list = living(this.b);
     if (!list.find(e => e.key === this.target)) this.target = [...list].sort((a, b) => b.maxHp - a.maxHp)[0]?.key ?? '';
+    const slots = enemySlots(list.length), crowd = list.length > FORMATION.oneColumnMax;
     list.forEach((e, i) => {
-      const x = 1170 - (list.length - 1 - i) * 215 - (list.length === 1 ? 180 : 0), y = 262;
+      const { x, y } = slots[i];
       const c = this.add.container(x, y);
       const ring = this.add.graphics();
-      const size = e.monster?.boss ? 160 : 104;
+      const size = e.monster?.boss ? (crowd ? 130 : 150) : (crowd ? 88 : 104), top = -size / 2;
       const body = actorBody(this, e.id, e.emoji, size, { flip: true });
       if (e.monster?.tint !== undefined) tintBody(body, e.monster.tint); // a 地宫 monster in a later round (floor 101+) changes colour
       const bob = this.add.container(0, 0, [body]);
       const el = EL(e.element);
-      c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, bob, text(this, 0, -112, `${e.name}  Lv ${e.level}`, 17, { weight: 800 }).setStroke('#ffffff', 5),
-        chip(this, 0, 116, `${el?.emoji ?? ''}${el?.name ?? ''} · 怕 ${weakTo(e.element).map(w => EL(w)?.emoji).join('')}`, 'wait')]);
-      const { hp, hpText } = this.bar(c, 86, 180);
-      c.setSize(190, 250).setInteractive({ useHandCursor: true }).on('pointerup', () => {
+      // above: (the intent bubble, drawn in refresh) name, HP; under the feet: element and what it fears
+      c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, bob,
+        text(this, 0, top - 40, `${e.name}  Lv ${e.level}`, 15, { weight: 800 }).setStroke('#ffffff', 5),
+        text(this, 0, size * 0.5 + 18, `${el?.emoji ?? ''}${el?.name ?? ''} · 怕 ${weakTo(e.element).map(w => EL(w)?.emoji).join('')}`, 13, { weight: 800, color: C.muted }).setStroke('#ffffff', 4)]);
+      const { hp, hpText } = this.bar(c, top - 20, 130);
+      c.setSize(size + 50, size + 110).setInteractive({ useHandCursor: true }).on('pointerup', () => {
         if (!e.alive) return;
         this.target = e.key; sfx.tap(); this.refresh();
         if (this.step === 'hero') this.heroPanel(); else if (this.step === 'potion') this.potionPanel('hero'); else if (this.step === 'pet') this.petPanel(); else if (this.step === 'petPotion') this.potionPanel('pet');
       });
       this.enemyLayer.add(c);
-      this.views[e.key] = { c, body, hp, hpText, ring };
+      this.views[e.key] = { c, body, hp, hpText, ring, top };
       this.tweens.add({ targets: bob, y: -6, duration: 900 + i * 120, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     });
+    this.enemyLayer.sort('y');
   }
   private drawOrder(acting?: string) {
     this.orderLayer.removeAll(true);
@@ -456,7 +458,7 @@ export class BattleScene extends Phaser.Scene {
       v.hp.set(hp / u.maxHp); v.hpText.setText(`${hp}/${u.maxHp}`);
       if (v.mp) v.mp.set(u.maxMp ? u.mp / u.maxMp : 0);
       v.ring.clear();
-      if (u.side === 'enemy' && u.key === this.target && u.alive) v.ring.lineStyle(5, C.sun, 1).strokeCircle(0, 0, u.monster?.boss ? 96 : 68);
+      if (u.side === 'enemy' && u.key === this.target && u.alive) v.ring.lineStyle(5, C.sun, 1).strokeCircle(0, 0, -(v.top ?? -52) * 1.3);
       if (u.side === 'ally' && v.status) {
         const st: string[] = [];
         if (u.shield > 0) st.push(`🛡️${u.shield}`);
@@ -476,11 +478,11 @@ export class BattleScene extends Phaser.Scene {
           const it = u.stun > 0 ? '💫 眩晕中' : `${intentEmoji(u.intent)} ${sk ? sk.name ?? '技能' : intentText(u.intent)}${aim?.alive ? ` → ${aim.emoji}` : ''}`;
           const extra = u.defUp ? '  🛡️防御中' : '';
           const danger = u.intent?.skill === 'heavy' || ['skill', 'charge', 'howl', 'sweep', 'drain'].includes(u.intent?.kind ?? ''); // big hits and boss moves show in red
-          const y0 = sk ? -154 : -148, t = text(this, 0, y0, it + extra, 16, { weight: 800, color: danger ? C.coral : C.ink });
-          const sub = sk ? text(this, 0, -134, skillWords(sk), 12, { weight: 800, color: C.muted }) : null;
+          const T = v.top ?? -52, y0 = sk ? T - 86 : T - 70, t = text(this, 0, y0, it + extra, 15, { weight: 800, color: danger ? C.coral : C.ink });
+          const sub = sk ? text(this, 0, T - 66, skillWords(sk), 12, { weight: 800, color: C.muted }) : null;
           const w = Math.max(t.width, sub?.width ?? 0) + 26, h = sk ? 52 : 38;
           const dx = Math.min(0, W - 8 - (v.c.x + w / 2)); // the rightmost monster's bubble stays on the screen
-          const bub = this.add.container(dx, 0, [roundRect(this, w, h, 19, C.surface, danger ? C.coral : C.line, 2).setPosition(0, sk ? -146 : -148), t, ...(sub ? [sub] : [])]);
+          const bub = this.add.container(dx, 0, [roundRect(this, w, h, 19, C.surface, danger ? C.coral : C.line, 2).setPosition(0, sk ? T - 78 : T - 70), t, ...(sub ? [sub] : [])]);
           v.c.add(bub.setName('intent'));
         }
       }
