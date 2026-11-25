@@ -49,7 +49,7 @@ export class ForgeScene extends Phaser.Scene {
     lister = scrollList(this, list, { x: 30, y: 244, w: 552, h: 520 }, (e, i, layer) => {
       const picked = tab === 'synth' ? this.picks.includes(e.uid) : this.sel === e.uid;
       const y = 285 + i * 86;
-      const c = this.add.container(300, y, [gearFrame(this, e.quality, 520, 76, { k: 1, ...(picked ? { fill: C.goldSoft } : {}) }), equipArt(this, -220, 0, e.base, 40),
+      const c = this.add.container(300, y, [gearFrame(this, e.quality, 520, 76, { k: 1, ...(picked ? { fill: C.goldSoft } : {}) }), equipArt(this, -220, 0, e, 40),
         text(this, -185, -12, `${equipName(e)}（${qualityName(e.quality)}）`, 19, { weight: 800, align: 'left', color: qualityColor(e.quality) }).setOrigin(0, 0.5),
         text(this, -185, 14, statText(equipStats(e)), 13, { color: C.muted, align: 'left', wrap: 400 }).setOrigin(0, 0.5)]);
       c.setSize(520, 76).setInteractive({ useHandCursor: true }).on('pointerup', () => {
@@ -67,7 +67,7 @@ export class ForgeScene extends Phaser.Scene {
     if (tab === 'enhance') {
       if (!e) { R.add(text(this, 0, 0, '← 先选一件装备', 26, { color: C.muted })); return; }
       const target = e.enhance + 1, rate = enhanceRate(target), cost = enhanceCost(e);
-      R.add([gearFrame(this, e.quality, 104, 104, { k: 1, fx: 'full' }).setPosition(0, -210), equipArt(this, 0, -210, e.base, 80), text(this, 0, -140, `${equipName(e)} → +${target}`, 30, { display: true, color: qualityColor(e.quality) }),
+      R.add([gearFrame(this, e.quality, 104, 104, { k: 1, fx: 'full' }).setPosition(0, -210), equipArt(this, 0, -210, e, 80), text(this, 0, -140, `${equipName(e)} → +${target}`, 30, { display: true, color: qualityColor(e.quality) }),
         text(this, 0, -85, `成功率 ${Math.round(rate * 100)}%`, 44, { display: true, color: rate >= 0.7 ? C.leaf : rate >= 0.3 ? C.sunShade : C.coral }),
         text(this, 0, -35, `🪙 ${cost.gold}（有 ${s.currencies.gold}）　🪨 强化石 ×${cost.stones}（有 ${itemCount('forge_stone')}）`, 18),
         text(this, 0, 10, failLevel(e.enhance) < e.enhance ? `失败会掉回 +${failLevel(e.enhance)}（装备不会碎）` : '失败也不会掉级，只用掉金币和强化石', 18, { color: failLevel(e.enhance) < e.enhance ? C.coral : C.leaf, wrap: 560, weight: 800 }),
@@ -117,7 +117,7 @@ export class ForgeScene extends Phaser.Scene {
     if (tab === 'salvage') {
       if (!e) { R.add(text(this, 0, 0, '← 选一件不要的装备', 26, { color: C.muted })); return; }
       const worn = Object.values(s.inventory.equipped).includes(e.uid), n = shardsFor(e);
-      R.add([gearFrame(this, e.quality, 104, 104, { k: 1, fx: 'full' }).setPosition(0, -170), equipArt(this, 0, -170, e.base, 80), text(this, 0, -100, `${equipName(e)}（${qualityName(e.quality)}）`, 28, { display: true, color: qualityColor(e.quality) }),
+      R.add([gearFrame(this, e.quality, 104, 104, { k: 1, fx: 'full' }).setPosition(0, -170), equipArt(this, 0, -170, e, 80), text(this, 0, -100, `${equipName(e)}（${qualityName(e.quality)}）`, 28, { display: true, color: qualityColor(e.quality) }),
         text(this, 0, -40, `分解后得到 ${qualityLabel(e.quality)}碎片 ×${n}`, 24, { weight: 800 }),
         text(this, 0, 0, `${qualityLabel(e.quality)}本身 ${G().common.qualities.find(q => q.id === e.quality)?.shards ?? 1} 个，再加等级每 ${cfg().salvageLevelStep} 级多 1 个。合成同色装备时要用。分解后装备就没有了。`, 15, { color: C.muted, wrap: 560 })]);
       R.add(new Button(this, 0, 120, { label: worn ? '穿着的不能分解' : '🧩 分解', kind: worn ? 'ghost' : 'go', w: 280, h: 72, onClick: async () => {
@@ -131,7 +131,7 @@ export class ForgeScene extends Phaser.Scene {
     if (tab === 'socket') {
       if (!e) { R.add(text(this, 0, -120, '← 先选一件装备，再镶嵌或拆下宝石', 24, { color: C.muted })); }
       else {
-        R.add([gearFrame(this, e.quality, 96, 96, { k: 1, fx: 'full' }).setPosition(0, -220), equipArt(this, 0, -220, e.base, 72), text(this, 0, -158, equipName(e), 25, { display: true, color: qualityColor(e.quality) })]);
+        R.add([gearFrame(this, e.quality, 96, 96, { k: 1, fx: 'full' }).setPosition(0, -220), equipArt(this, 0, -220, e, 72), text(this, 0, -158, equipName(e), 25, { display: true, color: qualityColor(e.quality) })]);
         const slots = e.sockets ?? [];
         if (!slots.length) R.add(text(this, 0, -80, '这件装备没有宝石孔。', 21, { color: C.muted }));
         slots.forEach((gemId, i) => {

@@ -144,7 +144,7 @@ function revealOne(scene: Phaser.Scene, e: EquipInstance, from: { x: number; y: 
     const frm = gearFrame(scene, e.quality, 210, 210, { k: 2, crest: true, fx: 'full' }).setPosition(cx, cy).setScale(0).setAlpha(0);
     L.add(frm); extra.push(frm);
     scene.tweens.add({ targets: frm, scale: 1, alpha: 1, duration: 360, delay: 380, ease: 'Back.out' });
-    const pic = scene.add.container(from?.x ?? cx, from?.y ?? cy, [equipArt(scene, 0, 0, e.base, 120)]).setScale(0.2);
+    const pic = scene.add.container(from?.x ?? cx, from?.y ?? cy, [equipArt(scene, 0, 0, e, 120)]).setScale(0.2);
     L.add(pic);
     sfx.open();
     scene.tweens.add({ targets: pic, x: cx, y: cy, scale: 1.25, duration: 520, ease: 'Back.out', onComplete: () => {

@@ -77,7 +77,7 @@ export class HeroScene extends Phaser.Scene {
       const x = 690 + (i % 2) * 380, y = 190 + Math.floor(i / 2) * 120;
       const c = this.add.container(x, y, [e ? gearFrame(this, e.quality, 360, 104, { k: 1 }) : cardShape(this, 360, 104, 20, C.surface, C.line, { strokeW: 3 }), text(this, -160, -34, SLOT_NAME[slot], 15, { color: C.muted, align: 'left' }).setOrigin(0, 0.5)]);
       if (e) {
-        c.add([equipArt(this, -130, 8, e.base, 48), text(this, -90, -6, `${equipName(e)}（${qualityName(e.quality)}）`, 19, { weight: 800, align: 'left', color: qualityColor(e.quality) }).setOrigin(0, 0.5),
+        c.add([equipArt(this, -130, 8, e, 48), text(this, -90, -6, `${equipName(e)}（${qualityName(e.quality)}）`, 19, { weight: 800, align: 'left', color: qualityColor(e.quality) }).setOrigin(0, 0.5),
           text(this, -90, 22, statText(equipStats(e)), 13, { color: C.muted, align: 'left', wrap: 260 }).setOrigin(0, 0.5)]);
         c.setSize(360, 104).setInteractive({ useHandCursor: true }).on('pointerup', async () => {
           const i = await dialog(this, equipText(s, e), ['卸下', '关闭'], { title: `${G().common.equipment[e.base].emoji} ${equipName(e)}`, w: 900 });
@@ -193,6 +193,8 @@ type BagEntry = { kind: 'equip'; e: EquipInstance } | { kind: 'item'; id: string
 export class BagScene extends Phaser.Scene {
   constructor() { super('Bag'); }
   private detail?: Phaser.GameObjects.Container;
+  /** the scrolling view inside the detail panel (long equipment cards scroll instead of shrinking) */
+  private detailScroll?: { destroy: () => void };
   private marks: (Phaser.GameObjects.Graphics | Phaser.GameObjects.Container)[] = [];
   private detailAt = { x: 1010, w: 470 };
   create(d: { tab?: 'equip' | 'items'; sel?: string } = {}) {
@@ -226,7 +228,7 @@ export class BagScene extends Phaser.Scene {
       if (b.kind === 'equip') {
         // the piece's own spliced frame (gearframe.ts): its quality at a glance; the selection's gold shows round it
         c.add(gearFrame(this, b.e.quality, SLOT - 4, SLOT - 4, { k: 1 }));
-        c.add(equipArt(this, 0, -2, b.e.base, 56));
+        c.add(equipArt(this, 0, -2, b.e, 56));
         if (b.e.enhance) c.add(text(this, SLOT / 2 - 20, -SLOT / 2 + 18, `+${b.e.enhance}`, 16, { weight: 900, color: C.sunShade }).setStroke('#ffffff', 4));
         if (wornIds.includes(b.e.uid)) c.add(chip(this, -SLOT / 2 + 28, -SLOT / 2 + 18, '穿着', 'full').setScale(0.72));
       } else {
@@ -264,7 +266,7 @@ export class BagScene extends Phaser.Scene {
       c.add(e ? mark : [this.slotShape(0, 0, false).setScale(0.8), mark]);
       if (e) {
         c.add(gearFrame(this, e.quality, SLOT * 0.8 - 4, SLOT * 0.8 - 4, { k: 1 }));
-        c.add(equipArt(this, 0, -1, e.base, 46));
+        c.add(equipArt(this, 0, -1, e, 46));
         if (e.enhance) c.add(text(this, 26, -28, `+${e.enhance}`, 14, { weight: 900, color: C.sunShade }).setStroke('#ffffff', 4));
         c.setSize(84, 84).setInteractive({ useHandCursor: true }).on('pointerup', () => {
           sfx.tap(); pick({ kind: 'equip', e }); mark.setVisible(true);
@@ -304,7 +306,7 @@ export class BagScene extends Phaser.Scene {
   }
   /** the panel on the right: big picture, name, what it does, and its buttons */
   private showDetail(b: BagEntry | undefined, tab: 'equip' | 'items') {
-    this.detail?.destroy();
+    this.detail?.destroy(); this.detailScroll?.destroy(); this.detailScroll = undefined;
     const s = S(), P = this.add.container(this.detailAt.x, 448), w = this.detailAt.w, h = 640;
     this.detail = P;
     P.add(cardShape(this, w, h, 30, C.surface, C.line, { shadow: 0 }));
@@ -360,9 +362,12 @@ export class BagScene extends Phaser.Scene {
       }
     }
     if (b.kind === 'equip') { // equipment: the sectioned card (威力, damage range, 主属性 / 附加 / 技能 / 传说)
-      const { box, h: ch } = equipCard(this, s, b.e, w - 20);
-      const room = btnY - 44 - (-h / 2 + 22), k = Math.min(1, room / ch);
-      box.setPosition(0, -h / 2 + 22).setScale(k); P.add(box);
+      // full size in a fixed view between the panel top and the buttons; a long card scrolls (drag or wheel)
+      const top = 448 - h / 2 + 22, room = btnY - 44 - (-h / 2 + 22);
+      this.detailScroll = scrollList(this, [b.e], { x: this.detailAt.x - w / 2 + 14, y: top, w: w - 28, h: room }, (e, _i, layer) => {
+        const { box } = equipCard(this, s, e, w - 20);
+        box.setPosition(this.detailAt.x, top); layer.add(box);
+      }, { key: 'detail:' + b.e.uid, depth: 5 });
       void title; void sub; void body; void color;
       P.setScale(0.97); this.tweens.add({ targets: P, scale: 1, duration: 140, ease: 'Back.out' });
       return;

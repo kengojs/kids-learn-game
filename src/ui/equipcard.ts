@@ -33,7 +33,7 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
 
   // header
   box.add(gearFrame(scene, e.quality, 86, 86, { k: 1 }).setPosition(L + 43, y + 45)); // its quality's spliced frame (gearframe.ts)
-  box.add(equipArt(scene, L + 43, y + 45, e.base, 58));
+  box.add(equipArt(scene, L + 43, y + 45, e, 58));
   const name = text(scene, L + 100, y + 18, `${equipmentName(e)}${e.enhance ? ` +${e.enhance}` : ''}`, 24, { display: true, color: qc, align: 'left', wrap: w - 140 }).setOrigin(0, 0.5);
   box.add(name);
   box.add(text(scene, L + 100, y + 50, `${qualityLabel(e.quality)}${def.effectId || (def.special && Object.keys(def.special).length) ? ' · 传说' : ''} · ${SLOT[def.slot]}${def.wtype ? `（${WTYPE_ZH[def.wtype]}）` : ''}`, 15, { color: C.muted, align: 'left' }).setOrigin(0, 0.5));
@@ -70,10 +70,11 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
     if (!lines.length) return;
     box.add(text(scene, L, y + 10, title, 17, { display: true, color, align: 'left' }).setOrigin(0, 0.5)); y += 26;
     for (const l of lines) {
-      const t = text(scene, L + 14, y + 10, `· ${l.s}`, 16, { color: l.color ?? C.ink, align: 'left', wrap: w - 60 }).setOrigin(0, 0.5);
+      // top-anchored: a line that wraps grows downwards (centred, it grew up over the section title)
+      const t = text(scene, L + 14, y, `· ${l.s}`, 16, { color: l.color ?? C.ink, align: 'left', wrap: w - (l.small ? 130 : 60) }).setOrigin(0, 0);
       box.add(t);
       if (l.small) box.add(text(scene, R, y + 10, l.small, 13, { color: C.muted, align: 'right' }).setOrigin(1, 0.5));
-      y += Math.max(24, t.height + 4);
+      y += Math.max(24, t.height + 6);
     }
     y += 6;
   };

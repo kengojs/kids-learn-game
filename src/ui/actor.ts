@@ -6,6 +6,7 @@ import { art } from './kit';
 import { G } from '../core/data/content';
 import { pixelIdFor, pixelTexture, poseTexture, playPose, spriteCanvas, spriteScale, smoothAt, facesLeft, PIXEL, type Pose } from './pixel';
 import { icon48Canvas } from './px48-icons';
+import { lookOf } from '../core/forge/looks';
 
 export type Move = 'idle' | 'attack' | 'cast' | 'hit' | 'die';
 
@@ -90,9 +91,49 @@ export function act(scene: Phaser.Scene, body: Phaser.GameObjects.Container | un
   }
 }
 
-/** an equipment picture by equipment id: the image-model icon (assets/equip, loaded in Boot), else its drawn 48 × 48
-   icon (px48-icons.ts) in the pixel look, else its emoji */
-export function equipArt(scene: Phaser.Scene, x: number, y: number, base: string, size: number) {
+/** strips being loaded → the pictures waiting for them (they show the base picture until then) */
+const waiting = new Map<string, { c: Phaser.GameObjects.Container; index: number; size: number }[]>();
+
+/** draw icon `index` of a loaded look strip into container c (replacing what it showed) */
+function showLook(scene: Phaser.Scene, c: Phaser.GameObjects.Container, strip: string, index: number, size: number) {
+  c.removeAll(true);
+  const img = scene.add.image(0, 0, 'look:' + strip, index); img.setScale((size * 0.9) / img.height);
+  c.add(img);
+}
+
+/** a piece's own look (GDD §7.7, core/forge/looks.ts) in the pixel look: drawn at once when its strip is loaded;
+    otherwise the strip is loaded now (only strips a piece on screen needs are ever loaded) and the base picture is
+    swapped for the look when it arrives. null: the piece keeps its base picture. */
+function lookArt(scene: Phaser.Scene, x: number, y: number, e: { uid: string; base: string; quality: string; shop?: boolean }, size: number) {
+  const look = PIXEL ? lookOf(e) : undefined;
+  if (!look) return null;
+  const key = 'look:' + look.strip;
+  if (scene.textures.exists(key)) { const c = scene.add.container(x, y).setSize(size, size); showLook(scene, c, look.strip, look.index, size); return c; }
+  const c = scene.add.container(x, y, [baseArt(scene, 0, 0, e.base, size)]).setSize(size, size);
+  const list = waiting.get(look.strip);
+  if (list) { list.push({ c, index: look.index, size }); return c; }
+  waiting.set(look.strip, [{ c, index: look.index, size }]);
+  scene.load.spritesheet(key, 'assets/looks/' + look.strip + '.png', { frameWidth: 96, frameHeight: 96 });
+  const done = () => {
+    const got = scene.textures.exists(key);
+    for (const w of waiting.get(look.strip) ?? []) if (got && w.c.active) showLook(scene, w.c, look.strip, w.index, w.size);
+    waiting.delete(look.strip);
+  };
+  scene.load.once('filecomplete-spritesheet-' + key, done);
+  scene.load.once('loaderror', (f: Phaser.Loader.File) => { if (f.key === key) waiting.delete(look.strip); });
+  if (!scene.load.isLoading()) scene.load.start();
+  return c;
+}
+
+/** an equipment picture: given a piece, its own look (lookArt); given an equipment id (or when the piece has no look),
+   the image-model icon of the base (assets/equip, loaded in Boot), else its drawn 48 × 48 icon (px48-icons.ts) in the
+   pixel look, else its emoji
+ *  @example c.add(equipArt(this, 0, 0, e, 56)) // the piece's random look; equipArt(this, 0, 0, 'straw_hat', 56) */
+export function equipArt(scene: Phaser.Scene, x: number, y: number, piece: string | { uid: string; base: string; quality: string; shop?: boolean }, size: number) {
+  return (typeof piece !== 'string' && lookArt(scene, x, y, piece, size)) || baseArt(scene, x, y, typeof piece === 'string' ? piece : piece.base, size);
+}
+/** the base's own picture (see equipArt) */
+function baseArt(scene: Phaser.Scene, x: number, y: number, base: string, size: number) {
   if (PIXEL && scene.textures.exists('eqhd:' + base)) {
     const img = scene.add.image(0, 0, 'eqhd:' + base); img.setScale((size * 0.9) / img.height); // 96 x 96 icons, shrunk smoothly
     return scene.add.container(x, y, [img]).setSize(size, size);
