@@ -1293,11 +1293,11 @@ assets/content-src/
 
 奖励、经验、掉落、章节推进、地宫连胜和首通奖励都由服务器用这场仗重算。被拒绝的动作不改存档，所以失败的 `battle.finish` 不会作废票据（下一次 `battle.start` 会换新票）。
 
-**`PUT /api/save` 改为白名单**（`server/merge.ts`）：服务器已有存档时，手机上传只收这些字段，其余一律用服务器的：`settings` 的 muted / storyZh / music（`clockOffsetDays` 只在 `DEV_CHEATS=1` 时收）、`skills.loadout`（只能是已学会、本职业能用、不超过格子数的技能）、`currentRegion`（只能是开放的区域）、`learn.grade` / `band` / `placed`、已有区域的 Ink 变量、`savedAt`。账号第一次上传（服务器还没存档，例如带旧本地存档进账号）仍整份接收。
+**`PUT /api/save` 改为白名单**（`server/merge.ts`）：服务器已有存档时，手机上传只收这些字段，其余一律用服务器的：`settings` 的 muted / storyZh / music（`clockOffsetDays` 只在 `DEV_CHEATS=1` 时收）、`skills.loadout`（只能是已学会、本职业能用、不超过格子数的技能）、`currentRegion`（只能是开放的区域）、`learn.grade` / `band` / `placed`、已有区域的 Ink 变量、`savedAt`。账号第一次上传（服务器还没存档，例如带旧本地存档进账号）：`ALLOW_LEGACY_IMPORT` 开着（默认）时整份接收，但去掉只属于服务器的 `online` 字段（战斗票据、答题记录）；设 `ALLOW_LEGACY_IMPORT=0` 时也按白名单并到新存档上。**公开上线前必须设成 0**，否则新账号第一次上传可以带任意金币、等级。
 
 **还是直接 `commit()` 的地方**（都在白名单里）：声音和音乐开关、故事中文开关、技能栏、选择区域、学段小测（Placement）、跳过小测、开发面板的「跳天」、开通订阅后的界面刷新。
 
-**服务器配置**：`CONTENT_DIR`（默认 `public/content`，服务器启动时读内容表，规则函数要用）；`DEV_CHEATS=1` 打开开发动作和调时钟。新调参项在 `common.xlsx › config`（由 `tools/content/patch-act-config.mjs` 写入）：`actMinAnswerMs` 600、`actMaxAnswersPerMin` 40、`actMaxUnderLevel` 8、`ticketMaxMinutes` 30。
+**服务器配置**：`CONTENT_DIR`（默认 `public/content`，服务器启动时读内容表，规则函数要用）；`DEV_CHEATS=1` 打开开发动作和调时钟；`ALLOW_LEGACY_IMPORT`（默认开，`=0` 关）见上。开发时客户端 `vite` 的 `/api` 代理目标可用 `API_TARGET` 改（默认 `http://[::1]:8787`）。新调参项在 `common.xlsx › config`（由 `tools/content/patch-act-config.mjs` 写入）：`actMinAnswerMs` 600、`actMaxAnswersPerMin` 40、`actMaxUnderLevel` 8、`actKillsPerAnswer` 3（打赢至少要答对 ⌈敌人数 ÷ 3⌉ 题）、`ticketMaxMinutes` 30。
 实现：`src/core/actions/`、`server/routes/act.ts`、`server/merge.ts`、`server/content.ts`、`src/core/api/http.ts`、`mock.ts`、`src/core/progress/online.ts`、`act.ts`、`src/ui/online.ts`；测试 `tests/unit/server-act-actions.test.ts`、`server-act.test.ts`、`online-act.test.ts`。
 
 ### 12.4 内容数据格式（构建后 JSON）
