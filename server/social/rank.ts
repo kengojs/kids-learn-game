@@ -7,9 +7,8 @@ export function periodKeyAll() { return 'all'; }
 export function periodKeyDay(now: number) { return String(dayOf(now)); }
 
 function dungeonValue(s: SaveData) { return s.dungeon?.cleared ?? 0; }
-function endlessValue(s: SaveData) { return s.dungeon?.endlessBest ?? 0; }
 
-/** compare old vs new save and bump ranks when a score grows */
+/** compare old vs new save and bump ranks when a score grows (only 地宫闯关: 无尽 streaks are not ranked) */
 export function updateRanksFromSave(store: Store, playerId: string, prevData: unknown | undefined, nextData: unknown, now: number): void {
   let prev: SaveData | null = null;
   let next: SaveData;
@@ -18,7 +17,6 @@ export function updateRanksFromSave(store: Store, playerId: string, prevData: un
   const day = periodKeyDay(now);
   const boards: { board: RankBoard; oldV: number; newV: number }[] = [
     { board: 'dungeon', oldV: prev ? dungeonValue(prev) : 0, newV: dungeonValue(next) },
-    { board: 'endless', oldV: prev ? endlessValue(prev) : 0, newV: endlessValue(next) },
   ];
   for (const b of boards) {
     if (b.newV > b.oldV && b.newV > 0) {

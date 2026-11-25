@@ -127,7 +127,8 @@ export class SocialScene extends Phaser.Scene {
 
   private async paintRank() {
     const page = await api.getRank(this.board, this.period, this.scope);
-    const boards: [RankBoard, string][] = [['dungeon', '地宫闯关'], ['endless', '无尽连胜']];
+    // one board: the highest 地宫 floor cleared (无尽 streaks are not ranked, floors differ in level)
+    const boards: [RankBoard, string][] = [['dungeon', '🏰 地宫最高层']];
     const periods: [RankPeriod, string][] = [['day', '今天'], ['all', '总榜']];
     const scopes: [RankScope, string][] = [['all', '全服'], ['friends', '好友']];
     // the filter row sits inside the board (x 120–1160, top 206)

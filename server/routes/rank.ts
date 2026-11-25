@@ -11,7 +11,8 @@ import { periodKeyAll, periodKeyDay } from '../social/rank';
 
 export interface RankDeps { store: Store; hub: Hub; clock: () => number }
 
-const BOARDS: RankBoard[] = ['dungeon', 'endless'];
+/** 无尽 is not ranked: its streaks come from floors of different levels */
+const BOARDS: RankBoard[] = ['dungeon'];
 const PERIODS: RankPeriod[] = ['day', 'all'];
 const SCOPES: RankScope[] = ['all', 'friends'];
 

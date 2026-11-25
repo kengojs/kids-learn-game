@@ -80,6 +80,15 @@ describe('server ranks', () => {
     expect(store.getRank('dungeon', periodKeyDay(now), u.id)?.value).toBe(5);
     void id; void dayOf;
   });
+  it('an endless streak never makes a rank, and the endless board is refused', async () => {
+    const a = await login('13810000099');
+    seed(a.userId, '无尽甲', 0, 40);
+    expect(store.topRanks('endless' as never, periodKeyAll(), 50)).toEqual([]);
+    expect(store.getRank('dungeon', periodKeyAll(), a.userId)).toBeFalsy();
+    const r = await fetch(base + `/api/rank?board=endless&period=all&scope=all`, { headers: headers(a.token) });
+    expect(r.status).toBe(422);
+  });
+
   it('same value: earlier at ranks higher', async () => {
     const a = await login('13810000001');
     now += 61_000;

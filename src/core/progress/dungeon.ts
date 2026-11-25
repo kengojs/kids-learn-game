@@ -1,7 +1,8 @@
 /* 地宫挑战 (GDD §5.8): floors 1..cfg.dungeon.floors of ordinary battles against the storybooks' monsters, scaled to
    the floor's level. Two ways to play a floor:
      - 闯关 (climb): winsPerFloor wins in a row clear the floor and open the next one; a loss or a retreat starts over;
-     - 无尽 (endless): fight the floor's monsters again and again until the child retreats (or loses).
+     - 无尽 (endless): fight the floor's monsters again and again until the child retreats (or loses); every few wins
+       the monsters are a level higher and every few more one more comes (endlessBoost).
    Battles, rewards and HP/MP are the normal ones (battle.ts, adventure.battleRewards); only the monsters are made here.
    Everything is pure: a floor's roster comes from the floor number, a fight's line-up from the Rng passed in. */
 import { G, cfg, findMonster } from '../data/content';
@@ -48,8 +49,8 @@ export function floorRoster(floor: number): { monsters: string[]; boss: string |
 /** a 地宫 monster as it fights on `floor`: the floor level's stats (levelStats × statMul × its shape), its element
     resisted, its skill stronger and its name and colour changed in later rounds, exp ∝ level², gold ∝ level, and
     drops: the config list plus white equipment of about its level */
-export function dungeonMonster(id: string, floor: number): MonsterDef {
-  const d = G().common.dungeonMonsters[id], c = D(), L = floorLevel(floor), cyc = floorCycle(floor);
+export function dungeonMonster(id: string, floor: number, level = floorLevel(floor)): MonsterDef {
+  const d = G().common.dungeonMonsters[id], c = D(), L = Math.max(1, Math.round(level)), cyc = floorCycle(floor);
   const curve = G().common.levelStats, stats: Stats = {};
   for (const k of ['hp', 'atk', 'def', 'spd']) {
     const at = curve[k] ? curve[k].base + curve[k].perLevel * (L - 1) : 1;
@@ -67,9 +68,21 @@ export function dungeonMonster(id: string, floor: number): MonsterDef {
     desc: d.skill, ...(look ? { tint: look.tint } : {}),
   };
 }
-/** any monster as it fights on `floor`: a 地宫 monster, or a storybook one (the bosses) lifted to the floor's level */
-export function floorMonster(id: string, floor: number): MonsterDef {
-  return G().common.dungeonMonsters[id] ? dungeonMonster(id, floor) : scaleMonster(findMonster(id), floorLevel(floor));
+/** any monster as it fights on `floor`: a 地宫 monster, or a storybook one (the bosses) lifted to the floor's level
+    (or to `level`: an endless fight later in the streak) */
+export function floorMonster(id: string, floor: number, level = floorLevel(floor)): MonsterDef {
+  return G().common.dungeonMonsters[id] ? dungeonMonster(id, floor, level) : scaleMonster(findMonster(id), Math.max(1, Math.round(level)));
+}
+
+/** how much harder the n-th (1-based) endless fight of a run is: monster levels added and extra monsters
+    (config dungeon.endless; none when it is missing). Example: levelEvery 2, moreEvery 5 → fight 11 = +5 levels, +2 monsters */
+export function endlessBoost(n: number): { levels: number; extra: number } {
+  const e = D().endless, done = Math.max(0, n - 1);
+  if (!e) return { levels: 0, extra: 0 };
+  return {
+    levels: e.levelEvery > 0 ? Math.floor(done / e.levelEvery) * e.levelStep : 0,
+    extra: e.moreEvery > 0 ? Math.floor(done / e.moreEvery) : 0,
+  };
 }
 
 /** a monster lifted (or lowered) to `level`: its stats follow the hero's level curve (levelStats), so each kind keeps
@@ -88,15 +101,18 @@ export function scaleMonster(m: MonsterDef, level: number): MonsterDef {
 }
 
 /** the n-th fight (1-based) of a run on this floor: 2–3 of the floor's monsters together (no kind twice); on a boss
-    floor every winsPerFloor-th fight is the boss with the rest of that number */
+    floor every winsPerFloor-th fight is the boss with the rest of that number. In 无尽 the monsters' level
+    (recLevel) and count grow with the streak (endlessBoost) */
 export function dungeonBattle(run: DungeonRun, rng: Rng): BattleDef {
   const { floor } = run, n = run.wins + 1, per = D().winsPerFloor, roster = floorRoster(floor);
-  const [lo, hi] = enemiesRange(), count = rng.int(lo, hi);
+  const [lo, hi] = enemiesRange(), boost = run.mode === 'endless' ? endlessBoost(n) : { levels: 0, extra: 0 };
+  const count = Math.min(Math.max(hi, D().endless?.enemiesMax ?? hi), rng.int(lo, hi) + boost.extra);
   const isBoss = !!roster.boss && n % per === 0;
   const mates = rng.shuffle(roster.monsters);
   const wave = isBoss ? [roster.boss!, ...mates.slice(0, count - 1)] : Array.from({ length: count }, (_, i) => mates[i % mates.length]);
-  const name = run.mode === 'climb' ? `🏰 地宫 第 ${floor} 层 · 第 ${n}/${per} 战` : `♾️ 地宫 第 ${floor} 层 · 无尽第 ${n} 战`;
-  return { id: `dungeon:${floor}`, name, waves: [wave], recLevel: floorLevel(floor), recRank: '', tutorial: '', firstReward: {}, reward: {}, repeatable: true, field: false };
+  const level = floorLevel(floor) + boost.levels;
+  const name = run.mode === 'climb' ? `🏰 地宫 第 ${floor} 层 · 第 ${n}/${per} 战` : `♾️ 地宫 第 ${floor} 层 · 无尽第 ${n} 战 · 怪物 Lv ${level}`;
+  return { id: `dungeon:${floor}`, name, waves: [wave], recLevel: level, recRank: '', tutorial: '', firstReward: {}, reward: {}, repeatable: true, field: false };
 }
 
 /** the reward for first clearing a floor in 闯关: the first floorRewards tier whose `every` divides the floor

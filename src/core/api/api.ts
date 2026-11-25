@@ -35,7 +35,9 @@ export class SmsError extends Error {
 /** online social: a player's public card (no phone / secrets) */
 export interface PlayerCard { playerId: string; name: string; avatar: string; level: number; online: boolean }
 export interface FriendList { friends: PlayerCard[]; incoming: PlayerCard[]; outgoing: PlayerCard[] }
-export type RankBoard = 'dungeon' | 'endless';
+/** the one leaderboard: 地宫闯关, the highest floor cleared. 无尽 has none (2026-11-25): a streak on floor 1 and one on
+    floor 50 are not the same thing, so the endless best stays the child's own record on the dungeon page */
+export type RankBoard = 'dungeon';
 export type RankPeriod = 'day' | 'all';
 export type RankScope = 'all' | 'friends';
 export interface RankRow { rank: number; value: number; player: PlayerCard }
