@@ -20,8 +20,11 @@
 
 - 只在派给你的分支或 worktree 里工作。**不要提交到 main，不要 push，不要合并**，合并由 Claude Code 负责。
 - 不要打开或改动 `http://localhost:5174`，那是用户自己的游戏存档。
-- 需要开开发服务器时，只用派活时指定的端口，例如
-  `npx vite --port 5183 --strictPort --host ::1`。
+- **不要启动任何开发服务器或不会自己结束的进程**：`vite`、`npx vite`、`npm run dev`、`npm run server`、
+  `npm run preview`、`vitest`（监视模式）、`node dist-server/main.js` 都不行。你的命令行会一直等它结束，整个任务就卡死了
+  （2026-11-25 真的卡了一整夜）。看画面、点按钮由 Claude Code 验收，你不用开浏览器。
+- 能用的检查：`npm run content`、`npx tsc --noEmit`、`npm test`（= `vitest run`，跑完自己结束）、`npm run build`、`npm run server:build`。
+- 你是通过 `tools/agents/run-cursor.ps1` 启动的：它会立刻杀掉你开的开发服务器，15 分钟没有任何输出或文件变化、或总共超过 90 分钟就会停掉你。
 
 ## 完成标准
 

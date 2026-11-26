@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [],
+    "deny": [
+      "Shell(vite)",
+      "Shell(npx vite)",
+      "Shell(npm run dev)",
+      "Shell(npm run server)",
+      "Shell(npm run preview)",
+      "Shell(npm start)",
+      "Shell(npx vitest watch)",
+      "Shell(npx vitest dev)",
+      "Shell(git push)",
+      "Shell(git merge)"
+    ]
+  }
+}
