@@ -150,6 +150,7 @@ export function createMockApi(o: MockOptions): Api {
     getRank: (board, period, scope) => authed((): RankPage => ({ board, period, scope, rows: [], me: null })),
     createParty: () => authed(() => offline('单机模式不能组队')),
     createDungeonParty: () => authed(() => offline('单机模式不能组队')),
+    setPartyFloor: () => authed(() => offline('单机模式不能组队')),
     inviteToParty: () => authed(() => offline('单机模式不能组队')),
     answerInvite: () => authed(() => offline('单机模式不能组队')),
     leaveParty: () => authed(() => offline('单机模式不能组队')),

@@ -188,7 +188,7 @@ describe('server party dungeon', () => {
     }
   });
 
-  it('party floor is the lowest topFloor; recomputes when members join or leave', async () => {
+  it('chosen floor defaults to maxFloor; clamps down on join; does not auto-raise on leave', async () => {
     const a = await login('13830000030');
     const b = await login('13830000031');
     const c = await login('13830000032');
@@ -202,6 +202,7 @@ describe('server party dungeon', () => {
     expect(view.battle.kind).toBe('dungeon');
     if (view.battle.kind === 'dungeon') {
       expect(view.battle.floor).toBe(topFloor(store.getSave(a.userId)!.data));
+      expect(view.battle.maxFloor).toBe(view.battle.floor);
       expect(view.battle.fight).toBe(0);
       expect(view.battle.fights).toBe(3);
       expect(view.battle.name).toContain(`第 ${view.battle.floor} 层`);
@@ -209,13 +210,129 @@ describe('server party dungeon', () => {
     (party as any).invites.set('inv_f1', { id: 'inv_f1', partyId: view.id, fromId: a.userId, toId: b.userId, expiresAt: now + 60_000 });
     const withB = party.answerInvite(b.userId, 'inv_f1', true)!;
     expect(withB.battle.kind).toBe('dungeon');
-    if (withB.battle.kind === 'dungeon') expect(withB.battle.floor).toBe(4);
+    if (withB.battle.kind === 'dungeon') {
+      expect(withB.battle.maxFloor).toBe(4);
+      expect(withB.battle.floor).toBe(4); // clamped from 11
+    }
     (party as any).invites.set('inv_f2', { id: 'inv_f2', partyId: view.id, fromId: a.userId, toId: c.userId, expiresAt: now + 60_000 });
     const withC = party.answerInvite(c.userId, 'inv_f2', true)!;
-    if (withC.battle.kind === 'dungeon') expect(withC.battle.floor).toBe(4);
+    if (withC.battle.kind === 'dungeon') {
+      expect(withC.battle.maxFloor).toBe(4);
+      expect(withC.battle.floor).toBe(4);
+    }
     party.leave(b.userId, view.id);
     const after = party.currentOf(a.userId).party!;
-    if (after.battle.kind === 'dungeon') expect(after.battle.floor).toBe(8); // min(11, 8)
+    if (after.battle.kind === 'dungeon') {
+      expect(after.battle.maxFloor).toBe(8); // min(11, 8)
+      expect(after.battle.floor).toBe(4); // chosen stays — does not auto-raise
+    }
+  });
+
+  it('host can setPartyFloor in lobby; guest / out-of-range / fighting refused', async () => {
+    const a = await login('13830000033');
+    const b = await login('13830000034');
+    seedPlayer(a.userId, '选甲', { cleared: 9 }); // topFloor 10
+    seedPlayer(b.userId, '选乙', { cleared: 9 });
+    store.addFriend(a.userId, b.userId, now);
+    const view = joinDungeon(a, [b]);
+    expect(view.battle.kind).toBe('dungeon');
+    if (view.battle.kind === 'dungeon') {
+      expect(view.battle.floor).toBe(10);
+      expect(view.battle.maxFloor).toBe(10);
+    }
+    const picked = party.setPartyFloor(a.userId, view.id, 3);
+    if (picked.battle.kind === 'dungeon') expect(picked.battle.floor).toBe(3);
+    try {
+      party.setPartyFloor(b.userId, view.id, 5);
+      expect.fail('guest');
+    } catch (e: any) {
+      expect(e.code).toBe('not_host');
+      expect(e.status).toBe(403);
+    }
+    try {
+      party.setPartyFloor(a.userId, view.id, 0);
+      expect.fail('zero');
+    } catch (e: any) {
+      expect(e.code).toBe('bad_floor');
+    }
+    try {
+      party.setPartyFloor(a.userId, view.id, 11);
+      expect.fail('over');
+    } catch (e: any) {
+      expect(e.code).toBe('bad_floor');
+    }
+    party.startParty(a.userId, view.id);
+    const live = (party as any).parties.get(view.id);
+    expect(live.fightFloor).toBe(3);
+    expect(live.battleLive.dungeon.floor).toBe(3);
+    try {
+      party.setPartyFloor(a.userId, view.id, 2);
+      expect.fail('fighting');
+    } catch (e: any) {
+      expect(e.code).toBe('not_lobby');
+      expect(e.status).toBe(409);
+    }
+  });
+
+  it('beating a lower floor gives fight rewards but no clear / floorReward; lobby resets to maxFloor', async () => {
+    const a = await login('13830000037');
+    const b = await login('13830000038');
+    seedPlayer(a.userId, '低层甲', { cleared: 5 }); // topFloor 6
+    seedPlayer(b.userId, '低层乙', { cleared: 5 });
+    store.addFriend(a.userId, b.userId, now);
+    const view = joinDungeon(a, [b]);
+    party.setPartyFloor(a.userId, view.id, 2);
+    const ends: any[] = [];
+    hub.attach(a.userId, { write: e => { if (e.type === 'end') ends.push(e); return true; }, end: () => {} });
+    hub.attach(b.userId, { write: () => true, end: () => {} });
+    const exp0 = store.getSave(a.userId)!.data.adventure.exp;
+    party.startParty(a.userId, view.id);
+    forceWin(view.id);
+    fireNextFight();
+    forceWin(view.id);
+    fireNextFight();
+    forceWin(view.id);
+    const end = ends[ends.length - 1];
+    expect(end.mine.result.gains).toBeTruthy();
+    expect(store.getSave(a.userId)!.data.adventure.exp).toBeGreaterThan(exp0);
+    expect(end.mine.result.floorReward).toBeNull();
+    expect(dungeonOf(store.getSave(a.userId)!.data).cleared).toBe(5); // already past 2
+    const lobby = party.currentOf(a.userId).party!;
+    expect(lobby.state).toBe('lobby');
+    if (lobby.battle.kind === 'dungeon') {
+      expect(lobby.battle.maxFloor).toBe(6);
+      expect(lobby.battle.floor).toBe(6); // reset to maxFloor on return
+    }
+  });
+
+  it('HTTP refuses region create (party_kind) and accepts empty / dungeon body + floor', async () => {
+    const a = await login('13830000071');
+    seedPlayer(a.userId, '网选', { cleared: 4 });
+    hub.attach(a.userId, { write: () => true, end: () => {} });
+    const bad = await fetch(base + '/api/party', {
+      method: 'POST', headers: headers(a.token),
+      body: JSON.stringify({ regionId: G().regions[0].id, battleId: 'x' }),
+    });
+    expect(bad.status).toBe(422);
+    const badBody = await bad.json() as { error: string };
+    expect(badBody.error).toBe('party_kind');
+
+    const empty = await fetch(base + '/api/party', {
+      method: 'POST', headers: headers(a.token), body: JSON.stringify({}),
+    });
+    expect(empty.status).toBe(200);
+    const created = await empty.json() as any;
+    expect(created.battle.kind).toBe('dungeon');
+    expect(created.battle.floor).toBe(5);
+    expect(created.battle.maxFloor).toBe(5);
+
+    const floorR = await fetch(base + '/api/party/floor', {
+      method: 'POST', headers: headers(a.token),
+      body: JSON.stringify({ partyId: created.id, floor: 2 }),
+    });
+    expect(floorR.status).toBe(200);
+    const floored = await floorR.json() as any;
+    expect(floored.battle.floor).toBe(2);
   });
 
   it('three-fight flow: win 1 stays fighting, nextSec opens fight 2; lose on 2 → lobby, cleared unchanged', async () => {
@@ -378,6 +495,7 @@ describe('server party dungeon', () => {
     const view = await r.json() as any;
     expect(view.battle.kind).toBe('dungeon');
     expect(view.battle.floor).toBe(1);
+    expect(view.battle.maxFloor).toBe(1);
     expect(view.battle.fight).toBe(0);
     expect(view.battle.fights).toBe(3);
     expect(view.battle.name).toMatch(/组队地宫/);

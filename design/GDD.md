@@ -1321,9 +1321,9 @@ assets/content-src/
 
 **排行榜** `GET /api/rank?board=&period=&scope=`：只有 `dungeon`（地宫最高层）一个榜，× `day`/`all` × `all`/`friends`。**无尽不上榜**（2026-11-25）：连胜场数在不同层（怪物等级不同）没法比，无尽最佳连胜只作为自己的记录显示在地宫页；`board=endless` 返回 422，以前写进库里的无尽分数不再读。动作或组队结算后分数变大才写；同值先达到的在前；值为 0 不上榜；`me` 总是带回。服务器启动时用现有存档补一次 `all`。
 
-**组队打怪**：队长在「伙伴 → 组队」选已打开的区域战斗建队 → 邀请在线好友 → 全员 ready 后开打。战斗用 `createBattle(..., hostOwner=队长userId)`，每回合服务器 `beginRound` / `runRound`，客户端只下自己单位的指令（`partyCommand`）；需要答题的指令由服务器对**该队员存档**跑与 `learn.answer` 相同的检查。超时 / 掉线自动防御（掉线超过 `partyDropSec` 才算掉线，刷新页面不算）；战斗中离开只拿 `afterBattle` 不拿奖励；全员掉线超过 `partyDropSec` 才作废，所以两人同时刷新不会让战斗作废。结算每人各自写档、`rev+1`，推 `end`（`mine` 为自己的结果），然后回 lobby。`storyBattleWon` 只在这场确实是他主线下一场时推进。组队战斗期间客户端不上传存档、不发其他动作。
+**组队打怪（存量规则，入口已关掉）**：服务器仍保留区域组队结算路径（`createParty(regionId, battleId)` 供单测），但客户端与 `POST /api/party` 入口**只建地宫队伍**；带 `regionId` 返回 `422 party_kind`。区域组队战斗规则（`createBattle`、回合指令、答题、超时自动防御、掉线、结算写档）不变，只是玩家进不了。
 
-**组队挑战地宫（2026-11-25，`design/party-dungeon-spec.md`）**：在组队页最上面可建「🏰 组队挑战地宫」队伍（`POST /api/party { kind:'dungeon' }` / `createDungeonParty`）。每人须 `dungeonUnlocked`；层数 = 队伍里最低的 `topFloor`（有人进出就重算）。每层**连打三场**（第 1、2 场普通怪，第 3 场 Boss），三场都赢才 `cleared` 到这层；第 1、2 场赢了立刻结算打怪奖励、推 `end`（带 `next`），队伍不回大厅，等 `dungeon.party.nextSec`（8）秒后服务器用每人新存档开下一场并推 `round`。怪物数量 = `min(enemiesMax, 掷出 × max(mulMin, 人数))`，最多 10；Boss 用 `partyBoss(floor)`。每个人拿全部击杀经验（不平分）；第一次过这层的人再拿 `claimFloorReward`；不推进主线、不占单人 `online.run`。输了或离开：这场只 `afterBattle`，整层结束回大厅（已拿的场次奖励不收回）；离开的人不参加后面的场次。
+**组队挑战地宫（2026-11-25，`design/party-dungeon-spec.md` §7）**：**先建队，再由队长选层**。伙伴 → 组队页只有「建队」（`POST /api/party` 空体或 `{ kind:'dungeon' }` / `createDungeonParty`）。每人须 `dungeonUnlocked`。`maxFloor` = 队员 `topFloor` 最小值（有人进出就重算）；队长在大厅用 `POST /api/party/floor`（`setPartyFloor`）选 `1..maxFloor`，默认与打完回大厅时重置为 `maxFloor`；选中层高于新 `maxFloor` 时自动降，`maxFloor` 变高时不自动升。开打用选中层。每层**连打三场**（第 1、2 场普通怪，第 3 场 Boss），三场都赢才 `cleared = max(cleared, floor)`；第 1、2 场赢了立刻结算打怪奖励、推 `end`（带 `next`），队伍不回大厅，等 `dungeon.party.nextSec`（8）秒后服务器用每人新存档开下一场并推 `round`。怪物数量 = `min(enemiesMax, 掷出 × max(mulMin, 人数))`，最多 10；Boss 用 `partyBoss(floor)`。每个人拿全部击杀经验（不平分）；第一次过这层的人再拿 `claimFloorReward`；不推进主线、不占单人 `online.run`。输了或离开：这场只 `afterBattle`，整层结束回大厅（已拿的场次奖励不收回）；离开的人不参加后面的场次。
 
 | 项 | 值 |
 |---|---|
@@ -1333,7 +1333,7 @@ assets/content-src/
 | 代码 | `partyDungeonBattle` / `partyBoss`（`dungeon.ts`）、`server/party.ts`、`Social` / `Battle` / `BattleEnd` / `formation.ts` |
 | 测试 | `tests/unit/party-dungeon-battle.test.ts`、`server-party-dungeon.test.ts`、`battle-formation.test.ts` |
 
-**客户端**：村子顶栏「👥 伙伴」→ `Social` 场景（好友 / 排行榜 / 组队，长列表 `scrollList`）；邀请弹框在 `OnlineOverlay`；组队战斗复用 `Battle` + 推送驱动：开打的 `round` 推送由 `OnlineOverlay` 接，队员在任何画面（村子、结算页……）都会被带进战斗；上一回合动画还没放完时到的 `round` / `end` 等动画放完再处理；刷新页面后 `Boot` 用 `GET /api/party/current` 直接回到战斗。区域组队背景用队长那场战斗所在区域的图；组队地宫用 `dungeonBackground`。`VITE_API=mock` 时好友/排行榜为空，组队接口返回 `ActionError('offline')`，`openEvents` 只发 `hello`。
+**客户端**：村子顶栏「👥 伙伴」→ `Social` 场景（好友 / 排行榜 / 组队，长列表 `scrollList`）；组队页大按钮建队，大厅队长用 ‹ › /「最高层」选层、队员只看「队长选」；邀请弹框在 `OnlineOverlay`；组队战斗复用 `Battle` + 推送驱动：开打的 `round` 推送由 `OnlineOverlay` 接，队员在任何画面（村子、结算页……）都会被带进战斗；上一回合动画还没放完时到的 `round` / `end` 等动画放完再处理；刷新页面后 `Boot` 用 `GET /api/party/current` 直接回到战斗。组队地宫用 `dungeonBackground`。`VITE_API=mock` 时好友/排行榜为空，组队接口返回 `ActionError('offline')`，`openEvents` 只发 `hello`。
 
 **调参**（`common.xlsx › config`，`tools/content/patch-social-config.mjs`）：`friendMax` 50、`friendReqPerDay` 20、`friendPendingMax` 20、`rankTop` 50、`partyMax` 5、`partyRoundSec` 60、`partyDropSec` 30、`partyInviteMin` 5、`partyIdleMin` 10；地宫组队见上表 `dungeon.party`。
 

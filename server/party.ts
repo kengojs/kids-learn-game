@@ -62,11 +62,13 @@ interface Invite {
 interface PartyState {
   id: string;
   hostId: string;
-  /** region parties keep the fixed fight; dungeon parties store kind only — floor is recomputed in view() */
+  /** region parties keep the fixed fight; dungeon parties store kind only — floor/maxFloor come from chosenFloor + members */
   battle: PartyBattle;
   members: MemberState[];
   state: PartyView['state'];
   battleLive: Battle | null;
+  /** dungeon lobby: host-picked floor (1..maxFloor); clamped down when maxFloor drops; reset to maxFloor on returnToLobby */
+  chosenFloor: number | null;
   /** floor locked in when a dungeon run starts (settle uses this, not a recompute) */
   fightFloor: number | null;
   /** dungeon: which fight of the floor (1..fights); 0 in lobby / region parties */
@@ -202,6 +204,7 @@ export class PartyService {
       members: [{ playerId: hostId, ready: true, connected: this.deps.hub.online(hostId), droppedAt: null, leftFight: false, noReward: false, submitted: false, cmds: {}, answerOk: true }],
       state: 'lobby',
       battleLive: null,
+      chosenFloor: null,
       fightFloor: null,
       fightIndex: 0,
       round: 0,
@@ -216,7 +219,7 @@ export class PartyService {
     return this.view(p);
   }
 
-  /** 组队挑战地宫：host must have dungeon unlocked; floor = min topFloor of members (recomputed in view) */
+  /** 组队挑战地宫：host must have dungeon unlocked; default chosenFloor = maxFloor (party-dungeon-spec §7) */
   createDungeonParty(hostId: string): PartyView {
     if (this.byPlayer.has(hostId)) throw new PartyError('already_in_party', '你已经在一支队伍里了', 409);
     const save = this.loadSave(hostId);
@@ -224,13 +227,15 @@ export class PartyService {
     const now = this.deps.clock();
     const id = 'pty_' + randomBytes(8).toString('hex');
     const fights = cfg().dungeon.party?.fights ?? 3;
+    const floor = topFloor(save);
     const p: PartyState = {
       id,
       hostId,
-      battle: { kind: 'dungeon', floor: topFloor(save), name: '', recLevel: floorLevel(topFloor(save)), fight: 0, fights },
+      battle: { kind: 'dungeon', floor, maxFloor: floor, name: '', recLevel: floorLevel(floor), fight: 0, fights },
       members: [{ playerId: hostId, ready: true, connected: this.deps.hub.online(hostId), droppedAt: null, leftFight: false, noReward: false, submitted: false, cmds: {}, answerOk: true }],
       state: 'lobby',
       battleLive: null,
+      chosenFloor: floor,
       fightFloor: null,
       fightIndex: 0,
       round: 0,
@@ -240,6 +245,24 @@ export class PartyService {
     };
     this.parties.set(id, p);
     this.byPlayer.set(hostId, id);
+    this.armIdle(p);
+    this.pushParty(p);
+    return this.view(p);
+  }
+
+  /** host, lobby only: set dungeon challenge floor to 1..maxFloor */
+  setPartyFloor(playerId: string, partyId: string, floor: number): PartyView {
+    const p = this.needParty(partyId);
+    if (p.hostId !== playerId) throw new PartyError('not_host', '只有队长才能选层', 403);
+    if (p.state !== 'lobby') throw new PartyError('not_lobby', '战斗中不能改层', 409);
+    if (p.battle.kind !== 'dungeon') throw new PartyError('party_kind', '只有地宫队伍能选层');
+    const maxFloor = this.dungeonFloor(p);
+    const f = Number(floor);
+    if (!Number.isInteger(f) || f < 1 || f > maxFloor) {
+      throw new PartyError('bad_floor', `只能选 1 到 ${maxFloor} 层`);
+    }
+    p.chosenFloor = f;
+    p.lastActivity = this.deps.clock();
     this.armIdle(p);
     this.pushParty(p);
     return this.view(p);
@@ -305,7 +328,13 @@ export class PartyService {
     if (!p.members.every(m => m.ready)) throw new PartyError('not_ready', '还有人没准备好');
     if (p.battle.kind === 'dungeon') {
       for (const m of p.members) this.requireDungeon(this.loadSave(m.playerId));
-      p.fightFloor = this.dungeonFloor(p);
+      const maxFloor = this.dungeonFloor(p);
+      // clamp chosen down if someone joined and dropped maxFloor since last pick
+      if (p.chosenFloor == null || p.chosenFloor > maxFloor) p.chosenFloor = maxFloor;
+      if (p.chosenFloor < 1 || p.chosenFloor > maxFloor) {
+        throw new PartyError('bad_floor', `只能选 1 到 ${maxFloor} 层`);
+      }
+      p.fightFloor = p.chosenFloor;
       p.fightIndex = 1;
     } else {
       p.fightFloor = null;
@@ -465,12 +494,17 @@ export class PartyService {
   private view(p: PartyState): PartyView {
     let battle = p.battle;
     if (p.battle.kind === 'dungeon') {
-      const floor = p.state === 'fighting' && p.fightFloor != null ? p.fightFloor : this.dungeonFloor(p);
+      const maxFloor = this.dungeonFloor(p);
+      // membership change: clamp chosenFloor down only (never auto-raise when maxFloor rises)
+      if (p.chosenFloor == null) p.chosenFloor = maxFloor;
+      else if (p.chosenFloor > maxFloor) p.chosenFloor = maxFloor;
+      const floor = p.state === 'fighting' && p.fightFloor != null ? p.fightFloor : p.chosenFloor;
       const fights = cfg().dungeon.party?.fights ?? 3;
       const fight = p.state === 'fighting' ? p.fightIndex : 0;
       battle = {
         kind: 'dungeon',
         floor,
+        maxFloor,
         name: `🏰 组队地宫 · 第 ${floor} 层`,
         recLevel: floorLevel(floor),
         fight,
@@ -780,6 +814,8 @@ export class PartyService {
       p.hostId = p.members[0].playerId;
       p.members[0].ready = true;
     }
+    // party-dungeon-spec §7: each return to lobby resets pick to current maxFloor
+    if (p.battle.kind === 'dungeon') p.chosenFloor = this.dungeonFloor(p);
     p.lastActivity = time;
     this.pushParty(p);
     this.armIdle(p);

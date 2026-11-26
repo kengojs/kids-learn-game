@@ -20,13 +20,16 @@ export async function handleParty(req: IncomingMessage, res: ServerResponse, pat
     }
     if (req.method === 'POST' && path === '/api/party') {
       const body = await readBody(req, bodyMax);
-      if (body.kind === 'dungeon') {
-        json(res, 200, party.createDungeonParty(me));
-        return true;
+      // party-dungeon-spec §7: parties are dungeon-only at the HTTP entry; region createParty stays for unit tests
+      if (body.regionId != null && String(body.regionId) !== '') {
+        throw new PartyError('party_kind', '组队现在只能挑战地宫');
       }
-      const regionId = String(body.regionId ?? '');
-      const battleId = String(body.battleId ?? '');
-      json(res, 200, party.createParty(me, regionId, battleId));
+      json(res, 200, party.createDungeonParty(me));
+      return true;
+    }
+    if (req.method === 'POST' && path === '/api/party/floor') {
+      const body = await readBody(req, bodyMax);
+      json(res, 200, party.setPartyFloor(me, String(body.partyId ?? ''), Number(body.floor)));
       return true;
     }
     if (req.method === 'POST' && path === '/api/party/invite') {

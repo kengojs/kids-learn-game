@@ -72,6 +72,7 @@ function fakeApi(opts: { save?: SaveEnvelope | null } = {}): Fake {
     getRank: async (board, period, scope) => ({ board, period, scope, rows: [], me: null }),
     createParty: async () => { throw new Error('not used'); },
     createDungeonParty: async () => { throw new Error('not used'); },
+    setPartyFloor: async () => { throw new Error('not used'); },
     inviteToParty: async () => ({ ok: true as const }),
     answerInvite: async () => null,
     leaveParty: async () => ({ ok: true as const }),

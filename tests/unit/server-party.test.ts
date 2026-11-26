@@ -72,12 +72,14 @@ describe('server party anti-cheat', () => {
   it('rejects invite of offline / non-friend / start without ready / not host', async () => {
     const a = await login('13820000001');
     const b = await login('13820000002');
-    const { regionId, battleId } = seedReady(a.userId, '队甲');
+    seedReady(a.userId, '队甲');
     seedReady(b.userId, '队乙');
     // A online via hub
     hub.attach(a.userId, { write: () => true, end: () => {} });
-    const created = await (await fetch(base + '/api/party', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ regionId, battleId }) })).json() as any;
+    // HTTP entry is dungeon-only (party-dungeon-spec §7); region create stays on PartyService for rule tests
+    const created = await (await fetch(base + '/api/party', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ kind: 'dungeon' }) })).json() as any;
     expect(created.id).toBeTruthy();
+    expect(created.battle.kind).toBe('dungeon');
     // invite offline non-friend
     let r = await fetch(base + '/api/party/invite', { method: 'POST', headers: headers(a.token), body: JSON.stringify({ partyId: created.id, playerId: b.userId }) });
     expect((await r.json() as any).error).toMatch(/not_friends|offline/);
