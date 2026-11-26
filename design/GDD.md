@@ -1325,6 +1325,8 @@ assets/content-src/
 
 **组队挑战地宫（2026-11-25，`design/party-dungeon-spec.md` §7）**：**先建队，再由队长选层**。伙伴 → 组队页只有「建队」（`POST /api/party` 空体或 `{ kind:'dungeon' }` / `createDungeonParty`）。每人须 `dungeonUnlocked`。`maxFloor` = 队员 `topFloor` 最小值（有人进出就重算）；队长在大厅用 `POST /api/party/floor`（`setPartyFloor`）选 `1..maxFloor`，默认与打完回大厅时重置为 `maxFloor`；选中层高于新 `maxFloor` 时自动降，`maxFloor` 变高时不自动升。开打用选中层。每层**连打三场**（第 1、2 场普通怪，第 3 场 Boss），三场都赢才 `cleared = max(cleared, floor)`；第 1、2 场赢了立刻结算打怪奖励、推 `end`（带 `next`），队伍不回大厅，等 `dungeon.party.nextSec`（8）秒后服务器用每人新存档开下一场并推 `round`。怪物数量 = `min(enemiesMax, 掷出 × max(mulMin, 人数))`，最多 10；Boss 用 `partyBoss(floor)`。每个人拿全部击杀经验（不平分）；第一次过这层的人再拿 `claimFloorReward`；不推进主线、不占单人 `online.run`。输了或离开：这场只 `afterBattle`，整层结束回大厅（已拿的场次奖励不收回）；离开的人不参加后面的场次。
 
+**战斗中离开要确认（2026-11-26）**：组队战斗里点左上角「离开」先弹窗「要离开吗？」——写明这一场的奖励拿不到、这一层后面几场不能参加、不能再回这支队伍、队友会接着打；大按钮是「继续战斗」，选「离开队伍」才真的离开（`Battle.ts` 的离开按钮，用 `dialog`）。离开后的规则不变：这场自动防御、不拿奖励、后面场次不参加，全员离开则这次挑战作废。截图 `production/qa/evidence/party-dungeon/10-leave-confirm.jpg`。
+
 | 项 | 值 |
 |---|---|
 | `partyMax` | 5（`patch-social-config.mjs`） |

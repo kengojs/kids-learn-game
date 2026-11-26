@@ -154,6 +154,12 @@ export class BattleScene extends Phaser.Scene {
     new Button(this, 90, 36, {
       label: '离开', kind: 'ghost', w: 130, h: 46,
       onClick: async () => {
+        // a mid-fight leave cannot be undone: ask first, with staying as the big button (party-dungeon-spec §1 输了 / 离开)
+        const d = this.b?.dungeon;
+        const later = d ? '，这一层后面的几场也不能参加了' : '';
+        const i = await dialog(this, `离开后，这一场的奖励拿不到${later}，也不能再回到这支队伍。\n队友会接着打。真的要离开吗？`,
+          ['继续战斗', '离开队伍'], { title: '要离开吗？' });
+        if (i !== 1) return;
         try { await api.leaveParty(this.partyId); } catch { /* ignore */ }
         getLiveSession()?.setPartyLocked(false);
         go(this, 'Social', { tab: 'party' });
