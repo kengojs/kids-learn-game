@@ -4,10 +4,9 @@ import { C, W, Button, text, cardShape } from '../ui/kit';
 import { enter, topBar, toast, askText, dialog, scrollList } from './common';
 import { api } from '../app';
 import { ActionError, type PartyView, type PlayerCard, type RankBoard, type RankPage, type RankPeriod, type RankScope } from '../core/api/api';
-import { G, region } from '../core/data/content';
-import { S, regionState } from '../core/progress/save';
-import { regionOpen } from '../core/progress/quests';
-import { fieldOpen, bossRematch, currentChapter } from '../story/story';
+import { cfg } from '../core/data/content';
+import { S } from '../core/progress/save';
+import { dungeonUnlocked } from '../core/progress/dungeon';
 import { getLiveSession } from './Boot';
 
 type Tab = 'friends' | 'rank' | 'party';
@@ -185,42 +184,76 @@ export class SocialScene extends Phaser.Scene {
       await this.paintLobby(this.party);
       return;
     }
-    // pick a fight
-    const battles = openBattles();
-    this.body.add(text(this, W / 2, 238, '选一场已经打开的战斗，邀请好友一起打', 18, { color: C.muted }));
-    if (!battles.length) {
-      this.body.add(text(this, W / 2, 400, '还没有能组队的战斗，先去推进主线吧', 22, { color: C.muted }));
-      return;
-    }
-    this.lists.push(scrollList(this, battles, { x: W / 2 - 480, y: 270, w: 960, h: 450 }, (b, i, list) => {
-      const layer = slot(this, list, W / 2 - 480, 270, i, 82);
-      layer.add(cardShape(this, 920, 72, 18, C.surface, C.line, { shadow: 4 }).setPosition(480, 36));
-      layer.add(text(this, 40, 36, `${b.name}（推荐 ${b.recLevel} 级）`, 20, { align: 'left', weight: 800 }).setOrigin(0, 0.5));
-      layer.add(new Button(this, 800, 36, {
-        label: '建队', kind: 'go', w: 120, h: 44, size: 18,
-        onClick: async () => {
-          try {
-            this.party = await api.createParty(b.regionId, b.battleId);
-            toast(this, '队伍建好了', 'ok');
-            this.paint();
-          } catch (e) { toast(this, failMsg(e), 'bad'); }
-        },
-      }));
+    // party-dungeon-spec §7: dungeon-only — one create button, no region battles
+    const unlock = cfg().dungeon.unlockLevel;
+    const dgOpen = dungeonUnlocked(S());
+    this.body.add(text(this, W / 2, 260, '先建队，再选挑战哪一层地宫', 18, { color: C.muted }));
+    this.body.add(cardShape(this, 720, 140, 22, C.surface, C.line, { shadow: 6 }).setPosition(W / 2, 400));
+    this.body.add(text(this, W / 2, 370,
+      dgOpen ? '🏰 组队挑战地宫' : `🏰 组队挑战地宫（${unlock} 级开放）`,
+      26, { display: true, color: dgOpen ? C.ink : C.muted }));
+    this.body.add(text(this, W / 2, 410, '按队伍最低可达层选关 · 最多五人', 16, { color: C.muted }));
+    this.body.add(new Button(this, W / 2, 460, {
+      label: '建队', kind: dgOpen ? 'go' : 'ghost', w: 220, h: 56, size: 22,
+      onClick: async () => {
+        if (!dgOpen) { toast(this, `${unlock} 级开放地宫`, 'info'); return; }
+        try {
+          this.party = await api.createDungeonParty();
+          toast(this, '地宫队伍建好了', 'ok');
+          this.paint();
+        } catch (e) { toast(this, failMsg(e), 'bad'); }
+      },
     }));
   }
 
   private async paintLobby(p: PartyView) {
-    this.body.add(text(this, W / 2, 244, `${p.battle.name} · ${p.state === 'lobby' ? '准备中' : '战斗中'}`, 24, { display: true }));
+    const title = `${p.battle.name} · ${p.state === 'lobby' ? '准备中' : '战斗中'}`;
+    this.body.add(text(this, W / 2, 236, title, 24, { display: true }));
     const myId = getLiveSession()?.getUserId() ?? '';
-    // members
-    p.members.forEach((m, i) => {
-      const y = 304 + i * 70;
-      this.body.add(cardShape(this, 700, 60, 16, C.surface, C.line).setPosition(W / 2 - 80, y));
-      const dot = m.connected ? 0x3ecf6a : 0xb0b8c0;
-      this.body.add(this.add.circle(W / 2 - 380, y, 8, dot));
-      this.body.add(text(this, W / 2 - 350, y, `${m.player.name}${m.player.playerId === p.hostId ? '（队长）' : ''}  ${m.ready ? '✓ 准备好了' : '还没准备'}`, 18, { align: 'left' }).setOrigin(0, 0.5));
-    });
     const host = p.hostId === myId;
+    if (p.battle.kind === 'dungeon') {
+      const { floor, maxFloor } = p.battle;
+      if (host && p.state === 'lobby') {
+        this.body.add(text(this, W / 2 - 200, 278, `挑战：第 ${floor} 层`, 18, { weight: 800 }).setOrigin(0, 0.5));
+        this.body.add(new Button(this, W / 2 + 20, 278, {
+          label: '‹', kind: floor <= 1 ? 'ghost' : 'alt', w: 48, h: 40, size: 20,
+          onClick: async () => {
+            if (floor <= 1) return;
+            try { this.party = await api.setPartyFloor(p.id, floor - 1); this.paint(); }
+            catch (e) { toast(this, failMsg(e), 'bad'); }
+          },
+        }));
+        this.body.add(new Button(this, W / 2 + 80, 278, {
+          label: '›', kind: floor >= maxFloor ? 'ghost' : 'alt', w: 48, h: 40, size: 20,
+          onClick: async () => {
+            if (floor >= maxFloor) return;
+            try { this.party = await api.setPartyFloor(p.id, floor + 1); this.paint(); }
+            catch (e) { toast(this, failMsg(e), 'bad'); }
+          },
+        }));
+        this.body.add(new Button(this, W / 2 + 190, 278, {
+          label: '最高层', kind: floor >= maxFloor ? 'ghost' : 'go', w: 120, h: 40, size: 16,
+          onClick: async () => {
+            if (floor >= maxFloor) return;
+            try { this.party = await api.setPartyFloor(p.id, maxFloor); this.paint(); }
+            catch (e) { toast(this, failMsg(e), 'bad'); }
+          },
+        }));
+      } else {
+        const tip = host ? '' : '（队长选）';
+        this.body.add(text(this, W / 2, 278, `挑战：第 ${floor} 层${tip}`, 18, { color: C.muted }));
+      }
+    }
+    const max = cfg().partyMax ?? 5;
+    this.body.add(text(this, W / 2, 312, `人数 ${p.members.length}/${max}`, 16, { color: C.muted }));
+    // members in a scroll list so 5 fit without stretching the panel
+    this.lists.push(scrollList(this, p.members, { x: W / 2 - 420, y: 330, w: 720, h: 310 }, (m, i, list) => {
+      const layer = slot(this, list, W / 2 - 420, 330, i, 60);
+      layer.add(cardShape(this, 680, 52, 14, C.surface, C.line).setPosition(360, 26));
+      const dot = m.connected ? 0x3ecf6a : 0xb0b8c0;
+      layer.add(this.add.circle(40, 26, 8, dot));
+      layer.add(text(this, 70, 26, `${m.player.name}${m.player.playerId === p.hostId ? '（队长）' : ''}  ${m.ready ? '✓ 准备好了' : '还没准备'}`, 17, { align: 'left' }).setOrigin(0, 0.5));
+    }));
 
     this.body.add(new Button(this, W / 2 - 280, 700, {
       label: p.members.find(m => m.player.playerId === myId)?.ready ? '取消准备' : '准备好了',
@@ -236,12 +269,12 @@ export class SocialScene extends Phaser.Scene {
         onClick: async () => {
           try {
             const fl = await api.getFriends();
-            const online = fl.friends.filter(f => f.online);
-            if (!online.length) { toast(this, '没有在线的好友', 'info'); return; }
-            const labels = online.map(f => f.name);
-            const i = await dialog(this, '邀请谁？\n' + labels.map((n, idx) => `${idx + 1}. ${n}`).join('\n'), [...labels.slice(0, 3), '取消']);
-            if (i < 0 || i >= Math.min(3, online.length)) return;
-            await api.inviteToParty(p.id, online[i].playerId);
+            // friends already in this team are not offered again
+            const online = fl.friends.filter(f => f.online && !p.members.some(m => m.player.playerId === f.playerId));
+            if (!online.length) { toast(this, '没有可以邀请的在线好友', 'info'); return; }
+            const picked = await pickOnlineFriend(this, online);
+            if (!picked) return;
+            await api.inviteToParty(p.id, picked.playerId);
             toast(this, '邀请已发出', 'ok');
           } catch (e) { toast(this, failMsg(e), 'bad'); }
         },
@@ -278,19 +311,27 @@ function slot(scene: Phaser.Scene, list: Phaser.GameObjects.Container, x: number
 
 function failMsg(e: unknown) { return e instanceof ActionError ? (e.detail ?? e.code) : '失败'; }
 
-function openBattles(): { regionId: string; battleId: string; name: string; recLevel: number }[] {
-  const out: { regionId: string; battleId: string; name: string; recLevel: number }[] = [];
-  const s = S();
-  for (const r of G().regions) {
-    if (!regionOpen(s, r.id)) continue;
-    const rs = regionState(r.id);
-    for (const b of Object.values(r.battles)) {
-      const open = (rs.wins[b.id] ?? 0) > 0
-        || currentChapter(r.id)?.battle === b.id
-        || (b.field && fieldOpen(r.id, b.id))
-        || bossRematch(r.id)?.id === b.id;
-      if (open) out.push({ regionId: r.id, battleId: b.id, name: `${region(r.id).name} · ${b.name}`, recLevel: b.recLevel });
-    }
-  }
-  return out;
+/** scrollable friend picker — lists every online friend (party-dungeon-spec §3) */
+function pickOnlineFriend(scene: Phaser.Scene, online: PlayerCard[]): Promise<PlayerCard | null> {
+  return new Promise(resolve => {
+    const shade = scene.add.rectangle(W / 2, 400, W, 800, 0x17323a, 0.45).setInteractive().setDepth(2000);
+    const box = scene.add.container(W / 2, 400).setDepth(2001);
+    box.add(cardShape(scene, 640, 520, 28, C.surface, C.line, { shadow: 14, wood: true }));
+    box.add(text(scene, 0, -220, '邀请谁？', 28, { display: true }));
+    const list = scrollList(scene, online, { x: W / 2 - 280, y: 220, w: 560, h: 340 }, (f, i, layer) => {
+      const row = scene.add.container(W / 2 - 280, 220 + i * 64);
+      layer.add(row);
+      row.add(cardShape(scene, 520, 56, 14, C.surface, C.line).setPosition(280, 28));
+      row.add(text(scene, 40, 28, `${f.name}  Lv${f.level}`, 20, { align: 'left', weight: 800 }).setOrigin(0, 0.5));
+      row.add(new Button(scene, 460, 28, {
+        label: '邀请', kind: 'go', w: 100, h: 40, size: 16,
+        onClick: () => { list.destroy(); shade.destroy(); box.destroy(); resolve(f); },
+      }));
+    }, { depth: 2002 });
+    box.add(new Button(scene, 0, 220, {
+      label: '取消', kind: 'alt', w: 200, h: 52, size: 18,
+      onClick: () => { list.destroy(); shade.destroy(); box.destroy(); resolve(null); },
+    }));
+  });
 }
+

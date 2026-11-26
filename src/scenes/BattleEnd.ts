@@ -18,8 +18,15 @@ type DungeonResult = { cleared: boolean; firstClear: boolean; record: boolean; p
 
 export class BattleEndScene extends Phaser.Scene {
   constructor() { super('BattleEnd'); }
-  /** run / dungeon: a 地宫 fight (GDD §5.8) — run is the state after this fight, dungeon what the win did */
-  create(d: { win: boolean; gains?: Gains; vit?: AfterBattle; battle: string; advanced?: boolean; answered: number; correct: number; run?: DungeonRun; dungeon?: DungeonResult }) {
+  /** run / dungeon: a 地宫 fight (GDD §5.8) — run is the state after this fight, dungeon what the win did.
+      partyFloor / partyNext: 组队地宫结算 (party-dungeon-spec §3); next = more fights coming, no lobby buttons */
+  create(d: {
+    win: boolean; gains?: Gains; vit?: AfterBattle; battle: string; advanced?: boolean;
+    answered: number; correct: number; run?: DungeonRun; dungeon?: DungeonResult;
+    partyFloor?: number; partyFight?: number; partyFights?: number;
+    partyNext?: { fight: number; fights: number } | null;
+    partyFloorReward?: { name: string; emoji: string; gains: Gains } | null;
+  }) {
     enter(this);
     music.stop();
     if (d.win) sfx.win(); else sfx.lose();
@@ -76,7 +83,29 @@ export class BattleEndScene extends Phaser.Scene {
       }).join('　'), 19, { wrap: 840, color: C.ink, weight: 800 }));
       if (vitLine) line(vitLine);
       if (d.run) this.dungeonButtons(d.run, d.dungeon!, line, buttons);
-      else {
+      else if (d.partyFloor != null && d.partyNext) {
+        const k = d.partyFight ?? 1, n = d.partyNext.fights;
+        const wait = cfg().dungeon.party?.nextSec ?? 8;
+        line(text(this, 0, 0, `第 ${k}/${n} 战胜利！下一战马上开始…`, 26, { display: true, color: C.leaf }));
+        const cd = text(this, 0, 0, `${wait} 秒后进入第 ${d.partyNext.fight}/${n} 战`, 22, { color: C.muted, weight: 800 });
+        line(cd);
+        let left = wait;
+        this.time.addEvent({
+          delay: 1000, repeat: wait,
+          callback: () => {
+            if (!this.scene.isActive() || !cd.active) return;
+            left = Math.max(0, left - 1);
+            cd.setText(left > 0 ? `${left} 秒后进入第 ${d.partyNext!.fight}/${n} 战` : '即将开始…');
+          },
+        });
+        // no buttons — OnlineOverlay round push pulls everyone back into Battle
+      } else if (d.partyFloor != null) {
+        line(text(this, 0, 0, `🎉 第 ${d.partyFloor} 层通过！`, 26, { display: true, color: C.leaf }));
+        if (d.partyFloorReward) {
+          line(text(this, 0, 0, `${d.partyFloorReward.emoji} 通关奖励：${gainsText(d.partyFloorReward.gains)}`, 22, { weight: 800, color: C.sunInk, wrap: 820 }));
+        }
+        buttons.push(new Button(this, 0, 0, { label: '回组队大厅', w: 280, h: 74, pulse: true, onClick: () => go(this, 'Social', { tab: 'party' }) }));
+      } else {
       const story = d.advanced && chapterStep(S().currentRegion) !== 'done';
       const next = chapterScene(S().currentRegion);
       buttons.push(new Button(this, -170, 0, { label: story ? (next.key === 'Explore' ? '🔍 继续探索' : '📜 继续剧情') : '回村子', w: 280, h: 74, pulse: true, onClick: () => (story ? go(this, next.key, next.data) : go(this, 'Hub')) }));
@@ -88,6 +117,15 @@ export class BattleEndScene extends Phaser.Scene {
       line(text(this, 0, 0, (d.run.mode === 'climb' ? `这一层的连胜断了（${d.run.wins}/${dc.winsPerFloor}），要从第 1 场重新来。` : `♾️ 这次无尽挑战连胜了 ${d.run.wins} 场。`) + '\n不会损失金币和物品，赢过的那几场奖励都已经拿到。\n喝药补满体力、换更好的装备，或者先去低一层练练再来！', 22, { wrap: 800 }));
       buttons.push(new Button(this, -170, 0, { label: '回地宫', w: 240, h: 74, onClick: () => go(this, 'Dungeon', { floor: d.run!.floor }) }));
       buttons.push(new Button(this, 170, 0, { label: '再试一次', kind: 'alt', w: 240, h: 74, onClick: () => go(this, 'Battle', { run: { ...d.run!, wins: 0 } }) }));
+    } else if (d.win && d.partyFloor != null) {
+      // left mid-fight: afterBattle only, no gains
+      if (vitLine) line(vitLine);
+      line(text(this, 0, 0, '你离开了队伍，这一场没有奖励。', 22, { wrap: 800 }));
+      buttons.push(new Button(this, 0, 0, { label: '回组队大厅', w: 280, h: 74, onClick: () => go(this, 'Social', { tab: 'party' }) }));
+    } else if (d.partyFloor != null) {
+      if (vitLine) line(vitLine);
+      line(text(this, 0, 0, '这一层没过，回大厅再来。\n不会损失金币和物品，前面赢过的场次奖励已经拿到。', 22, { wrap: 800 }));
+      buttons.push(new Button(this, 0, 0, { label: '回组队大厅', w: 280, h: 74, onClick: () => go(this, 'Social', { tab: 'party' }) }));
     } else {
       if (vitLine) line(vitLine);
       line(text(this, 0, 0, '不会损失金币和物品。\n可以去野外修炼升级、换上更好的装备，\n或者去「学习」里复习一下古语再来！\n小提示：看清敌人的意图，它要放技能打你时先举护盾，用克制它的属性。', 22, { wrap: 800 }));
@@ -105,9 +143,9 @@ export class BattleEndScene extends Phaser.Scene {
     box.addAt(cardShape(this, 900, h, 34, C.surface, C.line, { strokeW: 3 }).setY(top + h / 2), cardAt);
     box.y = Math.min(H / 2 - 20, H - 12 - (top + h)) ;
     // equipment won (drops, and a 地宫 floor's prize): shown one by one once the card has landed (GDD §12.4.1)
-    const won = d.win ? [...(d.gains?.equip ?? []), ...(d.dungeon?.prize?.gains.equip ?? [])] : [];
+    const won = d.win ? [...(d.gains?.equip ?? []), ...(d.dungeon?.prize?.gains.equip ?? []), ...(d.partyFloorReward?.gains.equip ?? [])] : [];
     // and socket gems (GDD §7.1.2), each kind with its own sparkle, after the equipment
-    const gems = d.win ? [d.gains?.items, d.dungeon?.prize?.gains.items].flatMap(m => Object.entries(m ?? {})).filter(([id]) => !!G().common.gems[id]).flatMap(([id, n]) => Array(Number(n)).fill(id) as string[]) : [];
+    const gems = d.win ? [d.gains?.items, d.dungeon?.prize?.gains.items, d.partyFloorReward?.gains.items].flatMap(m => Object.entries(m ?? {})).filter(([id]) => !!G().common.gems[id]).flatMap(([id, n]) => Array(Number(n)).fill(id) as string[]) : [];
     if (won.length || gems.length) this.time.delayedCall(1400, async () => {
       const from = { x: W / 2, y: H / 2 - 220 };
       if (won.length) await revealEquip(this, S(), won, { from });

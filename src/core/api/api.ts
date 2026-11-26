@@ -43,8 +43,12 @@ export type RankScope = 'all' | 'friends';
 export interface RankRow { rank: number; value: number; player: PlayerCard }
 export interface RankPage { board: RankBoard; period: RankPeriod; scope: RankScope; rows: RankRow[]; me: RankRow | null }
 export interface PartyMember { player: PlayerCard; ready: boolean; connected: boolean }
+export type PartyBattle =
+  | { kind: 'region'; regionId: string; battleId: string; name: string; recLevel: number }
+  /** floor = chosen (lobby) or locked fight floor; maxFloor = min member topFloor (party-dungeon-spec §7) */
+  | { kind: 'dungeon'; floor: number; maxFloor: number; name: string; recLevel: number; fight: number; fights: number };
 export interface PartyView {
-  id: string; hostId: string; battle: { kind: 'region'; regionId: string; battleId: string; name: string; recLevel: number };
+  id: string; hostId: string; battle: PartyBattle;
   members: PartyMember[]; state: 'lobby' | 'fighting' | 'over';
 }
 /** one server push (SSE `event:` name = type); online-server-spec §3.1 */
@@ -97,6 +101,10 @@ export interface Api {
   removeFriend(playerId: string): Promise<{ ok: true }>;
   getRank(board: RankBoard, period: RankPeriod, scope: RankScope): Promise<RankPage>;
   createParty(regionId: string, battleId: string): Promise<PartyView>;
+  /** 组队挑战地宫（party-dungeon-spec）；mock 同 createParty 一样拒绝 */
+  createDungeonParty(): Promise<PartyView>;
+  /** host, lobby only: pick dungeon floor 1..maxFloor (party-dungeon-spec §7) */
+  setPartyFloor(partyId: string, floor: number): Promise<PartyView>;
   inviteToParty(partyId: string, playerId: string): Promise<{ ok: true }>;
   answerInvite(inviteId: string, accept: boolean): Promise<PartyView | null>;
   leaveParty(partyId: string): Promise<{ ok: true }>;

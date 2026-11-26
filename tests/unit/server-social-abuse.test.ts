@@ -191,22 +191,28 @@ describe('server social abuse checks', () => {
     expect(direct(() => party.answerInvite(b.userId, 'invented', true))?.code).toBe('no_invite');
   });
   it('rejects join without an invite, excess members, and start or invite by a non-host', async () => {
-    const a = await login('13830000021'); const b = await login('13830000022');
-    const c = await login('13830000023'); const d = await login('13830000024');
-    const { regionId, battleId } = seed(a.userId, '队长甲');
-    seed(b.userId, '队员乙'); seed(c.userId, '队员丙'); seed(d.userId, '队员丁');
-    for (const x of [a, b, c, d]) message(x.userId, []);
-    store.addFriend(a.userId, b.userId, now); store.addFriend(a.userId, c.userId, now); store.addFriend(a.userId, d.userId, now);
-    const p = party.createParty(a.userId, regionId, battleId);
-    expect(direct(() => party.answerInvite(b.userId, 'missing', true))?.code).toBe('no_invite');
-    (party as any).invites.set('b', { id: 'b', partyId: p.id, fromId: a.userId, toId: b.userId, expiresAt: now + 60000 });
-    party.answerInvite(b.userId, 'b', true);
-    expect(direct(() => party.invite(b.userId, p.id, c.userId))?.code).toBe('not_host');
-    expect(direct(() => party.startParty(b.userId, p.id))?.code).toBe('not_host');
-    (party as any).invites.set('c', { id: 'c', partyId: p.id, fromId: a.userId, toId: c.userId, expiresAt: now + 60000 });
-    party.answerInvite(c.userId, 'c', true);
-    (party as any).invites.set('d', { id: 'd', partyId: p.id, fromId: a.userId, toId: d.userId, expiresAt: now + 60000 });
-    expect(direct(() => party.answerInvite(d.userId, 'd', true))?.code).toBe('party_full');
+    // partyMax 5: host + 4 guests fill the party; the 6th is refused
+    const host = await login('13830000021');
+    const guests: Awaited<ReturnType<typeof login>>[] = [];
+    for (let i = 0; i < 5; i++) guests.push(await login(`1383000003${i}`));
+    const { regionId, battleId } = seed(host.userId, '队长甲');
+    guests.forEach((g, i) => seed(g.userId, '队员' + i));
+    for (const x of [host, ...guests]) message(x.userId, []);
+    for (const g of guests) store.addFriend(host.userId, g.userId, now);
+    const p = party.createParty(host.userId, regionId, battleId);
+    expect(direct(() => party.answerInvite(guests[0].userId, 'missing', true))?.code).toBe('no_invite');
+    (party as any).invites.set('b', { id: 'b', partyId: p.id, fromId: host.userId, toId: guests[0].userId, expiresAt: now + 60000 });
+    party.answerInvite(guests[0].userId, 'b', true);
+    expect(direct(() => party.invite(guests[0].userId, p.id, guests[1].userId))?.code).toBe('not_host');
+    expect(direct(() => party.startParty(guests[0].userId, p.id))?.code).toBe('not_host');
+    for (let i = 1; i < 4; i++) {
+      const inv = 'g' + i;
+      (party as any).invites.set(inv, { id: inv, partyId: p.id, fromId: host.userId, toId: guests[i].userId, expiresAt: now + 60000 });
+      party.answerInvite(guests[i].userId, inv, true);
+    }
+    expect(party.currentOf(host.userId).party!.members).toHaveLength(5);
+    (party as any).invites.set('full', { id: 'full', partyId: p.id, fromId: host.userId, toId: guests[4].userId, expiresAt: now + 60000 });
+    expect(direct(() => party.answerInvite(guests[4].userId, 'full', true))?.code).toBe('party_full');
   });
   it('does not start until every member is ready', async () => {
     const a = await login('13830000025'); const b = await login('13830000026');
