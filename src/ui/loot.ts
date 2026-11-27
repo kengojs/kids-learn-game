@@ -1,5 +1,7 @@
 /* Loot effects (GDD §10.4.1, §12.4.1, §7.1.2–7.1.3): the drawn magic chest, its opening, the "you got equipment" reveal
-   (set pieces and relics get a bigger one) and the "you got a gem" reveal, used by chests, battle drops and 地宫 floor prizes. Everything is drawn in code: no image files. */
+   (set pieces and relics get a bigger one) and the "you got a gem" reveal, used by chests, battle drops and 地宫 floor prizes.
+   The chest is a picture (public/assets/hd/chest/, closed and open, 2026-11-26; drawn in code when it is missing);
+   everything else is drawn in code. */
 import Phaser from 'phaser';
 import { C, W, H, text } from './kit';
 import { burst, confetti, flash } from './fx';
@@ -12,6 +14,8 @@ import { G } from '../core/data/content';
 import type { SaveData, EquipInstance } from '../core/progress/save';
 import { sfx } from '../core/audio';
 
+/** the texture keys of the painted chest (queued by hdart.ts loadHdArt) */
+export const CHEST_TEX = { closed: 'chest:closed', open: 'chest:open' } as const;
 const WOOD = 0xa8622a, WOOD_DARK = 0x6b3a17, BAND = 0xf2c641, BAND_DARK = 0xb8871c;
 
 /** a magic chest as a container at (x, y), ~92 px wide. The lid is its own child (named 'lid'), so it can swing open.
@@ -19,6 +23,13 @@ const WOOD = 0xa8622a, WOOD_DARK = 0x6b3a17, BAND = 0xf2c641, BAND_DARK = 0xb887
 export function chestArt(scene: Phaser.Scene, x: number, y: number, open = false) {
   const c = scene.add.container(x, y);
   const glow = scene.add.circle(0, 0, 62, 0xfff3a0, open ? 0 : 0.35).setName('glow');
+  if (scene.textures.exists(CHEST_TEX.closed) && scene.textures.exists(CHEST_TEX.open)) {
+    // the painted chest (192 px picture, the chest standing on its bottom edge): drawn at half size, ~94 px wide
+    const pic = scene.add.image(0, 46, open ? CHEST_TEX.open : CHEST_TEX.closed).setOrigin(0.5, 1).setScale(0.5).setName('pic');
+    c.add([glow, scene.add.ellipse(0, 42, 92, 18, 0x000000, 0.18), pic]);
+    c.setSize(110, 100);
+    return c;
+  }
   const shadow = scene.add.ellipse(0, 40, 96, 20, 0x000000, 0.16);
   const body = scene.add.graphics();
   body.fillStyle(WOOD_DARK, 1).fillRoundedRect(-46, -8, 92, 50, 8);
@@ -68,9 +79,15 @@ export function chestOpenFx(scene: Phaser.Scene, c: Phaser.GameObjects.Container
     ], onComplete: () => {
       c.setPosition(x0, y0 - 12).setAngle(0);
       sfx.unlock();
-      const lid = c.getByName('lid') as Phaser.GameObjects.Container;
-      (c.getByName('inside') as Phaser.GameObjects.Graphics).setVisible(true);
-      scene.tweens.add({ targets: lid, y: -44, scaleY: 0.55, angle: -6, duration: 260, ease: 'Back.out' });
+      const pic = c.getByName('pic') as Phaser.GameObjects.Image | null;
+      if (pic) { // the painted chest: the open picture pops in with a squash and stretch
+        pic.setTexture(CHEST_TEX.open);
+        scene.tweens.add({ targets: pic, scaleX: { from: 0.58, to: 0.5 }, scaleY: { from: 0.42, to: 0.5 }, duration: 320, ease: 'Back.out' });
+      } else {
+        const lid = c.getByName('lid') as Phaser.GameObjects.Container;
+        (c.getByName('inside') as Phaser.GameObjects.Graphics).setVisible(true);
+        scene.tweens.add({ targets: lid, y: -44, scaleY: 0.55, angle: -6, duration: 260, ease: 'Back.out' });
+      }
       const glow = c.getByName('glow') as Phaser.GameObjects.Arc;
       scene.tweens.killTweensOf(glow);
       glow.setFillStyle(col, 0.9).setScale(0.6);
@@ -259,5 +276,157 @@ function revealGem(scene: Phaser.Scene, id: string, n: number, from: { x: number
     };
     scene.time.delayedCall(700, () => shade.once('pointerup', close));
     scene.time.delayedCall(4000, close); // moves on by itself, so it never blocks
+  });
+}
+
+/* ---- 抽卡式装备揭晓 (GDD §10.4 宝箱关卡, 2026-11-26) ---- */
+/** the colour climb of the light pillar: it starts white and steps up through the colours until it reaches the piece's
+    quality, so a better piece keeps the child waiting (and hoping) a little longer */
+const CLIMB: string[] = ['white', 'green', 'blue', 'purple', 'orange'];
+/** how far up the climb a quality goes (red, set and relics count as the top) */
+const tierOf = (q: string, special: boolean) => (special || CLIMB.indexOf(q) < 0 ? CLIMB.length - 1 : CLIMB.indexOf(q));
+const glowOf = (q: string) => (q === 'white' ? 0xfff3a0 : qualityColor(q));
+
+/** "draw a card" reveal of one piece of equipment, like a summon in a card game:
+ *  1. the screen goes dark and a light orb rises from `from` to the middle, meteors streak in;
+ *  2. a light pillar shoots up, changing colour step by step (white → green → blue → purple → gold) until it reaches the
+ *     piece's quality — a better piece climbs higher, with a shake and a flash at the top;
+ *  3. a card back in that colour lands and floats: tap it (or wait) and it flips over;
+ *  4. the face: the piece in its frame, turning rays, a burst of stars, its name and quality; a tap shows its card.
+ *  Resolves when the equipment card is closed.
+ *  @example await gachaEquip(this, S(), r.equip, { from: { x: c.x, y: c.y } }) */
+export async function gachaEquip(scene: Phaser.Scene, save: SaveData, e: EquipInstance, opts: { from?: { x: number; y: number }; note?: string } = {}) {
+  await gachaOne(scene, e, opts.from);
+  await showEquipCard(scene, save, e, opts.note ?? '装备已经放进背包，去「勇者」页换上它吧！');
+}
+
+function gachaOne(scene: Phaser.Scene, e: EquipInstance, from?: { x: number; y: number }) {
+  return new Promise<void>(resolve => {
+    const def = G().common.equipment[e.base], kind = specialKind(e), tier = tierOf(e.quality, !!kind);
+    const col = kind === 'legend' ? 0xffd34d : glowOf(e.quality);
+    const cx = W / 2, cy = H / 2 - 30, D = 1400;
+    const L = scene.add.container(0, 0).setDepth(D);
+    const stop: Phaser.GameObjects.GameObject[] = [];
+    const wait = (ms: number) => new Promise<void>(r => scene.time.delayedCall(ms, r));
+    // 1. dark, an orb rises, meteors streak in
+    const shade = scene.add.rectangle(W / 2, H / 2, W, H, 0x07060f, 0).setInteractive();
+    L.add(shade);
+    scene.tweens.add({ targets: shade, fillAlpha: 0.88, duration: 280 });
+    const orb = scene.add.circle(from?.x ?? cx, from?.y ?? H - 120, 16, 0xffffff, 1);
+    const orbGlow = scene.add.circle(orb.x, orb.y, 40, 0xffffff, 0.35);
+    L.add([orbGlow, orb]);
+    stop.push(orb, orbGlow);
+    sfx.rustle();
+    scene.tweens.add({ targets: [orb, orbGlow], x: cx, y: cy, duration: 700, ease: 'Sine.inOut' });
+    scene.tweens.add({ targets: orbGlow, scale: 1.6, alpha: 0.15, duration: 350, yoyo: true, repeat: -1 });
+    const meteor = (i: number) => {
+      const sx = Phaser.Math.Between(-100, W + 100), sy = -40, a = Phaser.Math.Angle.Between(sx, sy, cx, cy);
+      const m = scene.add.rectangle(sx, sy, 90, 4, glowOf(CLIMB[Math.min(i, tier)]), 0.9).setRotation(a);
+      L.add(m);
+      scene.tweens.add({ targets: m, x: cx, y: cy, scaleX: 0.2, duration: 520, delay: i * 140, ease: 'Quad.in', onComplete: () => m.destroy() });
+    };
+    for (let i = 0; i < 3 + tier * 2; i++) meteor(i);
+
+    const run = async () => {
+      await wait(760);
+      if (!L.active) return;
+      // 2. the light pillar climbs the colours
+      orb.setVisible(false);
+      const pillar = scene.add.rectangle(cx, cy, 120, H * 2, 0xffffff, 0.75).setScale(0.1, 0);
+      const core = scene.add.rectangle(cx, cy, 34, H * 2, 0xffffff, 1).setScale(1, 0);
+      L.addAt([pillar, core], 1);
+      stop.push(pillar, core);
+      sfx.cast('light');
+      scene.tweens.add({ targets: [pillar, core], scaleY: 1, duration: 260, ease: 'Quad.out' });
+      scene.tweens.add({ targets: pillar, scaleX: 1, duration: 360, ease: 'Back.out' });
+      for (let k = 1; k <= tier; k++) {
+        await wait(420);
+        if (!L.active) return;
+        const c = k === tier ? col : glowOf(CLIMB[k]);
+        pillar.setFillStyle(c, 0.8);
+        orbGlow.setFillStyle(c, 0.4).setPosition(cx, cy);
+        burst(scene, cx, cy, 10 + k * 4, D + 2);
+        sfx.star(k + 1);
+        scene.tweens.add({ targets: pillar, scaleX: 1 + k * 0.25, duration: 160, yoyo: true });
+        if (k >= 3) scene.cameras.main.shake(160 + k * 40, 0.003 * k);
+      }
+      await wait(tier ? 480 : 300);
+      if (!L.active) return;
+      if (tier >= 3) flash(scene);
+      // 3. the card back lands and floats
+      scene.tweens.add({ targets: [pillar, core], alpha: 0, scaleX: 0.2, duration: 420 });
+      orbGlow.setVisible(false);
+      const rays = scene.add.graphics().setPosition(cx, cy).setAlpha(0);
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        rays.fillStyle(col, k % 2 ? 0.18 : 0.38).fillTriangle(0, 0, Math.cos(a - 0.1) * 380, Math.sin(a - 0.1) * 380, Math.cos(a + 0.1) * 380, Math.sin(a + 0.1) * 380);
+      }
+      L.add(rays); stop.push(rays);
+      scene.tweens.add({ targets: rays, alpha: 1, duration: 300 });
+      scene.tweens.add({ targets: rays, angle: 360, duration: 10000, repeat: -1 });
+      const card = scene.add.container(cx, -200);
+      const back = scene.add.graphics();
+      back.fillStyle(col, 0.35).fillRoundedRect(-128, -168, 256, 336, 26); // outer glow
+      back.fillStyle(0x2b1d4a, 1).fillRoundedRect(-116, -156, 232, 312, 20);
+      back.lineStyle(6, col, 1).strokeRoundedRect(-116, -156, 232, 312, 20);
+      back.lineStyle(2, col, 0.6).strokeRoundedRect(-100, -140, 200, 280, 14);
+      for (let k = 0; k < 6; k++) back.fillStyle(col, 0.18).fillCircle(0, 0, 90 - k * 14);
+      const mark = text(scene, 0, 0, '?', 110, { display: true, color: 0xffffff }).setStroke('#2b1d4a', 10);
+      card.add([back, mark]);
+      L.add(card); stop.push(card, mark);
+      sfx.open();
+      scene.tweens.add({ targets: card, y: cy, duration: 520, ease: 'Bounce.out' });
+      await wait(560);
+      if (!L.active) return;
+      scene.tweens.add({ targets: card, y: cy - 12, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      scene.tweens.add({ targets: mark, scale: 1.12, duration: 500, yoyo: true, repeat: -1 });
+      const ring = scene.add.circle(cx, cy, 150).setStrokeStyle(5, col, 1).setAlpha(0);
+      L.add(ring); stop.push(ring);
+      scene.tweens.add({ targets: ring, scale: { from: 0.6, to: 1.5 }, alpha: { from: 0.9, to: 0 }, duration: 1000, repeat: -1 });
+      const tap = text(scene, cx, cy + 210, '👆 点一下翻开！', 26, { display: true, color: 0xffffff }).setStroke('#2b1d4a', 7);
+      L.add(tap); stop.push(tap);
+      scene.tweens.add({ targets: tap, alpha: 0.4, duration: 500, yoyo: true, repeat: -1 });
+      // 4. the flip: a tap, or by itself after a while so it never blocks
+      let flipped = false;
+      const face = () => {
+        burst(scene, cx, cy, 26 + tier * 6, D + 2);
+        if (tier >= 2) burst(scene, cx, cy, 20, D + 3);
+        if (tier >= 3) { scene.cameras.main.shake(240, 0.006); riseSparkles(scene, L, cx, cy, [col, 0xffffff], 260); }
+        if (tier >= 4 || kind) { confetti(scene, D + 4); sfx.win(); } else sfx.levelUp();
+        scene.tweens.add({ targets: card, y: cy - 10, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut', delay: 260 });
+        const title = kind === 'legend' ? '🌟 传说装备！' : kind === 'set' ? '🍀 套装装备！' : ['✨ 获得装备！', '✨ 不错哦！', '💎 稀有装备！', '🔮 史诗装备！', '🌟 超稀有！'][tier];
+        const head = text(scene, cx, cy - 200, title, 42, { display: true, color: col }).setStroke('#140c26', 9).setScale(0);
+        const name = text(scene, cx, cy + 165, `${equipmentName(e)}${e.enhance ? ` +${e.enhance}` : ''}`, 40, { display: true, color: e.quality === 'white' ? 0xffffff : col }).setStroke('#140c26', 8).setAlpha(0);
+        const sub = text(scene, cx, cy + 212, `${qualityLabel(e.quality)} · Lv${def.level}`, 22, { weight: 800, color: 0xffffff }).setStroke('#140c26', 6).setAlpha(0);
+        const more = text(scene, cx, H - 50, '点一下看看它的属性 ▶', 18, { weight: 800, color: 0xffffff }).setAlpha(0);
+        L.add([head, name, sub, more]);
+        scene.tweens.add({ targets: head, scale: 1, duration: 320, ease: 'Back.out', delay: 120 });
+        scene.tweens.add({ targets: [name, sub], alpha: 1, y: '-=10', duration: 300, delay: 260 });
+        scene.tweens.add({ targets: more, alpha: 0.9, duration: 300, delay: 900 });
+        let done = false;
+        const close = () => {
+          if (done) return; done = true;
+          scene.tweens.add({ targets: L, alpha: 0, duration: 220, onComplete: () => { scene.tweens.killTweensOf(stop); L.destroy(); resolve(); } });
+        };
+        scene.time.delayedCall(700, () => shade.once('pointerup', close));
+        scene.time.delayedCall(kind || tier >= 3 ? 7000 : 5000, close);
+      };
+      const flip = () => {
+        if (flipped || !L.active) return;
+        flipped = true;
+        tap.destroy(); ring.destroy();
+        scene.tweens.killTweensOf([card, mark]);
+        sfx.unlock();
+        scene.tweens.add({ targets: card, scaleX: 0, scaleY: 1.08, duration: 180, ease: 'Quad.in', onComplete: () => {
+          card.removeAll(true);
+          card.add([scene.add.circle(0, 0, 120, col, 0.35), gearFrame(scene, e.quality, 230, 230, { k: 2, crest: true, fx: 'full' }), equipArt(scene, 0, 0, e, 130)]);
+          scene.tweens.add({ targets: card, scaleX: 1.12, scaleY: 1.12, duration: 240, ease: 'Back.out' });
+          face();
+        } });
+      };
+      shade.once('pointerup', flip);
+      scene.time.delayedCall(3500, flip);
+    };
+    void run();
   });
 }

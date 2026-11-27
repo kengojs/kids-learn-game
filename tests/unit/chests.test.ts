@@ -12,9 +12,10 @@ beforeAll(loadTestContent);
 const R = 'billy_goats', SCENE = 'dry_hill';
 
 describe('the config', () => {
-  it('has 2–3 chests a scene, the slot order and quality weights, and the higher 地宫 drop rate', () => {
-    expect(cfg().chestMin).toBe(2);
-    expect(cfg().chestMax).toBe(3);
+  it('has one chest a scene opened by 3 right answers, the slot order and quality weights, and the higher 地宫 drop rate', () => {
+    expect(cfg().chestMin).toBe(1);
+    expect(cfg().chestMax).toBe(1);
+    expect(cfg().chestAnswers).toBe(3);
     expect(cfg().chestSlots).toEqual(['weapon', 'body', 'head', 'feet', 'hands', 'acc', 'acc']);
     expect(cfg().chestQuality).toEqual({ white: 40, green: 35, blue: 20, purple: 5 });
     expect(cfg().dungeon.equipRate).toBe(0.08);
@@ -24,7 +25,7 @@ describe('the config', () => {
 });
 
 describe('chests in a scene', () => {
-  it('every scene of every book has chestMin–chestMax chests, the same number every time', () => {
+  it('every scene of every book has exactly one chest (the 宝箱关卡), the same every time', () => {
     for (const r of G().regions) for (const id of Object.keys(r.explores ?? {})) {
       const n = chestCount(id);
       expect(n).toBeGreaterThanOrEqual(cfg().chestMin);
@@ -54,8 +55,9 @@ describe('what a chest gives', () => {
   it('goes through the slot order, then starts again', () => {
     const s = freshSave(), rng = makeRng(7), order = cfg().chestSlots;
     const slots: string[] = [];
-    const scenes = Object.keys(region(R).explores);
-    for (const id of scenes) for (let i = 0; i < chestCount(id); i++) slots.push(G().common.equipment[openChest(s, R, id, i, rng)!.base].slot);
+    // one chest a scene: open them across every book so the order wraps round
+    for (const r of G().regions) for (const id of Object.keys(r.explores ?? {}))
+      for (let i = 0; i < chestCount(id); i++) slots.push(G().common.equipment[openChest(s, r.id, id, i, rng)!.base].slot);
     expect(slots.length).toBeGreaterThan(order.length);
     slots.forEach((sl, i) => expect(sl).toBe(order[i % order.length]));
     expect(s.chests).toBe(slots.length);
