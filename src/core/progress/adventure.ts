@@ -14,9 +14,28 @@ export { newEquip, rollStats };
 import { heroStats } from '../stats/stats';
 
 const c0 = cfg;
+/** how many same-level battles a level-up from `level` takes (GDD §2.2): expFightsBase at expFightsFrom, then each
+ *  level adds the step of its band in expFightSteps [[from, step], …] (sorted by from; the last band runs on).
+ *  e.g. with base 6 and [[11,3],[100,6]]: fightsToLevel(12) = 9, fightsToLevel(101) = 6 + 3·89 + 6 = 279 */
+export function fightsToLevel(level: number) {
+  const c = cfg(), steps = c.expFightSteps;
+  let n = c.expFightsBase;
+  steps.forEach(([from, step], i) => {
+    const to = i + 1 < steps.length ? steps[i + 1][0] : Infinity;
+    n += step * Math.max(0, Math.min(level, to) - from);
+  });
+  return n;
+}
+/** exp to go from `level` to the next (GDD §2.2), × rebirthExpMul^rebirth:
+ *  - below expFightsFrom: expBase · level^expPow, × expEarlyMul below level expEarlyBelow
+ *  - from expFightsFrom: expFightK · level² · fightsToLevel(level) (expFightK · L² is an average battle's exp)
+ *  e.g. expNeed(11, 0) = round(12.4 · 121 · 6) = 9002 */
 export function expNeed(level: number, rebirth: number) {
   const c = cfg();
-  return Math.round(c.expBase * Math.pow(level, c.expPow) * Math.pow(c.rebirthExpMul, rebirth));
+  const base = level >= (c.expFightsFrom ?? Infinity)
+    ? c.expFightK * level * level * fightsToLevel(level)
+    : c.expBase * Math.pow(level, c.expPow) * (level < (c.expEarlyBelow ?? 0) ? (c.expEarlyMul ?? 1) : 1);
+  return Math.round(base * Math.pow(c.rebirthExpMul, rebirth));
 }
 export function levelCap(a: SaveData['adventure']) {
   const c = cfg();

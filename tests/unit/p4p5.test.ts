@@ -16,10 +16,18 @@ import { finishReading, storyBattleWon, chapterStep, StoryRun, applyTags } from 
 beforeAll(loadTestContent);
 
 describe('adventure level', () => {
-  it('follows need(L) = 100 × L², ×1.5 per rebirth', () => {
-    expect(expNeed(1, 0)).toBe(100);
+  it('follows need(L) = 100 × L², ×1.5 per rebirth, halved below level 10', () => {
+    expect(expNeed(1, 0)).toBe(50);
+    expect(expNeed(9, 0)).toBe(4050);
+    expect(expNeed(9, 1)).toBe(6075);
     expect(expNeed(10, 0)).toBe(10000);
     expect(expNeed(10, 1)).toBe(15000);
+  });
+  it('from level 11 needs 12.4 × L² × (6 + 3 × (L − 11)) exp, ×1.5 per rebirth', () => {
+    expect(expNeed(11, 0)).toBe(9002);   // 12.4 · 121 · 6 = 9002.4
+    expect(expNeed(12, 0)).toBe(16070);  // 12.4 · 144 · 9
+    expect(expNeed(30, 0)).toBe(703080); // 12.4 · 900 · 63
+    expect(expNeed(11, 1)).toBe(13504);
   });
   it('caps: 100 → +20 per rebirth ×3 → awakening needs Sage, then +10', () => {
     const s = freshSave();

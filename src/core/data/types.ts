@@ -83,6 +83,13 @@ export interface Config {
   bossDropQuality: Partial<Record<Quality, number>>;
   /** a pet point's gain per stat is pointStats × the pet's own starting-stat shape, kept inside [min, max] */
   petPointMul: [number, number];
+  /** levels below expEarlyBelow need × expEarlyMul exp (GDD §2.2) */
+  /** right answers that open the one magic chest of a story's chest stage (GDD §10.4) */
+  chestAnswers: number;
+  expEarlyBelow: number; expEarlyMul: number;
+  /** from level expFightsFrom a level-up needs expFightK · L² · fightsToLevel(L) exp: expFightsBase battles at
+   *  expFightsFrom, each later level adding the step of its band in expFightSteps [[from, step], …] (GDD §2.2) */
+  expFightsFrom: number; expFightK: number; expFightsBase: number; expFightSteps: [number, number][];
   expBase: number; expPow: number; rebirthExpMul: number; baseCap: number; rebirthCapAdd: number; rebirthsBeforeAwaken: number; awakenCapAdd: number;
   rebirthBonus: Stats; rebirthRes: number;
   /** random ranges: equipment base stats, and the starting stats / growth of pets that are not story pets */

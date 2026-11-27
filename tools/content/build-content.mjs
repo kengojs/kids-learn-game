@@ -129,7 +129,12 @@ for (const k of ['startGold', 'spreadMin', 'pierceCap', 'enemyMax', 'atkDownDefa
   'actMinAnswerMs', 'actMaxAnswersPerMin', 'actMaxUnderLevel', 'ticketMaxMinutes', 'hatchQuestions'])
   if (typeof config[k] !== 'number') fail(`config: ${k} missing or not a number`);
 // 魔法宝箱 (GDD §10.4.1)
+for (const k of ['expFightsFrom', 'expFightK', 'expFightsBase']) if (typeof config[k] !== 'number') fail(`config: ${k} missing or not a number`);
+if (!Array.isArray(config.expFightSteps) || !config.expFightSteps.length || config.expFightSteps[0][0] !== config.expFightsFrom
+  || config.expFightSteps.some((b, i, a) => !Array.isArray(b) || b.length !== 2 || b.some(v => typeof v !== 'number') || b[1] < 0 || (i && b[0] <= a[i - 1][0])))
+  fail('config: expFightSteps must be [[from, step], …] starting at expFightsFrom, sorted by from, steps ≥ 0');
 if (typeof config.chestMin !== 'number' || typeof config.chestMax !== 'number' || config.chestMin < 0 || config.chestMax < config.chestMin) fail('config: chestMin / chestMax missing or out of order');
+if (!Number.isInteger(config.chestAnswers) || config.chestAnswers < 1) fail('config: chestAnswers (right answers that open a story chest) missing or below 1');
 if (!Array.isArray(config.chestSlots) || !config.chestSlots.length || config.chestSlots.some(s => !['weapon', 'head', 'body', 'hands', 'feet', 'acc'].includes(s))) fail('config: chestSlots must list equipment slots');
 if (!config.chestQuality || typeof config.chestQuality !== 'object' || Object.keys(config.chestQuality).some(q => !common.qualities.some(x => x.id === q)) || !Object.values(config.chestQuality).some(v => v > 0)) fail('config: chestQuality must weigh known qualities');
 if (!config.monsterBaseStats || typeof config.monsterBaseStats !== 'object') fail('config: monsterBaseStats missing');
