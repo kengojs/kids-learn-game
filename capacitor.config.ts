@@ -6,6 +6,9 @@ const config: CapacitorConfig = {
   appName: '语灵勇者',
   webDir: 'dist',
   android: { backgroundColor: '#cdeccf' },
+  // fullscreen game (MainActivity hides the system bars): the webview fills the whole screen, camera cut-out included.
+  // The game letterboxes itself in the middle (Phaser FIT), so nothing important sits under the cut-out.
+  plugins: { SystemBars: { insetsHandling: 'disable' } },
 };
 
 export default config;
