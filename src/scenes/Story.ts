@@ -10,7 +10,7 @@
 import Phaser from 'phaser';
 import { C, W, H, Button, text, roundRect, cardShape } from '../ui/kit';
 import { enter, go, toast, gainsText, paintedBackdrop, tryAct } from './common';
-import { StoryRun, speakerInfo, currentChapter, failOf, type Beat, type Tag } from '../story/story';
+import { StoryRun, speakerInfo, currentChapter, failOf, firstViewing, prepPhase, type Beat, type Tag } from '../story/story';
 import { S, commit, regionState } from '../core/progress/save';
 import { cfg, region, findBattle } from '../core/data/content';
 import type { Gains } from '../core/progress/adventure';
@@ -50,6 +50,12 @@ export class StoryScene extends Phaser.Scene {
   private stage!: Stage;
   private titleText?: Phaser.GameObjects.Text;
   private knot = '';
+  /** first time this story is seen (GDD §10.8): no 跳过 button, and a line goes on only once its voice has finished */
+  private firstView = false;
+  /** the voice of the line on screen has played to the end (or there is none) */
+  private heard = true;
+  /** counts the line's voice plays, so a stale one (🔊 pressed again, the next line) does not open the tap */
+  private voiceSeq = 0;
 
   create(d: { knot?: string; back?: string; backData?: object } = {}) {
     enter(this);
@@ -63,6 +69,7 @@ export class StoryScene extends Phaser.Scene {
     const knot = d.knot ?? ch?.knot;
     if (!knot) { go(this, 'Hub'); return; }
     this.knot = knot;
+    this.firstView = firstViewing(this.regionId, knot, this.isChapter);
     // the chapter's painted scene (hdart.ts): this knot's picture, else the picture of the chapter it belongs to
     const chapters = region(this.regionId).chapters ?? [];
     const own = chapters.find(c => c.knot === knot) ?? chapters.find(c => knot.startsWith(c.knot + '_'));
@@ -70,7 +77,8 @@ export class StoryScene extends Phaser.Scene {
     if (this.isChapter && ch) this.titleText = text(this, W / 2, 60, `${region(this.regionId).name} · ${ch.title}`, 30, { display: true }).setStroke('#fff1d2', 8);
     this.stage = new Stage(this, this.regionId, S, open => this.titleText?.setVisible(!open));
     this.events.once('shutdown', () => stopListening());
-    new Button(this, W - 100, 50, { label: '跳过 ⏭', kind: 'ghost', w: 140, h: 48, onClick: () => void this.skip() }).setDepth(100); // above the tap-to-continue area
+    // a story seen for the first time is watched to the end: no skip (replays keep it)
+    if (!this.firstView) new Button(this, W - 100, 50, { label: '跳过 ⏭', kind: 'ghost', w: 140, h: 48, onClick: () => void this.skip() }).setDepth(100); // above the tap-to-continue area
     this.zhButton();
     this.layer = this.add.container(0, 0);
     this.run = new StoryRun(this.regionId, knot, S().profile?.heroName ?? '勇者');
@@ -116,6 +124,7 @@ export class StoryScene extends Phaser.Scene {
     if (why !== null) this.pendingFail = why;
     if (b.kind === 'line' && !b.text) { this.step(); return; }
     this.cur = b;
+    this.heard = true;
     this.show(b, true);
   }
 
@@ -150,22 +159,38 @@ export class StoryScene extends Phaser.Scene {
       if (both) box.add(text(this, 30, 50, zh, 22, { wrap: 960, color: C.muted }));
       const voice = spoken(en);
       if (voice) {
-        box.add(new Button(this, -500, both ? -30 : 0, { emoji: '🔊', kind: 'alt', w: 72, h: 72, onClick: () => say(voice) }));
-        if (speak) say(voice);
+        box.add(new Button(this, -500, both ? -30 : 0, { emoji: '🔊', kind: 'alt', w: 72, h: 72, onClick: () => this.voice(voice) }));
+        if (speak) { if (this.firstView) this.heard = false; this.voice(voice); }
       }
     } else box.add(text(this, 0, 0, zh, 28, { wrap: 1060, color }));
     const readAloud = !!en && !!spoken(en) && b.tags.some(t => t.tag === 'speak');
-    if (!readAloud) box.add(text(this, 520, staged ? 80 : 90, '点一下继续 ▶', 16, { color: C.muted }));
+    // the first time through, "tap to go on" shows only once the voice has finished
+    this.hint = readAloud ? undefined : text(this, 520, staged ? 80 : 90, this.heard ? '点一下继续 ▶' : '🔊 听完再继续…', 16, { color: C.muted });
+    if (this.hint) box.add(this.hint);
     L.add(box);
     if (readAloud) { this.speakCard(spoken(en), box.y + (staged ? 175 : -235)); return; }
     const hit = this.add.rectangle(W / 2, H / 2, W, H, 0, 0.001).setInteractive();
     hit.on('pointerup', () => {
+      if (!this.heard) { this.tweens.add({ targets: this.hint, scale: 1.15, duration: 120, yoyo: true }); return; } // still being read out
       sfx.page();
       if (this.pendingFail !== null) { const why = this.pendingFail; this.pendingFail = null; this.layer.removeAll(true); this.failCard(why); }
       else this.step();
     });
     L.add(hit);
     L.bringToTop(box);
+  }
+
+  private hint?: Phaser.GameObjects.Text;
+  /** read a line out; when it has played to the end the line can be tapped away. A safety timer opens the tap anyway
+     if a voice never reports its end (some WebViews), so the story cannot get stuck. */
+  private voice(line: string) {
+    const n = ++this.voiceSeq, opened = () => {
+      if (n !== this.voiceSeq || !this.scene.isActive() || this.heard) return;
+      this.heard = true;
+      if (this.hint?.active) this.hint.setText('点一下继续 ▶');
+    };
+    void say(line).then(opened, opened);
+    this.time.delayedCall(4000 + line.length * 220, opened);
   }
 
   /** read aloud (# speak): the child says the English line into the microphone. Lenient: half the words heard is
@@ -270,13 +295,29 @@ export class StoryScene extends Phaser.Scene {
     if (this.choicesMade > 0 && this.fails === 0) toast(this, '一次都没走偏！⭐', 'ok');
     // the tale was just finished: its 5-second clear animation, then the village (GDD §10.7)
     if (!this.wasCleared && regionState(this.regionId).cleared) { go(this, 'Clear', { region: this.regionId }); return; }
-    if (ch?.battle) {
+    if (ch?.battle && !prepPhase(S())) {
+      // before the first pet (the first tale's chapter 1): the story comes first, the battle is fought straight away
       const b = findBattle(ch.battle).battle;
       const box = this.add.container(W / 2, H / 2, [cardShape(this, 760, 300, 30, C.surface, C.line, { strokeW: 3 }),
         text(this, 0, -90, '⚔️ ' + b.name, 34, { display: true }),
         text(this, 0, -36, `推荐冒险等级 ${b.recLevel}　你现在 ${S().adventure.level} 级`, 22, { color: S().adventure.level >= b.recLevel ? C.leaf : C.coral })]);
       box.add(new Button(this, -150, 70, { label: '开始战斗', w: 240, h: 72, pulse: true, onClick: () => go(this, 'Battle', { battle: b.id }) }));
       box.add(new Button(this, 150, 70, { label: '先回村子', kind: 'alt', w: 240, h: 72, onClick: () => go(this, 'Hub') }));
+    } else if (ch?.battle) {
+      // 战前修整 (GDD §3.5): the chapter's battle is not fought straight away — back to the village to rest, then train
+      // on the region's monsters, and challenge it from the village's story card when ready
+      const b = findBattle(ch.battle).battle, lv = S().adventure.level;
+      this.add.rectangle(W / 2, H / 2, W, H, 0x2a2238, 0.35).setInteractive();
+      const box = this.add.container(W / 2, H / 2, [cardShape(this, 860, 420, 30, C.surface, C.line, { strokeW: 3 }),
+        text(this, 0, -160, `📖 「${ch.title}」读完了！`, 30, { display: true }),
+        text(this, 0, -104, `前面在等你的是 ⚔️ ${b.name}`, 26, { weight: 800 }),
+        text(this, 0, -62, `推荐冒险等级 ${b.recLevel}　你现在 ${lv} 级`, 22, { color: lv >= b.recLevel ? C.leaf : C.coral, weight: 800 }),
+        text(this, 0, 14, `先回村子修整一下：
+🛏️ 在村里休息，体力魔力回满
+🪧 去村外的路牌打区域怪物，升级变强
+⚔️ 准备好了，点村里的「挑战」`, 20, { color: C.ink, align: 'left' }).setLineSpacing(8)]);
+      box.add(new Button(this, 0, 150, { label: '回村子修整', emoji: '🏡', w: 320, h: 72, pulse: true, onClick: () => go(this, 'Hub', { prep: true }) }));
+      box.setScale(0.85); this.tweens.add({ targets: box, scale: 1, duration: 240, ease: 'Back.out' });
     } else go(this, 'Hub');
   }
 }

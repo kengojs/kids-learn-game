@@ -61,7 +61,7 @@ export interface SaveData {
   checkin: { lastDay: number; count: number }; // daily sign-in: the last day signed in, and how many sign-ins in all
   subscription: { status: 'trial' | 'active' | 'expired'; trialEndsAt: number; expiresAt: number | null; plan: string | null };
   stats: { answered: number; correct: number; battlesWon: number; days: number[]; learnMs: number; events: { itemId: string; questionType: string; correct: boolean; ms: number; at: number }[] };
-  settings: { muted: boolean; clockOffsetDays: number; storyZh?: boolean; music?: boolean }; // music: background music on (default on) // storyZh: show the Chinese half of bilingual story lines (default on)
+  settings: { muted: boolean; clockOffsetDays: number; storyZh?: boolean; music?: boolean; guides?: string[] }; // guides: the guide ids already shown (ui/guide.ts) // music: background music on (default on) // storyZh: show the Chinese half of bilingual story lines (default on)
   uidSeq: number;
   /** 地宫挑战 record (GDD §5.8; dungeonOf() fills it in for older saves) */
   dungeon?: DungeonSave;

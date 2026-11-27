@@ -39,7 +39,7 @@ describe('runAction', () => {
     expect(s.online.ticket).toBeUndefined();
   });
   it('has every action of the spec', () => {
-    for (const n of ['battle.start', 'battle.finish', 'learn.answer', 'explore.chest', 'explore.finish', 'story.tags', 'story.finish', 'storyPet.claim',
+    for (const n of ['battle.start', 'battle.finish', 'learn.answer', 'explore.chest', 'explore.finish', 'story.tags', 'story.finish', 'village.rest', 'storyPet.claim',
       'checkin.claim', 'quest.accept', 'quest.turnIn', 'commission.claim', 'shop.buy', 'shop.sell', 'item.sell', 'item.use', 'equip.wear', 'equip.remove',
       'forge.enhance', 'forge.reroll', 'forge.salvage', 'forge.synthesize', 'gem.socket', 'gem.remove', 'gem.merge', 'egg.hatch', 'pet.evolve',
       'pet.rename', 'pet.release', 'pet.setActive', 'points.alloc', 'points.reset', 'hero.rebirth', 'class.choose', 'skill.learn', 'skill.upgrade',

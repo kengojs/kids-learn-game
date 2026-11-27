@@ -17,6 +17,8 @@ export function mergeClientSave(server: SaveData, client: unknown, opts: { dev?:
     if (typeof cs.muted === 'boolean') out.settings.muted = cs.muted;
     if (typeof cs.storyZh === 'boolean') out.settings.storyZh = cs.storyZh;
     if (typeof cs.music === 'boolean') out.settings.music = cs.music;
+    // the guides already shown (ui/guide.ts): short ids, kept small
+    if (Array.isArray(cs.guides)) out.settings.guides = [...new Set(cs.guides.filter((g: unknown): g is string => typeof g === 'string' && g.length > 0 && g.length <= 40))].slice(0, 100);
     if (opts.dev && Number.isInteger(cs.clockOffsetDays) && Math.abs(cs.clockOffsetDays) <= 3650) out.settings.clockOffsetDays = cs.clockOffsetDays;
   }
 

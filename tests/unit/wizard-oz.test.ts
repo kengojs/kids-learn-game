@@ -66,7 +66,7 @@ describe('the region', () => {
   });
   it('opens each field battle with the chapter it names', () => {
     const r = region(R);
-    expect(fieldUnlockChapter(r, r.battles.ozf_munchkin)?.knot).toBe('z2');
+    expect(fieldUnlockChapter(r, r.battles.ozf_munchkin)?.knot).toBe('z1'); // opens with chapter 1 so its battle has a field to train on (GDD §3.5 战前修整)
     expect(fieldUnlockChapter(r, r.battles.ozf_west)?.knot).toBe('z8');
     expect(fieldUnlockChapter(r, r.battles.ozf_south)?.knot).toBe('z11');
   });

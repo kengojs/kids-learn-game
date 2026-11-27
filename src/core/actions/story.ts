@@ -1,11 +1,12 @@
-/* Story, exploration, quests and village actions (online-server-spec §2.2): story.tags, story.finish, storyPet.claim,
+/* Story, exploration, quests and village actions (online-server-spec §2.2): story.tags, story.finish, village.rest, storyPet.claim,
    explore.chest, explore.finish, quest.accept, quest.turnIn, commission.claim, checkin.claim. */
 import { G } from '../data/content';
 import type { RegionDef } from '../data/types';
 import { regionState, type SaveData } from '../progress/save';
 import { acceptQuest, turnIn, claimCommission, regionOpen, bondSceneSeen, bondLevel, bond } from '../progress/quests';
 import { canCheckIn, checkIn } from '../progress/checkin';
-import { applyTags, currentChapter, finishReading, grantStoryPet, type Tag } from '../../story/story';
+import { applyTags, currentChapter, finishReading, grantStoryPet, restOpen, type Tag } from '../../story/story';
+import { fillAll } from '../progress/vitals';
 import { finishExplore } from '../../story/explore';
 import { chestCount, chestOpened, openChest } from '../../story/chests';
 import { knotTags, tagKey } from './ink';
@@ -68,6 +69,16 @@ export function storyFinish(s: SaveData, raw: unknown) {
   }
   finishReading(r.id);
   return { chapter: rs.chapter, cleared: rs.cleared };
+}
+
+/** 战前修整 (GDD §3.5): the free rest in the village before the chapter's battle fills the hero and every pet, once
+   per chapter */
+export function villageRest(s: SaveData, raw: unknown) {
+  const a = argsOf(raw), r = openRegion(s, a.regionId);
+  need(restOpen(r.id), 'refused', '现在不用休息（每章首领战前可以休息一次）');
+  regionState(r.id).flags['rested:' + currentChapter(r.id)!.knot] = true;
+  fillAll(s);
+  return { ok: true };
 }
 
 export function storyPetClaim(s: SaveData, raw: unknown) {

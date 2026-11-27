@@ -39,6 +39,8 @@ import { dungeonBackground, dungeonArtReady } from '../ui/dungeonbg';
 import { getLiveSession } from './Boot';
 import { allySlots, enemyLayout, FORMATION, isCompact, isTight } from '../ui/formation';
 import { ActionError, type ServerEvent } from '../core/api/api';
+import { act as runAct, actFailText } from '../core/progress/act';
+import { coach, guideSeen, guiding, spotOf, spotAround, type GuideStep } from '../ui/guide';
 
 const TUTORIAL: Record<string, string> = {
   answer: '新手教学：选一个技能，然后回答古语题。答对 = 咒语放出来；答错 = 这回合放不出来。',
@@ -488,6 +490,7 @@ export class BattleScene extends Phaser.Scene {
     const keys = this.b.order.filter(k => unit(this.b, k)?.alive);
     if (!keys.length) return;
     const step = 54, x0 = W / 2 - ((keys.length - 1) * step) / 2;
+    this.orderSpot = { x: x0 - 80, y: 70, w: (keys.length - 1) * step + 116, h: 52 }; // for the battle guide
     this.orderLayer.add(text(this, x0 - 40, 96, '出手', 14, { color: C.muted, weight: 800 }).setOrigin(1, 0.5));
     keys.forEach((k, i) => {
       const u = unit(this.b, k)!, x = x0 + i * step, on = k === acting;
@@ -614,12 +617,50 @@ export class BattleScene extends Phaser.Scene {
     this.grid(items);
     // bottom row: potions (their own page, so any number of kinds fit), summon
     const kinds = Object.entries(party.items).filter(([, n]) => n > 0);
-    if (kinds.length) P.add(new Button(this, 170, PANEL.top + PANEL.h - 42, { label: `🧪 药水（${kinds.reduce((a, [, n]) => a + n, 0)} 瓶）`, kind: 'alt', w: 240, h: 42, size: 17, onClick: () => { if (!this.busy) this.potionPanel('hero'); } }));
+    let potionBtn: Button | undefined;
+    if (kinds.length) P.add(potionBtn = new Button(this, 170, PANEL.top + PANEL.h - 42, { label: `🧪 药水（${kinds.reduce((a, [, n]) => a + n, 0)} 瓶）`, kind: 'alt', w: 240, h: 42, size: 17, onClick: () => { if (!this.busy) this.potionPanel('hero'); } }));
     else P.add(text(this, 170, PANEL.top + PANEL.h - 56, '没有药水了', 16, { color: C.muted }));
     const pet = petOf(b, o);
     if ((!pet || !pet.alive) && canSummon(b, o)) {
       P.add(new Button(this, W - 190, PANEL.top + PANEL.h - 42, { label: `🐾 召唤宠物（剩 ${summonsLeft(b, o)} 次）`, kind: 'go', w: 300, h: 42, size: 17, onClick: () => { if (!this.busy) void this.pickSummon(k => { this.cmds[h.key] = k; this.toPet(); }); } }));
     }
+    if (!this.partyMode) this.heroGuide(potionBtn); // a co-op round has a clock: no guide there
+  }
+
+  /* ---- 战斗引导 (GDD §5.1): spotlight guides the first time each part of a battle comes up (ui/guide.ts) ---- */
+  private orderSpot?: { x: number; y: number; w: number; h: number };
+  /** a unit's spot from its known size (drawn rings and shadows make container bounds far too big): name to feet */
+  private unitSpot(v: View) {
+    const top = v.top ?? -52;
+    return { x: v.c.x - 90, y: v.c.y + top - 58, w: 180, h: -top * 2 + 84 };
+  }
+  /** two spots together */
+  private join(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) {
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+    return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+  }
+  /** where the command buttons sit */
+  private gridSpot(rows = 2) { return { x: W / 2 - 590, y: PANEL.top + 44, w: 1180, h: rows * 76 - 4 }; }
+  /** the first hero command ever: enemy, its intent, own side, turn order, skills, retreat; later, the first time
+     HP is low with potions in the bag, the potion button */
+  private heroGuide(potionBtn?: Button) {
+    if (guiding()) return;
+    const h = heroOf(this.b, this.own()), mine = this.views[h.key], pet = petOf(this.b, this.own()), pv = pet?.alive ? this.views[pet.key] : undefined;
+    if (!guideSeen('battle')) {
+      const foe = this.views[this.target], bubble = foe?.c.getByName('intent') as Phaser.GameObjects.Container | null;
+      const steps: GuideStep[] = [];
+      if (foe) steps.push({ spot: this.unitSpot(foe), say: '这是敌人。它头上的红条是体力，打到 0 就赢了！有好几个敌人时，点一下就能换攻击目标。' });
+      const words = bubble?.list.filter((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text) ?? [];
+      if (words.length) steps.push({ spot: spotAround(words, 14), say: '敌人头上的气泡告诉你：它下回合要做什么、要打谁。打得狠的时候要小心哦！' });
+      if (mine) steps.push({ spot: pv ? this.join(this.unitSpot(mine), this.unitSpot(pv)) : this.unitSpot(mine), say: `这是你${pv ? '和宠物' : ''}。红条是体力，蓝条是魔力。用技能要花魔力，战斗之间不会自己回满。` });
+      if (this.orderSpot) steps.push({ spot: this.orderSpot, say: '出手顺序：从左到右轮流出手，速度快的先动。' });
+      steps.push({ spot: this.gridSpot(Math.ceil(partyOf(this.b, this.own()).skills.length / 4) || 1), say: '在这里给勇者选技能。写着「克制！」的属性打这个敌人伤害更高！' });
+      steps.push({ spot: { x: 20, y: 10, w: 140, h: 54 }, say: '打不过可以点「撤退」，回村子练练、升了级再来。' });
+      void coach(this, steps, 'battle');
+      return;
+    }
+    if (potionBtn && h.hp < h.maxHp * 0.5 && !guideSeen('battle.potion'))
+      void coach(this, [{ spot: spotOf(potionBtn, 8), say: '体力不多了！点「药水」喝一瓶。喝药也要先答对一道题，答错药水会留在包里。' }], 'battle.potion');
   }
   /** ① / ② the potion page, for the hero or the pet (they share the bag): every potion left, what it would do for
      the one using it, then whom to give it to. Either way the round asks one question first. */
@@ -712,6 +753,7 @@ export class BattleScene extends Phaser.Scene {
     if (left > 0) P.add(new Button(this, 420, PANEL.top + PANEL.h - 42, { label: `🧪 药水（${left} 瓶）`, kind: 'alt', w: 240, h: 42, size: 17, onClick: () => { if (!this.busy) this.potionPanel('pet'); } }));
     const hc = this.cmds[heroOf(b, o).key];
     if (hc) P.add(text(this, W / 2 + 160, PANEL.top + PANEL.h - 42, `勇者：${this.cmdText(hc)}`, 17, { color: C.muted, weight: 800 }));
+    if (!this.partyMode && !guiding()) void coach(this, [{ spot: this.gridSpot(Math.ceil((skillRows.length + 3) / 4)), say: '现在给宠物下命令：🐾 普通攻击不花魔力，宠物技能更厉害，🛡️ 防御这回合少受伤害。' }], 'battle.pet');
   }
   private cmdText(c: Command) {
     const o = this.own(), b = this.b, t = 'target' in c && c.target ? unit(b, c.target) ?? Object.values(partyOf(b, o).pets).find(p => p.key === c.target) : undefined, on = t ? ` → ${t.emoji}` : '';
@@ -779,6 +821,7 @@ export class BattleScene extends Phaser.Scene {
     const s = S();
     const q = nextQuestion(s, day(), now(), rng, this.lastItem);
     if (!q) return true;
+    await coach(this, [{ spot: null, say: '答题时间！答对古语题，勇者的技能才能放出来；答错这回合就放不出来。看清楚再选，不着急！' }], 'battle.question');
     const res = await askQuestion(this, q, QUESTION);
     const correct = res.correct;
     this.lastItem = q.itemId;
@@ -917,15 +960,23 @@ export class BattleScene extends Phaser.Scene {
     const petVit = Object.fromEntries(Object.entries(party.pets).map(([uid, u]) => [uid, { hp: u.hp, mp: u.mp }]));
     const hero = heroOf(b), won = b.result === 'win';
     music.stop();
-    const r = await tryAct<BattleFinishResult>(this, 'battle.finish', {
-      ticketId: this.ticket, won, vit: { hp: hero.hp, mp: hero.mp }, petVit, potions, pets: party.entered,
-    });
+    // a win the server refuses (too few answers counted, too fast, ticket lost…) is not shown as a loss: the end card
+    // says the fight was won but not recorded, and why
+    let r: BattleFinishResult | null = null, refused: string | undefined;
+    try {
+      r = await runAct<BattleFinishResult>('battle.finish', { ticketId: this.ticket, won, vit: { hp: hero.hp, mp: hero.mp }, petVit, potions, pets: party.entered });
+    } catch (e) {
+      if (!(e instanceof ActionError)) console.warn('[act] battle.finish', e);
+      const msg = actFailText(e);
+      if (won) refused = msg ?? '没有连上服务器';
+      else if (msg && this.sys.isActive()) toast(this, msg, 'bad');
+    }
     if (!this.sys.isActive()) return;
     if (r?.won) {
       this.time.delayedCall(600, () => go(this, 'BattleEnd', { win: true, gains: r.gains, vit: r.vit, battle: b.def.id, advanced: r.advanced, answered: b.answered, correct: b.correct, run: r.run, dungeon: r.dungeon }));
     } else {
       // a loss (or a win the server did not count): the 地宫 run starts over
-      this.time.delayedCall(400, () => go(this, 'BattleEnd', { win: false, vit: r?.vit, battle: b.def.id, answered: b.answered, correct: b.correct, run: this.run }));
+      this.time.delayedCall(400, () => go(this, 'BattleEnd', { win: false, refused, vit: r?.vit, battle: b.def.id, answered: b.answered, correct: b.correct, run: this.run }));
     }
   }
 }

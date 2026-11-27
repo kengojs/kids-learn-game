@@ -67,7 +67,7 @@ const battles = [
   battle('oz_b9', '飞猴', [['winged_monkey', 'black_bee']], 29, { items: { forge_stone: 3 } }),
   battle('oz_b10', '南方路上的打人树', [['fighting_tree', 'river_sprite']], 30, { items: { potion_l: 3 } }),
   bossBattle('oz_boss', 'Boss：西方的女巫', [['west_witch']], 30, { equip: ['lion_sword'], items: { evo_stone: 1, forget_glass: 1 } }),
-  field('ozf_munchkin', '芒奇金的田野', [['tornado_imp', 'field_crow']], 28, 'z2'),
+  field('ozf_munchkin', '芒奇金的田野', [['tornado_imp', 'field_crow']], 28, 'z1'), // z1, not z2: chapter 1's battle needs a field to train on (GDD §3.5)
   field('ozf_road', '黄砖路', [['field_crow', 'poppy_sprite'], ['tornado_imp']], 29, 'z5'),
   field('ozf_west', '西方的荒原', [['grey_wolf', 'black_bee']], 29, 'z8'),
   field('ozf_south', '去南方的路', [['fighting_tree', 'river_sprite']], 30, 'z11'),

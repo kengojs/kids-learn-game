@@ -20,7 +20,9 @@ let classAsked = false; // the class choice pops up at most once per run of the 
 let autoCheckinDay = -1; // the sign-in panel opens by itself once a day, the first time the village is shown
 import { region, findBattle, cfg } from '../core/data/content';
 import { S, regionState, commit, nowMs, type PetInstance } from '../core/progress/save';
-import { currentChapter, chapterStep, chapterScene, reviewable, fieldOpen, fieldUnlockChapter, bossRematch } from '../story/story';
+import { currentChapter, chapterStep, chapterScene, reviewable, fieldOpen, fieldUnlockChapter, bossRematch, restOpen, prepPhase } from '../story/story';
+import { coach, spotOf, guideSeen, type GuideStep } from '../ui/guide';
+import { heroNow, heroMax, petNow, petMax } from '../core/progress/vitals';
 import { showStoryPet } from '../ui/storypet';
 import { questStatus, rollCommissions, dueBondScene } from '../core/progress/quests';
 import { daysLeft } from '../core/progress/subscription';
@@ -34,7 +36,11 @@ import { hdBg, bgScale } from '../ui/hdart';
 
 export class HubScene extends Phaser.Scene {
   constructor() { super('Hub'); }
-  create(d: { review?: boolean } = {}) {
+  private restBtn?: Button;
+  private fightBtn?: Button;
+  private signs: Phaser.GameObjects.Container[] = [];
+  create(d: { review?: boolean; prep?: boolean } = {}) {
+    this.restBtn = this.fightBtn = undefined; this.signs = [];
     const painted = PIXEL ? hdBg(this, S().currentRegion + '_village') : ''; // the painted village (hdart.ts) first
     const tiled = PIXEL && !painted ? tileVillageTexture(this) : '';
     enter(this, tiled || painted ? { backdrop: false } : { stage: true });
@@ -69,12 +75,20 @@ export class HubScene extends Phaser.Scene {
       main.add(text(this, -200, -34, `📖 主线 · 第 ${rs.chapter + 1} 章`, 16, { color: C.muted, align: 'left' }).setOrigin(0, 0.5));
       main.add(text(this, -200, -6, ch.title, 24, { display: true, align: 'left' }).setOrigin(0, 0.5));
       const ex = step === 'explore' ? r.explores[ch.explore] : null;
-      main.add(text(this, -200, 26, ex ? `去探索：${ex.title}` : step === 'read' ? '新的故事在等你' : `挑战：${b?.name}（推荐 ${b?.recLevel} 级）`, 14, { color: C.ink, align: 'left', wrap: 230 }).setOrigin(0, 0.5));
-      main.add(new Button(this, 130, step === 'battle' ? -8 : 4, {
+      const lv = s.adventure.level;
+      main.add(text(this, -200, 26, ex ? `去探索：${ex.title}` : step === 'read' ? '新的故事在等你' : `挑战：${b?.name}（推荐 ${b?.recLevel} 级 · 你 ${lv} 级）`, 14, { color: step === 'battle' && b && lv < b.recLevel ? C.coral : C.ink, align: 'left', wrap: 230 }).setOrigin(0, 0.5));
+      const fight = new Button(this, 130, step === 'battle' ? -8 : 4, {
         label: ex ? '🔍 去探索' : step === 'read' ? '📜 看故事' : '⚔️ 挑战', w: 150, h: step === 'battle' ? 52 : 58, size: 22, pulse: true,
-        onClick: () => { const n = chapterScene(r.id); go(this, n.key, n.data); },
-      }));
-      if (step === 'battle') main.add(new Button(this, 130, 40, { label: '再看一遍', kind: 'ghost', w: 120, h: 30, size: 15, onClick: () => go(this, 'Story', { knot: ch.knot }) }));
+        onClick: () => { if (step === 'battle' && b) void this.challenge(b.id, b.name, b.recLevel); else { const n = chapterScene(r.id); go(this, n.key, n.data); } },
+      });
+      main.add(fight);
+      if (step === 'battle') {
+        this.fightBtn = fight;
+        // 战前修整 (GDD §3.5): one free rest per chapter before its battle
+        const rest = restOpen(r.id);
+        if (rest) main.add(this.restBtn = new Button(this, 83, 40, { label: '🛏️ 休息', kind: 'go', w: 92, h: 30, size: 15, onClick: () => void this.rest() }));
+        main.add(new Button(this, rest ? 177 : 130, 40, { label: '再看一遍', kind: 'ghost', w: rest ? 92 : 120, h: 30, size: 15, onClick: () => go(this, 'Story', { knot: ch.knot }) }));
+      }
     } else {
       main.add(text(this, -70, -18, rs.cleared ? '🎉 本区域已通关！' : '主线完成', 22, { display: true }));
       main.add(text(this, -70, 16, '去世界地图看看新地方吧', 15, { color: C.muted }));
@@ -143,6 +157,7 @@ export class HubScene extends Phaser.Scene {
           go(this, 'Battle', { battle: b.id });
         });
       sign.setScale(0); this.tweens.add({ targets: sign, scale: 1, duration: 320, ease: 'Back.out', delay: 100 + i * 70 });
+      if (open) this.signs.push(sign);
     });
 
     // villagers standing around the village; the nearer ones are drawn in front
@@ -187,7 +202,9 @@ export class HubScene extends Phaser.Scene {
     if (can) { const dot = this.add.circle(62, -22, 9, 0xe2483d).setStrokeStyle(3, 0xffffff); cal.add(dot); }
     // a finished tale gives its own pet (also for saves that finished it earlier); the sign-in waits for the next visit
     const petDue = !!s.profile && !!r.storyPet && rs.cleared && !hasPetLine(s, r.storyPet);
-    if (petDue) this.time.delayedCall(450, async () => {
+    // back from a chapter's story with its battle next: the prep guide first (the other pop-ups wait for the next visit)
+    if (d.prep && step === 'battle' && prepPhase(s)) this.time.delayedCall(600, () => void this.prepGuide());
+    else if (petDue) this.time.delayedCall(450, async () => {
       const p = await tryAct<PetInstance>(this, 'storyPet.claim', { regionId: r.id });
       if (p && this.sys.isActive()) showStoryPet(this, p, r.name, () => this.scene.restart({}));
     });
@@ -206,6 +223,54 @@ export class HubScene extends Phaser.Scene {
       b.y = H + 60; this.tweens.add({ targets: b, y: H - 50, duration: 360, ease: 'Back.out', delay: 60 + i * 35 });
     });
     if (DEV) new Button(this, W - 40, 616, { label: '🛠', kind: 'ghost', w: 56, h: 40, onClick: () => this.debug() });
+  }
+
+  /** 战前修整 guide (GDD §3.5): once, the first time (rest → train on the signs → challenge) */
+  private async prepGuide() {
+    const r = region(S().currentRegion), ch = currentChapter(r.id), b = ch?.battle ? findBattle(ch.battle).battle : null;
+    if (!b || !this.sys.isActive()) return;
+    const lv = S().adventure.level, signs = this.signsSpot();
+    const need = lv >= b.recLevel ? `你已经 ${lv} 级，够推荐等级 ${b.recLevel} 级了，也可以再多练练` : `首领推荐 ${b.recLevel} 级，你现在 ${lv} 级，去打怪升级吧`;
+    const steps: GuideStep[] = [];
+    if (!guideSeen('prep')) {
+      if (this.restBtn) steps.push({ spot: spotOf(this.restBtn, 8), say: '首领战之前，先在村里 🛏️ 休息一下：体力和魔力都会回满（每章一次）。' });
+      if (signs) steps.push({ spot: signs, say: `这些路牌通往村外，点一个就能打区域里的怪物。打赢了得经验，升级变强！${need}。` });
+      if (this.fightBtn) steps.push({ spot: spotOf(this.fightBtn, 8), say: `准备好了，就点这里挑战 ⚔️ ${b.name}！输了也没关系，回来再练练。` });
+      await coach(this, steps, 'prep');
+    } // later chapters: no spotlight again (every guide is shown once); the chapter card already says where to train
+  }
+  /** the open signposts together (each board is 140 × 64 above its post, drawn from SIGN_Y − 96) */
+  private signsSpot() {
+    if (!this.signs.length) return null;
+    const xs = this.signs.map(c => c.x);
+    return { x: Math.min(...xs) - 82, y: SIGN_Y - 106, w: Math.max(...xs) - Math.min(...xs) + 164, h: 116 };
+  }
+  /** rest in the village: the hero and every pet full again (once per chapter, before its battle) */
+  private async rest() {
+    const ok = await tryAct(this, 'village.rest', { regionId: S().currentRegion });
+    if (!ok || !this.sys.isActive()) return;
+    toast(this, '💤 在村里好好睡了一觉，体力和魔力都回满了！', 'ok');
+    this.time.delayedCall(700, () => this.scene.restart({}));
+  }
+  /** the chapter's battle: below its level, suggest training on the signs first; with the rest unused and someone
+     not full, offer it before setting off. Neither one stops the child. */
+  private async challenge(battleId: string, name: string, rec: number) {
+    const s = S(), lv = s.adventure.level, r = region(s.currentRegion);
+    if (lv < rec && prepPhase(s)) { // before the first pet there is nothing to train with yet: the story comes first
+      const i = await dialog(this, `「${name}」推荐 ${rec} 级，你现在 ${lv} 级。\n先去村外的路牌打打区域怪物，升级了再来会更稳哦！`, ['去打怪升级', '直接挑战'], { title: '⚔️ 准备好了吗？' });
+      if (i === 0) {
+        const signs = this.signsSpot();
+        if (signs) await coach(this, [{ spot: signs, say: '点一个路牌，去打这里的怪物。打赢了得经验，升级变强！' }], 'prep.train');
+        return;
+      }
+    }
+    const tired = (() => { const h = heroNow(s), m = heroMax(s); return h.hp < m.hp || h.mp < m.mp || s.pets.some(p => { const v = petNow(p), x = petMax(p); return v.hp < x.hp || v.mp < x.mp; }); })();
+    if (restOpen(r.id) && tired) {
+      const i = await dialog(this, '出发前在村里休息一下吗？\n体力和魔力都会回满（每章首领战前一次）。', ['休息再出发', '直接出发'], { title: '🛏️ 休息' });
+      if (i === 0 && !await tryAct(this, 'village.rest', { regionId: r.id })) return;
+      if (i === 0) toast(this, '💤 休息好了，出发！', 'ok');
+    }
+    if (this.sys.isActive()) go(this, 'Battle', { battle: battleId });
   }
 
   /** a pixel villager now and then walks a few steps to one side of its spot, then stands (breathing) again */

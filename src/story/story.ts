@@ -4,7 +4,7 @@
 import { Story } from 'inkjs';
 import { G, region } from '../core/data/content';
 import type { ChapterDef, RegionDef, BattleDef } from '../core/data/types';
-import { regionState, heroAvatar, type SaveData } from '../core/progress/save';
+import { S, regionState, heroAvatar, type SaveData } from '../core/progress/save';
 import { grant, givePet, type Gains } from '../core/progress/adventure';
 import type { Rng } from '../core/rng';
 
@@ -143,6 +143,26 @@ export function chapterScene(regionId: string): { key: string; data?: object } {
   if (step === 'read') return { key: 'Story' };
   if (step === 'battle') return { key: 'Battle', data: { battle: c!.battle } };
   return { key: 'Hub' };
+}
+/** the free rest in the village before a chapter's battle (GDD §3.5 战前修整): once per chapter, while that chapter's
+   story is read and its battle is next. Example: chapter 2 read, not fought, not rested → true; after resting → false */
+export function restOpen(regionId: string): boolean {
+  const c = currentChapter(regionId);
+  return prepPhase(S()) && !!c && chapterStep(regionId) === 'battle' && !regionState(regionId).flags['rested:' + c.knot];
+}
+/** 战前修整 starts once the hero has a pet (GDD §3.5): in the first tale the story comes first — its first battle is
+   fought straight after chapter 1, and only after the story gives the first pet (小红帽 ch2, 芽芽兔) does the child go
+   back to the village to rest and train before a chapter battle */
+export const prepPhase = (save: SaveData) => save.pets.length > 0;
+/** a story seen for the first time cannot be skipped and waits for its voice (GDD §10.8): a chapter not read yet,
+   or a bond scene not seen yet. Replays (再看一遍, 故事回顾) and NPC chats are free. */
+export function firstViewing(regionId: string, knot: string, isChapter: boolean): boolean {
+  const r = region(regionId), rs = regionState(regionId);
+  if (isChapter) {
+    const i = r.chapters.findIndex(c => c.knot === knot);
+    return !rs.cleared && i >= rs.chapter && !rs.flags['read:' + knot];
+  }
+  return knot.startsWith('bond_') && !rs.flags['seen:' + knot];
 }
 export function finishReading(regionId: string) {
   const c = currentChapter(regionId);

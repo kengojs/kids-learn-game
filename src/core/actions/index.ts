@@ -7,7 +7,7 @@ import { ActError, type Action, type ActCtx } from './core';
 import { battleStart, battleFinish } from './battle';
 import { learnAnswer } from './learn';
 import {
-  storyTags, storyFinish, storyPetClaim, exploreChest, exploreFinish, questAccept, questTurnIn, commissionClaim, checkinClaim,
+  storyTags, storyFinish, villageRest, storyPetClaim, exploreChest, exploreFinish, questAccept, questTurnIn, commissionClaim, checkinClaim,
 } from './story';
 import {
   shopBuy, shopSell, itemSell, itemUse, equipWear, equipRemove, forgeEnhance, forgeReroll, forgeSalvage, forgeSynthesize,
@@ -26,6 +26,7 @@ export const ACTIONS: Record<string, Action> = {
   'explore.finish': exploreFinish,
   'story.tags': storyTags,
   'story.finish': storyFinish,
+  'village.rest': villageRest,
   'storyPet.claim': storyPetClaim,
   'checkin.claim': checkinClaim,
   'quest.accept': questAccept,
