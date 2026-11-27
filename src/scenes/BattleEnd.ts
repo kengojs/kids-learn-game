@@ -21,7 +21,9 @@ export class BattleEndScene extends Phaser.Scene {
   /** run / dungeon: a 地宫 fight (GDD §5.8) — run is the state after this fight, dungeon what the win did.
       partyFloor / partyNext: 组队地宫结算 (party-dungeon-spec §3); next = more fights coming, no lobby buttons */
   create(d: {
-    win: boolean; gains?: Gains; vit?: AfterBattle; battle: string; advanced?: boolean;
+    win: boolean; gains?: Gains;
+    /** the fight was won on screen but the server did not record it: why (shown instead of 这次没打赢) */
+    refused?: string; vit?: AfterBattle; battle: string; advanced?: boolean;
     answered: number; correct: number; run?: DungeonRun; dungeon?: DungeonResult;
     partyFloor?: number; partyFight?: number; partyFights?: number;
     partyNext?: { fight: number; fights: number } | null;
@@ -44,12 +46,12 @@ export class BattleEndScene extends Phaser.Scene {
       rays.setPosition(0, -200); box.add(rays);
       this.tweens.add({ targets: rays, angle: 360, duration: 14000, repeat: -1 });
     }
-    const trophy = art(this, 0, -200, d.win ? '🏆' : '🌧️', 110);
+    const trophy = art(this, 0, -200, d.win ? '🏆' : d.refused ? '🤔' : '🌧️', 110);
     box.add(trophy);
     trophy.y = -420; trophy.setAlpha(0);
     this.tweens.add({ targets: trophy, y: -200, alpha: 1, duration: 520, ease: 'Bounce.out', delay: 120 });
     if (d.win) this.time.delayedCall(560, () => burst(this, W / 2, H / 2 - 220, 22));
-    const head = text(this, 0, -110, d.win ? '胜利！' : '这次没打赢', 52, { display: true, color: d.win ? C.leaf : C.muted }).setStroke('#ffffff', 8);
+    const head = text(this, 0, -110, d.win ? '胜利！' : d.refused ? '打赢了，但没记上' : '这次没打赢', 52, { display: true, color: d.win ? C.leaf : C.muted }).setStroke('#ffffff', 8);
     box.add(head); head.setScale(0); this.tweens.add({ targets: head, scale: 1, duration: 380, ease: 'Back.out', delay: 380 });
     // the lines under the title stack top-down by their real height, so a long reward list (equipment with +N and
     // quality, milestone items) wraps without running into the next line or the buttons
@@ -128,7 +130,8 @@ export class BattleEndScene extends Phaser.Scene {
       buttons.push(new Button(this, 0, 0, { label: '回组队大厅', w: 280, h: 74, onClick: () => go(this, 'Social', { tab: 'party' }) }));
     } else {
       if (vitLine) line(vitLine);
-      line(text(this, 0, 0, '不会损失金币和物品。\n可以去野外修炼升级、换上更好的装备，\n或者去「学习」里复习一下古语再来！\n小提示：看清敌人的意图，它要放技能打你时先举护盾，用克制它的属性。', 22, { wrap: 800 }));
+      if (d.refused) line(text(this, 0, 0, `原因：${d.refused}。\n不会损失金币和物品，再打一次就好！`, 22, { wrap: 800 }));
+      else line(text(this, 0, 0, '不会损失金币和物品。\n可以去野外修炼升级、换上更好的装备，\n或者去「学习」里复习一下古语再来！\n小提示：看清敌人的意图，它要放技能打你时先举护盾，用克制它的属性。', 22, { wrap: 800 }));
       buttons.push(new Button(this, -170, 0, { label: '回村子', w: 240, h: 74, onClick: () => go(this, 'Hub') }));
       buttons.push(new Button(this, 170, 0, { label: '再试一次', kind: 'alt', w: 240, h: 74, onClick: () => go(this, 'Battle', { battle: d.battle }) }));
     }

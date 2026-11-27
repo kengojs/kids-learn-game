@@ -132,7 +132,7 @@
   `act(name, args, baseRev) → { rev, updatedAt, save, result }`；`POST /api/act`，请求体 `{ name, args, baseRev }`。
   失败：409 `conflict`（带 `server`，同第一期）、422 `{ error: 'bad_action', code, detail }` → `ActionError`、
   402 `locked`（订阅过期，见 2.5）→ `ActionError('locked')`。
-- **服务器**（`server/routes/act.ts`、`server/content.ts`）：启动时从 `CONTENT_DIR`（默认 `public/content`）读内容表并 `setContent`
+- **服务器**（`server/routes/act.ts`、`server/content.ts`）：启动时从 `CONTENT_DIR`（默认 `public/content`）读内容表并 `setContent`，再 `initFsrs()`（长期复习的排程器）后才开始接请求（`prepareServerRules`；2026-11-26 修：以前没初始化，掌握词 / 长期复习的答题一律报错丢失，答题数不够，打赢的战斗被当成没打赢，测试 `tests/unit/server-rules-ready.test.ts`）。战斗明明打赢、服务器却没记上时，结算页显示「打赢了，但没记上」和原因，不再写「这次没打赢」
   （同 `tests/unit/helpers.ts` 的 `loadTestContent`）。每次动作：取存档 → `migrate` → 做「日常整理」（2.4）→ `runAction`，
   随机数用 `makeRng(crypto.randomInt(2 ** 32))` → 存成新的一次写入（`rev + 1`，进历史）→ 返回。
 - **客户端**：`src/core/progress/act.ts` 导出 `act(name, args)`：
@@ -154,6 +154,7 @@
 | `explore.chest` / `explore.finish` | `{ regionId, exploreId, index }` / `{ regionId, exploreId }` | `openChest` / `finishExplore` | 探索属于已开区域；宝箱没开过 |
 | `story.tags` | `{ regionId, knot, tags:[{tag,arg}] }` | `applyTags` | 每个 tag 必须出现在该区域故事内容的这个 knot 里（服务器读内容表核对），否则 `bad_tag` |
 | `story.finish` | `{ regionId, knot, vars }` | `finishReading` / `bondSceneSeen`，存 `vars` | knot 存在；章节顺序不能跳 |
+| `village.rest` | `{ regionId }` | `fillAll`，记 `rested:<knot>` | 当前章节已读、下一步是这一章的战斗、这一章还没休息过（`restOpen`，GDD §3.5） |
 | `storyPet.claim` | `{ regionId }` | `grantStoryPet` | 区域已通关 |
 | `checkin.claim` | `{}` | `checkIn` | 用服务器的日期（2.4） |
 | `quest.accept` / `quest.turnIn` | `{ regionId, questId }` | `acceptQuest` / `turnIn` | 状态对 |
