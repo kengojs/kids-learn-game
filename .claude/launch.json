@@ -42,6 +42,26 @@
       ],
       "port": 5181,
       "url": "http://[::1]:5181"
+    },
+    {
+      "name": "online-server",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.SMS_PROVIDER='dev';process.chdir('C:/Users/admin/Documents/ChatGPT/kids-game-learn');import('file:///C:/Users/admin/Documents/ChatGPT/kids-game-learn/dist-server/main.js')"
+      ],
+      "port": 8787,
+      "url": "http://[::1]:8787"
+    },
+    {
+      "name": "game-mock",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.VITE_API='mock';require('child_process').spawn('npx',['vite','--port','5183','--strictPort','--host','::1'],{stdio:'inherit',shell:true})"
+      ],
+      "port": 5183,
+      "url": "http://[::1]:5183"
     }
   ]
 }
