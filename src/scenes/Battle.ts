@@ -9,7 +9,7 @@ import Phaser from 'phaser';
 import { C, W, H, Button, Bar, text, groundShadow, roundRect, cardShape } from '../ui/kit';
 import { floatText, flash, burst, impact } from '../ui/fx';
 import { landHit } from '../ui/hitfeel';
-import { actorBody, act, charArt, tintBody } from '../ui/actor';
+import { actorBody, act, charArt, tintBody, setPose } from '../ui/actor';
 import { playFx } from '../ui/skillfx';
 import { askQuestion } from '../ui/question';
 import { enter, go, toast, dialog, tryAct, WEAPON_ZH } from './common';
@@ -49,6 +49,10 @@ const EL = (id: string) => G().common.elements.find(e => e.id === id);
 /* the fight fills the top ~460 px; the command panel and the question sit low and short underneath.
    Units stand in slanted rows (ui/formation.ts): heroes left, pets one column in front, monsters right. */
 const PANEL = { top: 522, h: 274 }, QUESTION = { cx: W / 2, top: 470, w: 1240, h: 326 };
+/** skill effects that are blows: the attacker runs up to its target for them (GDD §4.3) */
+const MELEE_FX = ['slash', 'pounce', 'claw', 'heavy', 'counter'];
+/** how far in front of the target a runner stops, and how long the run takes each way */
+const MELEE_GAP = 120, MELEE_RUN_MS = 220;
 
 /** `top` = the body's top edge (-size/2): the name, bars and the intent bubble sit above it */
 interface View { c: Phaser.GameObjects.Container; body: Phaser.GameObjects.Container; hp: Bar; hpText: Phaser.GameObjects.Text; ring: Phaser.GameObjects.Graphics; mp?: Bar; status?: Phaser.GameObjects.Text; top?: number }
@@ -787,13 +791,41 @@ export class BattleScene extends Phaser.Scene {
     const wait = (ms: number) => new Promise(r => this.time.delayedCall(ms, r));
     const posOf = (key: string) => { const v = this.views[key]; return v ? { x: v.c.x, y: v.c.y - 20 } : { x: W / 2, y: 252 }; };
     const bodyOf = (key: string) => this.views[key]?.body;
+    // a melee attacker runs up to its target and stays there while the blow lands, then runs home (GDD §4.3)
+    let away: { key: string; x: number; y: number } | undefined;
+    const goHome = async () => {
+      const a = away; away = undefined;
+      const v = a && this.views[a.key];
+      if (!a || !v?.c.active) return;
+      v.c.setData('kx0', a.x); // knockback slides home here again (ui/hitfeel.ts)
+      const faceLeft = a.x < v.c.x;
+      setPose(v.body, 'walk', faceLeft);
+      await new Promise<void>(r => this.tweens.add({ targets: v.c, x: a.x, y: a.y, duration: MELEE_RUN_MS, ease: 'Sine.inOut', onComplete: () => r() }));
+      if (v.c.active) { v.c.setDepth(0); setPose(v.body, 'idle', !faceLeft); }
+    };
+    const runTo = async (key: string, target: { x: number; y: number }) => {
+      const v = this.views[key];
+      if (!v) return;
+      const dir = target.x >= v.c.x ? 1 : -1;
+      const x = target.x - dir * MELEE_GAP, y = target.y + 20; // posOf is 20 px above the container
+      if (Math.abs(x - v.c.x) < 30) return; // already standing next to it (a counter-blow)
+      if (!away || away.key !== key) away = { key, x: v.c.x, y: v.c.y };
+      v.c.setDepth(5);
+      setPose(v.body, 'walk', dir < 0);
+      sfx.whoosh();
+      await new Promise<void>(r => this.tweens.add({ targets: v.c, x, y, duration: MELEE_RUN_MS, ease: 'Sine.inOut', onComplete: () => r() }));
+      v.c.setData('kx0', x); // a counter-blow knocks it back to where it stands now, not all the way home
+    };
     for (const e of ev) {
       let ms = 380;
+      // back home before anyone else acts or the field is redrawn
+      if (away && (e.k === 'turn' || e.k === 'retreat' || e.k === 'enter' || e.k === 'summon' || e.k === 'wave' || e.k === 'phase' || e.k === 'end' || (e.k === 'cast' && e.who !== away.key))) await goHome();
       switch (e.k) {
         case 'turn': this.drawOrder(e.who); ms = 120; break;
         case 'cast': {
+          const melee = MELEE_FX.includes(e.fx);
+          if (melee && e.targets[0] && e.targets[0] !== e.who) await runTo(e.who, posOf(e.targets[0]));
           const from = posOf(e.who), to = e.targets.map(posOf);
-          const melee = ['slash', 'pounce', 'claw', 'heavy', 'counter'].includes(e.fx);
           act(this, bodyOf(e.who), melee ? 'attack' : 'cast', (to[0]?.x ?? from.x) >= from.x ? 1 : -1);
           if (melee) { sfx.swing(); await wait(110); } // the lunge reaches the target
           else sfx.cast(e.element);
@@ -861,6 +893,7 @@ export class BattleScene extends Phaser.Scene {
       this.refresh();
       if (ms) await wait(ms);
     }
+    await goHome();
     this.shown = {};
     this.drawOrder();
     this.refresh();
