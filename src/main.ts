@@ -4,7 +4,8 @@ import '@fontsource/baloo-2/800.css';
 import '@fontsource/nunito/700.css';
 import '@fontsource/nunito/800.css';
 import { W, H, C } from './ui/kit';
-import { RES } from './ui/hdart';
+import { RES, queueRegionBgs } from './ui/hdart';
+import { S } from './core/progress/save';
 import { Boot } from './scenes/Boot';
 import { LoginScene } from './scenes/Login';
 import { CreateHeroScene } from './scenes/CreateHero';
@@ -24,6 +25,18 @@ import { ForgeScene } from './scenes/Forge';
 import { DungeonScene } from './scenes/Dungeon';
 import { QuestsScene, LearnScene, WorldScene, PaywallScene } from './scenes/Menu';
 
+const SCENES = [Boot, LoginScene, CreateHeroScene, PlacementScene, StoryScene, ExploreScene, HubScene, SocialScene, BattleScene, BattleEndScene, ClearScene, NpcScene, HeroScene, SkillsScene, BagScene, PetsScene, ForgeScene, DungeonScene, QuestsScene, LearnScene, TrialScene, HatchScene, WorldScene, PaywallScene];
+
+// every screen (but Boot) first fetches the painted backgrounds of the region the child is in, and frees the other
+// regions' ones (hdart.ts queueRegionBgs): start-up no longer loads all of them
+const regionNow = () => (S()?.profile ? S().currentRegion : '');
+for (const K of SCENES) {
+  if (K === Boot) continue;
+  const proto = K.prototype as unknown as { preload?: () => void };
+  const own = proto.preload;
+  proto.preload = function (this: Phaser.Scene) { queueRegionBgs(this, regionNow()); own?.call(this); };
+}
+
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
@@ -34,7 +47,7 @@ const game = new Phaser.Game({
   dom: { createContainer: true }, // the hero-name <input>
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 2 },
-  scene: [Boot, LoginScene, CreateHeroScene, PlacementScene, StoryScene, ExploreScene, HubScene, SocialScene, BattleScene, BattleEndScene, ClearScene, NpcScene, HeroScene, SkillsScene, BagScene, PetsScene, ForgeScene, DungeonScene, QuestsScene, LearnScene, TrialScene, HatchScene, WorldScene, PaywallScene],
+  scene: SCENES,
 });
 
 // every scene sees the 1280 x 800 world through a camera zoomed by RES (input follows the camera)

@@ -1,12 +1,14 @@
 /* The high-detail UI art made with an image model (tools/art-gen/gen_hd.py, export_hd.py; list in art-hd.ts):
    96 x 96 icons that replace emoji pictures, nine-slice frames for panels, cards and buttons, and painted
-   backgrounds. Loaded once in Boot (pixel look only); every helper returns null / '' when its picture is missing, so
+   backgrounds. Icons, frames and the shared backgrounds load once in Boot (pixel look only), each region's backgrounds
+   when a screen of that region opens (queueRegionBgs); every helper returns null / '' when its picture is missing, so
    the code-drawn look stays as the fallback. */
 import Phaser from 'phaser';
 import { ICONS_HD, FRAMES_HD, BGS_HD } from './art-hd';
 import { queueDungeonArt } from './dungeonbg';
 import { DUNGEON_ART } from './dungeon-art';
 import { queueGearArt, gearArtKeys } from './gear-load';
+import { bgRegion } from './bg-region';
 
 /** how many canvas pixels one game pixel gets (main.ts renders the 1280 x 800 game at this many times its size on
    sharp screens, so pictures with more pixels than their game size show them) */
@@ -22,13 +24,54 @@ const plain = (e: string) => e.replace(/️/g, '');
 const iconImages = new Map<string, HTMLImageElement>();
 let ready = false;
 
-/** queue every icon, frame and background on the loader and wait for them (a missing file is skipped) */
+/** the texture keys some scene is showing right now (inside containers too) */
+function texturesInUse(game: Phaser.Game): Set<string> {
+  const keys = new Set<string>();
+  const walk = (list: Phaser.GameObjects.GameObject[]) => {
+    for (const o of list) {
+      const t = (o as { texture?: Phaser.Textures.Texture }).texture;
+      if (t?.key) keys.add(t.key);
+      const kids = (o as { list?: Phaser.GameObjects.GameObject[] }).list;
+      if (Array.isArray(kids)) walk(kids);
+    }
+  };
+  for (const sc of game.scene.scenes) walk(sc.children?.list ?? []);
+  return keys;
+}
+
+/** Before a screen opens (called from every scene's preload, main.ts): queue the painted backgrounds of the region the
+   child is in that are not loaded yet, and free the other regions' ones that no screen shows. Start-up used to load all
+   243 (about 100 MB, a long wait and ~1 MB of video memory each on a phone); now it loads only the shared ones and each
+   region's about two dozen arrive the first time a screen of that region opens. A picture that is not there yet is
+   never an error: hdBg returns '' and the screen draws its own look. */
+export function queueRegionBgs(scene: Phaser.Scene, regionId: string) {
+  if (!ready || !regionId) return;
+  const used = texturesInUse(scene.game);
+  for (const n of Object.keys(BGS_HD)) {
+    const r = bgRegion(n), key = 'hdb:' + n;
+    if (!r) continue;
+    if (r !== regionId) {
+      if (scene.textures.exists(key) && !used.has(key)) scene.textures.remove(key);
+      continue;
+    }
+    if (scene.textures.exists(key)) continue;
+    scene.load.image(key, 'assets/hd/bg/' + n + '.png');
+    scene.load.once('filecomplete-image-' + key, () => {
+      if (scene.textures.exists(key)) scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
+    });
+  }
+}
+
+/** queue every icon, frame and shared background on the loader and wait for them (a missing file is skipped); the
+   region backgrounds come later, screen by screen (queueRegionBgs) */
 export function loadHdArt(scene: Phaser.Scene): Promise<void> {
   if (ready) return Promise.resolve();
   for (const n of new Set(Object.values(ICONS_HD))) scene.load.image('hdi:' + n, 'assets/hd/icon/' + n + '.png');
   for (const n of Object.keys(FRAMES_HD)) scene.load.image('hdf:' + n, 'assets/hd/frame/' + n + '.png');
-  for (const n of Object.keys(BGS_HD)) scene.load.image('hdb:' + n, 'assets/hd/bg/' + n + '.png');
+  for (const n of Object.keys(BGS_HD)) if (!bgRegion(n)) scene.load.image('hdb:' + n, 'assets/hd/bg/' + n + '.png');
   queueDungeonArt(scene.load); // the 地宫 pieces (dungeonbg.ts builds each floor from them)
+  scene.load.image('chest:closed', 'assets/hd/chest/magic_chest.png'); // the magic chest (loot.ts chestArt)
+  scene.load.image('chest:open', 'assets/hd/chest/magic_chest_open.png');
   queueGearArt(scene.load); // the equipment frame pieces (gearframe.ts splices every equipment frame from them)
   return new Promise<void>(res => {
     scene.load.once('complete', () => {
