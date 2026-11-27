@@ -278,17 +278,21 @@ export class Stage {
     // stage missed real presses, so the grab is measured by distance instead)
     const catcher = s.add.zone(W / 2, H / 2, W, H).setInteractive({ useHandCursor: true }).setDepth(55);
     let off = () => {};
+    // the press in stage coordinates: ptr.x/y are screen pixels, which differ from the game's 1280×800 world when the
+    // camera is zoomed for a sharp high-DPI picture (zoom 2 on phones and retina screens — the basket could not be grabbed)
+    const at = (ptr: Phaser.Input.Pointer) => { const w = s.cameras.main.getWorldPoint(ptr.x, ptr.y); return { x: w.x - this.root.x, y: w.y }; };
     await new Promise<void>(res => {
       let held = false;
       const down = (ptr: Phaser.Input.Pointer) => {
-        if (Phaser.Math.Distance.Between(ptr.x - this.root.x, ptr.y, p.x, p.y) > 90) return;
+        const q = at(ptr);
+        if (Phaser.Math.Distance.Between(q.x, q.y, p.x, p.y) > 90) return;
         held = true; hand.setVisible(false); p.setScale(1.15); sfx.pop();
       };
-      const move = (ptr: Phaser.Input.Pointer) => { if (held) p.setPosition(ptr.x - this.root.x, ptr.y); };
+      const move = (ptr: Phaser.Input.Pointer) => { if (held) { const q = at(ptr); p.setPosition(q.x, q.y); } };
       const up = (ptr: Phaser.Input.Pointer) => {
         if (!held) return;
         held = false; p.setScale(1);
-        if (ptr?.x !== undefined) p.setPosition(ptr.x - this.root.x, ptr.y);
+        if (ptr?.x !== undefined) { const q = at(ptr); p.setPosition(q.x, q.y); }
         if (Phaser.Math.Distance.Between(p.x, p.y, a.c.x, a.c.y) < SIZE * 0.75) {
           s.input.off('pointermove', move); s.input.off('pointerup', up);
           res();
