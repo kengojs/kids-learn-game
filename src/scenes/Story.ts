@@ -8,7 +8,7 @@
    (ui/stage.ts) before the line is shown; while a stage is open the dialogue box moves to the top and the speaker is
    marked on the stage. A hero line tagged # speak waits for the child to read its English aloud (ui/speech.ts). */
 import Phaser from 'phaser';
-import { C, W, H, Button, text, roundRect, cardShape } from '../ui/kit';
+import { C, W, H, Button, text, roundRect, cardShape, halo, UI } from '../ui/kit';
 import { enter, go, toast, gainsText, paintedBackdrop, tryAct } from './common';
 import { StoryRun, speakerInfo, currentChapter, failOf, firstViewing, prepPhase, type Beat, type Tag } from '../story/story';
 import { S, commit, regionState } from '../core/progress/save';
@@ -74,7 +74,7 @@ export class StoryScene extends Phaser.Scene {
     const chapters = region(this.regionId).chapters ?? [];
     const own = chapters.find(c => c.knot === knot) ?? chapters.find(c => knot.startsWith(c.knot + '_'));
     paintedBackdrop(this, `story_${this.regionId}_${own?.knot ?? knot}`, -11);
-    if (this.isChapter && ch) this.titleText = text(this, W / 2, 60, `${region(this.regionId).name} · ${ch.title}`, 30, { display: true }).setStroke('#fff1d2', 8);
+    if (this.isChapter && ch) this.titleText = text(this, W / 2, 60, `${region(this.regionId).name} · ${ch.title}`, 30, { display: true }).setStroke(halo('#fff1d2'), 8);
     this.stage = new Stage(this, this.regionId, S, open => this.titleText?.setVisible(!open));
     this.events.once('shutdown', () => stopListening());
     // a story seen for the first time is watched to the end: no skip (replays keep it)
@@ -147,7 +147,7 @@ export class StoryScene extends Phaser.Scene {
     const box = this.add.container(W / 2, staged ? 195 : H - 170);
     box.add(cardShape(this, 1160, staged ? 200 : 230, 30, C.surface, C.line, { strokeW: 3 }));
     if (who) {
-      const chip = this.add.container(-480, staged ? -100 : -110, [roundRect(this, 180, 50, 25, C.sun), text(this, 0, 0, who.name, 24, { display: true, color: C.sunInk })]);
+      const chip = this.add.container(-480, staged ? -100 : -110, [roundRect(this, 180, 50, 25, C.sun), text(this, 0, 0, who.name, 24, { display: true, color: C.sun === UI.Y ? UI.K : C.sunInk })]);
       // someone talking who is not on the stage gets a small face next to the name
       if (staged && !this.stage.has(b.speaker!)) chip.add(charArt(this, 130, -4, who.id, who.emoji, 64));
       box.add(chip);

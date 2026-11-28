@@ -1,6 +1,6 @@
 /* Effects: sparkle bursts, confetti, floating numbers, screen flash, rain. All built from textures made in Boot. */
 import Phaser from 'phaser';
-import { C, text, W, H } from './kit';
+import { C, text, W, H, halo } from './kit';
 
 /** textures generated once at boot so effects need no image files */
 export function makeFxTextures(scene: Phaser.Scene) {
@@ -41,7 +41,7 @@ export function confetti(scene: Phaser.Scene, depth = 1000) {
 
 /** a number or word that pops up, hangs a moment and floats away; `big` for crits and other highlights */
 export function floatText(scene: Phaser.Scene, x: number, y: number, s: string, color = C.sunShade, big = false) {
-  const t = text(scene, x + (Math.random() - 0.5) * 24, y, s, big ? 48 : 40, { display: true, color }).setDepth(1000).setStroke('#ffffff', big ? 8 : 6);
+  const t = text(scene, x + (Math.random() - 0.5) * 24, y, s, big ? 48 : 40, { display: true, color }).setDepth(1000).setStroke(halo('#ffffff'), big ? 8 : 6);
   t.setShadow(0, 4, 'rgba(23,50,58,0.35)', 4, true, true);
   t.setScale(0.3);
   scene.tweens.chain({ targets: t, tweens: [

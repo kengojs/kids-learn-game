@@ -5,7 +5,7 @@
       damage number bouncing out sideways.
    The layered sound is sfx.hit / crit / hurt (synth.ts). */
 import Phaser from 'phaser';
-import { C, text, W, H } from './kit';
+import { C, text, W, H, halo } from './kit';
 
 export interface HitOpts {
   /** the hit unit's container (moved for knockback) and body (flashed white) */
@@ -73,7 +73,7 @@ export function chips(scene: Phaser.Scene, x: number, y: number, dir: number, co
 /** the damage number: pops big, bounces out to the side and falls with a little hop, then fades. The tag rides above. */
 export function damagePop(scene: Phaser.Scene, x: number, y: number, o: Pick<HitOpts, 'amount' | 'tag' | 'color' | 'strong' | 'dir'>) {
   const size = o.strong ? 60 : 46;
-  const t = text(scene, x, y, o.amount, size, { display: true, color: o.color }).setDepth(1001).setStroke('#ffffff', o.strong ? 10 : 8);
+  const t = text(scene, x, y, o.amount, size, { display: true, color: o.color }).setDepth(1001).setStroke(halo('#ffffff'), o.strong ? 10 : 8);
   t.setShadow(0, 4, 'rgba(23,50,58,0.4)', 0, true, true).setScale(0.2);
   const dx = (18 + Math.random() * 22) * o.dir;
   scene.tweens.add({ targets: t, scale: o.strong ? 1.5 : 1.25, duration: 110, ease: 'Back.out',
@@ -85,7 +85,7 @@ export function damagePop(scene: Phaser.Scene, x: number, y: number, o: Pick<Hit
     { alpha: 0, y: y - 30, duration: 380, delay: o.strong ? 380 : 220, ease: 'Sine.in' },
   ], onComplete: () => t.destroy() });
   if (o.tag) {
-    const w = text(scene, x, y - size * 0.75, o.tag, 26, { display: true, color: o.strong ? C.sunShade : C.ink }).setDepth(1001).setStroke('#ffffff', 6).setAlpha(0);
+    const w = text(scene, x, y - size * 0.75, o.tag, 26, { display: true, color: o.strong ? C.sunShade : C.ink }).setDepth(1001).setStroke(halo('#ffffff'), 6).setAlpha(0);
     scene.tweens.chain({ targets: w, tweens: [
       { alpha: 1, y: w.y - 16, duration: 160, ease: 'Back.out' },
       { alpha: 0, y: w.y - 40, duration: 400, delay: 520 },

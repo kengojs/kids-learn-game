@@ -3,7 +3,7 @@
    A wrong answer stops the try: the egg stays in the bag and the child can try again at once. Each answer still
    counts for learning like anywhere else. */
 import Phaser from 'phaser';
-import { C, W, H, Button, art, text, cardShape } from '../ui/kit';
+import { C, W, H, Button, art, text, cardShape, halo } from '../ui/kit';
 import { enter, go, backButton, tryAct } from './common';
 import { burst, confetti } from '../ui/fx';
 import { G, cfg } from '../core/data/content';
@@ -31,8 +31,8 @@ export class HatchScene extends Phaser.Scene {
     const chk = hatchCheck(S(), this.egg);
     if (!it || !chk.ok) { text(this, W / 2, H / 2, chk.why, 26, { color: C.muted }); return; }
     const n = cfg().hatchQuestions;
-    text(this, W / 2, 44, `🥚 孵化 ${it.name}`, 32, { display: true }).setStroke('#fff8e6', 6);
-    text(this, W / 2, 84, `连续答对 ${n} 道题，蛋里的小伙伴就会出来！答错了蛋还在，可以再来`, 18, { weight: 800, color: C.ink }).setStroke('#fff8e6', 5);
+    text(this, W / 2, 44, `🥚 孵化 ${it.name}`, 32, { display: true }).setStroke(halo('#fff8e6'), 6);
+    text(this, W / 2, 84, `连续答对 ${n} 道题，蛋里的小伙伴就会出来！答错了蛋还在，可以再来`, 18, { weight: 800, color: C.ink }).setStroke(halo('#fff8e6'), 5);
     this.eggArt = this.add.container(110, 200, [art(this, 0, 0, it.emoji, 110)]).setDepth(5);
     this.dots = [];
     for (let i = 0; i < n; i++) { const g = this.add.graphics().setDepth(20); this.dots.push(g); this.dot(i, 'todo'); }

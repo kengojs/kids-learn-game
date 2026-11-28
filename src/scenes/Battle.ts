@@ -6,7 +6,7 @@
    ⑤ everyone acts in order, enemies on the intents (and targets) shown above their heads.
    Bodies are the characters' pixel pictures (else emoji); every move plays its skill effect. */
 import Phaser from 'phaser';
-import { C, W, H, Button, Bar, text, groundShadow, roundRect, cardShape } from '../ui/kit';
+import { C, W, H, Button, Bar, text, groundShadow, roundRect, cardShape, halo } from '../ui/kit';
 import { floatText, flash, burst, impact } from '../ui/fx';
 import { landHit } from '../ui/hitfeel';
 import { actorBody, act, charArt, tintBody, setPose } from '../ui/actor';
@@ -137,7 +137,7 @@ export class BattleScene extends Phaser.Scene {
       const key = this.b.regionId + '_battle', painted = PIXEL ? hdBg(this, key) : '';
       if (painted) this.add.image(W / 2, H / 2, painted).setScale(bgScale(key)).setDepth(-8);
     }
-    text(this, W / 2, 28, this.b.def.name, 28, { display: true }).setStroke('#ffffff', 6);
+    text(this, W / 2, 28, this.b.def.name, 28, { display: true }).setStroke(halo('#ffffff'), 6);
   }
   /** owner for partyOf / heroOf / … — party mode uses playerId, solo uses ME */
   private own() { return this.partyMode ? this.myOwner : ME; }
@@ -150,9 +150,9 @@ export class BattleScene extends Phaser.Scene {
     wait.destroy();
     enter(this, { stage: true });
     music.play('battle');
-    this.roundTxt = text(this, W / 2, 60, '', 17, { color: C.muted }).setStroke('#ffffff', 4);
+    this.roundTxt = text(this, W / 2, 60, '', 17, { color: C.muted }).setStroke(halo('#ffffff'), 4);
     // below the turn-order strip (y 96), not on it
-    this.partyWaitTxt = text(this, W / 2, 136, '等待回合…', 18, { color: C.muted, weight: 800 }).setStroke('#ffffff', 4);
+    this.partyWaitTxt = text(this, W / 2, 136, '等待回合…', 18, { color: C.muted, weight: 800 }).setStroke(halo('#ffffff'), 4);
     this.orderLayer = this.add.container(0, 0);
     this.allyLayer = this.add.container(0, 0);
     this.enemyLayer = this.add.container(0, 0);
@@ -357,8 +357,8 @@ export class BattleScene extends Phaser.Scene {
     this.b = createBattle(S(), battleId, rng, [], ddef ? { def: ddef, floor: d.run!.floor } : undefined);
     if (ddef && !cave) this.add.rectangle(W / 2, H / 2, W, H, 0x140c26, 0.45).setDepth(-7); // no pieces: dim den tiles
     music.play(this.b.enemies.some(e => e.monster?.boss) ? 'boss' : 'battle');
-    text(this, W / 2, 28, this.b.def.name, 28, { display: true }).setStroke('#ffffff', 6);
-    this.roundTxt = text(this, W / 2, 60, '', 17, { color: C.muted }).setStroke('#ffffff', 4);
+    text(this, W / 2, 28, this.b.def.name, 28, { display: true }).setStroke(halo('#ffffff'), 6);
+    this.roundTxt = text(this, W / 2, 60, '', 17, { color: C.muted }).setStroke(halo('#ffffff'), 4);
     new Button(this, 90, 36, { label: '撤退', kind: 'ghost', w: 130, h: 46, onClick: () => this.flee() });
     this.orderLayer = this.add.container(0, 0);
     this.allyLayer = this.add.container(0, 0);
@@ -372,7 +372,7 @@ export class BattleScene extends Phaser.Scene {
 
   /* ---- views ---- */
   private bar(c: Phaser.GameObjects.Container, y: number, w: number) {
-    const hp = new Bar(this, 0, y, w, 17, C.hp), hpText = text(this, 0, y, '', 11, { weight: 800 }).setStroke('#ffffff', 3);
+    const hp = new Bar(this, 0, y, w, 17, C.hp), hpText = text(this, 0, y, '', 11, { weight: 800 }).setStroke(halo('#ffffff'), 3);
     c.add([hp, hpText]);
     return { hp, hpText };
   }
@@ -397,10 +397,10 @@ export class BattleScene extends Phaser.Scene {
       const body = actorBody(this, avatar + (wt === 'staff' ? '' : '@' + wt), h.emoji, size);
       // top to bottom: status, name (a star = the hero I command in a party), HP, MP, body
       c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, body,
-        text(this, 0, top - (compact ? 36 : 46), `${mine && !solo ? '★ ' : ''}${h.name}  Lv ${h.level}`, nameSz, { weight: 800, color: mine && !solo ? C.sunShade : C.ink }).setStroke('#ffffff', 5)]);
+        text(this, 0, top - (compact ? 36 : 46), `${mine && !solo ? '★ ' : ''}${h.name}  Lv ${h.level}`, nameSz, { weight: 800, color: mine && !solo ? C.sunShade : C.ink }).setStroke(halo('#ffffff'), 5)]);
       const { hp, hpText } = this.bar(c, top - (compact ? 18 : 24), barW);
       const mp = new Bar(this, 0, top - (compact ? 4 : 8), barW, compact ? 10 : 12, C.mp); c.add(mp);
-      const status = text(this, 0, top - (compact ? 52 : 68), '', compact ? 12 : 14, { color: C.blue, weight: 800 }).setStroke('#ffffff', 4); c.add(status);
+      const status = text(this, 0, top - (compact ? 52 : 68), '', compact ? 12 : 14, { color: C.blue, weight: 800 }).setStroke(halo('#ffffff'), 4); c.add(status);
       this.allyLayer.add(c);
       this.views[h.key] = { c, body, hp, hpText, ring, mp, status, top };
       this.hitArea(c, h, size + 40, size + 90);
@@ -415,10 +415,10 @@ export class BattleScene extends Phaser.Scene {
         const el = EL(pet.element);
         pc.add([groundShadow(this, 0, psize * 0.5 + 4, psize * 1.1, psize * 0.24), pring, bob,
           // the pet stands right in front of its owner, on the same row: no owner label needed
-          text(this, 0, ptop - (compact ? 34 : 44), `${el?.emoji ?? ''}${pet.name}  Lv ${pet.level}`, solo ? 15 : (compact ? 12 : 13), { weight: 800 }).setStroke('#ffffff', 5)]);
+          text(this, 0, ptop - (compact ? 34 : 44), `${el?.emoji ?? ''}${pet.name}  Lv ${pet.level}`, solo ? 15 : (compact ? 12 : 13), { weight: 800 }).setStroke(halo('#ffffff'), 5)]);
         const bars = this.bar(pc, ptop - (compact ? 18 : 24), pBarW);
         const pmp = new Bar(this, 0, ptop - (compact ? 4 : 8), pBarW, compact ? 10 : 12, C.mp); pc.add(pmp);
-        const pstatus = text(this, 0, ptop - (compact ? 50 : 68), '', compact ? 11 : 13, { color: C.blue, weight: 800 }).setStroke('#ffffff', 4); pc.add(pstatus);
+        const pstatus = text(this, 0, ptop - (compact ? 50 : 68), '', compact ? 11 : 13, { color: C.blue, weight: 800 }).setStroke(halo('#ffffff'), 4); pc.add(pstatus);
         this.allyLayer.add(pc);
         this.views[pet.key] = { c: pc, body: pbody, hp: bars.hp, hpText: bars.hpText, ring: pring, mp: pmp, status: pstatus, top: ptop };
         this.tweens.add({ targets: bob, y: -8, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
@@ -464,14 +464,14 @@ export class BattleScene extends Phaser.Scene {
       const el = EL(e.element);
       if (tight) {
         // name, level and element in one short line under the feet, shrunk to its width budget
-        const name = text(this, 0, size * 0.5 + TT.nameDy, `${el?.emoji ?? ''}${e.name} Lv${e.level}`, TT.nameSize, { weight: 800 }).setStroke('#ffffff', 4);
+        const name = text(this, 0, size * 0.5 + TT.nameDy, `${el?.emoji ?? ''}${e.name} Lv${e.level}`, TT.nameSize, { weight: 800 }).setStroke(halo('#ffffff'), 4);
         if (name.width > TT.nameW) name.setScale(TT.nameW / name.width);
         c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, bob, name]);
       } else {
         // above: (the intent bubble, drawn in refresh) name, HP; under the feet: element and what it fears
         c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, bob,
-          text(this, 0, top - (compact ? 32 : 40), `${e.name}  Lv ${e.level}`, compact ? FORMATION.compactNameSize : 15, { weight: 800 }).setStroke('#ffffff', 5),
-          text(this, 0, size * 0.5 + (compact ? 14 : 18), `${el?.emoji ?? ''}${el?.name ?? ''} · 怕 ${weakTo(e.element).map(w => EL(w)?.emoji).join('')}`, compact ? 11 : 13, { weight: 800, color: C.muted }).setStroke('#ffffff', 4)]);
+          text(this, 0, top - (compact ? 32 : 40), `${e.name}  Lv ${e.level}`, compact ? FORMATION.compactNameSize : 15, { weight: 800 }).setStroke(halo('#ffffff'), 5),
+          text(this, 0, size * 0.5 + (compact ? 14 : 18), `${el?.emoji ?? ''}${el?.name ?? ''} · 怕 ${weakTo(e.element).map(w => EL(w)?.emoji).join('')}`, compact ? 11 : 13, { weight: 800, color: C.muted }).setStroke(halo('#ffffff'), 4)]);
       }
       const { hp, hpText } = this.bar(c, top + (tight ? TT.barDy : compact ? -16 : -20), barW);
       c.setSize(size + 50, size + 110).setInteractive({ useHandCursor: true }).on('pointerup', () => {
@@ -890,7 +890,7 @@ export class BattleScene extends Phaser.Scene {
           await landHit(this, p.x, p.y, {
             target: tv?.c, body: tv?.body, dir, strong, toAlly,
             amount: `-${e.amount}` + (e.absorbed ? ` (挡 ${e.absorbed})` : ''), tag: tag.trim() || undefined,
-            color: toAlly ? C.coral : strong ? C.sunShade : C.ink, chip: toAlly ? C.coral : strong ? C.sun : 0xffffff,
+            color: toAlly ? C.coral : strong ? C.sunShade : C.ink, chip: toAlly ? C.coral : strong ? C.sun : C.surface,
           });
           break;
         }

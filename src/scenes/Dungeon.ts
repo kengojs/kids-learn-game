@@ -5,7 +5,7 @@
    Picking another floor redraws only that floor's parts in place at once (no scene restart, no fade, no waiting on
    downloads); the floors 1, 2, 10 and 20 away are fetched ahead, and a picture not there yet shows as its emoji until it lands. */
 import Phaser from 'phaser';
-import { C, W, H, Button, text, cardShape } from '../ui/kit';
+import { C, W, H, Button, text, cardShape, halo } from '../ui/kit';
 import { actorBody, tintBody } from '../ui/actor';
 import { dungeonBackground, dungeonArtReady, dungeonTheme } from '../ui/dungeonbg';
 import { PIXEL, queueDmonArt, adoptDmonArt, dmonMissing } from '../ui/pixel';
@@ -46,7 +46,7 @@ export class DungeonScene extends Phaser.Scene {
     this.add.container(W / 2, 470, [cardShape(this, 1180, 648, 30, C.surface, C.line, { strokeW: 3, wood: true })]).setAlpha(this.cave ? 0.9 : 1);
     if (!dungeonUnlocked(s)) {
       if (this.cave) dungeonBackground(this, floor, { wallH: 330 });
-      text(this, W / 2, 118, '🏰 语灵地宫', 40, { display: true }).setStroke('#fff8e6', 6);
+      text(this, W / 2, 118, '🏰 语灵地宫', 40, { display: true }).setStroke(halo('#fff8e6'), 6);
       text(this, W / 2, 330, `🔒 冒险等级达到 ${dc.unlockLevel} 级后，地宫的大门才会打开。`, 26, { wrap: 900 });
       text(this, W / 2, 390, `你现在 ${s.adventure.level} 级。`, 22, { color: C.muted });
       return;
@@ -118,7 +118,7 @@ export class DungeonScene extends Phaser.Scene {
     const s = S(), dc = cfg().dungeon, rec = dungeonOf(s), top = topFloor(s);
     // behind it all: the picked floor's own dungeon (dungeonbg.ts), else the village
     if (this.cave) dungeonBackground(this, floor, { wallH: 330 });
-    text(this, W / 2, 118, this.cave ? `🏰 语灵地宫 · ${dungeonTheme(floor).name}` : '🏰 语灵地宫', 40, { display: true }).setStroke('#fff8e6', 6);
+    text(this, W / 2, 118, this.cave ? `🏰 语灵地宫 · ${dungeonTheme(floor).name}` : '🏰 语灵地宫', 40, { display: true }).setStroke(halo('#fff8e6'), 6);
     text(this, W / 2, 178, `已通关：第 ${rec.cleared} / ${dc.floors} 层　　♾️ 无尽最佳：连胜 ${rec.endlessBest} 场${rec.endlessBest ? `（第 ${rec.endlessFloor} 层）` : ''}`, 19, { color: C.muted, weight: 800 });
 
     // floor picker: −10 / −1 / the floor / +1 / +10, and a jump to the highest open floor

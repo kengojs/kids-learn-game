@@ -24,7 +24,7 @@ export function showReview(scene: Phaser.Scene) {
     const c = scene.add.container(W / 2 - 10, top + rowH / 2 + i * rowH);
     // an invisible box the row's full size, so the list measures the whole card (the drawn card has no bounds)
     c.add(scene.add.rectangle(0, 0, 900, 70, 0, 0));
-    c.add(cardShape(scene, 900, 66, 18, open ? 0xf6fbf8 : C.bg, C.line, { shadow: 3, strokeW: 2, gloss: 0 }));
+    c.add(cardShape(scene, 900, 66, 18, open ? C.surface : C.bg, C.line, { shadow: 3, strokeW: 2, gloss: 0 }));
     c.add(text(scene, -420, 0, `${open ? '' : '🔒 '}第 ${i + 1} 章 · ${row.chapter.title}`, 22, { display: true, align: 'left', color: open ? C.ink : C.muted }).setOrigin(0, 0.5));
     if (open) c.add(new Button(scene, 120, 0, { label: '📜 重看故事', kind: 'alt', w: 190, h: 50, size: 19, onClick: () => go(scene, 'Story', { knot: row.chapter.knot, back: 'Hub', backData: { review: true } }) }));
     const ex = row.chapter.explore ? r.explores[row.chapter.explore] : null;

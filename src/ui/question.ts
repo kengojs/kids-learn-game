@@ -13,7 +13,8 @@
    - a sentence taken apart (gloss) shows each word as a little card with its meaning underneath;
    - a focus word is drawn in colour with a line under it, so "what does X mean here" points at X. */
 import Phaser from 'phaser';
-import { C, W, Card, Button, art, text, txt, roundRect, cardShape } from './kit';
+import { PIXEL } from './pixel';
+import { C, W, Card, Button, art, text, txt, roundRect, cardShape, inset, PU } from './kit';
 import { say, sfx } from '../core/audio';
 import { checkArrange, type Question } from '../core/learn/questions';
 import { stageName as stageNameOf } from '../core/learn/engine';
@@ -232,7 +233,10 @@ export function askQuestion(scene: Phaser.Scene, q: Question, area = { cx: W / 2
       const slotW = Math.min((R.w - 60) / need, 84);
       const slotX = (k: number) => R.cx + (k - (need - 1) / 2) * slotW;
       const slots = scene.add.graphics(); layer.add(slots);
-      for (let k = 0; k < need; k++) slots.lineStyle(3, C.line, 1).strokeRoundedRect(slotX(k) - slotW / 2 + 4, slotY - th / 2, slotW - 8, th, 14);
+      for (let k = 0; k < need; k++) {
+        if (PIXEL) inset(slots, Math.round((slotX(k) - slotW / 2 + 4) / PU) * PU, Math.round((slotY - th / 2) / PU) * PU, Math.round((slotW - 8) / PU) * PU, th); // a sunken pixel slot
+        else slots.lineStyle(3, C.line, 1).strokeRoundedRect(slotX(k) - slotW / 2 + 4, slotY - th / 2, slotW - 8, th, 14);
+      }
       const total = tiles.length * 72 + (tiles.length - 1) * 14, scale = Math.min(1, (R.w - 50) / total);
       check = { x: R.cx, y: slotY };
       // the next empty slot glows; each letter lands with a pop, light and a climbing note; the whole word cheers or shakes
@@ -275,7 +279,7 @@ export function askQuestion(scene: Phaser.Scene, q: Question, area = { cx: W / 2
     const trayTop = bottom - tray.rows * (th + gap) + gap;
     const boxTop = areaTop, boxBot = trayTop - 16, boxH = boxBot - boxTop;
     const box = scene.add.graphics(); layer.add(box);
-    box.fillStyle(0xffffff, 0.35).fillRoundedRect(R.cx - (R.w - 40) / 2, boxTop, R.w - 40, boxH, 14);
+    box.fillStyle(C.surface, 0.35).fillRoundedRect(R.cx - (R.w - 40) / 2, boxTop, R.w - 40, boxH, 14);
     for (let xx = R.cx - (R.w - 40) / 2 + 12; xx < R.cx + (R.w - 40) / 2 - 12; xx += 18) { box.fillStyle(C.line, 1).fillRect(xx, boxTop, 9, 3).fillRect(xx, boxBot - 3, 9, 3); }
     const rowY0 = boxTop + boxH / 2 - ((boxRows - 1) * (th + gap)) / 2;
     check = { x: R.cx, y: boxTop + boxH / 2 };

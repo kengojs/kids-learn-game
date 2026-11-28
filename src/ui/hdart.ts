@@ -67,7 +67,7 @@ export function queueRegionBgs(scene: Phaser.Scene, regionId: string) {
 export function loadHdArt(scene: Phaser.Scene): Promise<void> {
   if (ready) return Promise.resolve();
   for (const n of new Set(Object.values(ICONS_HD))) scene.load.image('hdi:' + n, 'assets/hd/icon/' + n + '.png');
-  for (const n of Object.keys(FRAMES_HD)) scene.load.image('hdf:' + n, 'assets/hd/frame/' + n + '.png');
+  // the painted wood frames (FRAMES_HD) are no longer loaded: the navy pixel UI draws every frame in code (kit.ts)
   for (const n of Object.keys(BGS_HD)) if (!bgRegion(n)) scene.load.image('hdb:' + n, 'assets/hd/bg/' + n + '.png');
   queueDungeonArt(scene.load); // the 地宫 pieces (dungeonbg.ts builds each floor from them)
   scene.load.image('chest:closed', 'assets/hd/chest/magic_chest.png'); // the magic chest (loot.ts chestArt)

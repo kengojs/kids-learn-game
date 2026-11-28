@@ -1,6 +1,6 @@
 /* After a battle: rewards and level-ups on a win; on a loss, no penalty and a pointer to training or review. */
 import Phaser from 'phaser';
-import { C, W, H, Button, art, text, cardShape } from '../ui/kit';
+import { C, W, H, Button, art, text, cardShape, halo } from '../ui/kit';
 import { confetti, burst } from '../ui/fx';
 import { sfx, music } from '../core/audio';
 import { enter, go, gainsText } from './common';
@@ -51,7 +51,7 @@ export class BattleEndScene extends Phaser.Scene {
     trophy.y = -420; trophy.setAlpha(0);
     this.tweens.add({ targets: trophy, y: -200, alpha: 1, duration: 520, ease: 'Bounce.out', delay: 120 });
     if (d.win) this.time.delayedCall(560, () => burst(this, W / 2, H / 2 - 220, 22));
-    const head = text(this, 0, -110, d.win ? '胜利！' : d.refused ? '打赢了，但没记上' : '这次没打赢', 52, { display: true, color: d.win ? C.leaf : C.muted }).setStroke('#ffffff', 8);
+    const head = text(this, 0, -110, d.win ? '胜利！' : d.refused ? '打赢了，但没记上' : '这次没打赢', 52, { display: true, color: d.win ? C.leaf : C.muted }).setStroke(halo('#ffffff'), 8);
     box.add(head); head.setScale(0); this.tweens.add({ targets: head, scale: 1, duration: 380, ease: 'Back.out', delay: 380 });
     // the lines under the title stack top-down by their real height, so a long reward list (equipment with +N and
     // quality, milestone items) wraps without running into the next line or the buttons

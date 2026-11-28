@@ -1,7 +1,7 @@
 /* Phone + SMS login (online-server-spec §1.2 / §1.4). Must log in before playing. */
 import Phaser from 'phaser';
 import { RES } from '../ui/hdart';
-import { C, W, Button, text, cardShape } from '../ui/kit';
+import { C, W, Button, text, cardShape, css } from '../ui/kit';
 import { enter, toast } from './common';
 import { SmsError, AuthError, ClientTooOldError, OfflineError } from '../core/api/api';
 import { api, setToken } from '../app';
@@ -35,12 +35,12 @@ export class LoginScene extends Phaser.Scene {
     this.add.container(W / 2, 400, [cardShape(this, 560, 420, 30, C.surface, C.line, { strokeW: 3, shadow: 12, wood: true })]);
 
     text(this, W / 2, 250, '手机号', 18, { color: C.muted, weight: 800 });
-    this.add.container(W / 2, 300, [cardShape(this, 420, 64, 20, 0xffffff, C.line, { strokeW: 3 })]);
+    this.add.container(W / 2, 300, [cardShape(this, 420, 64, 20, C.surface, C.line, { strokeW: 3 })]);
     const phone = this.field(W / 2, 300, '11 位手机号', 11);
     phone.inputMode = 'tel';
 
     text(this, W / 2, 360, '验证码', 18, { color: C.muted, weight: 800 });
-    this.add.container(W / 2 - 70, 410, [cardShape(this, 260, 64, 20, 0xffffff, C.line, { strokeW: 3 })]);
+    this.add.container(W / 2 - 70, 410, [cardShape(this, 260, 64, 20, C.surface, C.line, { strokeW: 3 })]);
     const code = this.field(W / 2 - 70, 410, '6 位数字', 6);
     code.inputMode = 'numeric';
 
@@ -66,7 +66,7 @@ export class LoginScene extends Phaser.Scene {
     input.placeholder = placeholder;
     Object.assign(input.style, {
       width: '380px', height: '48px', font: '700 26px Nunito, "Microsoft YaHei", sans-serif',
-      border: 'none', outline: 'none', textAlign: 'center', background: 'transparent', color: '#17323a',
+      border: 'none', outline: 'none', textAlign: 'center', background: 'transparent', color: css(C.ink),
     });
     this.add.dom(x + ((RES - 1) * 190) / RES, y + ((RES - 1) * 24) / RES, input);
     this.inputs.push(input);

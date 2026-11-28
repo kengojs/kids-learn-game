@@ -12,7 +12,8 @@
    - word tiles (排句): each tile pops with a puff of light as it drops into the sentence box.
    Only tweens, particles and the shared fx textures: no image files. */
 import Phaser from 'phaser';
-import { C } from './kit';
+import { C, UI, PU, stepBox } from './kit';
+import { PIXEL } from './pixel';
 import { sfx } from '../core/audio';
 import { burst } from './fx';
 import { makeSkillTextures } from './skillfx';
@@ -60,10 +61,15 @@ export function letterLand(s: Phaser.Scene, card: Obj, k: number, x: number, y: 
 /** a soft glow on the next empty slot, breathing until moved or cleared; returns move(x, y) / hide() */
 export function slotPulse(s: Phaser.Scene, layer: Phaser.GameObjects.Container, w: number, h: number) {
   const g = s.add.graphics();
-  g.fillStyle(C.sun, 0.22).fillRoundedRect(-w / 2, -h / 2, w, h, 14).lineStyle(4, C.sun, 0.9).strokeRoundedRect(-w / 2, -h / 2, w, h, 14);
+  if (PIXEL) { // a gold frame two art pixels thick with stepped corners (the "selected" edge of design/pixel-art-system.md 4.6)
+    const x = -Math.round(w / 2 / PU) * PU, y = -Math.round(h / 2 / PU) * PU, ww = -x * 2, hh = -y * 2;
+    g.fillStyle(UI.K, 1); stepBox(g, x - PU, y - PU, ww + PU * 2, hh + PU * 2, 2);
+    g.fillStyle(UI.Y, 1); stepBox(g, x, y, ww, hh, 1);
+    g.fillStyle(UI.M, 1).fillRect(x + PU * 2, y + PU * 2, ww - PU * 4, hh - PU * 4);
+  } else g.fillStyle(C.sun, 0.22).fillRoundedRect(-w / 2, -h / 2, w, h, 14).lineStyle(4, C.sun, 0.9).strokeRoundedRect(-w / 2, -h / 2, w, h, 14);
   const box = s.add.container(0, 0, [g]).setVisible(false);
   layer.add(box);
-  s.tweens.add({ targets: g, alpha: 0.35, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+  s.tweens.add({ targets: g, alpha: PIXEL ? 0.55 : 0.35, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
   return {
     move(x: number, y: number) { box.setPosition(x, y).setVisible(true); },
     hide() { box.setVisible(false); },

@@ -2,7 +2,8 @@
    paged lists. */
 import Phaser from 'phaser';
 import { RES } from '../ui/hdart';
-import { C, W, H, Button, text, cardShape, art, Bar, css, WOOD, PU, pxBox, roundRect } from '../ui/kit';
+import { C, W, H, Button, text, cardShape, art, Bar, css, roundRect, tabShape, inset, PU, UI } from '../ui/kit';
+const snapPU = (v: number) => Math.round(v / PU) * PU;
 import { scenery, lookOf } from '../ui/scenery';
 import { S, commit, heroAvatar } from '../core/progress/save';
 import { pointStatIds } from '../core/progress/points';
@@ -88,10 +89,10 @@ export const MENU_BOX = { x: W / 2, y: 438, w: 1256, h: 712 };
 
 /** the village (tiles) dimmed, as the backdrop of menus and talks; drawn over the scenery the screen started with */
 export function dimVillage(scene: Phaser.Scene) {
-  if (paintedBackdrop(scene, S().currentRegion + '_village', 0)) { scene.add.rectangle(W / 2, H / 2, W, H, 0x2a160a, 0.5); return; }
+  if (paintedBackdrop(scene, S().currentRegion + '_village', 0)) { scene.add.rectangle(W / 2, H / 2, W, H, PIXEL ? UI.K : 0x2a160a, 0.5); return; }
   const key = PIXEL ? tileVillageTexture(scene) : '';
   if (key) scene.add.image(0, 0, key).setOrigin(0, 0).setScale(TILE_K);
-  scene.add.rectangle(W / 2, H / 2, W, H, 0x2a160a, key ? 0.5 : 0.25);
+  scene.add.rectangle(W / 2, H / 2, W, H, PIXEL ? UI.K : 0x2a160a, key ? 0.5 : 0.25);
 }
 
 /** a tab on the window's top edge; the open one is paper and joins the window, the others are wood and sit behind */
@@ -99,16 +100,16 @@ function menuTab(scene: Phaser.Scene, x: number, w: number, emoji: string, label
   const top = on ? 8 : 16, bot = on ? MENU_BOX.y - MENU_BOX.h / 2 + 22 : MENU_BOX.y - MENU_BOX.h / 2 + 4, h = bot - top;
   const c = scene.add.container(x, 0);
   const g = scene.add.graphics();
-  if (PIXEL) {
-    g.fillStyle(WOOD.outline, 1); pxBox(g, -w / 2, top, w, h + 12, 16);
-    g.fillStyle(on ? WOOD.paperDeep : WOOD.light, 1); pxBox(g, -w / 2 + PU, top + PU, w - PU * 2, h + 12, 10);
-    g.fillStyle(on ? 0xfff6dd : 0xf0b874, 1).fillRect(-w / 2 + PU * 3, top + PU, w - PU * 6, PU);
-    if (on) g.fillStyle(WOOD.paperDeep, 1).fillRect(-w / 2 + PU, bot - PU * 2, w - PU * 2, PU * 4); // cut through the window's frame
-  } else c.add(roundRect(scene, w, h + 20, 14, on ? C.surface : C.line, C.line).setY(top + (h + 20) / 2));
+  // pixel look: the open tab is white and runs down into the window frame, the others background blue (kit tabShape)
+  if (PIXEL) { // the open tab ends at the frame's inner edge (it opens into the window), the others at its top
+    const winTop = MENU_BOX.y - MENU_BOX.h / 2;
+    if (on) tabShape(g, 0, top, w, winTop - top, on, PU * 4); else tabShape(g, 0, top, w, winTop - top - PU * 2, on);
+  }
+  else c.add(roundRect(scene, w, h + 20, 14, on ? C.surface : C.line, C.line).setY(top + (h + 20) / 2));
   c.add(g);
   const cy = top + (on ? 30 : 26);
-  c.add([art(scene, -w / 2 + 26, cy, emoji, on ? 30 : 26), text(scene, 14, cy, label, on ? 19 : 17, { weight: 800, color: on ? C.ink : 0x5a3018 })]);
-  if (badge) c.add([scene.add.circle(w / 2 - 10, top + 6, 13, 0xe2483d).setStrokeStyle(3, 0xffffff), text(scene, w / 2 - 10, top + 6, badge, 13, { weight: 900, color: 0xffffff })]);
+  c.add([art(scene, -w / 2 + 26, cy, emoji, on ? 30 : 26), text(scene, 14, cy, label, on ? 19 : 17, { weight: 800, color: PIXEL ? (on ? UI.PK : UI.PM) : on ? C.ink : 0x5a3018 })]);
+  if (badge) c.add([scene.add.circle(w / 2 - 10, top + 6, 13, PIXEL ? UI.R : 0xe2483d).setStrokeStyle(3, PIXEL ? UI.K : 0xffffff), text(scene, w / 2 - 10, top + 6, badge, 13, { weight: 900, color: 0xffffff })]);
   // Phaser tests a container's hit area from its top-left corner (it adds displayOrigin = size / 2 to the local
   // point), so the rectangle is given in those coordinates: x 0..w covers the tab, y starts at top + h / 2
   c.setSize(w, h).setInteractive(new Phaser.Geom.Rectangle(0, top + h / 2, w, h), Phaser.Geom.Rectangle.Contains);
@@ -125,7 +126,7 @@ function menuTab(scene: Phaser.Scene, x: number, w: number, emoji: string, label
 function menuFrame(scene: Phaser.Scene, current: string) {
   const s = S();
   dimVillage(scene);
-  scene.add.container(MENU_BOX.x, MENU_BOX.y, [cardShape(scene, MENU_BOX.w, MENU_BOX.h, 30, PIXEL ? WOOD.paperDeep : C.surface, C.line, { shadow: 10 })]);
+  scene.add.container(MENU_BOX.x, MENU_BOX.y, [cardShape(scene, MENU_BOX.w, MENU_BOX.h, 30, C.surface, C.line, { shadow: 10 })]);
   backButton(scene, '← 村子', () => go(scene, 'Hub'), 66, 42).setScale(0.86);
   const due = queue(s, today(), nowMs()).filter(p => p.source === 'review' || p.source === 'longterm').length;
   const tw = 108, x0 = 140 + tw / 2;
@@ -205,15 +206,15 @@ export function dialog(scene: Phaser.Scene, msg: string, buttons: string[], opts
    resolves the typed text, or null when cancelled */
 export function askText(scene: Phaser.Scene, title: string, initial: string, max: number, opts: { hint?: string; placeholder?: string } = {}): Promise<string | null> {
   return new Promise(resolve => {
-    const shade = scene.add.rectangle(W / 2, H / 2, W, H, PIXEL ? 0x2a160a : 0x17323a, 0.4).setInteractive().setDepth(1500);
+    const shade = scene.add.rectangle(W / 2, H / 2, W, H, PIXEL ? UI.K : 0x17323a, 0.4).setInteractive().setDepth(1500);
     const box = scene.add.container(W / 2, H / 2).setDepth(1501);
     box.add(cardShape(scene, 640, 340, 30, C.surface, C.line, { shadow: 14, wood: true }));
     box.add(text(scene, 0, -120, title, 30, { display: true }));
     if (opts.hint) box.add(text(scene, 0, -78, opts.hint, 17, { color: C.muted, weight: 800 }));
-    box.add(cardShape(scene, 520, 76, 22, 0xffffff, C.line, { strokeW: 3 }).setPosition(0, -10));
+    box.add(cardShape(scene, 520, 76, 22, C.surface, C.line, { strokeW: 3 }).setPosition(0, -10));
     const input = document.createElement('input');
     input.maxLength = max; input.value = initial; input.placeholder = opts.placeholder ?? '';
-    Object.assign(input.style, { width: '460px', height: '56px', font: '700 28px Nunito, "Microsoft YaHei", sans-serif', border: 'none', outline: 'none', textAlign: 'center', background: 'transparent', color: '#17323a' });
+    Object.assign(input.style, { width: '460px', height: '56px', font: '700 28px Nunito, "Microsoft YaHei", sans-serif', border: 'none', outline: 'none', textAlign: 'center', background: 'transparent', color: css(C.ink) });
     // under the RES camera zoom (main.ts) Phaser shifts a DOM element by (zoom - 1) × half its size; move it back
     const dom = scene.add.dom(W / 2 + ((RES - 1) * 230) / RES, H / 2 - 10 + ((RES - 1) * 28) / RES, input).setDepth(1502);
     const done = (v: string | null) => { dom.destroy(); shade.destroy(); box.destroy(); resolve(v); };
@@ -350,7 +351,18 @@ export function scrollList<T>(scene: Phaser.Scene, items: T[], view: ScrollView,
       eachInput(c, o => { o.input!.enabled = mid && !dragging; });
     }
     bar.clear();
-    if (max > 0 && X) {
+    if (max > 0 && PIXEL) { // pixel look (design/pixel-art-system.md 4.5): a sunken groove and a steel thumb, 3 art pixels wide
+      const t = PU * 3;
+      if (X) {
+        const tw = snapPU(Math.max(60, view.w * view.w / (view.w + max))), tx = snapPU(view.x + (view.w - tw) * offset / max), y = view.y + view.h - t;
+        inset(bar, view.x, y, view.w, t);
+        bar.fillStyle(UI.K, 1).fillRect(tx, y, tw, t).fillStyle(UI.S, 1).fillRect(tx + PU, y + PU, tw - PU * 2, PU).fillStyle(UI.L, 1).fillRect(tx + PU, y + PU, PU, PU);
+      } else {
+        const th = snapPU(Math.max(40, view.h * view.h / (view.h + max))), ty = snapPU(view.y + (view.h - th) * offset / max), x = view.x + view.w - t;
+        inset(bar, x, view.y, t, view.h);
+        bar.fillStyle(UI.K, 1).fillRect(x, ty, t, th).fillStyle(UI.S, 1).fillRect(x + PU, ty + PU, PU, th - PU * 2).fillStyle(UI.L, 1).fillRect(x + PU, ty + PU, PU, PU * 2);
+      }
+    } else if (max > 0 && X) {
       const tw = Math.max(60, view.w * view.w / (view.w + max)), tx = view.x + (view.w - tw) * offset / max;
       bar.fillStyle(C.line, 0.5).fillRoundedRect(view.x, view.y + view.h - 8, view.w, 6, 3);
       bar.fillStyle(C.sunShade, 0.9).fillRoundedRect(tx, view.y + view.h - 8, tw, 6, 3);

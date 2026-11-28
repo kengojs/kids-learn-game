@@ -15,6 +15,32 @@
 
 本次没有新增或下载素材。套装图标沿用装备底子的现有图标，宝石使用本项目既有 emoji 像素化显示；装备品质光效和传说额外粒子由 `src/ui/loot.ts` 代码绘制。新增宝石和装备均为原创中文名与数据，不引入外部美术。
 
+## 像素美术系统审核稿（2026-11-27）
+
+- 「潮径信使」是原创分层审核样例。Codex 内置图像生成工具提供参考图，`tools/art-gen/export_layered_hero.py` 绘制并导出 16 张透明部件帧条、锚点清单和两套造型的审核图至 `public/assets/pixel-art-review/`。提示词保存在 `tools/art-gen/prompts/tidepath-courier.txt`。
+- 同目录的 `preview.js` 在审核页按清单叠加帧条，支持切换造型和预览动作。
+- 高清审核版由原创参考图整理成 192×216 透明源图，再用 `tools/art-gen/courier_detail.py` 拆层、配色和摆姿。该尺寸与色板专用于细节审核。
+- 动作审核版由同一源图导出 28 张透明帧条，每条 25 帧，单帧 224×216。两套服装各有独立的躯干、肩片、上臂袖、前臂袖和袖口。手型、披风和法术特效分层保存。
+- 骨骼审核版沿用原创潮径信使的头发、脸部和披风，重绘独立四肢和装备裁片。`tools/art-gen/export_courier_rig.py` 导出 `courier-rig-atlas.png` 、`courier-rig.json` 和 `courier-rig-review.png` 至 `public/assets/pixel-art-review/`。
+- 完整裁片审核新增 `courier-anatomy-study.png`、`courier-costume-study.png` 和 `courier-parts-corrections.png`。使用内置 imagegen 以原创潮径信使为参照生成，提示词放在 `tools/art-gen/prompts/`。这些参考图在审核页集中查看。
+- `courier_generated_parts.py` 从三张生成图中裁出部件并配准到审核骨骼。出件由 `export_courier_rig.py` 写入 `courier-rig-generated` 图集、JSON 和拆件图。完整头部、无袖衣身和手套使用补绘版本；短剑、基础短裤和脚部沿用原样例。
+- `export_spine_skill_demo.py` 把配准裁片交给已安装的 Genielabs Spine Animation AI。输出放在 `public/assets/pixel-art-review/spine-skill/`，包含骨骼 JSON、图集、纹理和官方预览 HTML。沿用潮径信使原有图层。
+- 原图版通过 `--reference-image` 读取原始潮径信使 PNG，归一到 192 像素高后裁成 8 个区块，使用技能导出至 `public/assets/pixel-art-review/spine-original/`。原画的头发、头部及其他叠层已合并在源像素里，审核版侧重保持原画及展示动作。
+- 同目录的 `color-mask.png` 与 Spine 图集逐像素对齐，`color-palettes.json` 记录六个颜色区域和预设。林间、暮紫同时烘焙为 Spine 的原生皮肤；审核页自定义颜色实时重算图集。
+- 原图版的武器槽另有 `courier-short-sword` 裁片，来自项目已有的原创短剑图。原色、林间和暮紫皮肤共用它，灯光蒙版作用于提灯裁片。
+- `export_courier_sequence.py` 从原图 Spine 导出采样暮紫信使的短剑动作并绘制像素剑光，在 `public/assets/pixel-art-review/sword-sequence/` 导出透明 PNG、精灵图、时长表和展示用 GIF。
+
+- 原创学徒法师概念图由 Codex 内置图像生成工具生成，经 `tools/art-gen/pixelize.py` 按约 48×64 角色网格、20 色缩成主体 45×66 的像素图。
+- 导出位置：`public/assets/hero-customizer-preview/hero.png`。仅由根目录 `pixel-art-system-preview.html` 加载，作为英雄系统展示样例；不替换或覆盖 `public/assets/chars/` 中的现有主角图，不接入正式游戏流程。
+- 原始生成图仅保存在本机 `tools/art-gen/out/hero_customizer_preview_raw.png`（`out/` 不进 Git）；无需下载外部素材。
+- 完整规格见 `design/pixel-art-system.md`，包括功能 UI 状态与通知、角色部件分层/锚点、英雄换装、剧情表演动作、怪物攻击预警和资产验收规则。角色部分仍待审核；第 4 节 UI 套件已于 2026-11-27 定稿并接入游戏。
+
+## 奶油绘本像素 UI 套件（2026-11-27，先海军蓝后改奶油）
+
+- 按钮、面板、页签、物品槽、开关、复选框、进度条、滚动条、NEW 角标全部由 `src/ui/kit.ts` 用奶油绘本 UI 色板（18 色，见 `design/pixel-art-system.md` 4.3）代码绘制，不用图片，无外部素材。
+- 不再使用的图片：`public/assets/hd/frame/` 里的木框羊皮纸九宫格（panel、card、slot、btn_gold、btn_cream）。文件暂时保留，启动时不再加载。
+- 以后的 UI 图标 / 特殊边框按 `tools/art-gen/pixel-art-workflow.md`「UI 套件与图标」出图，`pixelize.py --palette ui` 锁定到该色板。
+
 ## A 类：CC0（不用署名，可以商用），优先使用
 
 | 素材库 | 链接 | 格子尺寸 | 内容 | 用在哪里 |

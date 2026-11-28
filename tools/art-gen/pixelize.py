@@ -1,11 +1,12 @@
 """Turn an image-model picture into clean pixel art for the game.
 
-usage: python pixelize.py IN.png OUT.png [--size 256] [--colors 32] [--grid N]
+usage: python pixelize.py IN.png OUT.png [--size 256] [--colors 32] [--grid N] [--palette ui]
 
 - the background (the colour at the corners, e.g. flat green or white) becomes transparent (flood fill from the edges);
 - the figure is cropped, centred and fitted into a SIZE x SIZE square, standing on the bottom edge (2 px margin);
 - it is shrunk onto that grid by averaging each cell (or, with --grid N, first onto the model's own N-px "fake pixel" grid);
-- colours are cut down to COLORS (no dithering), edge alpha made hard, and a 4x preview is written next to it.
+- colours are cut down to COLORS (no dithering), edge alpha made hard, and a 4x preview is written next to it;
+- with --palette ui every colour is snapped to the locked cream storybook UI palette (design/pixel-art-system.md 4.3).
 """
 import argparse
 from collections import deque
@@ -17,6 +18,7 @@ ap.add_argument('--size', type=int, default=256)
 ap.add_argument('--colors', type=int, default=32)
 ap.add_argument('--tol', type=int, default=60, help='how far from the corner colour still counts as background')
 ap.add_argument('--up', type=int, default=0, help='fixed whole-number enlargement (same pixel size for every sprite); 0 = biggest that fits')
+ap.add_argument('--palette', default='', help="'ui' = snap every colour to the cream storybook UI palette")
 ap.add_argument('--grid', default='auto', help="the model's pixel size in the source ('auto' = measure it, 0 = ignore)")
 a = ap.parse_args()
 
@@ -100,11 +102,20 @@ nw, nh = small.size
 alpha = small.getchannel('A').point(lambda v: 255 if v >= 128 else 0)
 rgb = Image.new('RGB', small.size, bg)
 rgb.paste(small.convert('RGB'), mask=alpha)
-pal = rgb.quantize(colors=a.colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
+if a.palette == 'ui':
+    # the locked UI palette (src/ui/kit.ts UI): every pixel goes to its nearest entry, no dithering
+    UI = [0x3b2414, 0xfbf3e0, 0xead8b4, 0xc9a26b, 0x9a7448, 0xfff7e6, 0xfffaf0, 0x4a2e1a, 0x8a6a48, 0xf3e3c3,
+          0x7a4e2e, 0xc9443a, 0xe8892b, 0xf5c242, 0x6aa443, 0x2fa3b8]  # the cream storybook UI palette  # + the cream storybook button colours
+    pimg = Image.new('P', (1, 1))
+    flat = [v for c in UI for v in ((c >> 16) & 255, (c >> 8) & 255, c & 255)]
+    pimg.putpalette(flat + flat[:3] * (256 - len(UI)))
+    pal = rgb.quantize(palette=pimg, dither=Image.Dither.NONE).convert('RGB')
+else:
+    pal = rgb.quantize(colors=a.colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert('RGB')
 out_fig = pal.convert('RGBA'); out_fig.putalpha(alpha)
 
 out = Image.new('RGBA', (a.size, a.size), (0, 0, 0, 0))
 out.paste(out_fig, ((a.size - nw) // 2, a.size - 2 - nh), out_fig)
 out.save(a.dst)
 out.resize((a.size * 4, a.size * 4), Image.NEAREST).save(a.dst.replace('.png', '@4x.png'))
-print(f'{a.dst}: {a.size}x{a.size}, figure {nw}x{nh}, {a.colors} colours, background {bg}')
+print(f'{a.dst}: {a.size}x{a.size}, figure {nw}x{nh}, {"UI palette" if a.palette == "ui" else str(a.colors) + " colours"}, background {bg}')

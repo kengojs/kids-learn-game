@@ -40,7 +40,7 @@ export function showCheckin(scene: Phaser.Scene, onClose?: () => void) {
     week.forEach((r, i) => {
       const big = i === week.length - 1, done = i < taken, today = can && i === next;
       const x = -444 + i * 148, c = scene.add.container(x, -20);
-      const fill = done ? C.leafSoft : big ? C.goldSoft : 0xf6fbf8, stroke = today ? C.sunShade : done ? C.leaf : big ? C.gold : C.line;
+      const fill = done ? C.leafSoft : big ? C.goldSoft : C.surface, stroke = today ? C.sunShade : done ? C.leaf : big ? C.gold : C.line;
       if (today) { // a soft glow behind today's box
         const glow = PIXEL ? pxBox(scene.add.graphics().fillStyle(C.sun, 0.35), -80, -107, 160, 214, 28) : scene.add.graphics().fillStyle(C.sun, 0.35).fillRoundedRect(-80, -107, 160, 214, 28);
         c.add(glow); scene.tweens.add({ targets: glow, alpha: 0.3, duration: 700, yoyo: true, repeat: -1 });
@@ -51,7 +51,7 @@ export function showCheckin(scene: Phaser.Scene, onClose?: () => void) {
       c.add(art(scene, 0, -20, look.emoji, look.emoji.length > 2 ? 38 : 50));
       look.lines.forEach((l, k) => c.add(text(scene, 0, 30 + k * 22, l, 15, { weight: 800, color: C.ink })));
       if (done) {
-        c.add(scene.add.rectangle(0, 0, 136, 192, 0xffffff, 0.35));
+        c.add(scene.add.rectangle(0, 0, 136, 192, C.surface, 0.35));
         c.add(art(scene, 32, -50, '✅', 46).setAngle(-12));
       }
       if (today) scene.tweens.add({ targets: c, scale: 1.05, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.inOut' });

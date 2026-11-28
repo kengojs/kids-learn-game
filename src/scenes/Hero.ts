@@ -1,8 +1,8 @@
 /* Hero sheet (stats, equipment, rebirth), skills, bag and pets. */
 import Phaser from 'phaser';
-import { hdBgBox, hdFrame } from '../ui/hdart';
-import { WOOD } from '../ui/kit';
-import { C, W, H, Button, Bar, art, text, cardShape, chip, pxFrame, pxBox } from '../ui/kit';
+import { hdBgBox } from '../ui/hdart';
+import { WOOD, halo } from '../ui/kit';
+import { C, W, H, Button, Bar, art, text, cardShape, chip, pxFrame, pxBox, slotFrame } from '../ui/kit';
 import { sfx } from '../core/audio';
 import { PIXEL } from '../ui/pixel';
 import { enter, go, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName, pointsDialog, askText, tryAct, WEAPON_ZH } from './common';
@@ -245,12 +245,12 @@ export class BagScene extends Phaser.Scene {
         // the piece's own spliced frame (gearframe.ts): its quality at a glance; the selection's gold shows round it
         c.add(gearFrame(this, b.e.quality, SLOT - 4, SLOT - 4, { k: 1 }));
         c.add(equipArt(this, 0, -2, b.e, 56));
-        if (b.e.enhance) c.add(text(this, SLOT / 2 - 20, -SLOT / 2 + 18, `+${b.e.enhance}`, 16, { weight: 900, color: C.sunShade }).setStroke('#ffffff', 4));
+        if (b.e.enhance) c.add(text(this, SLOT / 2 - 20, -SLOT / 2 + 18, `+${b.e.enhance}`, 16, { weight: 900, color: C.sunShade }).setStroke(halo('#ffffff'), 4));
         if (wornIds.includes(b.e.uid)) c.add(chip(this, -SLOT / 2 + 28, -SLOT / 2 + 18, '穿着', 'full').setScale(0.72));
       } else {
         c.add(this.add.rectangle(0, SLOT / 2 - 12, SLOT - 28, 6, qualityColor(G().common.items[b.id].quality))); // same colour bar as equipment
         c.add(art(this, 0, -4, G().common.items[b.id].emoji, 56));
-        c.add(text(this, SLOT / 2 - 14, SLOT / 2 - 20, String(b.n), 20, { weight: 900 }).setOrigin(1, 0.5).setStroke('#ffffff', 5));
+        c.add(text(this, SLOT / 2 - 14, SLOT / 2 - 20, String(b.n), 20, { weight: 900 }).setOrigin(1, 0.5).setStroke(halo('#ffffff'), 5));
       }
       c.setSize(SLOT, SLOT).setInteractive({ useHandCursor: true }).on('pointerup', () => {
         sel = b; sfx.tap();
@@ -271,7 +271,7 @@ export class BagScene extends Phaser.Scene {
     P.add(text(this, 0, -282, `${s.profile?.heroName ?? ''}  Lv ${s.adventure.level}`, 24, { display: true }));
     const stage = PIXEL ? hdBgBox(this, 'portrait', 124, 200) : null; // the painted study behind the hero (hdart.ts)
     const plate = stage ? stage.setY(-50) : this.add.graphics();
-    if (plate instanceof Phaser.GameObjects.Graphics) { if (PIXEL) { plate.fillStyle(0xe4c288, 1); pxBox(plate, -62, -150, 124, 200, 30); } else plate.fillStyle(C.bg, 1).fillRoundedRect(-62, -150, 124, 200, 30); }
+    if (plate instanceof Phaser.GameObjects.Graphics) { if (PIXEL) { plate.fillStyle(C.bg, 1); pxBox(plate, -62, -150, 124, 200, 30); } else plate.fillStyle(C.bg, 1).fillRoundedRect(-62, -150, 124, 200, 30); }
     P.add([plate, charArt(this, 0, -60, heroAvatar(s), av?.emoji ?? '🧒', 128)]);
     const marks: (Phaser.GameObjects.Graphics | Phaser.GameObjects.Container)[] = [];
     SLOTS.forEach(slot => {
@@ -283,7 +283,7 @@ export class BagScene extends Phaser.Scene {
       if (e) {
         c.add(gearFrame(this, e.quality, SLOT * 0.8 - 4, SLOT * 0.8 - 4, { k: 1 }));
         c.add(equipArt(this, 0, -1, e, 46));
-        if (e.enhance) c.add(text(this, 26, -28, `+${e.enhance}`, 14, { weight: 900, color: C.sunShade }).setStroke('#ffffff', 4));
+        if (e.enhance) c.add(text(this, 26, -28, `+${e.enhance}`, 14, { weight: 900, color: C.sunShade }).setStroke(halo('#ffffff'), 4));
         c.setSize(84, 84).setInteractive({ useHandCursor: true }).on('pointerup', () => {
           sfx.tap(); pick({ kind: 'equip', e }); mark.setVisible(true);
           this.tweens.add({ targets: c, scale: 1.08, duration: 80, yoyo: true });
@@ -302,22 +302,17 @@ export class BagScene extends Phaser.Scene {
     P.add(text(this, 0, 282, '点身上的装备可以看详情、卸下', 13, { color: C.muted }));
   }
 
-  /** a slot: a sunken paper square (or, with `on`, the yellow frame that marks the chosen one) */
+  /** a slot: the sunken pixel slot (kit slotFrame), or with `on` the gold-edged chosen one */
   private slotShape(x: number, y: number, on: boolean) {
     const g = this.make.graphics({ x, y }, false), h = SLOT / 2;
+    if (PIXEL) return slotFrame(g, 0, 0, SLOT, on ? 'selected' : 'default');
     if (on) {
       g.fillStyle(0xe0960f, 1); pxBox(g, -h - 4, -h - 4, SLOT + 8, SLOT + 8, 14);
       g.fillStyle(0xffd75e, 1); pxBox(g, -h, -h, SLOT, SLOT, 10);
       g.fillStyle(0xfff4cf, 1); pxBox(g, -h + 8, -h + 8, SLOT - 16, SLOT - 16, 0);
       return g;
     }
-    const hd = PIXEL ? hdFrame(this, 'slot', SLOT, SLOT, 10) : null; // the painted slot (hdart.ts)
-    if (hd) { g.destroy(); return this.add.container(x, y, [hd]); }
-    if (PIXEL) {
-      g.fillStyle(0x9a6a3a, 1); pxBox(g, -h, -h, SLOT, SLOT, 10);
-      g.fillStyle(0xe4c288, 1); pxBox(g, -h + 4, -h + 4, SLOT - 8, SLOT - 8, 0);
-      g.fillStyle(0xc9a265, 1).fillRect(-h + 4, -h + 4, SLOT - 8, 4).fillRect(-h + 4, -h + 4, 4, SLOT - 8); // inner shadow, top and left
-    } else g.fillStyle(C.line, 1).fillRoundedRect(-h, -h, SLOT, SLOT, 14).fillStyle(C.bg, 1).fillRoundedRect(-h + 3, -h + 3, SLOT - 6, SLOT - 6, 12);
+    g.fillStyle(C.line, 1).fillRoundedRect(-h, -h, SLOT, SLOT, 14).fillStyle(C.bg, 1).fillRoundedRect(-h + 3, -h + 3, SLOT - 6, SLOT - 6, 12);
     return g;
   }
   /** the panel on the right: big picture, name, what it does, and its buttons */
@@ -390,7 +385,7 @@ export class BagScene extends Phaser.Scene {
     }
     // the picture on a little paper plate
     const plate = this.add.graphics();
-    if (PIXEL) { plate.fillStyle(0xe4c288, 1); pxBox(plate, -70, -h / 2 + 36, 140, 140, 30); } else plate.fillStyle(C.bg, 1).fillCircle(0, -h / 2 + 106, 70);
+    if (PIXEL) { plate.fillStyle(C.bg, 1); pxBox(plate, -70, -h / 2 + 36, 140, 140, 30); } else plate.fillStyle(C.bg, 1).fillCircle(0, -h / 2 + 106, 70);
     P.add([plate, art(this, 0, -h / 2 + 106, emoji, 96),
       text(this, 0, -h / 2 + 206, title, 28, { display: true, color }),
       text(this, 0, -h / 2 + 240, sub, 16, { color: C.muted })]);
@@ -499,7 +494,7 @@ export class PetsScene extends Phaser.Scene {
     const list = scrollList(this, missing, { x: W / 2 - 520, y: top, w: 1040, h: 560 }, (d, i, layer) => {
       const y = top + i * rowH + rowH / 2;
       const row = this.add.container(W / 2, y);
-      row.add(this.add.rectangle(0, 0, 1010, rowH - 8, 0xfff8e6, 1).setStrokeStyle(2, C.line, 0.6));
+      row.add(this.add.rectangle(0, 0, 1010, rowH - 8, C.surface, 1).setStrokeStyle(2, C.line, 0.6));
       row.add(charArt(this, -455, 0, d.id, d.emoji, 58));
       row.add(text(this, -400, -14, `${d.name}`, 22, { weight: 900 }).setOrigin(0, 0.5));
       row.add(text(this, -400, 16, `${EL(d.element).emoji}${EL(d.element).name}　技能 ${G().common.skills[d.skill]?.emoji ?? ''}${G().common.skills[d.skill]?.name ?? ''}`, 15, { color: C.muted, weight: 800 }).setOrigin(0, 0.5));

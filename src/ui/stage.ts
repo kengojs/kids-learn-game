@@ -200,7 +200,7 @@ export class Stage {
     const s = this.scene;
     const isText = /^[!?！？♥♪…]+$/.test(mark);
     const inner = isText ? text(s, 0, -2, mark.replace('♥', '❤'), 34, { weight: 900, color: mark.includes('♥') ? C.coral : C.ink }) : art(s, 0, 0, mark, 40);
-    const b = s.add.container(SIZE * 0.32, -SIZE / 2 - 26, [cardShape(s, 64, 58, 22, 0xffffff, C.line, { strokeW: 3, shadow: 3, gloss: 0 }), inner]);
+    const b = s.add.container(SIZE * 0.32, -SIZE / 2 - 26, [cardShape(s, 64, 58, 22, C.surface, C.line, { strokeW: 3, shadow: 3, gloss: 0 }), inner]);
     a.c.add(b);
     b.setScale(0);
     sfx.pop();

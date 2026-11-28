@@ -5,7 +5,7 @@
    cfg.avatarChangeGold). The name appears in the story ({hero} in Ink). */
 import Phaser from 'phaser';
 import { RES } from '../ui/hdart';
-import { C, Button, Card, text, cardShape } from '../ui/kit';
+import { C, Button, Card, text, cardShape, css } from '../ui/kit';
 import { enter, title, go, toast, tryAct } from './common';
 import { G, cfg } from '../core/data/content';
 import { S } from '../core/progress/save';
@@ -71,7 +71,7 @@ export class CreateHeroScene extends Phaser.Scene {
     input.maxLength = rules().max + 4; // room for a stray space or symbol; cleanName drops them
     input.placeholder = `输入名字（${rules().min}–${rules().max} 个字）`;
     if (edit) input.value = s.profile!.heroName;
-    Object.assign(input.style, { width: '360px', height: '56px', font: '700 28px Nunito, "Microsoft YaHei", sans-serif', border: 'none', outline: 'none', textAlign: 'center', background: 'transparent', color: '#17323a' });
+    Object.assign(input.style, { width: '360px', height: '56px', font: '700 28px Nunito, "Microsoft YaHei", sans-serif', border: 'none', outline: 'none', textAlign: 'center', background: 'transparent', color: css(C.ink) });
     // under the RES camera zoom (main.ts) Phaser shifts a DOM element by (zoom - 1) × half its size; move it back
     this.add.dom(860 + ((RES - 1) * 180) / RES, NY + ((RES - 1) * 28) / RES, input);
     this.add.container(860, NY + 58, [cardShape(this, 380, 30, 14, C.surface, C.surface, { strokeW: 0 })]).setAlpha(0.85); // keeps the hint readable over the trees

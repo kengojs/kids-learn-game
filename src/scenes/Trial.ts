@@ -7,7 +7,7 @@
      - anything else                                      → the usual question card
    The current region gives the backdrop and the decor (forest fog and fireflies, meadow petals). */
 import Phaser from 'phaser';
-import { C, W, H, Button, art, text, roundRect, cardShape, txt } from '../ui/kit';
+import { C, W, H, Button, art, text, roundRect, cardShape, txt, halo } from '../ui/kit';
 import { enter, go, backButton } from './common';
 import { burst, floatText } from '../ui/fx';
 import { lookOf, type Look } from '../ui/scenery';
@@ -34,7 +34,7 @@ export class TrialScene extends Phaser.Scene {
     enter(this);
     this.look = lookOf(region(S().currentRegion).themeTags);
     backButton(this, '← 返回', () => go(this, this.back));
-    text(this, W / 2, 44, this.look === 'forest' ? '🌫️ 迷雾试炼' : '🌼 草地试炼', 32, { display: true }).setStroke('#fff8e6', 6);
+    text(this, W / 2, 44, this.look === 'forest' ? '🌫️ 迷雾试炼' : '🌼 草地试炼', 32, { display: true }).setStroke(halo('#fff8e6'), 6);
     this.dots = [];
     for (let i = 0; i < rounds(); i++) { const g = this.add.graphics().setDepth(20); this.dots.push(g); this.dot(i, 'todo'); }
     this.ambient();
@@ -130,7 +130,7 @@ export class TrialScene extends Phaser.Scene {
           // the right thing comes forward with its name
           this.time.delayedCall(good ? 150 : 900, () => {
             this.tweens.add({ targets: target, x: W / 2, y: 400, scale: 1.7, duration: 450, ease: 'Back.out' });
-            const label = text(this, W / 2, 520, q.reveal, 30, { display: true, color: good ? C.leaf : C.ink }).setStroke('#fff8e6', 6).setDepth(12);
+            const label = text(this, W / 2, 520, q.reveal, 30, { display: true, color: good ? C.leaf : C.ink }).setStroke(halo('#fff8e6'), 6).setDepth(12);
             L.add(label); if (q.say) say(q.say);
           });
           this.time.delayedCall(good ? 1500 : 2300, () => { L.destroy(); resolve(good); });
@@ -161,7 +161,7 @@ export class TrialScene extends Phaser.Scene {
       const line = text(this, dx, dy - 10, q.prompt.en ?? '', 32, { display: true, color: 0xf3ead2, wrap: dw - 100 });
       const zh = text(this, dx, dy + dh / 2 - 46, q.prompt.zh ?? '', 19, { color: 0xc9c3b0, wrap: dw - 100 });
       L.add([runes, line, zh]);
-      L.add(text(this, dx, dy + dh / 2 + 34, '选一块符文石放进空格，门就会打开', 18, { color: C.ink, weight: 800 }).setStroke('#fff8e6', 5));
+      L.add(text(this, dx, dy + dh / 2 + 34, '选一块符文石放进空格，门就会打开', 18, { color: C.ink, weight: 800 }).setStroke(halo('#fff8e6'), 5));
       this.tweens.add({ targets: runes, alpha: 0.5, duration: 900, yoyo: true, repeat: -1 });
       let done = false;
       const stones: Phaser.GameObjects.Container[] = [];
@@ -209,7 +209,7 @@ export class TrialScene extends Phaser.Scene {
       const L = this.add.container(0, 0).setDepth(10);
       const forest = this.look === 'forest';
       L.add(art(this, 150, 430, forest ? '🌳' : '🔔', forest ? 210 : 130));
-      L.add(text(this, 150, 580, forest ? '回声之树' : '风铃', 18, { weight: 800 }).setStroke('#fff8e6', 5));
+      L.add(text(this, 150, 580, forest ? '回声之树' : '风铃', 18, { weight: 800 }).setStroke(halo('#fff8e6'), 5));
       L.add(cardShape(this, 900, 96, 24, C.surface, C.line, { strokeW: 3 }).setPosition(W / 2 + 80, 160));
       L.add(text(this, W / 2 + 80, 140, forest ? '回声之树把一句话打散了，按顺序把回声接回来' : '风把一句话吹散了，按顺序把词接回来', 17, { color: C.muted, weight: 800 }));
       L.add(text(this, W / 2 + 80, 174, q.prompt.zh ?? q.prompt.en ?? '', 24, { display: true, wrap: 860 }));
@@ -232,26 +232,26 @@ export class TrialScene extends Phaser.Scene {
         const k = spots[i], cols = 4, x = 400 + (k % cols) * 200 + rng.int(-40, 40), y = 270 + Math.floor(k / cols) * 92 + rng.int(-14, 14);
         const tw = this.make.text({ text: t, style: txt(size, { display: true }) }, false).width + 40, sub = gl.get(t);
         const c = this.add.container(x, y);
-        const halo = this.add.ellipse(0, 0, tw + 26, 74, forest ? 0xd8f4ff : 0xfff3b0, 0.5);
-        c.add([halo, roundRect(this, tw, 54, 27, 0xffffff, forest ? 0x7cc4e8 : C.sunShade, 3), text(this, 0, sub ? -7 : 0, t, size, { display: true })]);
+        const glowRing = this.add.ellipse(0, 0, tw + 26, 74, forest ? 0xd8f4ff : 0xfff3b0, 0.5);
+        c.add([glowRing, roundRect(this, tw, 54, 27, C.surface, forest ? 0x7cc4e8 : C.sunShade, 3), text(this, 0, sub ? -7 : 0, t, size, { display: true })]);
         if (sub) c.add(text(this, 0, 15, sub, 12, { color: C.muted, weight: 800 }));
         c.setSize(tw, 56).setInteractive({ useHandCursor: true }).setAlpha(0);
         this.tweens.add({ targets: c, alpha: 1, duration: 300, delay: 80 * i });
         const bob = this.tweens.add({ targets: c, x: x + rng.int(-18, 18), y: y + rng.int(-14, 14), duration: 1300 + rng.int(0, 900), yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-        this.tweens.add({ targets: halo, alpha: 0.15, scale: 1.12, duration: 900 + rng.int(0, 400), yoyo: true, repeat: -1 });
+        this.tweens.add({ targets: glowRing, alpha: 0.15, scale: 1.12, duration: 900 + rng.int(0, 400), yoyo: true, repeat: -1 });
         L.add(c);
         c.on('pointerup', () => {
           if (finished || !c.input?.enabled) return;
           if (t === want[next]) {
             const at = slot[next]; next++;
-            c.disableInteractive(); bob.stop(); halo.setVisible(false); sfx.tap();
+            c.disableInteractive(); bob.stop(); glowRing.setVisible(false); sfx.tap();
             this.tweens.add({ targets: c, x: at.x, y: at.y, duration: 320, ease: 'Back.out' });
             if (next === want.length) {
               finished = true;
               this.time.delayedCall(380, () => {
                 if (q.say) say(q.say);
                 if (!mistakes) { sfx.good(); burst(this, W / 2 + 80, slot[0].y, 18); }
-                L.add(text(this, W / 2 + 80, slot[want.length - 1].y + 52, q.reveal, 18, { color: mistakes ? C.ink : C.leaf, weight: 800, wrap: 900 }).setStroke('#fff8e6', 4));
+                L.add(text(this, W / 2 + 80, slot[want.length - 1].y + 52, q.reveal, 18, { color: mistakes ? C.ink : C.leaf, weight: 800, wrap: 900 }).setStroke(halo('#fff8e6'), 4));
               });
               this.time.delayedCall(2000, () => { L.destroy(); resolve(mistakes === 0); });
             }

@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#172b43">
+  <title>语灵勇者 · 像素美术系统审核稿</title>
+  <style>
+    :root{--navy:#172b43;--navy2:#25435b;--ink:#263449;--muted:#718092;--paper:#fff8e8;--paper2:#f6edda;--line:#d9c79e;--gold:#f3c752;--leaf:#6fae7a;--red:#d76e58;--blue:#5a92c0;--shadow:0 14px 36px #0b1d302c;font-family:"Nunito","Microsoft YaHei",system-ui,sans-serif;color:var(--ink)}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 15% 0,#54777a 0,transparent 31%),linear-gradient(145deg,#1a354b,#12243a 72%)}button{font:inherit;color:inherit;cursor:pointer}button:focus-visible{outline:3px solid #53a7d8;outline-offset:2px}.shell{width:min(1500px,calc(100% - 38px));margin:auto;padding:22px 0 36px}
+    .top{display:flex;align-items:center;justify-content:space-between;color:#fff7e5;margin:0 4px 16px}.brand{display:flex;gap:12px;align-items:center}.mark{width:44px;height:44px;display:grid;place-items:center;border:3px solid #e9ca72;border-radius:13px;background:#29465c;box-shadow:0 4px 0 #0b1d2f;font-size:24px}.brand h1{font-size:18px;margin:0;font-weight:1000}.brand p{margin:3px 0 0;color:#c5d2d2;font-size:11px}.badges{display:flex;gap:8px;align-items:center}.badge{border:1px solid #7b93a2;border-radius:999px;padding:8px 12px;color:#e2e8df;background:#203a50;font-size:11px;font-weight:800}.badge.review{color:#463a20;background:#ffe39a;border-color:#f3d375}
+    .intro{display:flex;justify-content:space-between;gap:20px;align-items:end;padding:18px 24px;margin-bottom:14px;border:2px solid #d9c79e;border-radius:18px;background:linear-gradient(110deg,#fff8e8,#f8efd9);box-shadow:var(--shadow)}.intro h2{font-size:clamp(23px,2.7vw,34px);line-height:1.05;margin:5px 0 7px}.intro p{margin:0;color:var(--muted);font-size:13px;max-width:700px;line-height:1.55}.eyebrow{color:#987337;text-transform:uppercase;letter-spacing:.13em;font-size:10px;font-weight:1000}.metrics{display:flex;gap:7px;flex-wrap:wrap;justify-content:end}.metric{border:1px solid #e1d3b5;background:#fffcf4;border-radius:9px;padding:7px 9px;font-size:10px;color:#617181;font-weight:900;white-space:nowrap}
+    .layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:14px;align-items:start}.rail{padding:12px;border:2px solid #d9c79e;border-radius:17px;background:var(--paper);box-shadow:var(--shadow);position:sticky;top:12px}.rail-title{padding:8px 9px 12px;color:#8a7750;font-size:10px;font-weight:1000;text-transform:uppercase;letter-spacing:.13em}.navbtn{width:100%;display:flex;align-items:center;gap:10px;text-align:left;border:0;border-radius:11px;padding:11px 10px;background:transparent;color:#6f7b87;font-size:12px;font-weight:900;margin:2px 0}.navbtn i{font-style:normal;display:grid;place-items:center;width:27px;height:27px;border-radius:8px;background:#eee6d5;color:#657082}.navbtn.active{color:#293e51;background:#fff1c6;box-shadow:inset 0 0 0 1px #e5c86b}.navbtn.active i{background:#f0cc66;color:#3f3621}.rail-note{margin:12px 4px 3px;padding:11px;border-radius:10px;background:#f2ecdc;color:#7a8792;font-size:10px;line-height:1.5}
+    .content{min-width:0}.page{display:none}.page.active{display:block}.panel{border:2px solid #dfcda5;border-radius:18px;background:var(--paper);box-shadow:var(--shadow);overflow:hidden}.panel-head{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:19px 21px 14px}.panel-head h3{font-size:19px;margin:3px 0 0}.panel-head p{font-size:11px;color:var(--muted);margin:5px 0 0;line-height:1.5}.panel-body{padding:0 21px 20px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:13px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.card{border:1px solid #e2d8c4;border-radius:14px;background:#fffdf7;padding:14px}.card h4{font-size:13px;margin:0 0 8px}.card p{color:var(--muted);font-size:11px;line-height:1.55;margin:0}.kicker{font-size:10px;color:#9b7a3f;font-weight:1000;letter-spacing:.1em;text-transform:uppercase;margin-bottom:7px}.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.chip{border:1px solid #e4dac5;border-radius:999px;padding:6px 8px;background:#fffaf0;font-size:10px;color:#607080;font-weight:800}
+    .hero-layout{display:grid;grid-template-columns:minmax(280px,.9fr) minmax(360px,1.1fr);gap:13px}.stage{height:432px;position:relative;border:2px solid #355368;border-radius:15px;overflow:hidden;background:linear-gradient(0deg,#24405666,transparent 48%),radial-gradient(ellipse at 50% 92%,#f4d68755,transparent 45%),linear-gradient(#aed8d2,#d5e5c1 52%,#91af82)}.stage:before{content:"";position:absolute;inset:0;background-image:linear-gradient(90deg,#fff5 1px,transparent 1px),linear-gradient(#fff5 1px,transparent 1px);background-size:32px 32px;opacity:.35;mask-image:linear-gradient(transparent,#000 65%)}.sun{position:absolute;right:13%;top:28px;width:43px;height:43px;border-radius:50%;background:#ffe8a5;box-shadow:0 0 0 10px #fff7ca55,0 0 45px #fff4c7}.hills{position:absolute;inset:auto -5% 0;height:180px;background:#799777;clip-path:polygon(0 56%,18% 35%,34% 59%,48% 15%,69% 57%,85% 32%,100% 54%,100% 100%,0 100%)}.path{position:absolute;left:50%;bottom:-76px;width:180px;height:190px;transform:translateX(-50%);background:#e8d5a8;clip-path:polygon(42% 0,58% 0,100% 100%,0 100%);opacity:.8}.sprite-wrap{position:absolute;z-index:2;left:50%;bottom:34px;width:min(76%,280px);aspect-ratio:1;transform:translateX(-50%);display:grid;place-items:end center;filter:drop-shadow(0 11px 7px #263e392d);transition:.2s}.sprite-wrap img,.sprite-wrap canvas{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}.sprite-wrap.pose-attack{animation:attack .36s ease}.sprite-wrap.pose-hit{animation:hit .28s ease}.sprite-wrap.pose-cast{animation:cast .5s ease}.sprite-wrap.pose-victory{animation:victory .8s ease}.sprite-wrap.pose-down{transform:translateX(-50%) rotate(70deg) scale(.9);transform-origin:50% 85%}.sprite-wrap.pose-move{animation:move .55s ease infinite alternate}.sprite-wrap.pose-telegraph{animation:telegraph .42s ease infinite alternate}.sprite-wrap.pose-talk{animation:talk .3s ease infinite alternate}@keyframes attack{40%{transform:translateX(-40%) translateY(-15px) scale(1.05)}100%{transform:translateX(-50%)}}@keyframes hit{25%{transform:translateX(-55%) rotate(-6deg);filter:brightness(1.6)}75%{transform:translateX(-45%) rotate(5deg)}}@keyframes cast{40%{transform:translateX(-50%) translateY(-22px) scale(1.06);filter:drop-shadow(0 0 14px #ffe98d)}}@keyframes victory{50%{transform:translateX(-50%) translateY(-18px) rotate(-4deg)}}@keyframes move{to{transform:translateX(-47%) translateY(-3px)}}@keyframes telegraph{to{transform:translateX(-50%) translateY(-5px) scale(1.04);filter:drop-shadow(0 0 12px #fa9b78)}}@keyframes talk{to{transform:translateX(-50%) translateY(-2px)}}
+    .stage-label{position:absolute;z-index:3;left:13px;top:13px;display:flex;gap:6px}.tag{border:1px solid #fff;border-radius:7px;padding:6px 8px;background:#fff7e8e8;color:#385064;font-size:9px;font-weight:1000}.tag.dark{color:#fff4d8;background:#263f55e8;border-color:#79909a}.floating-slot{position:absolute;z-index:4;right:13px;bottom:14px;border:1px solid #fff;border-radius:9px;padding:7px 9px;background:#fff8e8e8;color:#2a4358;font-size:10px;font-weight:900}.stage-status{position:absolute;z-index:4;top:53px;left:13px;color:#304c5e;font-size:10px;font-weight:900}.control-panel{min-height:432px}.rows{display:grid;gap:7px}.swatches{display:flex;gap:8px;flex-wrap:wrap}.swatch{width:28px;height:28px;border:3px solid #fffdf6;outline:1px solid #d8ccb0;border-radius:50%;box-shadow:inset 0 -4px 0 #0002;cursor:pointer}.swatch.selected{outline:2px solid #455c70;outline-offset:2px}.swatch.selected:after{content:"✓";color:#fff;display:grid;place-items:center;height:100%;font-size:10px;text-shadow:0 1px 3px #111;font-weight:1000}.ctrl-section{padding:14px 17px;border-bottom:1px solid #eee5d3}.ctrl-section:last-child{border-bottom:0}.ctrl-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;font-size:12px;font-weight:1000}.ctrl-title small{font-size:9px;color:#8a9297}.opts{display:flex;gap:6px;flex-wrap:wrap}.opt{border:1px solid #e0d5bf;border-radius:8px;padding:7px 9px;background:#fffdf7;color:#667482;font-size:10px;font-weight:900}.opt.active{border-color:#d2ab4d;background:#fff1c4;color:#3e3b32}.layers{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}.layer{display:flex;gap:7px;align-items:center;border:1px solid #e5ddcb;border-radius:8px;background:#fffdf8;padding:6px 7px;font-size:9px;color:#5e6e7d}.layer b{display:grid;place-items:center;width:17px;height:17px;border-radius:5px;background:#f3ecd9;color:#8d6e37;font-size:9px}.anims{display:flex;gap:6px;flex-wrap:wrap}.anim{border:1px solid #e1d7c3;border-radius:9px;padding:7px 8px;background:#fffdf7;color:#607080;font-size:10px;font-weight:900}.anim.active{background:#e8f1e5;border-color:#93b18f;color:#3d6948}.anim-detail{margin-top:10px;border-radius:9px;background:#f2ecdc;padding:10px 11px;color:#73808b;font-size:10px;line-height:1.5;min-height:48px}
+    .ui-demo{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,.9fr);gap:12px}.battle-mock{position:relative;min-height:370px;border:2px solid #38566b;border-radius:15px;overflow:hidden;background:linear-gradient(#a8d6d0,#c8ddb2 47%,#789b7b)}.battle-top{position:absolute;left:10px;right:10px;top:10px;display:flex;gap:6px}.turn{flex:1;border:1px solid #d4c69f;border-radius:8px;padding:7px;background:#fff7e4;font-size:9px;font-weight:900;text-align:center}.turn.current{outline:2px solid #e4b947;background:#fff0b8}.combatant{position:absolute;top:37%;width:92px;height:115px;display:grid;place-items:center}.combatant img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}.combatant.hero{left:25%}.combatant.monster{right:23%}.hpbar{position:absolute;top:-4px;left:0;right:0;border:1px solid #f7eed6;border-radius:99px;background:#35485b;height:8px;overflow:hidden}.hpbar span{display:block;height:100%;background:#d96f58}.commandbar{position:absolute;left:11px;right:11px;bottom:12px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:9px;border:2px solid #e5cb82;border-radius:11px;background:#213c55}.game-btn{min-height:38px;border:2px solid #866933;border-radius:8px;background:#f6d26c;box-shadow:0 3px 0 #ad7e32;color:#354152;font-size:10px;font-weight:1000}.game-btn.secondary{border-color:#d7c49c;background:#fff6dc;box-shadow:0 3px 0 #b4a37f}.game-btn.disabled{background:#b5b2ab;border-color:#817c72;box-shadow:0 3px 0 #6d6a63;color:#686660;cursor:not-allowed}.notification-stack{display:grid;gap:8px}.notice{display:flex;gap:10px;align-items:center;border:1px solid #e4dac7;border-radius:11px;padding:10px;background:#fffdf7}.notice-icon{width:31px;height:31px;display:grid;place-items:center;border-radius:8px;background:#f5e7bf;font-size:16px}.notice b{display:block;font-size:10px}.notice span{display:block;margin-top:3px;color:#7a8791;font-size:9px;line-height:1.4}.notice.toast{border-left:4px solid #78a86e}.notice.warn{border-left:4px solid #d0a64d}.notice.damage{border-left:4px solid #d77660}.modal-demo{border:1px solid #e2d9c6;border-radius:12px;background:#f0e8d8;padding:11px}.modal-card{padding:12px;border:2px solid #d6c18a;border-radius:10px;background:#fffaf0}.modal-card b{font-size:11px}.modal-card p{font-size:9px;color:#77818a;margin:6px 0 9px}.modal-actions{display:flex;justify-content:end;gap:6px}.mini-btn{border:1px solid #d4c5a5;border-radius:7px;padding:6px 8px;background:#fffdf7;font-size:9px;font-weight:900}.mini-btn.primary{background:#f4d16d;border-color:#c79c40}
+    .character-card{display:grid;grid-template-columns:220px 1fr;gap:14px}.character-stage{height:385px}.rule-table{display:grid;gap:7px}.rule-row{display:grid;grid-template-columns:112px 1fr;gap:10px;padding:9px 10px;border:1px solid #e7decc;border-radius:9px;background:#fffdf7;font-size:10px}.rule-row b{color:#41576a}.rule-row span{color:#74818d;line-height:1.4}.footer-note{margin-top:11px;padding:10px 12px;background:#f4eedf;border-radius:9px;color:#73818e;font-size:10px;line-height:1.5}.story-expression{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.expr{border:1px solid #e5dac4;border-radius:8px;background:#fffdf7;padding:8px 4px;text-align:center;font-size:10px}.expr.active{border-color:#d5ad50;background:#fff1c9}.state-strip{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.state-cell{padding:9px 6px;border-radius:9px;text-align:center;background:#f0ebdf;border:1px solid #e4dbc9}.state-cell b{display:block;font-size:10px}.state-cell span{display:block;margin-top:4px;color:#81909b;font-size:8px}
+    .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;pointer-events:none;color:#fff;background:#213c55;border:1px solid #7792a2;border-radius:11px;padding:11px 15px;box-shadow:var(--shadow);font-size:12px;transition:.2s;z-index:9}.toast.show{opacity:1;transform:translate(-50%,0)}
+    @media(max-width:1050px){.layout{grid-template-columns:170px minmax(0,1fr)}.hero-layout{grid-template-columns:minmax(230px,.8fr) minmax(320px,1.2fr)}.character-card{grid-template-columns:180px 1fr}.metrics{max-width:330px}}
+    @media(max-width:800px){.shell{width:calc(100% - 20px);padding-top:12px}.intro{display:block;padding:16px}.metrics{justify-content:start;margin-top:12px;max-width:none}.layout{grid-template-columns:1fr}.rail{position:static;display:flex;gap:4px;overflow-x:auto;padding:7px}.rail-title,.rail-note{display:none}.navbtn{width:auto;white-space:nowrap;flex:1;justify-content:center}.navbtn i{display:none}.hero-layout,.ui-demo{grid-template-columns:1fr}.stage{height:380px}.control-panel{min-height:auto}.character-card{grid-template-columns:minmax(190px,.75fr) 1.25fr}.grid3{grid-template-columns:1fr}.panel-head{padding:15px}.panel-body{padding:0 15px 15px}}
+    @media(max-width:540px){.shell{width:calc(100% - 14px)}.top{margin-bottom:10px}.brand h1{font-size:15px}.brand p{font-size:10px}.mark{width:39px;height:39px}.badges{gap:4px}.badge{padding:7px 8px;font-size:9px}.intro h2{font-size:23px}.layout{gap:9px}.navbtn{padding:8px 9px;font-size:10px}.hero-layout{display:block}.stage{height:370px;margin-bottom:9px}.grid2{grid-template-columns:1fr}.character-card{grid-template-columns:1fr}.character-stage{height:330px}.rule-row{grid-template-columns:95px 1fr}.commandbar{grid-template-columns:repeat(2,1fr)}.battle-mock{min-height:400px}.state-strip{grid-template-columns:repeat(3,1fr)}}
+
+    .courier-stage{display:grid;justify-items:center;align-content:center;gap:8px;min-height:360px;padding:14px;border:2px solid #263f55;border-radius:14px;background:#d7dfc6}
+    .courier-stage-heading{display:grid;justify-items:center;gap:4px;color:#263f55}
+    .courier-stage-heading small,#courier-frame{font-size:12px;color:#425a66}
+    .courier-stage{container-type:inline-size}
+    .courier-stage canvas{width:224px;height:216px;image-rendering:pixelated}
+    @container (min-width:448px){.courier-stage canvas{width:448px;height:432px}}
+    .courier-controls h4{margin:3px 0 9px}
+    .courier-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+    .courier-fields label{display:grid;gap:5px;font-size:12px;font-weight:800}
+    .courier-fields select{width:100%;padding:8px;border:1px solid #baaa88;border-radius:7px;background:#fffdf7;color:#263449;font:inherit}
+    #courier-workshop button{font-size:12px}
+    #courier-workshop button[aria-pressed="true"]{background:#fff1c4;border-color:#a78136;color:#3e3b32}
+    #courier-workshop :disabled{cursor:wait;opacity:.65}
+    .courier-review{margin-top:12px}
+    .courier-review summary{cursor:pointer;font-size:13px;font-weight:800}
+    .courier-review img{display:block;width:100%;margin-top:12px}
+    .rig-review{margin:0 0 16px}
+    .rig-controls{border:0;margin:0;padding:12px 0 0;min-width:0}
+    .rig-controls label{font-size:12px;font-weight:800}
+    .rig-controls select{margin-left:6px;padding:6px;border:1px solid #baaa88;border-radius:7px;background:#fffdf7;color:#263449;font:inherit}
+    .rig-controls input{accent-color:#466d60}
+    .rig-skins{border-top:1px solid #ddd4bc;margin-top:14px;padding-top:12px}
+    .rig-skin-options{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .rig-color-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+    .rig-color-fields label{display:flex;align-items:center;gap:6px}
+    .rig-color-fields input{margin-left:auto;width:36px;height:26px;border:1px solid #baaa88;padding:1px;background:#fffdf7}
+    .rig-mask-key{width:8px;height:8px;border-radius:50%;flex:none}
+    .rig-scrub{display:grid;gap:6px;margin:14px 0}
+    .rig-checks{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+    .rig-checks label{display:flex;align-items:center;gap:5px}
+    @media(max-width:560px){.courier-stage{min-height:278px}}
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="top">
+      <div class="brand"><div class="mark">✦</div><div><h1>语灵勇者 · 像素美术系统</h1><p>界面组件、可组合角色、动作与通知规则</p></div></div>
+      <div class="badges"><span class="badge review">系统方案审核稿</span><span class="badge">不接入正式游戏</span></div>
+    </header>
+    <section class="intro"><div><div class="eyebrow">Pixel RPG visual language · v1 proposal</div><h2>一套像素规则，四类美术系统</h2><p>统一像素密度、调色板、层级、锚点和状态命名，让英雄能换发色与装备，剧情角色能演出，怪物能读懂攻击预警，功能 UI 也始终清楚可操作。</p></div><div class="metrics"><span class="metric">320 × 200 逻辑参考</span><span class="metric">48 × 64 人形基准</span><span class="metric">最近邻整数放大</span><span class="metric">统一锚点与图层</span></div></section>
+    <div class="layout">
+      <nav class="rail" aria-label="美术系统模块"><div class="rail-title">System map</div><button class="navbtn active" data-page="overview"><i>◎</i>系统总览</button><button class="navbtn" data-page="ui"><i>▣</i>功能 UI</button><button class="navbtn" data-page="hero"><i>♙</i>英雄角色</button><button class="navbtn" data-page="story"><i>☻</i>剧情角色</button><button class="navbtn" data-page="monster"><i>✹</i>怪物动作</button><div class="rail-note">本页是规则与交互审核稿。眼睛、武器、服装等模块仍需按规则分别制作真实像素图层。</div></nav>
+      <main class="content">
+        <section class="page active" id="page-overview">
+          <div class="panel"><div class="panel-head"><div><div class="eyebrow">System foundation</div><h3>共用底层规则</h3><p>角色可以不同，但像素、锚点、动作事件、可读性和控件反馈使用同一套约定。</p></div><span class="tag dark">审核重点</span></div><div class="panel-body">
+            <div class="grid3">
+              <article class="card"><div class="kicker">01 · 像素与色板</div><h4>以角色源像素为准</h4><p>人形参考 48×64；轮廓通常 1 px，普通角色 16–24 色。最近邻整数倍放大，主光从左上，阴影硬边分层。</p><div class="chips"><span class="chip">不双线性模糊</span><span class="chip">不抖动噪点</span><span class="chip">高对比读形</span></div></article>
+              <article class="card"><div class="kicker">02 · 图层与锚点</div><h4>部件独立、位置固定</h4><p>后发、身体、腿、衣物、手臂、武器、面部、前发、饰品按统一顺序叠加。根锚点落在脚底中心，手、武器握点、眼睛和受击点由模板定义。</p><div class="chips"><span class="chip">头发可换色</span><span class="chip">瞳色独立</span><span class="chip">武器握点</span></div></article>
+              <article class="card"><div class="kicker">03 · 动作协议</div><h4>状态名共用，骨架可异</h4><p>英雄、剧情角色与怪物声明各自支持的状态；动画记帧数、帧率、循环、朝向、锚点和事件帧，缺帧回退必须有记录。</p><div class="chips"><span class="chip">idle / move</span><span class="chip">attack / hit</span><span class="chip">down / death</span></div></article>
+            </div>
+            <div class="grid2" style="margin-top:12px">
+              <article class="card"><div class="kicker">Layer order · 后到前</div><h4>角色统一合成顺序</h4><div class="layers"><div class="layer"><b>01</b>背后特效 / 披风尾</div><div class="layer"><b>02</b>背饰 / 背包 / 背武器</div><div class="layer"><b>03</b>后侧头发</div><div class="layer"><b>04</b>身体 / 肤色</div><div class="layer"><b>05</b>腿 / 鞋</div><div class="layer"><b>06</b>下装 / 护腿</div><div class="layer"><b>07</b>上衣 / 护甲</div><div class="layer"><b>08</b>手臂 / 手套</div><div class="layer"><b>09</b>主手武器</div><div class="layer"><b>10</b>脸 / 耳</div><div class="layer"><b>11</b>眼 / 眉 / 特征</div><div class="layer"><b>12</b>前发 / 刘海</div><div class="layer"><b>13</b>头饰 / 眼镜</div><div class="layer"><b>14</b>前景特效 / 状态</div></div></article>
+              <article class="card"><div class="kicker">Character families</div><h4>四类角色，共用动作语义</h4><div class="rule-table">
+                <div class="rule-row"><b>可战斗英雄</b><span>换肤色、发型、发色、瞳色、服装、武器、饰品；需完整战斗状态和事件帧。</span></div>
+                <div class="rule-row"><b>剧情角色</b><span>身体姿势与脸部表情分开；待机、说话、强调、转身/离场。入战斗后补齐战斗状态。</span></div>
+                <div class="rule-row"><b>怪物</b><span>可按物种自定义骨架；攻击预警、攻击、受击、眩晕、倒地、死亡形状要分明。</span></div>
+                <div class="rule-row"><b>功能 UI</b><span>按钮状态、可读文本、通知层级、焦点和滚动行为保持一致，不只靠颜色表达。</span></div>
+              </div></article>
+            </div>
+          </div></div>
+        </section>
+        <section class="page" id="page-ui">
+          <div class="panel"><div class="panel-head"><div><div class="eyebrow">Functional UI system</div><h3>战斗 UI、按钮与通知</h3><p>状态用形状、边框、图标和文字共同表达；提示靠近相关对象，避免遮住题目和角色。</p></div><span class="tag">可点按钮查看通知</span></div><div class="panel-body"><div class="ui-demo">
+            <div><div class="battle-mock"><div class="battle-top"><div class="turn current">🧙 勇者<br>行动中</div><div class="turn">🐾 伙伴</div><div class="turn">🐗 泥巴猪</div></div><div class="combatant hero"><div class="hpbar"><span style="width:72%"></span></div><img src="/assets/hero-customizer-preview/hero.png" alt="勇者示例"></div><div class="combatant monster"><div class="hpbar"><span style="width:48%"></span></div><img src="/assets/chars/mud_pig.png" alt="泥巴猪示例"></div><div class="commandbar"><button class="game-btn" data-notice="主操作：确认攻击">⚔️ 攻击</button><button class="game-btn secondary" data-notice="技能：打开技能页">✨ 技能</button><button class="game-btn secondary" data-notice="道具：打开物品页">🧪 道具</button><button class="game-btn disabled" disabled>🛡️ 防御</button></div></div><div class="chips"><span class="chip">默认</span><span class="chip">焦点有外框</span><span class="chip">按下位移</span><span class="chip">禁用有文字/图标</span></div></div>
+            <div class="notification-stack"><div class="card"><div class="kicker">Notification layers</div><h4>不同通知，不同呈现</h4><div class="notification-stack"><div class="notice damage"><div class="notice-icon">💥</div><div><b>伤害 · 角色附近</b><span>短暂显示，避开血条与题目选项。</span></div></div><div class="notice warn"><div class="notice-icon">⚠️</div><div><b>意图 · 持续可读</b><span>怪物攻击预警带图标和短标签，不靠红色闪烁。</span></div></div><div class="notice toast"><div class="notice-icon">🎁</div><div><b>奖励 · 固定通知区</b><span>最多堆叠三条；重复奖励合并数量。</span></div></div></div></div><div class="modal-demo"><div class="modal-card"><b>确认离开战斗？</b><p>当前挑战进度不会保留。选择一个操作继续。</p><div class="modal-actions"><button class="mini-btn">继续挑战</button><button class="mini-btn primary" data-notice="确认弹窗只用于需要玩家明确选择的操作">离开</button></div></div></div></div>
+          </div><div class="footer-note">层级：世界与角色 → 血条/回合/意图 → 就地伤害与状态 → 固定 HUD → 轻提示 → 确认弹窗。长列表在固定高度区域内滚动；重要错误持续可读，不自动消失。</div></div></div>
+        </section>
+        <section class="page" id="page-hero">
+          <div class="panel"><div class="panel-head"><div><div class="eyebrow">Playable hero · modular build</div><h3>英雄角色系统</h3><p>角色身份由身体模板和部件配置组成；战斗动作与武器握点在定制时一并检查。</p></div><span class="tag dark">48×64 人形基准</span></div><div class="panel-body">
+          <section class="rig-review" id="courier-rig" aria-label="潮径信使二维骨骼演示">
+            <div class="hero-layout">
+              <div class="courier-stage">
+                <div class="courier-stage-heading"><strong>潮径信使 · 2D 骨骼样例</strong><small data-rig-status role="status">正在加载骨骼素材…</small></div>
+                <canvas width="224" height="216" role="img" aria-label="实时拼装的骨骼角色"></canvas>
+              </div>
+              <div class="card">
+                <h4>动作和装备</h4>
+                <p data-rig-note>关闭帽子和头发可查看头部，脱掉手套可查看底下的手。</p>
+                <fieldset class="rig-controls" aria-label="骨骼预览设置" disabled>
+                  <div class="opts">
+                    <label>素材<select data-rig-artwork><option value="generated">新生成裁片</option><option value="reference">上一版裁片</option><option value="spine">Spine 技能导出</option><option value="original">原图 Spine 导出</option></select></label>
+                    <label>动作<select data-rig-action><option value="idle">待机</option><option value="slash">短剑普攻</option><option value="cast">掌心施法</option></select></label>
+                    <button class="opt" data-rig-play>播放</button>
+                  </div>
+                  <label class="rig-scrub">动作进度<input type="range" min="0" max="100" value="0"></label>
+                  <div class="rig-checks">
+                    <label><input type="checkbox" data-rig-layer="bones" checked>显示骨骼</label>
+                    <label><input type="checkbox" data-rig-layer="hat" checked>帽子</label>
+                    <label><input type="checkbox" data-rig-layer="hair" checked>头发</label>
+                    <label><input type="checkbox" data-rig-layer="cape" checked>披风</label>
+                    <label><input type="checkbox" data-rig-layer="belt" checked>腰带</label>
+                    <label><input type="checkbox" data-rig-layer="glove" checked>手套</label>
+                    <label><input type="checkbox" data-rig-layer="coat" checked>外套和袖子</label>
+                    <label><input type="checkbox" data-rig-layer="pants" checked>外裤</label>
+                    <label><input type="checkbox" data-rig-layer="boots" checked>靴子</label>
+                  </div>
+                  <div class="rig-skins" data-rig-skins hidden>
+                    <div class="rig-skin-options">
+                      <label data-rig-weapon hidden>武器<select><option value="original-lantern-staff">提灯法杖</option><option value="courier-short-sword">短剑</option></select></label>
+                      <label>皮肤<select data-rig-skin><option value="original">原色</option><option value="forest">林间信使</option><option value="dusk">暮紫信使</option><option value="custom" disabled>自定义</option></select></label>
+                      <label><input type="checkbox" data-rig-show-mask>查看蒙版</label>
+                    </div>
+                    <div class="rig-color-fields" data-rig-color-fields></div>
+                  </div>
+                </fieldset>
+              </div>
+            </div>
+            <p class="footer-note">Spine 技能导出包含待机和短剑普攻。<a href="/assets/pixel-art-review/spine-skill/official-preview.html" target="_blank" rel="noopener">Spine 官方播放器预览（需联网）</a></p>
+            <details class="card courier-review">
+              <summary>查看原图 Spine 切片与锚点</summary>
+              <img loading="lazy" src="/assets/pixel-art-review/courier-rig-original-review.png" alt="原始提灯造型及按关节拆出的八块原图裁片">
+              <p><a href="/assets/pixel-art-review/spine-original/official-preview.html" target="_blank" rel="noopener">原图版 Spine 官方播放器（需联网）</a></p>
+            </details>
+            <details class="card courier-review">
+              <summary>查看新裁片组合与锚点图</summary>
+              <img src="/assets/pixel-art-review/courier-rig-generated-review.png" alt="潮径信使新生成素材的骨骼组合和拆件图，橙点表示锚点">
+            </details>
+            <details class="card courier-review" id="complete-parts">
+              <summary>查看新生成的完整裁片</summary>
+              <h4 style="margin-top:12px">人体与头发</h4>
+              <p>检查拆下头发后是否有完整头型，以及去掉袖子后手臂是否从肩到腕都有像素。头部裁片附带衣领，使用下方的补绘候选替换。</p>
+              <a href="/assets/pixel-art-review/courier-anatomy-study.png"><img loading="lazy" src="/assets/pixel-art-review/courier-anatomy-study.png" alt="重新生成的完整头部、独立头发、躯干和四肢裁片"></a>
+              <h4 style="margin-top:12px">服装与装备</h4>
+              <p>检查袖子关节余量、帽檐和靴底。整件上衣带袖及手套带袖口的裁片需替换。</p>
+              <a href="/assets/pixel-art-review/courier-costume-study.png"><img loading="lazy" src="/assets/pixel-art-review/courier-costume-study.png" alt="重新生成的外衣、分段袖子、手套、裤腿、靴子、披风和帽子"></a>
+              <h4 style="margin-top:12px">单独补绘</h4>
+              <p>从左到右是完整头部、独立无袖衣身和手套。上方的骨骼演示使用已配准的版本。</p>
+              <a href="/assets/pixel-art-review/courier-parts-corrections.png"><img loading="lazy" src="/assets/pixel-art-review/courier-parts-corrections.png" alt="单独补绘的完整头部、无袖衣身和独立手套"></a>
+            </details>
+          </section>
+          <section class="rig-review" id="sword-frames" aria-label="潮径信使短剑序列帧">
+            <div class="hero-layout">
+              <div class="courier-stage">
+                <div class="courier-stage-heading"><strong>暮紫信使 · 短剑序列帧</strong><small data-sequence-status>正在载入 PNG 序列…</small></div>
+                <canvas width="224" height="216" role="img" aria-label="短剑攻击的 PNG 序列帧"></canvas>
+              </div>
+              <div class="card">
+                <h4>18 张透明 PNG</h4>
+                <p>从起手到命中、收势。拖动进度条可以停在任意一帧查看剑光和手部姿势。</p>
+                <fieldset class="rig-controls" aria-label="序列帧播放设置" disabled>
+                  <label class="rig-scrub">序列帧进度<input type="range" min="1" max="18" value="1" data-sequence-position></label>
+                  <div class="opts">
+                    <button class="opt" data-sequence-play>播放</button>
+                    <button class="opt" data-sequence-prev>上一帧</button>
+                    <button class="opt" data-sequence-next>下一帧</button>
+                    <label><input type="checkbox" data-sequence-slow>半速</label>
+                  </div>
+                </fieldset>
+                <p class="footer-note"><a href="/assets/pixel-art-review/sword-sequence/sword-attack.gif">打开循环 GIF</a> · <a href="/assets/pixel-art-review/sword-sequence/sheet.png">查看透明精灵图</a></p>
+              </div>
+            </div>
+          </section>
+          <section id="courier-workshop" aria-label="潮径信使分层预览">
+            <div class="hero-layout">
+              <div class="courier-stage">
+                <div class="courier-stage-heading"><strong>潮径信使</strong><small id="courier-status" role="status">正在加载分层素材…</small></div>
+                <canvas width="224" height="216" role="img" aria-label="潮径信使当前造型和动作"></canvas>
+                <span id="courier-frame">—</span>
+              </div>
+              <div class="card courier-controls">
+                <h4>试搭造型</h4>
+                <div class="opts">
+                  <button class="opt" data-courier-look="0" disabled>信使套装</button>
+                  <button class="opt" data-courier-look="1" disabled>斥候套装</button>
+                </div>
+                <div class="courier-fields">
+                  <label>发色 <select data-courier-slot="hair_front" disabled><option value="teal">深青</option><option value="copper">赤铜</option></select></label>
+                  <label>瞳色 <select data-courier-slot="eyes" disabled><option value="gold">金色</option><option value="blue">冰蓝</option></select></label>
+                  <label>服装 <select data-courier-slot="outfit" disabled><option value="courier">信使外套</option><option value="scout">斥候轻装</option></select></label>
+                  <label>武器 <select data-courier-slot="weapon" disabled><option value="wand">提灯法杖</option><option value="sword">短剑</option></select></label>
+                  <label>披风 <select data-courier-slot="cape" disabled><option value="short">短披风</option><option value="">无</option></select></label>
+                  <label>发饰 <select data-courier-slot="accessory" disabled><option value="pin">金色发夹</option><option value="">无</option></select></label>
+                </div>
+                <h4>播放动作</h4>
+                <div class="opts" style="margin-bottom:9px">
+                  <button class="opt" data-courier-demo="attack" disabled>短剑普攻示范</button>
+                  <button class="opt" data-courier-demo="cast" disabled>提灯施法示范</button>
+                </div>
+                <div class="opts">
+                  <button class="opt" data-courier-motion="idle" aria-pressed="true" disabled>待机</button>
+                  <button class="opt" data-courier-motion="attack" aria-pressed="false" disabled>普攻</button>
+                  <button class="opt" data-courier-motion="cast" aria-pressed="false" disabled>施法</button>
+                  <button class="opt" data-courier-motion="hit" aria-pressed="false" disabled>受击</button>
+                  <button class="opt" id="courier-replay" disabled>重播</button>
+                </div>
+                <div class="opts" style="margin-top:9px">
+                  <button class="opt" id="courier-speed" aria-pressed="false" disabled>半速</button>
+                  <button class="opt" id="courier-pause" disabled>暂停</button>
+                  <button class="opt" id="courier-previous" disabled>上一帧</button>
+                  <button class="opt" id="courier-next" disabled>下一帧</button>
+                </div>
+              </div>
+            </div>
+            <details class="card courier-review">
+              <summary>查看两套造型的逐帧对照</summary>
+              <img src="/assets/pixel-art-review/review.png" alt="信使与斥候两套造型的待机、起手、命中、施法释放和受击对照">
+            </details>
+          </section>
+          <div class="grid2" style="margin-top:12px"><article class="card"><div class="kicker">Layer stack</div><h4>部件顺序与槽位</h4><div class="layers"><div class="layer"><b>01</b>背后效果 / 披风尾</div><div class="layer"><b>02</b>背饰 / 背武器</div><div class="layer"><b>03</b>后发</div><div class="layer"><b>04</b>身体 / 肤色</div><div class="layer"><b>05</b>腿 / 鞋</div><div class="layer"><b>06</b>下装</div><div class="layer"><b>07</b>上衣 / 护甲</div><div class="layer"><b>08</b>手臂 / 手套</div><div class="layer"><b>09</b>武器 / 握持层</div><div class="layer"><b>10</b>脸 / 耳</div><div class="layer"><b>11</b>眼 / 眉 / 特征</div><div class="layer"><b>12</b>前发 / 刘海</div><div class="layer"><b>13</b>头饰 / 眼镜</div><div class="layer"><b>14</b>前景特效</div></div><div class="footer-note">眼型、瞳色、发型、发色、身体、服装和武器必须是独立 ID；各部件声明兼容体型及锚点。</div></article><article class="card"><h4>动作出件范围</h4><p>样例含 2 帧待机、9 帧普攻、12 帧施法和 2 帧受击。肩片、上臂袖、前臂袖、袖口、手掌、武器和法术特效都是独立层。</p></article></div></div></div>
+        </section>
+        <section class="page" id="page-story">
+          <div class="panel"><div class="panel-head"><div><div class="eyebrow">Story cast · reusable acting</div><h3>剧情角色系统</h3><p>角色身份、表情和身体姿势拆开，日常剧情可组合演出；进入战斗时沿用同一动作协议。</p></div><span class="tag">姿势 ≠ 表情</span></div><div class="panel-body"><div class="character-card"><div class="stage character-stage"><div class="sun"></div><div class="hills"></div><div class="stage-label"><span class="tag dark">剧情角色示例</span></div><div class="stage-status" id="story-status">idle · 站立待机</div><div class="sprite-wrap" id="story-pose"><img src="/assets/chars/red_hood.png" alt="小红帽角色示例"></div><div class="floating-slot" id="story-face">😊 开心</div></div><div><div class="card"><div class="kicker">Expression layer</div><h4>独立表情槽</h4><div class="story-expression" id="expressions"><button class="expr active" data-face="😊 开心">😊<br>开心</button><button class="expr" data-face="😮 惊讶">😮<br>惊讶</button><button class="expr" data-face="😢 难过">😢<br>难过</button><button class="expr" data-face="😠 生气">😠<br>生气</button></div><div class="footer-note">眉眼、嘴型是可替换脸部层；脸部锚点不动，避免说话时五官漂移。</div></div><div class="card" style="margin-top:10px"><div class="kicker">Acting states</div><h4>日常剧情动作</h4><div class="anims" data-anim-group="story"><button class="anim active" data-state="idle">待机</button><button class="anim" data-state="talk">说话</button><button class="anim" data-state="emphasis">强调</button><button class="anim" data-state="move">走路</button><button class="anim" data-state="turn">转身</button><button class="anim" data-state="exit">离场</button></div><div class="anim-detail" id="story-action-detail">idle：轻微呼吸或衣摆变化，保持安静循环。</div></div><div class="card" style="margin-top:10px"><div class="kicker">Battle fallback</div><h4>剧情角色进入战斗时</h4><div class="state-strip"><div class="state-cell"><b>攻击</b><span>attack</span></div><div class="state-cell"><b>施法</b><span>cast</span></div><div class="state-cell"><b>受击</b><span>hit</span></div><div class="state-cell"><b>倒地</b><span>down</span></div><div class="state-cell"><b>死亡</b><span>death</span></div></div></div></div></div></div></div>
+        </section>
+        <section class="page" id="page-monster">
+          <div class="panel"><div class="panel-head"><div><div class="eyebrow">Monster behavior · readable tells</div><h3>怪物动作系统</h3><p>怪物骨架按物种自由设计，但状态命名、地面基线、受击事件和攻击预警规则统一。</p></div><span class="tag dark">预警必须易读</span></div><div class="panel-body"><div class="character-card"><div class="stage character-stage"><div class="sun"></div><div class="hills"></div><div class="stage-label"><span class="tag dark">怪物示例 · 泥巴猪</span></div><div class="stage-status" id="monster-status">idle · 观察玩家</div><div class="sprite-wrap" id="monster-pose"><img src="/assets/chars/mud_pig.png" alt="泥巴猪怪物示例"></div><div class="floating-slot" id="monster-intent">👀 观望</div></div><div><div class="card"><div class="kicker">Monster state machine</div><h4>点击状态查看玩家读到的信息</h4><div class="anims" data-anim-group="monster"><button class="anim active" data-state="idle">待机</button><button class="anim" data-state="telegraph">预警</button><button class="anim" data-state="move">移动</button><button class="anim" data-state="attack">攻击</button><button class="anim" data-state="hit">受击</button><button class="anim" data-state="stun">眩晕</button><button class="anim" data-state="defend">防御</button><button class="anim" data-state="down">倒地</button><button class="anim" data-state="death">死亡</button><button class="anim" data-state="spawn">登场</button></div><div class="anim-detail" id="monster-action-detail">idle：稳定待机循环，轮廓清楚，不提前表现攻击。</div></div><div class="grid2" style="margin-top:10px"><div class="card"><div class="kicker">Telegraph</div><h4>攻击预警</h4><p>至少通过姿势轮廓、攻击方向、颜色/地面标记中的一种，让孩子看懂“它要做什么、打向哪里”。同时显示短意图词和图标。</p></div><div class="card"><div class="kicker">Impact</div><h4>命中与倒下</h4><p>受击要有方向和硬直；眩晕、倒地、死亡各自有明显剪影。特效可加强反馈，但不能遮掉怪物主体。</p></div></div><div class="footer-note">大型怪物可以拆头、身体、肢体、武器和特效；非人形模板单独标出支撑点、接地线、攻击点和命中区域。任何镜像都需核对左右角/尾巴/武器手。</div></div></div></div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script>
+    const tabs=[...document.querySelectorAll('.navbtn')];tabs.forEach(b=>b.onclick=()=>{tabs.forEach(t=>t.classList.toggle('active',t===b));document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+b.dataset.page));});
+    const toasts=document.querySelector('#toast');let toastTimer;function showToast(msg){toasts.textContent=msg;toasts.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toasts.classList.remove('show'),2200)}document.querySelectorAll('[data-notice]').forEach(b=>b.addEventListener('click',()=>showToast(b.dataset.notice)));
+    const actionText={story:{idle:'轻微呼吸或衣摆变化，保持安静循环。',talk:'嘴型/上身轻动；不改变角色身份和脸部锚点。',emphasis:'身体姿势和脸部表情分别选择，可组合演出。',move:'剧情走动；头部和脚底锚点稳定。',turn:'标记转身起始和结束朝向。',exit:'离场为单次动作，完成后隐藏角色。'},monster:{idle:'稳定待机循环，轮廓清楚，不提前表现攻击。',telegraph:'攻击前预警；方向/姿势/地面标记至少一种明显变化。',move:'按怪物骨架移动，接地线不漂移。',attack:'标出 windup、hit、recover 三段，命中方向清晰。',hit:'受击闪/后退与硬直表现，和 idle 剪影区分。',stun:'眩晕状态能与普通受击区分，可循环短表现。',defend:'护甲、缩身或格挡姿势表现减伤意图。',down:'倒地但仍存活；保留与背景的轮廓对比。',death:'终止状态，不继续 idle。',spawn:'从登场姿态转入 idle，事件帧标 visible。'}};
+    const stateLabel={idle:'待机',move:'移动',attack:'攻击',cast:'施法',hit:'受击',dodge:'闪避',defend:'防御',victory:'胜利',down:'倒地/死亡',talk:'说话',emphasis:'强调',turn:'转身',exit:'离场',telegraph:'攻击预警',stun:'眩晕',spawn:'登场'};
+    document.querySelectorAll('[data-anim-group]').forEach(group=>group.querySelectorAll('.anim').forEach(b=>b.onclick=()=>{group.querySelectorAll('.anim').forEach(x=>x.classList.toggle('active',x===b));const which=group.dataset.animGroup,state=b.dataset.state;const target=document.querySelector('#'+which+'-pose'),status=document.querySelector('#'+which+'-status'),detail=document.querySelector('#'+which+'-action-detail');if(target){target.className='sprite-wrap pose-'+state;void target.offsetWidth;target.className='sprite-wrap pose-'+state}if(status)status.textContent=state+' · '+(stateLabel[state]||state);if(detail)detail.textContent=actionText[which][state]||'';if(which==='monster'){const intents={idle:'👀 观望',telegraph:'⚠️ 即将攻击',attack:'💥 正在攻击',stun:'💫 眩晕中',death:'✕ 战斗结束',spawn:'✨ 登场'};document.querySelector('#monster-intent').textContent=intents[state]||'◇ '+(stateLabel[state]||state)}}));
+    document.querySelectorAll('#expressions .expr').forEach(b=>b.onclick=()=>{document.querySelectorAll('#expressions .expr').forEach(x=>x.classList.toggle('active',x===b));document.querySelector('#story-face').textContent=b.dataset.face;showToast('表情层：'+b.dataset.face+'（脸部素材按锚点独立替换）')});
+    if (['#hero', '#complete-parts', '#spine-skill', '#spine-original', '#spine-sword', '#sword-frames'].includes(location.hash)) {
+      document.querySelector('[data-page="hero"]').click();
+      if (location.hash === '#complete-parts') {
+        const completeParts = document.querySelector('#complete-parts');
+        completeParts.open = true;
+        completeParts.scrollIntoView();
+      }
+      if (location.hash === '#sword-frames') document.querySelector('#sword-frames').scrollIntoView();
+    }
+  </script>
+  <script type="module" src="/assets/pixel-art-review/preview.js"></script>
+  <script type="module" src="/assets/pixel-art-review/rig-preview.js"></script>
+  <script type="module" src="/assets/pixel-art-review/sequence-preview.js"></script>
+</body>
+</html>

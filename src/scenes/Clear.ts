@@ -5,7 +5,7 @@
    its own version without code. A tap anywhere skips it.
    Usage: go(scene, 'Clear', { region: 'xinxin_meadow' }) */
 import Phaser from 'phaser';
-import { C, W, H, text } from '../ui/kit';
+import { C, W, H, text, halo } from '../ui/kit';
 import { burst, confetti } from '../ui/fx';
 import { charArt } from '../ui/actor';
 import { enter, go, paintedBackdrop } from './common';
@@ -47,8 +47,8 @@ export class ClearScene extends Phaser.Scene {
     });
 
     // 3. "The End!" stamps on, with the tale's name, and is read aloud
-    const head = text(this, W / 2, 250, 'The End!', 96, { display: true, color: C.sunShade }).setStroke('#ffffff', 12).setDepth(10).setScale(3).setAlpha(0);
-    const sub = text(this, W / 2, 345, `《${r.name}》全书完 · 故事的颜色回来了！`, 34, { display: true, color: C.ink }).setStroke('#ffffff', 8).setDepth(10).setAlpha(0);
+    const head = text(this, W / 2, 250, 'The End!', 96, { display: true, color: C.sunShade }).setStroke(halo('#ffffff'), 12).setDepth(10).setScale(3).setAlpha(0);
+    const sub = text(this, W / 2, 345, `《${r.name}》全书完 · 故事的颜色回来了！`, 34, { display: true, color: C.ink }).setStroke(halo('#ffffff'), 8).setDepth(10).setAlpha(0);
     this.time.delayedCall(T.title, () => {
       sfx.stamp();
       say('The End!');
@@ -62,7 +62,7 @@ export class ClearScene extends Phaser.Scene {
     // 4. the fairy-tale pet that comes with the finished tale
     const pet = r.storyPet ? G().common.pets[r.storyPet] : undefined;
     if (pet) {
-      const line = text(this, W / 2, 420, `🎁 童话伙伴「${pet.emoji} ${pet.name}」加入了队伍！`, 28, { display: true, color: C.leaf }).setStroke('#ffffff', 7).setDepth(10).setAlpha(0).setScale(0.6);
+      const line = text(this, W / 2, 420, `🎁 童话伙伴「${pet.emoji} ${pet.name}」加入了队伍！`, 28, { display: true, color: C.leaf }).setStroke(halo('#ffffff'), 7).setDepth(10).setAlpha(0).setScale(0.6);
       this.tweens.add({ targets: line, alpha: 1, scale: 1, delay: T.pet, duration: 300, ease: 'Back.out', onStart: () => sfx.levelUp() });
     }
     const skip = text(this, W - 20, H - 20, '点一下跳过', 18, { color: C.muted }).setOrigin(1, 1).setDepth(10);
