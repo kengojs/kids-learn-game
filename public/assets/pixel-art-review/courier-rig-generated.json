@@ -1,0 +1,660 @@
+{
+  "size": [
+    224,
+    216
+  ],
+  "bones": {
+    "root": {
+      "parent": null,
+      "offset": [
+        85,
+        201
+      ]
+    },
+    "hips": {
+      "parent": "root",
+      "offset": [
+        0,
+        -60
+      ]
+    },
+    "chest": {
+      "parent": "hips",
+      "offset": [
+        1,
+        -46
+      ]
+    },
+    "head": {
+      "parent": "chest",
+      "offset": [
+        1,
+        -30
+      ]
+    },
+    "shoulder_far": {
+      "parent": "chest",
+      "offset": [
+        -15,
+        -2
+      ]
+    },
+    "elbow_far": {
+      "parent": "shoulder_far",
+      "offset": [
+        -10,
+        20
+      ]
+    },
+    "wrist_far": {
+      "parent": "elbow_far",
+      "offset": [
+        -1,
+        19
+      ]
+    },
+    "shoulder_near": {
+      "parent": "chest",
+      "offset": [
+        18,
+        0
+      ]
+    },
+    "elbow_near": {
+      "parent": "shoulder_near",
+      "offset": [
+        11,
+        17
+      ]
+    },
+    "wrist_near": {
+      "parent": "elbow_near",
+      "offset": [
+        17,
+        -10
+      ]
+    },
+    "hip_far": {
+      "parent": "hips",
+      "offset": [
+        -11,
+        2
+      ]
+    },
+    "knee_far": {
+      "parent": "hip_far",
+      "offset": [
+        -2,
+        23
+      ]
+    },
+    "ankle_far": {
+      "parent": "knee_far",
+      "offset": [
+        0,
+        20
+      ]
+    },
+    "hip_near": {
+      "parent": "hips",
+      "offset": [
+        8,
+        2
+      ]
+    },
+    "knee_near": {
+      "parent": "hip_near",
+      "offset": [
+        1,
+        23
+      ]
+    },
+    "ankle_near": {
+      "parent": "knee_near",
+      "offset": [
+        4,
+        20
+      ]
+    },
+    "cape": {
+      "parent": "chest",
+      "offset": [
+        -16,
+        -8
+      ]
+    },
+    "hat": {
+      "parent": "head",
+      "offset": [
+        3,
+        -38
+      ]
+    },
+    "belt": {
+      "parent": "hips",
+      "offset": [
+        0,
+        -15
+      ]
+    },
+    "grip": {
+      "parent": "wrist_near",
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "parts": [
+    {
+      "name": "Cape",
+      "bone": "cape",
+      "rect": [
+        0,
+        0,
+        65,
+        90
+      ],
+      "pivot": [
+        45,
+        11
+      ],
+      "group": "cape"
+    },
+    {
+      "name": "Far base thigh",
+      "bone": "hip_far",
+      "rect": [
+        67,
+        0,
+        14,
+        34
+      ],
+      "pivot": [
+        8,
+        5
+      ],
+      "group": null
+    },
+    {
+      "name": "Far base shin",
+      "bone": "knee_far",
+      "rect": [
+        83,
+        0,
+        10,
+        28
+      ],
+      "pivot": [
+        5,
+        4
+      ],
+      "group": null
+    },
+    {
+      "name": "Far trouser thigh",
+      "bone": "hip_far",
+      "rect": [
+        95,
+        0,
+        20,
+        33
+      ],
+      "pivot": [
+        11,
+        5
+      ],
+      "group": "pants"
+    },
+    {
+      "name": "Far trouser shin",
+      "bone": "knee_far",
+      "rect": [
+        117,
+        0,
+        17,
+        29
+      ],
+      "pivot": [
+        9,
+        4
+      ],
+      "group": "pants"
+    },
+    {
+      "name": "Far foot",
+      "bone": "ankle_far",
+      "rect": [
+        136,
+        0,
+        19,
+        17
+      ],
+      "pivot": [
+        7,
+        5
+      ],
+      "group": null
+    },
+    {
+      "name": "Far boot",
+      "bone": "ankle_far",
+      "rect": [
+        157,
+        0,
+        24,
+        25
+      ],
+      "pivot": [
+        10,
+        11
+      ],
+      "group": "boots"
+    },
+    {
+      "name": "Near base thigh",
+      "bone": "hip_near",
+      "rect": [
+        183,
+        0,
+        14,
+        34
+      ],
+      "pivot": [
+        7,
+        5
+      ],
+      "group": null
+    },
+    {
+      "name": "Near base shin",
+      "bone": "knee_near",
+      "rect": [
+        199,
+        0,
+        12,
+        28
+      ],
+      "pivot": [
+        5,
+        4
+      ],
+      "group": null
+    },
+    {
+      "name": "Near trouser thigh",
+      "bone": "hip_near",
+      "rect": [
+        213,
+        0,
+        20,
+        34
+      ],
+      "pivot": [
+        10,
+        5
+      ],
+      "group": "pants"
+    },
+    {
+      "name": "Near trouser shin",
+      "bone": "knee_near",
+      "rect": [
+        235,
+        0,
+        20,
+        30
+      ],
+      "pivot": [
+        9,
+        5
+      ],
+      "group": "pants"
+    },
+    {
+      "name": "Near foot",
+      "bone": "ankle_near",
+      "rect": [
+        257,
+        0,
+        19,
+        17
+      ],
+      "pivot": [
+        7,
+        5
+      ],
+      "group": null
+    },
+    {
+      "name": "Near boot",
+      "bone": "ankle_near",
+      "rect": [
+        278,
+        0,
+        29,
+        25
+      ],
+      "pivot": [
+        12,
+        11
+      ],
+      "group": "boots"
+    },
+    {
+      "name": "Far base upper arm",
+      "bone": "shoulder_far",
+      "rect": [
+        309,
+        0,
+        21,
+        31
+      ],
+      "pivot": [
+        15,
+        5
+      ],
+      "group": null
+    },
+    {
+      "name": "Far base forearm",
+      "bone": "elbow_far",
+      "rect": [
+        332,
+        0,
+        12,
+        27
+      ],
+      "pivot": [
+        6,
+        4
+      ],
+      "group": null
+    },
+    {
+      "name": "Far forearm sleeve",
+      "bone": "elbow_far",
+      "rect": [
+        346,
+        0,
+        25,
+        31
+      ],
+      "pivot": [
+        14,
+        6
+      ],
+      "group": "coat"
+    },
+    {
+      "name": "Far glove",
+      "bone": "wrist_far",
+      "rect": [
+        373,
+        0,
+        17,
+        19
+      ],
+      "pivot": [
+        10,
+        9
+      ],
+      "group": "glove"
+    },
+    {
+      "name": "Far bare hand",
+      "bone": "wrist_far",
+      "rect": [
+        392,
+        0,
+        16,
+        18
+      ],
+      "pivot": [
+        8,
+        8
+      ],
+      "group": "bare"
+    },
+    {
+      "name": "Base shorts",
+      "bone": "hips",
+      "rect": [
+        410,
+        0,
+        36,
+        29
+      ],
+      "pivot": [
+        17,
+        13
+      ],
+      "group": null
+    },
+    {
+      "name": "Base torso",
+      "bone": "chest",
+      "rect": [
+        448,
+        0,
+        47,
+        64
+      ],
+      "pivot": [
+        21,
+        18
+      ],
+      "group": null
+    },
+    {
+      "name": "Coat torso",
+      "bone": "chest",
+      "rect": [
+        497,
+        0,
+        48,
+        83
+      ],
+      "pivot": [
+        21,
+        25
+      ],
+      "group": "coat"
+    },
+    {
+      "name": "Far upper sleeve",
+      "bone": "shoulder_far",
+      "rect": [
+        547,
+        0,
+        26,
+        31
+      ],
+      "pivot": [
+        18,
+        5
+      ],
+      "group": "coat"
+    },
+    {
+      "name": "Belt",
+      "bone": "belt",
+      "rect": [
+        575,
+        0,
+        40,
+        32
+      ],
+      "pivot": [
+        19,
+        7
+      ],
+      "group": "belt"
+    },
+    {
+      "name": "Back hair",
+      "bone": "head",
+      "rect": [
+        0,
+        92,
+        70,
+        67
+      ],
+      "pivot": [
+        39,
+        55
+      ],
+      "group": "hair"
+    },
+    {
+      "name": "Head and eyes",
+      "bone": "head",
+      "rect": [
+        72,
+        92,
+        51,
+        61
+      ],
+      "pivot": [
+        22,
+        48
+      ],
+      "group": null
+    },
+    {
+      "name": "Front hair",
+      "bone": "head",
+      "rect": [
+        125,
+        92,
+        66,
+        45
+      ],
+      "pivot": [
+        35,
+        56
+      ],
+      "group": "hair"
+    },
+    {
+      "name": "Hat",
+      "bone": "hat",
+      "rect": [
+        193,
+        92,
+        60,
+        31
+      ],
+      "pivot": [
+        29,
+        17
+      ],
+      "group": "hat"
+    },
+    {
+      "name": "Near base upper arm",
+      "bone": "shoulder_near",
+      "rect": [
+        255,
+        92,
+        22,
+        27
+      ],
+      "pivot": [
+        5,
+        4
+      ],
+      "group": null
+    },
+    {
+      "name": "Near base forearm",
+      "bone": "elbow_near",
+      "rect": [
+        279,
+        92,
+        26,
+        19
+      ],
+      "pivot": [
+        4,
+        15
+      ],
+      "group": null
+    },
+    {
+      "name": "Near upper sleeve",
+      "bone": "shoulder_near",
+      "rect": [
+        307,
+        92,
+        24,
+        29
+      ],
+      "pivot": [
+        6,
+        5
+      ],
+      "group": "coat"
+    },
+    {
+      "name": "Near forearm sleeve",
+      "bone": "elbow_near",
+      "rect": [
+        333,
+        92,
+        27,
+        22
+      ],
+      "pivot": [
+        5,
+        18
+      ],
+      "group": "coat"
+    },
+    {
+      "name": "Sword",
+      "bone": "grip",
+      "rect": [
+        362,
+        92,
+        42,
+        65
+      ],
+      "pivot": [
+        11,
+        47
+      ],
+      "group": "sword"
+    },
+    {
+      "name": "Near glove",
+      "bone": "wrist_near",
+      "rect": [
+        406,
+        92,
+        17,
+        19
+      ],
+      "pivot": [
+        9,
+        10
+      ],
+      "group": "glove"
+    },
+    {
+      "name": "Near bare hand",
+      "bone": "wrist_near",
+      "rect": [
+        425,
+        92,
+        17,
+        18
+      ],
+      "pivot": [
+        8,
+        8
+      ],
+      "group": "bare"
+    }
+  ]
+}

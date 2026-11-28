@@ -1,0 +1,2040 @@
+{
+  "id": "tidepath_courier",
+  "version": 4,
+  "template": "human_standard",
+  "source": "Layered adaptation of the original Tidepath Courier reference",
+  "frameSize": [
+    224,
+    216
+  ],
+  "referenceBodySize": [
+    48,
+    64
+  ],
+  "facing": "right",
+  "frames": [
+    {
+      "state": "idle",
+      "pose": "rest",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          88,
+          34
+        ],
+        "face": [
+          92,
+          51
+        ],
+        "eye_L": [
+          89,
+          51
+        ],
+        "eye_R": [
+          104,
+          51
+        ],
+        "shoulder_main": [
+          105,
+          94
+        ],
+        "elbow_main": [
+          111,
+          108
+        ],
+        "hand_off": [
+          62,
+          123
+        ],
+        "back": [
+          69,
+          87
+        ],
+        "hit": [
+          92,
+          95
+        ],
+        "hand_main": [
+          125,
+          99
+        ],
+        "weapon_grip": [
+          125,
+          99
+        ]
+      }
+    },
+    {
+      "state": "idle",
+      "pose": "breathe",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          88,
+          35
+        ],
+        "face": [
+          92,
+          52
+        ],
+        "eye_L": [
+          89,
+          52
+        ],
+        "eye_R": [
+          104,
+          52
+        ],
+        "shoulder_main": [
+          105,
+          95
+        ],
+        "elbow_main": [
+          111,
+          109
+        ],
+        "hand_off": [
+          62,
+          124
+        ],
+        "back": [
+          69,
+          88
+        ],
+        "hit": [
+          92,
+          96
+        ],
+        "hand_main": [
+          125,
+          100
+        ],
+        "weapon_grip": [
+          125,
+          100
+        ]
+      }
+    },
+    {
+      "state": "attack",
+      "pose": "windup",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          86,
+          35
+        ],
+        "face": [
+          90,
+          52
+        ],
+        "eye_L": [
+          87,
+          52
+        ],
+        "eye_R": [
+          102,
+          52
+        ],
+        "shoulder_main": [
+          103,
+          95
+        ],
+        "elbow_main": [
+          108,
+          108
+        ],
+        "hand_off": [
+          61,
+          124
+        ],
+        "back": [
+          67,
+          88
+        ],
+        "hit": [
+          90,
+          96
+        ],
+        "hand_main": [
+          120,
+          95
+        ],
+        "weapon_grip": [
+          120,
+          95
+        ]
+      }
+    },
+    {
+      "state": "attack",
+      "pose": "windup",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          83,
+          35
+        ],
+        "face": [
+          87,
+          52
+        ],
+        "eye_L": [
+          84,
+          52
+        ],
+        "eye_R": [
+          99,
+          52
+        ],
+        "shoulder_main": [
+          101,
+          95
+        ],
+        "elbow_main": [
+          99,
+          103
+        ],
+        "hand_off": [
+          59,
+          124
+        ],
+        "back": [
+          65,
+          88
+        ],
+        "hit": [
+          88,
+          96
+        ],
+        "hand_main": [
+          110,
+          84
+        ],
+        "weapon_grip": [
+          110,
+          84
+        ]
+      }
+    },
+    {
+      "state": "attack",
+      "pose": "swing",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          84,
+          34
+        ],
+        "face": [
+          88,
+          51
+        ],
+        "eye_L": [
+          85,
+          51
+        ],
+        "eye_R": [
+          100,
+          51
+        ],
+        "shoulder_main": [
+          102,
+          94
+        ],
+        "elbow_main": [
+          105,
+          102
+        ],
+        "hand_off": [
+          60,
+          123
+        ],
+        "back": [
+          66,
+          87
+        ],
+        "hit": [
+          89,
+          95
+        ],
+        "hand_main": [
+          118,
+          83
+        ],
+        "weapon_grip": [
+          118,
+          83
+        ]
+      }
+    },
+    {
+      "state": "attack",
+      "pose": "swing",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          89,
+          33
+        ],
+        "face": [
+          93,
+          50
+        ],
+        "eye_L": [
+          90,
+          50
+        ],
+        "eye_R": [
+          105,
+          50
+        ],
+        "shoulder_main": [
+          106,
+          93
+        ],
+        "elbow_main": [
+          120,
+          100
+        ],
+        "hand_off": [
+          63,
+          122
+        ],
+        "back": [
+          70,
+          86
+        ],
+        "hit": [
+          93,
+          94
+        ],
+        "hand_main": [
+          134,
+          86
+        ],
+        "weapon_grip": [
+          134,
+          86
+        ]
+      }
+    },
+    {
+      "state": "attack",
+      "pose": "impact",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          94,
+          33
+        ],
+        "face": [
+          98,
+          50
+        ],
+        "eye_L": [
+          95,
+          50
+        ],
+        "eye_R": [
+          110,
+          50
+        ],
+        "shoulder_main": [
+          110,
+          93
+        ],
+        "elbow_main": [
+          130,
+          99
+        ],
+        "hand_off": [
+          65,
+          122
+        ],
+        "back": [
+          74,
+          86
+        ],
+        "hit": [
+          97,
+          94
+        ],
+        "hand_main": [
+          148,
+          92
+        ],
+        "weapon_grip": [
+          148,
+          92
+        ]
+      }
+    },
+    {
+      "state": "attack",
+      "pose": "follow",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          93,
+          34
+        ],
+        "face": [
+          97,
+          51
+        ],
+        "eye_L": [
+          94,
+          51
+        ],
+        "eye_R": [
+          109,
+          51
+        ],
+        "shoulder_main": [
+          109,
+          94
+        ],
+        "elbow_main": [
+          126,
+          105
+        ],
+        "hand_off": [
+          65,
+          123
+        ],
+        "back": [
+          73,
+          87
+        ],
+        "hit": [
+          96,
+          95
+        ],
+        "hand_main": [
+          145,
+          103
+        ],
+        "weapon_grip": [
+          145,
+          103
+        ]
+      }
+    },
+    {
+      "state": "attack",
+      "pose": "recover",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          91,
+          35
+        ],
+        "face": [
+          95,
+          52
+        ],
+        "eye_L": [
+          92,
+          52
+        ],
+        "eye_R": [
+          107,
+          52
+        ],
+        "shoulder_main": [
+          107,
+          95
+        ],
+        "elbow_main": [
+          121,
+          110
+        ],
+        "hand_off": [
+          64,
+          124
+        ],
+        "back": [
+          72,
+          88
+        ],
+        "hit": [
+          94,
+          96
+        ],
+        "hand_main": [
+          137,
+          107
+        ],
+        "weapon_grip": [
+          137,
+          107
+        ]
+      }
+    },
+    {
+      "state": "attack",
+      "pose": "recover",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          89,
+          35
+        ],
+        "face": [
+          93,
+          52
+        ],
+        "eye_L": [
+          90,
+          52
+        ],
+        "eye_R": [
+          105,
+          52
+        ],
+        "shoulder_main": [
+          106,
+          95
+        ],
+        "elbow_main": [
+          115,
+          111
+        ],
+        "hand_off": [
+          63,
+          124
+        ],
+        "back": [
+          70,
+          88
+        ],
+        "hit": [
+          93,
+          96
+        ],
+        "hand_main": [
+          130,
+          103
+        ],
+        "weapon_grip": [
+          130,
+          103
+        ]
+      }
+    },
+    {
+      "state": "attack",
+      "pose": "rest",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          88,
+          34
+        ],
+        "face": [
+          92,
+          51
+        ],
+        "eye_L": [
+          89,
+          51
+        ],
+        "eye_R": [
+          104,
+          51
+        ],
+        "shoulder_main": [
+          105,
+          94
+        ],
+        "elbow_main": [
+          111,
+          108
+        ],
+        "hand_off": [
+          62,
+          123
+        ],
+        "back": [
+          69,
+          87
+        ],
+        "hit": [
+          92,
+          95
+        ],
+        "hand_main": [
+          125,
+          99
+        ],
+        "weapon_grip": [
+          125,
+          99
+        ]
+      }
+    },
+    {
+      "state": "hit",
+      "pose": "recoil",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          81,
+          36
+        ],
+        "face": [
+          85,
+          53
+        ],
+        "eye_L": [
+          82,
+          53
+        ],
+        "eye_R": [
+          97,
+          53
+        ],
+        "shoulder_main": [
+          99,
+          96
+        ],
+        "elbow_main": [
+          104,
+          114
+        ],
+        "hand_off": [
+          58,
+          124
+        ],
+        "back": [
+          63,
+          89
+        ],
+        "hit": [
+          86,
+          97
+        ],
+        "hand_main": [
+          115,
+          105
+        ],
+        "weapon_grip": [
+          115,
+          105
+        ]
+      }
+    },
+    {
+      "state": "hit",
+      "pose": "recover",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          88,
+          34
+        ],
+        "face": [
+          92,
+          51
+        ],
+        "eye_L": [
+          89,
+          51
+        ],
+        "eye_R": [
+          104,
+          51
+        ],
+        "shoulder_main": [
+          105,
+          94
+        ],
+        "elbow_main": [
+          111,
+          108
+        ],
+        "hand_off": [
+          62,
+          123
+        ],
+        "back": [
+          69,
+          87
+        ],
+        "hit": [
+          92,
+          95
+        ],
+        "hand_main": [
+          125,
+          99
+        ],
+        "weapon_grip": [
+          125,
+          99
+        ]
+      }
+    },
+    {
+      "state": "cast",
+      "pose": "windup",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          87,
+          34
+        ],
+        "face": [
+          91,
+          51
+        ],
+        "eye_L": [
+          88,
+          51
+        ],
+        "eye_R": [
+          103,
+          51
+        ],
+        "shoulder_main": [
+          104,
+          94
+        ],
+        "elbow_main": [
+          108,
+          108
+        ],
+        "hand_off": [
+          61,
+          123
+        ],
+        "back": [
+          68,
+          87
+        ],
+        "hit": [
+          91,
+          95
+        ],
+        "hand_main": [
+          119,
+          95
+        ],
+        "weapon_grip": [
+          119,
+          95
+        ]
+      }
+    },
+    {
+      "state": "cast",
+      "pose": "charge",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          85,
+          34
+        ],
+        "face": [
+          89,
+          51
+        ],
+        "eye_L": [
+          86,
+          51
+        ],
+        "eye_R": [
+          101,
+          51
+        ],
+        "shoulder_main": [
+          103,
+          94
+        ],
+        "elbow_main": [
+          102,
+          106
+        ],
+        "hand_off": [
+          60,
+          123
+        ],
+        "back": [
+          66,
+          87
+        ],
+        "hit": [
+          90,
+          95
+        ],
+        "hand_main": [
+          113,
+          86
+        ],
+        "weapon_grip": [
+          113,
+          86
+        ]
+      }
+    },
+    {
+      "state": "cast",
+      "pose": "charge",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          85,
+          33
+        ],
+        "face": [
+          89,
+          50
+        ],
+        "eye_L": [
+          86,
+          50
+        ],
+        "eye_R": [
+          101,
+          50
+        ],
+        "shoulder_main": [
+          103,
+          93
+        ],
+        "elbow_main": [
+          99,
+          100
+        ],
+        "hand_off": [
+          60,
+          122
+        ],
+        "back": [
+          66,
+          86
+        ],
+        "hit": [
+          90,
+          94
+        ],
+        "hand_main": [
+          112,
+          75
+        ],
+        "weapon_grip": [
+          112,
+          75
+        ]
+      }
+    },
+    {
+      "state": "cast",
+      "pose": "charge",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          86,
+          32
+        ],
+        "face": [
+          90,
+          49
+        ],
+        "eye_L": [
+          87,
+          49
+        ],
+        "eye_R": [
+          102,
+          49
+        ],
+        "shoulder_main": [
+          103,
+          92
+        ],
+        "elbow_main": [
+          101,
+          96
+        ],
+        "hand_off": [
+          61,
+          122
+        ],
+        "back": [
+          67,
+          85
+        ],
+        "hit": [
+          90,
+          93
+        ],
+        "hand_main": [
+          119,
+          72
+        ],
+        "weapon_grip": [
+          119,
+          72
+        ]
+      }
+    },
+    {
+      "state": "cast",
+      "pose": "aim",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          88,
+          32
+        ],
+        "face": [
+          92,
+          49
+        ],
+        "eye_L": [
+          89,
+          49
+        ],
+        "eye_R": [
+          104,
+          49
+        ],
+        "shoulder_main": [
+          105,
+          92
+        ],
+        "elbow_main": [
+          109,
+          95
+        ],
+        "hand_off": [
+          62,
+          122
+        ],
+        "back": [
+          69,
+          85
+        ],
+        "hit": [
+          92,
+          93
+        ],
+        "hand_main": [
+          128,
+          74
+        ],
+        "weapon_grip": [
+          128,
+          74
+        ]
+      }
+    },
+    {
+      "state": "cast",
+      "pose": "aim",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          91,
+          32
+        ],
+        "face": [
+          95,
+          49
+        ],
+        "eye_L": [
+          92,
+          49
+        ],
+        "eye_R": [
+          107,
+          49
+        ],
+        "shoulder_main": [
+          107,
+          92
+        ],
+        "elbow_main": [
+          118,
+          96
+        ],
+        "hand_off": [
+          64,
+          122
+        ],
+        "back": [
+          72,
+          85
+        ],
+        "hit": [
+          94,
+          93
+        ],
+        "hand_main": [
+          139,
+          80
+        ],
+        "weapon_grip": [
+          139,
+          80
+        ]
+      }
+    },
+    {
+      "state": "cast",
+      "pose": "release",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          93,
+          33
+        ],
+        "face": [
+          97,
+          50
+        ],
+        "eye_L": [
+          94,
+          50
+        ],
+        "eye_R": [
+          109,
+          50
+        ],
+        "shoulder_main": [
+          109,
+          93
+        ],
+        "elbow_main": [
+          128,
+          100
+        ],
+        "hand_off": [
+          65,
+          122
+        ],
+        "back": [
+          73,
+          86
+        ],
+        "hit": [
+          96,
+          94
+        ],
+        "hand_main": [
+          146,
+          90
+        ],
+        "weapon_grip": [
+          146,
+          90
+        ]
+      }
+    },
+    {
+      "state": "cast",
+      "pose": "follow",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          92,
+          34
+        ],
+        "face": [
+          96,
+          51
+        ],
+        "eye_L": [
+          93,
+          51
+        ],
+        "eye_R": [
+          108,
+          51
+        ],
+        "shoulder_main": [
+          108,
+          94
+        ],
+        "elbow_main": [
+          127,
+          106
+        ],
+        "hand_off": [
+          64,
+          123
+        ],
+        "back": [
+          72,
+          87
+        ],
+        "hit": [
+          95,
+          95
+        ],
+        "hand_main": [
+          144,
+          97
+        ],
+        "weapon_grip": [
+          144,
+          97
+        ]
+      }
+    },
+    {
+      "state": "cast",
+      "pose": "recover",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          91,
+          34
+        ],
+        "face": [
+          95,
+          51
+        ],
+        "eye_L": [
+          92,
+          51
+        ],
+        "eye_R": [
+          107,
+          51
+        ],
+        "shoulder_main": [
+          107,
+          94
+        ],
+        "elbow_main": [
+          123,
+          109
+        ],
+        "hand_off": [
+          64,
+          123
+        ],
+        "back": [
+          72,
+          87
+        ],
+        "hit": [
+          94,
+          95
+        ],
+        "hand_main": [
+          140,
+          103
+        ],
+        "weapon_grip": [
+          140,
+          103
+        ]
+      }
+    },
+    {
+      "state": "cast",
+      "pose": "recover",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          90,
+          35
+        ],
+        "face": [
+          94,
+          52
+        ],
+        "eye_L": [
+          91,
+          52
+        ],
+        "eye_R": [
+          106,
+          52
+        ],
+        "shoulder_main": [
+          107,
+          95
+        ],
+        "elbow_main": [
+          119,
+          112
+        ],
+        "hand_off": [
+          63,
+          124
+        ],
+        "back": [
+          71,
+          88
+        ],
+        "hit": [
+          94,
+          96
+        ],
+        "hand_main": [
+          135,
+          105
+        ],
+        "weapon_grip": [
+          135,
+          105
+        ]
+      }
+    },
+    {
+      "state": "cast",
+      "pose": "recover",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          89,
+          35
+        ],
+        "face": [
+          93,
+          52
+        ],
+        "eye_L": [
+          90,
+          52
+        ],
+        "eye_R": [
+          105,
+          52
+        ],
+        "shoulder_main": [
+          106,
+          95
+        ],
+        "elbow_main": [
+          114,
+          110
+        ],
+        "hand_off": [
+          63,
+          124
+        ],
+        "back": [
+          70,
+          88
+        ],
+        "hit": [
+          93,
+          96
+        ],
+        "hand_main": [
+          129,
+          102
+        ],
+        "weapon_grip": [
+          129,
+          102
+        ]
+      }
+    },
+    {
+      "state": "cast",
+      "pose": "rest",
+      "anchors": {
+        "root": [
+          86,
+          201
+        ],
+        "shadow": [
+          86,
+          201
+        ],
+        "head": [
+          88,
+          34
+        ],
+        "face": [
+          92,
+          51
+        ],
+        "eye_L": [
+          89,
+          51
+        ],
+        "eye_R": [
+          104,
+          51
+        ],
+        "shoulder_main": [
+          105,
+          94
+        ],
+        "elbow_main": [
+          111,
+          108
+        ],
+        "hand_off": [
+          62,
+          123
+        ],
+        "back": [
+          69,
+          87
+        ],
+        "hit": [
+          92,
+          95
+        ],
+        "hand_main": [
+          125,
+          99
+        ],
+        "weapon_grip": [
+          125,
+          99
+        ]
+      }
+    }
+  ],
+  "motions": {
+    "idle": {
+      "frames": [
+        0,
+        1
+      ],
+      "fps": 3,
+      "loop": true,
+      "events": {}
+    },
+    "attack": {
+      "frames": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "fps": 14,
+      "loop": false,
+      "durationMs": [
+        95,
+        110,
+        62,
+        45,
+        83,
+        67,
+        78,
+        92,
+        100
+      ],
+      "events": {
+        "windup": 2,
+        "hit": 6,
+        "recover": 8
+      }
+    },
+    "hit": {
+      "frames": [
+        11,
+        12
+      ],
+      "fps": 8,
+      "loop": false,
+      "events": {
+        "hitStart": 11,
+        "recover": 12
+      }
+    },
+    "cast": {
+      "frames": [
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24
+      ],
+      "fps": 12,
+      "loop": false,
+      "durationMs": [
+        85,
+        100,
+        115,
+        115,
+        72,
+        58,
+        95,
+        75,
+        83,
+        96,
+        105,
+        100
+      ],
+      "events": {
+        "charge": 14,
+        "release": 19,
+        "recover": 21
+      }
+    }
+  },
+  "drawOrder": [
+    "cape",
+    "hair_back",
+    "body",
+    "boots",
+    "outfit",
+    "cape_mantle",
+    "sleeve_upper",
+    "sleeve_forearm",
+    "sleeve_shoulder",
+    "sleeve_cuff",
+    "weapon",
+    "hand",
+    "face",
+    "eyes",
+    "hair_front",
+    "accessory",
+    "spell_fx"
+  ],
+  "slotFollows": {
+    "cape_mantle": "cape",
+    "hand": "weapon",
+    "spell_fx": "weapon",
+    "sleeve_upper": "outfit",
+    "sleeve_forearm": "outfit",
+    "sleeve_shoulder": "outfit",
+    "sleeve_cuff": "outfit"
+  },
+  "parts": {
+    "cape": {
+      "short": {
+        "file": "cape_short.png",
+        "slot": "cape",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      }
+    },
+    "hair_back": {
+      "teal": {
+        "file": "hair_back_teal.png",
+        "slot": "hair_back",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": "hair"
+      },
+      "copper": {
+        "file": "hair_back_copper.png",
+        "slot": "hair_back",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": "hair"
+      }
+    },
+    "body": {
+      "standard": {
+        "file": "body_standard.png",
+        "slot": "body",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      }
+    },
+    "boots": {
+      "traveler": {
+        "file": "boots_traveler.png",
+        "slot": "boots",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      }
+    },
+    "outfit": {
+      "courier": {
+        "file": "outfit_courier.png",
+        "slot": "outfit",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": "cloth"
+      },
+      "scout": {
+        "file": "outfit_scout.png",
+        "slot": "outfit",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": "cloth"
+      }
+    },
+    "cape_mantle": {
+      "short": {
+        "file": "cape_mantle_short.png",
+        "slot": "cape_mantle",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      }
+    },
+    "sleeve_upper": {
+      "courier": {
+        "file": "sleeve_upper_courier.png",
+        "slot": "sleeve_upper",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      },
+      "scout": {
+        "file": "sleeve_upper_scout.png",
+        "slot": "sleeve_upper",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      }
+    },
+    "sleeve_forearm": {
+      "courier": {
+        "file": "sleeve_forearm_courier.png",
+        "slot": "sleeve_forearm",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      },
+      "scout": {
+        "file": "sleeve_forearm_scout.png",
+        "slot": "sleeve_forearm",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      }
+    },
+    "sleeve_shoulder": {
+      "courier": {
+        "file": "sleeve_shoulder_courier.png",
+        "slot": "sleeve_shoulder",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      },
+      "scout": {
+        "file": "sleeve_shoulder_scout.png",
+        "slot": "sleeve_shoulder",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      }
+    },
+    "sleeve_cuff": {
+      "courier": {
+        "file": "sleeve_cuff_courier.png",
+        "slot": "sleeve_cuff",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      },
+      "scout": {
+        "file": "sleeve_cuff_scout.png",
+        "slot": "sleeve_cuff",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      }
+    },
+    "weapon": {
+      "wand": {
+        "file": "weapon_wand.png",
+        "slot": "weapon",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      },
+      "sword": {
+        "file": "weapon_sword.png",
+        "slot": "weapon",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      }
+    },
+    "hand": {
+      "wand": {
+        "file": "hand_wand.png",
+        "slot": "hand",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      },
+      "sword": {
+        "file": "hand_sword.png",
+        "slot": "hand",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      }
+    },
+    "face": {
+      "warm": {
+        "file": "face_warm.png",
+        "slot": "face",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      }
+    },
+    "eyes": {
+      "gold": {
+        "file": "eyes_gold.png",
+        "slot": "eyes",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": "iris"
+      },
+      "blue": {
+        "file": "eyes_blue.png",
+        "slot": "eyes",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": "iris"
+      }
+    },
+    "hair_front": {
+      "teal": {
+        "file": "hair_front_teal.png",
+        "slot": "hair_front",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": "hair"
+      },
+      "copper": {
+        "file": "hair_front_copper.png",
+        "slot": "hair_front",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": "hair"
+      }
+    },
+    "accessory": {
+      "pin": {
+        "file": "accessory_pin.png",
+        "slot": "accessory",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      }
+    },
+    "spell_fx": {
+      "wand": {
+        "file": "spell_fx_wand.png",
+        "slot": "spell_fx",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      },
+      "sword": {
+        "file": "spell_fx_sword.png",
+        "slot": "spell_fx",
+        "compatibleTemplates": [
+          "human_standard"
+        ],
+        "motions": [
+          "idle",
+          "attack",
+          "hit",
+          "cast"
+        ],
+        "paletteChannel": null
+      }
+    }
+  },
+  "looks": [
+    {
+      "cape": "short",
+      "hair_back": "teal",
+      "body": "standard",
+      "boots": "traveler",
+      "outfit": "courier",
+      "weapon": "wand",
+      "face": "warm",
+      "eyes": "gold",
+      "hair_front": "teal",
+      "accessory": "pin"
+    },
+    {
+      "cape": null,
+      "hair_back": "copper",
+      "body": "standard",
+      "boots": "traveler",
+      "outfit": "scout",
+      "weapon": "sword",
+      "face": "warm",
+      "eyes": "blue",
+      "hair_front": "copper",
+      "accessory": null
+    }
+  ]
+}

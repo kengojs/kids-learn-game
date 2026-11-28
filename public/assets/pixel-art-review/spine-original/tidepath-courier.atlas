@@ -1,0 +1,180 @@
+tidepath-courier.png
+size: 512,256
+format: RGBA8888
+filter: Nearest,Nearest
+repeat: none
+dusk-original-coat-and-sash
+  rotate: false
+  xy: 2, 2
+  size: 75, 86
+  orig: 75, 86
+  offset: 0, 0
+  index: -1
+dusk-original-lantern-staff
+  rotate: false
+  xy: 79, 2
+  size: 39, 86
+  orig: 39, 86
+  offset: 0, 0
+  index: -1
+forest-original-coat-and-sash
+  rotate: false
+  xy: 120, 2
+  size: 75, 86
+  orig: 75, 86
+  offset: 0, 0
+  index: -1
+forest-original-lantern-staff
+  rotate: false
+  xy: 197, 2
+  size: 39, 86
+  orig: 39, 86
+  offset: 0, 0
+  index: -1
+original-coat-and-sash
+  rotate: false
+  xy: 238, 2
+  size: 75, 86
+  orig: 75, 86
+  offset: 0, 0
+  index: -1
+original-lantern-staff
+  rotate: false
+  xy: 315, 2
+  size: 39, 86
+  orig: 39, 86
+  offset: 0, 0
+  index: -1
+dusk-original-cape-tail
+  rotate: false
+  xy: 356, 2
+  size: 40, 80
+  orig: 40, 80
+  offset: 0, 0
+  index: -1
+forest-original-cape-tail
+  rotate: false
+  xy: 398, 2
+  size: 40, 80
+  orig: 40, 80
+  offset: 0, 0
+  index: -1
+original-cape-tail
+  rotate: false
+  xy: 440, 2
+  size: 40, 80
+  orig: 40, 80
+  offset: 0, 0
+  index: -1
+dusk-original-head-and-hair
+  rotate: false
+  xy: 2, 90
+  size: 76, 68
+  orig: 76, 68
+  offset: 0, 0
+  index: -1
+forest-original-head-and-hair
+  rotate: false
+  xy: 80, 90
+  size: 76, 68
+  orig: 76, 68
+  offset: 0, 0
+  index: -1
+original-head-and-hair
+  rotate: false
+  xy: 158, 90
+  size: 76, 68
+  orig: 76, 68
+  offset: 0, 0
+  index: -1
+courier-short-sword
+  rotate: false
+  xy: 236, 90
+  size: 42, 65
+  orig: 42, 65
+  offset: 0, 0
+  index: -1
+dusk-original-trousers-and-boots
+  rotate: false
+  xy: 280, 90
+  size: 55, 53
+  orig: 55, 53
+  offset: 0, 0
+  index: -1
+forest-original-trousers-and-boots
+  rotate: false
+  xy: 337, 90
+  size: 55, 53
+  orig: 55, 53
+  offset: 0, 0
+  index: -1
+original-trousers-and-boots
+  rotate: false
+  xy: 394, 90
+  size: 55, 53
+  orig: 55, 53
+  offset: 0, 0
+  index: -1
+dusk-original-upper-sleeve
+  rotate: false
+  xy: 451, 90
+  size: 10, 22
+  orig: 10, 22
+  offset: 0, 0
+  index: -1
+forest-original-upper-sleeve
+  rotate: false
+  xy: 463, 90
+  size: 10, 22
+  orig: 10, 22
+  offset: 0, 0
+  index: -1
+original-upper-sleeve
+  rotate: false
+  xy: 475, 90
+  size: 10, 22
+  orig: 10, 22
+  offset: 0, 0
+  index: -1
+dusk-original-forearm-sleeve
+  rotate: false
+  xy: 487, 90
+  size: 9, 21
+  orig: 9, 21
+  offset: 0, 0
+  index: -1
+forest-original-forearm-sleeve
+  rotate: false
+  xy: 498, 90
+  size: 9, 21
+  orig: 9, 21
+  offset: 0, 0
+  index: -1
+original-forearm-sleeve
+  rotate: false
+  xy: 2, 160
+  size: 9, 21
+  orig: 9, 21
+  offset: 0, 0
+  index: -1
+dusk-original-grip-hand
+  rotate: false
+  xy: 13, 160
+  size: 18, 17
+  orig: 18, 17
+  offset: 0, 0
+  index: -1
+forest-original-grip-hand
+  rotate: false
+  xy: 33, 160
+  size: 18, 17
+  orig: 18, 17
+  offset: 0, 0
+  index: -1
+original-grip-hand
+  rotate: false
+  xy: 53, 160
+  size: 18, 17
+  orig: 18, 17
+  offset: 0, 0
+  index: -1

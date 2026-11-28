@@ -1,0 +1,193 @@
+{
+  "size": [
+    224,
+    216
+  ],
+  "bones": {
+    "root": {
+      "parent": null,
+      "offset": [
+        86,
+        201
+      ]
+    },
+    "hips": {
+      "parent": "root",
+      "offset": [
+        -1,
+        -58
+      ]
+    },
+    "chest": {
+      "parent": "hips",
+      "offset": [
+        7,
+        -1
+      ]
+    },
+    "head": {
+      "parent": "chest",
+      "offset": [
+        0,
+        -76
+      ]
+    },
+    "cape": {
+      "parent": "chest",
+      "offset": [
+        -30,
+        -49
+      ]
+    },
+    "shoulder_near": {
+      "parent": "chest",
+      "offset": [
+        18,
+        -42
+      ]
+    },
+    "elbow_near": {
+      "parent": "shoulder_near",
+      "offset": [
+        6,
+        6
+      ]
+    },
+    "wrist_near": {
+      "parent": "elbow_near",
+      "offset": [
+        10,
+        -7
+      ]
+    },
+    "grip": {
+      "parent": "wrist_near",
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "parts": [
+    {
+      "name": "Original trousers and boots",
+      "bone": "hips",
+      "rect": [
+        0,
+        0,
+        55,
+        53
+      ],
+      "pivot": [
+        25,
+        -6
+      ],
+      "group": null
+    },
+    {
+      "name": "Original cape tail",
+      "bone": "cape",
+      "rect": [
+        57,
+        0,
+        40,
+        80
+      ],
+      "pivot": [
+        37,
+        1
+      ],
+      "group": null
+    },
+    {
+      "name": "Original coat and sash",
+      "bone": "chest",
+      "rect": [
+        99,
+        0,
+        75,
+        86
+      ],
+      "pivot": [
+        38,
+        75
+      ],
+      "group": null
+    },
+    {
+      "name": "Original head and hair",
+      "bone": "head",
+      "rect": [
+        176,
+        0,
+        76,
+        68
+      ],
+      "pivot": [
+        45,
+        56
+      ],
+      "group": null
+    },
+    {
+      "name": "Original upper sleeve",
+      "bone": "shoulder_near",
+      "rect": [
+        254,
+        0,
+        10,
+        22
+      ],
+      "pivot": [
+        5,
+        5
+      ],
+      "group": null
+    },
+    {
+      "name": "Original forearm sleeve",
+      "bone": "elbow_near",
+      "rect": [
+        266,
+        0,
+        9,
+        21
+      ],
+      "pivot": [
+        5,
+        12
+      ],
+      "group": null
+    },
+    {
+      "name": "Original lantern staff",
+      "bone": "grip",
+      "rect": [
+        277,
+        0,
+        39,
+        86
+      ],
+      "pivot": [
+        11,
+        46
+      ],
+      "group": null
+    },
+    {
+      "name": "Original grip hand",
+      "bone": "wrist_near",
+      "rect": [
+        318,
+        0,
+        18,
+        17
+      ],
+      "pivot": [
+        10,
+        8
+      ],
+      "group": null
+    }
+  ]
+}

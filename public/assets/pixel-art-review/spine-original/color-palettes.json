@@ -1,0 +1,46 @@
+{
+  "channels": {
+    "hair": {
+      "id": 1,
+      "base": "#326071"
+    },
+    "skin": {
+      "id": 2,
+      "base": "#c78552"
+    },
+    "coat": {
+      "id": 3,
+      "base": "#ead2a3"
+    },
+    "cape": {
+      "id": 4,
+      "base": "#b55e43"
+    },
+    "sash": {
+      "id": 5,
+      "base": "#376769"
+    },
+    "lantern": {
+      "id": 6,
+      "base": "#54d0c3"
+    }
+  },
+  "presets": {
+    "original": {},
+    "forest": {
+      "hair": "#47654a",
+      "coat": "#9ab979",
+      "cape": "#4f8669",
+      "sash": "#b1855c",
+      "lantern": "#b2e77f"
+    },
+    "dusk": {
+      "hair": "#67577f",
+      "skin": "#a56756",
+      "coat": "#d6b5e4",
+      "cape": "#67588f",
+      "sash": "#b0759d",
+      "lantern": "#c19dff"
+    }
+  }
+}

@@ -1,0 +1,800 @@
+{
+  "skeleton": {
+    "hash": "8ea21f9aceb929a1681a",
+    "spine": "4.2.0",
+    "x": -112,
+    "y": 0,
+    "width": 224,
+    "height": 216,
+    "images": "./images/"
+  },
+  "bones": [
+    {
+      "name": "root",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "name": "hip",
+      "x": -1,
+      "y": 58,
+      "parent": "root"
+    },
+    {
+      "name": "torso",
+      "x": 7,
+      "y": 1,
+      "parent": "hip"
+    },
+    {
+      "name": "head",
+      "x": 0,
+      "y": 76,
+      "parent": "torso"
+    },
+    {
+      "name": "cape",
+      "x": -30,
+      "y": 49,
+      "parent": "torso"
+    },
+    {
+      "name": "right-upper-arm",
+      "x": 18,
+      "y": 42,
+      "parent": "torso"
+    },
+    {
+      "name": "right-lower-arm",
+      "x": 6,
+      "y": -6,
+      "parent": "right-upper-arm"
+    },
+    {
+      "name": "right-hand",
+      "x": 10,
+      "y": 7,
+      "parent": "right-lower-arm"
+    },
+    {
+      "name": "grip",
+      "x": 0,
+      "y": 0,
+      "parent": "right-hand"
+    }
+  ],
+  "slots": [
+    {
+      "name": "original-trousers-and-boots",
+      "bone": "hip",
+      "attachment": "original-trousers-and-boots"
+    },
+    {
+      "name": "original-cape-tail",
+      "bone": "cape",
+      "attachment": "original-cape-tail"
+    },
+    {
+      "name": "original-coat-and-sash",
+      "bone": "torso",
+      "attachment": "original-coat-and-sash"
+    },
+    {
+      "name": "original-head-and-hair",
+      "bone": "head",
+      "attachment": "original-head-and-hair"
+    },
+    {
+      "name": "original-upper-sleeve",
+      "bone": "right-upper-arm",
+      "attachment": "original-upper-sleeve"
+    },
+    {
+      "name": "original-forearm-sleeve",
+      "bone": "right-lower-arm",
+      "attachment": "original-forearm-sleeve"
+    },
+    {
+      "name": "original-lantern-staff",
+      "bone": "grip",
+      "attachment": "original-lantern-staff"
+    },
+    {
+      "name": "original-grip-hand",
+      "bone": "right-hand",
+      "attachment": "original-grip-hand"
+    }
+  ],
+  "skins": [
+    {
+      "name": "default",
+      "attachments": {
+        "original-trousers-and-boots": {
+          "original-trousers-and-boots": {
+            "width": 55,
+            "height": 53,
+            "x": 2.5,
+            "y": -32.5
+          }
+        },
+        "original-cape-tail": {
+          "original-cape-tail": {
+            "width": 40,
+            "height": 80,
+            "x": -17.0,
+            "y": -39.0
+          }
+        },
+        "original-coat-and-sash": {
+          "original-coat-and-sash": {
+            "width": 75,
+            "height": 86,
+            "x": -0.5,
+            "y": 32.0
+          }
+        },
+        "original-head-and-hair": {
+          "original-head-and-hair": {
+            "width": 76,
+            "height": 68,
+            "x": -7.0,
+            "y": 22.0
+          }
+        },
+        "original-upper-sleeve": {
+          "original-upper-sleeve": {
+            "width": 10,
+            "height": 22,
+            "x": 0.0,
+            "y": -6.0
+          }
+        },
+        "original-forearm-sleeve": {
+          "original-forearm-sleeve": {
+            "width": 9,
+            "height": 21,
+            "x": -0.5,
+            "y": 1.5
+          }
+        },
+        "original-lantern-staff": {
+          "original-lantern-staff": {
+            "width": 39,
+            "height": 86,
+            "x": 8.5,
+            "y": 3.0
+          },
+          "courier-short-sword": {
+            "width": 42,
+            "height": 65,
+            "x": 10.0,
+            "y": 14.5
+          }
+        },
+        "original-grip-hand": {
+          "original-grip-hand": {
+            "width": 18,
+            "height": 17,
+            "x": -1.0,
+            "y": -0.5
+          }
+        }
+      }
+    },
+    {
+      "name": "forest",
+      "attachments": {
+        "original-trousers-and-boots": {
+          "original-trousers-and-boots": {
+            "width": 55,
+            "height": 53,
+            "x": 2.5,
+            "y": -32.5,
+            "path": "forest-original-trousers-and-boots"
+          }
+        },
+        "original-cape-tail": {
+          "original-cape-tail": {
+            "width": 40,
+            "height": 80,
+            "x": -17.0,
+            "y": -39.0,
+            "path": "forest-original-cape-tail"
+          }
+        },
+        "original-coat-and-sash": {
+          "original-coat-and-sash": {
+            "width": 75,
+            "height": 86,
+            "x": -0.5,
+            "y": 32.0,
+            "path": "forest-original-coat-and-sash"
+          }
+        },
+        "original-head-and-hair": {
+          "original-head-and-hair": {
+            "width": 76,
+            "height": 68,
+            "x": -7.0,
+            "y": 22.0,
+            "path": "forest-original-head-and-hair"
+          }
+        },
+        "original-upper-sleeve": {
+          "original-upper-sleeve": {
+            "width": 10,
+            "height": 22,
+            "x": 0.0,
+            "y": -6.0,
+            "path": "forest-original-upper-sleeve"
+          }
+        },
+        "original-forearm-sleeve": {
+          "original-forearm-sleeve": {
+            "width": 9,
+            "height": 21,
+            "x": -0.5,
+            "y": 1.5,
+            "path": "forest-original-forearm-sleeve"
+          }
+        },
+        "original-lantern-staff": {
+          "original-lantern-staff": {
+            "width": 39,
+            "height": 86,
+            "x": 8.5,
+            "y": 3.0,
+            "path": "forest-original-lantern-staff"
+          },
+          "courier-short-sword": {
+            "width": 42,
+            "height": 65,
+            "x": 10.0,
+            "y": 14.5
+          }
+        },
+        "original-grip-hand": {
+          "original-grip-hand": {
+            "width": 18,
+            "height": 17,
+            "x": -1.0,
+            "y": -0.5,
+            "path": "forest-original-grip-hand"
+          }
+        }
+      }
+    },
+    {
+      "name": "dusk",
+      "attachments": {
+        "original-trousers-and-boots": {
+          "original-trousers-and-boots": {
+            "width": 55,
+            "height": 53,
+            "x": 2.5,
+            "y": -32.5,
+            "path": "dusk-original-trousers-and-boots"
+          }
+        },
+        "original-cape-tail": {
+          "original-cape-tail": {
+            "width": 40,
+            "height": 80,
+            "x": -17.0,
+            "y": -39.0,
+            "path": "dusk-original-cape-tail"
+          }
+        },
+        "original-coat-and-sash": {
+          "original-coat-and-sash": {
+            "width": 75,
+            "height": 86,
+            "x": -0.5,
+            "y": 32.0,
+            "path": "dusk-original-coat-and-sash"
+          }
+        },
+        "original-head-and-hair": {
+          "original-head-and-hair": {
+            "width": 76,
+            "height": 68,
+            "x": -7.0,
+            "y": 22.0,
+            "path": "dusk-original-head-and-hair"
+          }
+        },
+        "original-upper-sleeve": {
+          "original-upper-sleeve": {
+            "width": 10,
+            "height": 22,
+            "x": 0.0,
+            "y": -6.0,
+            "path": "dusk-original-upper-sleeve"
+          }
+        },
+        "original-forearm-sleeve": {
+          "original-forearm-sleeve": {
+            "width": 9,
+            "height": 21,
+            "x": -0.5,
+            "y": 1.5,
+            "path": "dusk-original-forearm-sleeve"
+          }
+        },
+        "original-lantern-staff": {
+          "original-lantern-staff": {
+            "width": 39,
+            "height": 86,
+            "x": 8.5,
+            "y": 3.0,
+            "path": "dusk-original-lantern-staff"
+          },
+          "courier-short-sword": {
+            "width": 42,
+            "height": 65,
+            "x": 10.0,
+            "y": 14.5
+          }
+        },
+        "original-grip-hand": {
+          "original-grip-hand": {
+            "width": 18,
+            "height": 17,
+            "x": -1.0,
+            "y": -0.5,
+            "path": "dusk-original-grip-hand"
+          }
+        }
+      }
+    }
+  ],
+  "animations": {
+    "idle": {
+      "bones": {
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.2,
+                0.0,
+                0.6,
+                1.5
+              ]
+            },
+            {
+              "time": 0.8,
+              "value": 1.5,
+              "curve": [
+                1.0,
+                1.5,
+                1.4,
+                0.0
+              ]
+            },
+            {
+              "time": 1.6,
+              "value": 0
+            }
+          ],
+          "translate": [
+            {
+              "time": 0,
+              "x": 0,
+              "y": 0,
+              "curve": [
+                0.2,
+                0,
+                0.6,
+                0,
+                0.2,
+                0.0,
+                0.6,
+                1.5
+              ]
+            },
+            {
+              "time": 0.8,
+              "x": 0,
+              "y": 1.5,
+              "curve": [
+                1.0,
+                0,
+                1.4,
+                0,
+                1.0,
+                1.5,
+                1.4,
+                0.0
+              ]
+            },
+            {
+              "time": 1.6,
+              "x": 0,
+              "y": 0
+            }
+          ]
+        },
+        "head": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.24,
+                0.0,
+                0.72,
+                -2.0
+              ]
+            },
+            {
+              "time": 0.96,
+              "value": -2.0,
+              "curve": [
+                1.12,
+                -2.0,
+                1.44,
+                0.0
+              ]
+            },
+            {
+              "time": 1.6,
+              "value": 0
+            }
+          ]
+        },
+        "right-upper-arm": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.2,
+                0.0,
+                0.6,
+                -1.5
+              ]
+            },
+            {
+              "time": 0.8,
+              "value": -1.5,
+              "curve": [
+                1.0,
+                -1.5,
+                1.4,
+                0.0
+              ]
+            },
+            {
+              "time": 1.6,
+              "value": 0
+            }
+          ]
+        },
+        "right-lower-arm": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.22,
+                0.0,
+                0.66,
+                -1.0
+              ]
+            },
+            {
+              "time": 0.88,
+              "value": -1.0,
+              "curve": [
+                1.06,
+                -1.0,
+                1.42,
+                0.0
+              ]
+            },
+            {
+              "time": 1.6,
+              "value": 0
+            }
+          ]
+        }
+      }
+    },
+    "attack": {
+      "bones": {
+        "torso": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.065,
+                0,
+                0.195,
+                3
+              ]
+            },
+            {
+              "time": 0.26,
+              "value": 3,
+              "curve": [
+                0.295,
+                3,
+                0.365,
+                1
+              ]
+            },
+            {
+              "time": 0.4,
+              "value": 1,
+              "curve": [
+                0.435,
+                1,
+                0.505,
+                -3
+              ]
+            },
+            {
+              "time": 0.54,
+              "value": -3,
+              "curve": [
+                0.575,
+                -3,
+                0.645,
+                -2
+              ]
+            },
+            {
+              "time": 0.68,
+              "value": -2,
+              "curve": [
+                0.785,
+                -2,
+                0.995,
+                0
+              ]
+            },
+            {
+              "time": 1.1,
+              "value": 0
+            }
+          ]
+        },
+        "right-lower-arm": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.065,
+                0,
+                0.195,
+                24
+              ]
+            },
+            {
+              "time": 0.26,
+              "value": 24,
+              "curve": [
+                0.295,
+                24,
+                0.365,
+                -5
+              ]
+            },
+            {
+              "time": 0.4,
+              "value": -5,
+              "curve": [
+                0.435,
+                -5,
+                0.505,
+                -45
+              ]
+            },
+            {
+              "time": 0.54,
+              "value": -45,
+              "curve": [
+                0.575,
+                -45,
+                0.645,
+                -35
+              ]
+            },
+            {
+              "time": 0.68,
+              "value": -35,
+              "curve": [
+                0.785,
+                -35,
+                0.995,
+                0
+              ]
+            },
+            {
+              "time": 1.1,
+              "value": 0
+            }
+          ]
+        },
+        "head": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.065,
+                0,
+                0.195,
+                -2
+              ]
+            },
+            {
+              "time": 0.26,
+              "value": -2,
+              "curve": [
+                0.295,
+                -2,
+                0.365,
+                -2
+              ]
+            },
+            {
+              "time": 0.4,
+              "value": -2,
+              "curve": [
+                0.435,
+                -2,
+                0.505,
+                1
+              ]
+            },
+            {
+              "time": 0.54,
+              "value": 1,
+              "curve": [
+                0.575,
+                1,
+                0.645,
+                0
+              ]
+            },
+            {
+              "time": 0.68,
+              "value": 0,
+              "curve": [
+                0.785,
+                0,
+                0.995,
+                0
+              ]
+            },
+            {
+              "time": 1.1,
+              "value": 0
+            }
+          ]
+        },
+        "right-upper-arm": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.065,
+                0,
+                0.195,
+                19
+              ]
+            },
+            {
+              "time": 0.26,
+              "value": 19,
+              "curve": [
+                0.295,
+                19,
+                0.365,
+                38
+              ]
+            },
+            {
+              "time": 0.4,
+              "value": 38,
+              "curve": [
+                0.435,
+                38,
+                0.505,
+                42
+              ]
+            },
+            {
+              "time": 0.54,
+              "value": 42,
+              "curve": [
+                0.575,
+                42,
+                0.645,
+                20
+              ]
+            },
+            {
+              "time": 0.68,
+              "value": 20,
+              "curve": [
+                0.785,
+                20,
+                0.995,
+                0
+              ]
+            },
+            {
+              "time": 1.1,
+              "value": 0
+            }
+          ]
+        },
+        "right-hand": {
+          "rotate": [
+            {
+              "time": 0,
+              "value": 0,
+              "curve": [
+                0.065,
+                0,
+                0.195,
+                -17
+              ]
+            },
+            {
+              "time": 0.26,
+              "value": -17,
+              "curve": [
+                0.295,
+                -17,
+                0.365,
+                -16
+              ]
+            },
+            {
+              "time": 0.4,
+              "value": -16,
+              "curve": [
+                0.435,
+                -16,
+                0.505,
+                -44
+              ]
+            },
+            {
+              "time": 0.54,
+              "value": -44,
+              "curve": [
+                0.575,
+                -44,
+                0.645,
+                -27
+              ]
+            },
+            {
+              "time": 0.68,
+              "value": -27,
+              "curve": [
+                0.785,
+                -27,
+                0.995,
+                0
+              ]
+            },
+            {
+              "time": 1.1,
+              "value": 0
+            }
+          ]
+        }
+      }
+    }
+  }
+}
