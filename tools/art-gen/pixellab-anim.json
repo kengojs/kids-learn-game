@@ -1,0 +1,36 @@
+{
+  "leaf_star_fox": {
+    "rel": 0.6,
+    "left": false,
+    "frame": 160,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "walk": [
+        8,
+        8,
+        12
+      ],
+      "attack": [
+        16,
+        11,
+        18
+      ],
+      "cast": [
+        27,
+        13,
+        16
+      ],
+      "hit": [
+        40,
+        9,
+        18
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/pet_test_v3"
+  }
+}

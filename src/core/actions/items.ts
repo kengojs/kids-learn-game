@@ -8,7 +8,7 @@ import { enhance, reroll, salvage, synthesize, socketGem, removeGem, mergeGems }
 import { evolve } from '../progress/evolve';
 import { renamePet, releasePet } from '../progress/pets';
 import { allocHero, allocPet, resetPoints } from '../progress/points';
-import { rebirth } from '../progress/adventure';
+import { rebirth, givePet } from '../progress/adventure';
 import { chooseClass, learnSkill } from '../progress/classes';
 import { battleOnly, blessed, drinkOutside, fillAll } from '../progress/vitals';
 import { cleanName, nameKey, nameProblem, profileChangeCost } from '../progress/names';
@@ -200,6 +200,10 @@ export function profileEdit(s: SaveData, raw: unknown, ctx: ActCtx) {
 export function debugGrant(s: SaveData, raw: unknown, ctx: ActCtx) {
   if (!ctx.dev) throw new ActError('not_dev', '只有开发服务器能用');
   const a = argsOf(raw), gold = int(a.gold ?? 0, 'gold', 0, 1e7), points = int(a.points ?? 0, 'points', 0, 1e7);
+  // pets to try out new art (each line once, at the usual new-pet level)
+  const pets = (Array.isArray(a.pets) ? a.pets : []).map(id => str(id, 'pets'));
+  for (const id of pets) need(G().common.pets[id], 'bad_pet', '没有这只宠物');
   s.currencies.gold += gold; s.currencies.points += points;
-  return { gold, points };
+  const given = pets.filter(id => givePet(s, id));
+  return { gold, points, pets: given };
 }

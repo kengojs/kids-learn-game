@@ -10,8 +10,12 @@ import { MEADOW, FOX_TAIL } from './pixel-meadow';
 import { packCanvas, packIconTextures } from './packart';
 import { px48Canvas, PX48 } from './px48';
 import { CHARS_HD } from './chars-hd';
+import { CHARS_ANIM } from './chars-anim';
 import { DMON_HD, DMON_REL } from './dmon-hd';
 import { EQUIP_HD } from './equip-hd';
+
+// the PixelLab characters (chars-anim.ts) have their still in assets/chars like the other HD pictures
+for (const [id, a] of Object.entries(CHARS_ANIM)) CHARS_HD[id] ??= [id + '.png', a.rel, a.left];
 
 /** on by default; ?px=0 shows the old emoji / Spine bodies */
 export const PIXEL = typeof location === 'undefined' || new URLSearchParams(location.search).get('px') !== '0';
@@ -141,13 +145,22 @@ export function spriteCanvas(id: string): HTMLCanvasElement | null {
 /* ---- high-detail character pictures (public/assets/chars, made in art-gen/): loaded once in Boot, they win over the
    drawn sprites. 128 x 128, feet on the bottom edge, about 124 px tall at the hero's size. ---- */
 const hdCanvases = new Map<string, HTMLCanvasElement>();
+/** the PixelLab frame sheets (chars-anim.ts), by character id */
+const animCanvases = new Map<string, HTMLCanvasElement>();
 const HD_TALL = 124;
 export function loadCharArt(scene: Phaser.Scene): Promise<void> {
   if (!PIXEL) return Promise.resolve();
   for (const [id, [file]] of Object.entries(CHARS_HD)) scene.load.image('hdsrc:' + id, 'assets/chars/' + file);
+  for (const id of Object.keys(CHARS_ANIM)) scene.load.image('animsrc:' + id, 'assets/chars/anim/' + id + '.png');
   for (const id of EQUIP_HD) scene.load.image('eqhd:' + id, 'assets/equip/' + id + '.png');
   return new Promise<void>(res => {
     scene.load.once('complete', () => {
+      for (const id of Object.keys(CHARS_ANIM)) {
+        if (!scene.textures.exists('animsrc:' + id)) continue;
+        const img = scene.textures.get('animsrc:' + id).getSourceImage() as HTMLImageElement, c = canvas(img.width, img.height);
+        c.getContext('2d')!.drawImage(img, 0, 0);
+        animCanvases.set(id, c);
+      }
       for (const id of EQUIP_HD) if (scene.textures.exists('eqhd:' + id)) scene.textures.get('eqhd:' + id).setFilter(Phaser.Textures.FilterMode.LINEAR); // 96 x 96, shown smaller
       for (const id of Object.keys(CHARS_HD)) {
         const k = 'hdsrc:' + id;
@@ -291,6 +304,8 @@ function poseSheet(src: HTMLCanvasElement, walk?: [HTMLCanvasElement, HTMLCanvas
 export function poseTexture(scene: Phaser.Scene, id: string, smooth = false): string {
   const key = (smooth ? 'poses:' : 'pose:') + id;
   if (scene.textures.exists(key)) return key;
+  const strip = animCanvases.get(id);
+  if (strip) return animTexture(scene, id, key, strip, smooth);
   const c = spriteCanvas(id);
   if (!c) return '';
   const w1 = hdCanvases.get(id + '@walk1'), w2 = hdCanvases.get(id + '@walk2');
@@ -301,6 +316,21 @@ export function poseTexture(scene: Phaser.Scene, id: string, smooth = false): st
   for (const [p, a] of Object.entries(POSE_FRAMES)) {
     const ak = key + ':' + p;
     if (!scene.anims.exists(ak)) scene.anims.create({ key: ak, frames: a.frames.map(frame => ({ key, frame })), frameRate: a.fps, repeat: a.loop ? -1 : 0 });
+  }
+  return key;
+}
+
+/** a PixelLab character's pose texture: its drawn frames (a grid sheet, chars-anim.ts) instead of the shifted-pixel
+   poses. The frames are larger than the still with the still centred in them, so the sprite stays where it was. */
+function animTexture(scene: Phaser.Scene, id: string, key: string, sheet: HTMLCanvasElement, smooth: boolean): string {
+  const a = CHARS_ANIM[id], tex = scene.textures.addCanvas(key, sheet)!;
+  const count = Math.floor(sheet.width / a.frame) * Math.floor(sheet.height / a.frame);
+  for (let i = 0; i < count; i++) tex.add(i, 0, (i % a.cols) * a.frame, Math.floor(i / a.cols) * a.frame, a.frame, a.frame);
+  tex.setFilter(smooth ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST);
+  for (const [p, [start, n, fps]] of Object.entries(a.poses)) {
+    const ak = key + ':' + p;
+    if (!scene.anims.exists(ak)) scene.anims.create({ key: ak, frames: Array.from({ length: n }, (_, i) => ({ key, frame: start + i })),
+      frameRate: fps, repeat: POSE_FRAMES[p as Pose].loop ? -1 : 0 });
   }
   return key;
 }

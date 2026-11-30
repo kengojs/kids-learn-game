@@ -41,6 +41,21 @@
 - 不再使用的图片：`public/assets/hd/frame/` 里的木框羊皮纸九宫格（panel、card、slot、btn_gold、btn_cream）。文件暂时保留，启动时不再加载。
 - 以后的 UI 图标 / 特殊边框按 `tools/art-gen/pixel-art-workflow.md`「UI 套件与图标」出图，`pixelize.py --palette ui` 锁定到该色板。
 
+## PixelLab 试用（2026-11-28，未接入游戏）
+
+- 用户注册了 PixelLab（https://www.pixellab.ai）试用账号（40 次生成），API Token 存在本机用户环境变量 `PIXELLAB_API_KEY`，不进 git。
+- 脚本 `tools/art-gen/pixellab_gen.py`：`--character` 走 `create-character-v3`（文字生成朝南图再转 8 方向，可继续做骨骼动画，64 px 用 2 次）；不加则走 `create-image-pixflux` 单图（1 次）；`--fetch <id>` 免费重新下载已有角色；`--balance` 查余额。每次出图旁边写同名 `.json` 记录提示词、参数、种子和用量。
+- 首个样例：原创学徒小勇者，提示词 `tools/art-gen/prompts/pixellab-hero-test.txt`，种子 101，64×64、侧视角。原图在 `tools/art-gen/out/pixellab/`（不进 git），对比图在 `production/qa/evidence/pixellab-test/`。v3 八方向一致、线条干净；pixflux 单图噪点多，不采用。
+- 宠物样例（2026-11-28）：原创星尾叶芽小狐（奶油毛、焦糖耳尖、头顶叶芽、尾尖金星、青色领巾），提示词 `tools/art-gen/prompts/pixellab-pet-test.txt`，`--template cat`（四足骨骼，可做动画），种子 202，128×128、侧视角，用 3 次生成。原图 `tools/art-gen/out/pixellab/pet_test_v3/`，对比图 `production/qa/evidence/pixellab-test/pet-*.png`。尺寸与现有 `chars/` 宠物一致（128×128），8 方向一致。
+- 宠物动作（2026-11-28，只做朝东一个方向）：`cat` 骨骼自带的模板只有 idle、walk-4/6/8-frames、running、jump、sitting、eating 等，没有攻击。待机 `--anim-template idle`（8 帧，2 次）、行走 `walk-8-frames`（8 帧，2 次）、攻击用 v3 文字动作 `--anim-action`（8 帧 + 首帧，4 次；画布变成 160×160）。帧在 `tools/art-gen/out/pixellab/pet_test_v3/anim/{idle,walk,attack}/east_NN.png`，预览 `production/qa/evidence/pixellab-test/pet-anim-frames.png` 和 `pet-*.gif`。问题：模板动画会丢细节（待机全程、行走后半段尾尖金星消失）。
+- 攻击重做（2026-11-28）：提示词写明蓄力、扑出、张嘴咬、甩出星尾光弧、落地回位，并要求每帧保留尾尖金星，`tools/art-gen/prompts/pixellab-pet-attack.txt`，10 帧 + 首帧，4 次，160×160。帧在 `anim/attack2/`，对比 `production/qa/evidence/pixellab-test/pet-attack-compare.png`、`pet-attack2.gif`。前冲明显、带光弧，采用此版；旧版 `anim/attack/` 留作对照。
+- 待机重做（2026-11-28）：同一个 `idle` 模板改用 `--anim-mode skeleton-v3`（在角色自己的骨骼上重画），8 帧，3 次，画布 160×160。尾尖金星每帧都在，配色贴近原图，采用此版。帧在 `anim/idle2/`，对比 `production/qa/evidence/pixellab-test/pet-idle-compare.png`、`pet-idle2.gif`；旧版 `anim/idle/` 留作对照。服务器会忽略 `animation_name`，脚本按 `--anim-name` 命名文件夹。
+- 行走重做（2026-11-28）：`walk-8-frames` + `--anim-mode skeleton-v3`，8 帧，3 次，160×160，金星每帧都在，采用此版。帧 `anim/walk2/`，对比 `pet-walk-compare.png`、`pet-walk2.gif`；旧版 `anim/walk/` 留作对照。
+- 释放魔法（2026-11-28）：v3 文字动作，提示词 `tools/art-gen/prompts/pixellab-pet-cast.txt`，12 帧 + 首帧，5 次，160×160。尾尖金星闪亮 → 聚能光球 → 向前射出星形魔法弹 → 回位。帧 `anim/cast/`，预览 `pet-cast-frames.png`、`pet-cast.gif`。不足：第 5–8 帧光球盖在脸上，不在嘴前。
+- 受击（2026-11-28）：v3 文字动作，提示词 `tools/art-gen/prompts/pixellab-pet-hurt.txt`，8 帧 + 首帧，4 次，160×160。被击中 → 闭眼后仰、白色冲击闪光 → 回位，金星每帧都在。帧 `anim/hurt/`，预览 `pet-hurt-frames.png`、`pet-hurt.gif`。不足：闭眼表情偏“眯眼满足”，痛的感觉弱，后退幅度小（游戏里可叠加抖动和红闪补强）。试用额度剩 7/40。
+- **放进游戏（2026-11-28）**：小狐作为新宠物「星芽狐」`leaf_star_fox` 加入（见 GDD §8）。`tools/art-gen/export_pixellab_anim.py` 导出静止图 `public/assets/chars/leaf_star_fox.png`（朝东那张，整体下移 6 px 让脚靠近底边）和动作网格图 `public/assets/chars/anim/leaf_star_fox.png`（1280×1120，49 帧：idle2 / walk2 / attack2 / cast / hurt，每帧同样下移 6 px），并生成 `src/ui/chars-anim.ts`（登记表 `tools/art-gen/pixellab-anim.json`）。游戏截图证据 `production/qa/evidence/pixellab-test/game-*.{jpg,png}`。
+- 没有替换 `public/assets/chars/` 里已有的任何图片。生成图能否商用以 PixelLab 使用条款为准，正式采用前由用户确认。
+
 ## A 类：CC0（不用署名，可以商用），优先使用
 
 | 素材库 | 链接 | 格子尺寸 | 内容 | 用在哪里 |

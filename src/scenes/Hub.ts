@@ -3,6 +3,7 @@
 import Phaser from 'phaser';
 import { C, W, H, Button, art, text, cardShape, chip, groundShadow, pxBox, pxFrame } from '../ui/kit';
 import { PIXEL } from '../ui/pixel';
+import { CHARS_ANIM } from '../ui/chars-anim';
 import { enter, go, topBar, toast, dialog, tryAct } from './common';
 import { hasPetLine } from '../core/progress/evolve';
 import { lookOf } from '../ui/scenery';
@@ -18,7 +19,7 @@ import { today } from '../core/progress/save';
 
 let classAsked = false; // the class choice pops up at most once per run of the game
 let autoCheckinDay = -1; // the sign-in panel opens by itself once a day, the first time the village is shown
-import { region, findBattle, cfg } from '../core/data/content';
+import { G, region, findBattle, cfg } from '../core/data/content';
 import { S, regionState, commit, nowMs, type PetInstance } from '../core/progress/save';
 import { currentChapter, chapterStep, chapterScene, reviewable, fieldOpen, fieldUnlockChapter, bossRematch, restOpen, prepPhase } from '../story/story';
 import { coach, spotOf, guideSeen, type GuideStep } from '../ui/guide';
@@ -311,7 +312,7 @@ export class HubScene extends Phaser.Scene {
 
   /** developer panel: move the clock (reviews, trial), add currencies, reset */
   private async debug() {
-    const i = await dialog(this, '开发者工具：时间快进用来测试复习节点和试用期。', ['+1 天', '+7 天', '+1000 金币/积分', '清空存档'], { title: '🛠 调试', w: 1000 });
+    const i = await dialog(this, '开发者工具：时间快进用来测试复习节点和试用期。', ['+1 天', '+7 天', '+1000 金币/积分', '清空存档', '+动画宠物'], { title: '🛠 调试', w: 1000 });
     if (i === 0 || i === 1) {
       // the save's debug clock: only a DEV_CHEATS=1 server takes it (online-server-spec §2.4)
       shiftDays(i === 0 ? 1 : 7);
@@ -321,6 +322,8 @@ export class HubScene extends Phaser.Scene {
     }
     if (i === 2 && !await tryAct(this, 'debug.grant', { gold: 1000, points: 1000 })) return;
     if (i === 3) { localStorage.clear(); location.reload(); return; }
+    // the pets drawn with real animation frames (ui/chars-anim.ts), to look at them in battle
+    if (i === 4 && !await tryAct(this, 'debug.grant', { pets: Object.keys(CHARS_ANIM).filter(id => id in G().common.pets) })) return;
     this.scene.restart({});
   }
 }
