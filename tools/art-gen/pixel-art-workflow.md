@@ -1,6 +1,6 @@
 # 像素美术图片制作流程
 
-规则见 `design/pixel-art-system.md`。开始前查看 `design/ASSETS.md` 登记的本地 CC0 素材。主角、剧情核心角色和标志性怪物优先做原创轮廓。每批先完成一个代表样例，再按相同规格扩展。
+规则见 `design/pixel-art-system.md`。主角、剧情核心角色和标志性怪物优先做原创轮廓。每批先完成一个代表样例，再按相同规格扩展。
 
 ## 1. 写素材任务单
 
@@ -52,6 +52,8 @@ UI 规则以 `design/pixel-art-system.md` 第 4 节为准。按钮、面板、�
 - 在 1280×800 和手机横屏下各截一张图，存进 `production/qa/evidence/<批次>/`。
 
 ## 2. 出参考图并缩到目标像素范围
+
+> 新角色、宠物、怪物和动作帧已改用 PixelLab，流程见 [pixellab-workflow.md](pixellab-workflow.md)。本节和第 3、4 节记录的是潮径信使样例当时的做法。
 
 用内置图像生成工具出原创参考图，部件类素材要求透明背景。选择一张构图与光照一致的参考，复制到本地 `tools/art-gen/out/<id>_raw.png`。先用既有脚本做尺寸和调色试样。以下命令从仓库根目录执行。
 

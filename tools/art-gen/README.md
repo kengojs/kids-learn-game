@@ -1,10 +1,10 @@
-# 像素图生成（Codex 出图 → 像素化）
+# 像素图生成
 
-英雄、剧情角色、怪物和功能 UI 的新出件规范见 [像素美术图片制作流程](pixel-art-workflow.md)。
+**新图一律用 PixelLab**（像素专用 AI，需账号和 `PIXELLAB_API_KEY`）：提示词写法、动作规则、审核清单和放进游戏的步骤见 [PixelLab 出图与提示词规则](pixellab-workflow.md)。`python pixellab_gen.py --character --prompt-file prompts/pixellab-<id>.txt --template cat --size 128 --view side --out out/pixellab/<id>` 直接出 8 方向透明像素角色，不用再跑 `pixelize.py`；用法和费用见脚本开头说明。
 
-另一条路：**PixelLab**（像素专用 AI，需账号和 `PIXELLAB_API_KEY`）。`python pixellab_gen.py --character --prompt-file prompts/pixellab-hero-test.txt --size 64 --view side --seed 101 --out out/pixellab/hero_test_v3` 直接出 8 方向透明像素角色，不用再跑 `pixelize.py`；用法和费用见脚本开头说明。
+UI 图标和面板规范见 [像素美术图片制作流程](pixel-art-workflow.md)。
 
-用本机的 Codex CLI（已用 ChatGPT 账号登录，自带出图功能）生成图片，再用 `pixelize.py` 转成干净的像素图。
+> 下面是**已停用**的旧流程（Codex CLI 出图 → `pixelize.py` 像素化），只为看懂已有的图怎么来的，不再用来出新图。
 
 > `out/`（原图）和 `logs/` 不进 git，只在本机，记得自己备份；git 里只有导出到 `public/assets/` 的游戏用图（见 `design/ASSETS.md`「原图不进 git」）。
 

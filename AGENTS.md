@@ -13,7 +13,7 @@
   `public/content/` 是生成文件，**禁止手改**。
 - 游戏数值放进设计表，不写死在代码里。
 - 功能或素材有改动时，同步更新 `design/GDD.md` 和 `design/ASSETS.md`。
-- 新美术先查 `design/ASSETS.md` 里的免费（CC0）素材包；出图走 `tools/art-gen/` 的流程，不另起一套。
+- 新美术用 PixelLab，按 `tools/art-gen/pixellab-workflow.md` 出图，不另起一套。
 - 不下载、不安装任何东西，不注册账号；需要的话停下来，在报告里说明。
 
 ## 分支和端口

@@ -262,7 +262,7 @@ assets/ui/<component>/<componentId>.png
 
 统一动作状态：`idle, move, attack, cast, skill, hit, dodge, defend, victory, down, death, spawn, despawn, telegraph, stun, speak, emphasis, turn, exit`。文件名可以含类别/对象/状态/变体/帧号；映射清单是唯一运行时入口，不从文件名推断锚点、朝向或可用动作。
 
-审核表逐角色检查：画布比例和基线、轮廓/调色、锚点、动作事件、换装遮挡、镜像、浅/深背景可读性、文件大小和授权来源。外部素材先查 `design/ASSETS.md`；下载前询问；角色和剧情内容保持原创。
+审核表逐角色检查：画布比例和基线、轮廓/调色、锚点、动作事件、换装遮挡、镜像、浅/深背景可读性、文件大小和授权来源。新图按 `tools/art-gen/pixellab-workflow.md` 用 PixelLab 生成；下载前询问；角色和剧情内容保持原创。
 
 ## 6. 实施边界与后续
 
