@@ -180,6 +180,31 @@ describe('team battle rules', () => {
     };
     expect(dmg(true)).toBeLessThan(dmg(false) * 0.85);
   });
+  it('a defending hero takes less damage, asks no question and does not attack', () => {
+    const s = hero(5, ['strike'], { pet: 5 });
+    const run = (guard: boolean) => {
+      let total = 0, asked = 0, heroHits = 0;
+      for (let i = 0; i < 200; i++) {
+        // arrange: every enemy hits the hero this round
+        const rng = makeRng(300 + i), b = createBattle(s, 'f_hill', rng);
+        beginRound(b, rng);
+        const h = heroOf(b), pet = petOf(b)!;
+        for (const e of living(b)) { e.aim = h.key; e.intent = { kind: 'attack', power: 1, weight: 1 }; e.stats.counter_rate = 0; }
+        h.stats.counter_rate = 0;
+        const hp0 = h.hp;
+        // act
+        const ev = runRound(b, { [h.key]: guard ? { kind: 'defend' } : { kind: 'skill', skill: 'strike', target: living(b)[0].key }, [pet.key]: { kind: 'defend' } }, { me: true }, rng);
+        total += hp0 - h.hp; asked += b.answered;
+        heroHits += ev.filter(e => e.k === 'hit' && e.from === h.key).length;
+      }
+      return { total, asked, heroHits };
+    };
+    // assert
+    const guarded = run(true), open = run(false);
+    expect(guarded.total).toBeLessThan(open.total * 0.85);
+    expect(guarded.asked).toBe(0);
+    expect(guarded.heroHits).toBe(0);
+  });
   it('lifesteal heals and counters strike back', () => {
     const s = hero(5, ['strike'], { pet: 5 }), rng = makeRng(4);
     const b = createBattle(s, 'f_grass', rng);

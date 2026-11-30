@@ -614,6 +614,8 @@ export class BattleScene extends Phaser.Scene {
         ...(weaponOk(b, s, o) ? {} : { sub: `要拿${WEAPON_ZH[s.weapon as WeaponType]}才能用` }),
         on: () => void this.pickHero(s.target === 'ally' ? 'ally' : 'enemy', t => ({ kind: 'skill', skill: s.id, target: t })) };
     });
+    // 防御 (GDD §5.1): no question, no magic; the hero's defence doubles from the start of the round
+    items.push({ label: '🛡️ 防御', sub: '不答题 · 这回合受到的伤害大减', ok: true, hot: false, on: () => void this.setCmd('hero', { kind: 'defend' }) });
     this.grid(items);
     // bottom row: potions (their own page, so any number of kinds fit), summon
     const kinds = Object.entries(party.items).filter(([, n]) => n > 0);
@@ -654,7 +656,7 @@ export class BattleScene extends Phaser.Scene {
       if (words.length) steps.push({ spot: spotAround(words, 14), say: '敌人头上的气泡告诉你：它下回合要做什么、要打谁。打得狠的时候要小心哦！' });
       if (mine) steps.push({ spot: pv ? this.join(this.unitSpot(mine), this.unitSpot(pv)) : this.unitSpot(mine), say: `这是你${pv ? '和宠物' : ''}。红条是体力，蓝条是魔力。用技能要花魔力，战斗之间不会自己回满。` });
       if (this.orderSpot) steps.push({ spot: this.orderSpot, say: '出手顺序：从左到右轮流出手，速度快的先动。' });
-      steps.push({ spot: this.gridSpot(Math.ceil(partyOf(this.b, this.own()).skills.length / 4) || 1), say: '在这里给勇者选技能。写着「克制！」的属性打这个敌人伤害更高！' });
+      steps.push({ spot: this.gridSpot(Math.ceil((partyOf(this.b, this.own()).skills.length + 1) / 4)), say: '在这里给勇者选技能。写着「克制！」的属性打这个敌人伤害更高！敌人要狠狠打你的时候，可以选 🛡️ 防御。' });
       steps.push({ spot: { x: 20, y: 10, w: 140, h: 54 }, say: '打不过可以点「撤退」，回村子练练、升了级再来。' });
       void coach(this, steps, 'battle');
       return;
@@ -760,6 +762,7 @@ export class BattleScene extends Phaser.Scene {
     if (c.kind === 'skill') { const s = partyOf(b, o).skills.find(x => x.id === c.skill); return `${s?.emoji ?? ''} ${s?.name ?? ''}${on}`; }
     if (c.kind === 'item') { const it = G().common.items[c.item]; return `${it.emoji} ${it.name}${on}`; }
     if (c.kind === 'summon') { const p = partyOf(b, o).pets[c.pet]; return `召唤 ${p.emoji} ${p.name}`; }
+    if (c.kind === 'defend') return '🛡️ 防御';
     return '';
   }
 
