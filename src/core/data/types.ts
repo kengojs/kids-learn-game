@@ -203,7 +203,8 @@ export interface Common {
   pets: Record<string, PetDef>;
   petEvolutions: PetEvolution[];
   sets: Record<string, SetDef>;
-  avatars: { id: string; emoji: string; name: string }[];
+  /** hero looks; voice: the American Kokoro voice of the hero's story lines with this look */
+  avatars: { id: string; emoji: string; name: string; voice: string }[];
   /** the 7-box sign-in week (common.xlsx › checkin) */
   checkinWeek: Reward[];
   /** hero names: random names are adj + noun; banned = words a name may not contain; taken = names the mock backend treats as used */

@@ -26,10 +26,10 @@
         { "en": "Happy", "zh": "高兴", "emoji": "😀" },
         { "en": "Sleepy", "zh": "困了", "emoji": "😴" }
       ], "answer": 0, "word": "w:hungry", "hint": "肚子咕咕叫，就是 hungry，饿了。" },
-      { "kind": "spell", "say": "@mom We need bread for dinner. Can you spell it? ｜ 晚饭要有面包。你会拼它吗？", "spell": "bread", "extra": "ot", "word": "w:bread", "hint": "面包的英文是 bread，按顺序点字母。" }
+      { "kind": "spell", "say": "@jack_mom We need bread for dinner. Can you spell it? ｜ 晚饭要有面包。你会拼它吗？", "spell": "bread", "extra": "ot", "word": "w:bread", "hint": "面包的英文是 bread，按顺序点字母。" }
     ],
     "outro": [
-      "@mom Jack, our cow is our last hope. ｜ 杰克，我们的奶牛是最后的希望了。",
+      "@jack_mom Jack, our cow is our last hope. ｜ 杰克，我们的奶牛是最后的希望了。",
       "@jack Don't worry, Mom. I will go to the market. ｜ 别担心，妈妈，我去集市。"
     ],
     "reward": { "gold": 60, "items": { "potion_m": 1 } }
@@ -189,9 +189,9 @@
       { "id": "stalk", "emoji": "🌱", "x": 1120, "y": 340, "size": 220, "en": "beanstalk", "zh": "大豆藤" }
     ],
     "steps": [
-      { "kind": "find", "say": "@mom Look! A bag of gold coins! Find the bag. ｜ 看！一袋金币！找到那只口袋。", "answer": ["bag"], "word": "w:bag", "hint": "地上那个小口袋 👜。" },
+      { "kind": "find", "say": "@jack_mom Look! A bag of gold coins! Find the bag. ｜ 看！一袋金币！找到那只口袋。", "answer": ["bag"], "word": "w:bag", "hint": "地上那个小口袋 👜。" },
       { "kind": "find", "say": "Now we can buy food. Find the bread and the milk! ｜ 现在我们能买吃的了。找到面包和牛奶！", "answer": ["bread", "milk"], "word": "w:milk", "hint": "牛奶藏在草丛后面。" },
-      { "kind": "choose", "say": "@mom I want new shoes for Jack. Which are shoes? ｜ 我想给杰克买一双新鞋。哪个是鞋子？", "options": [
+      { "kind": "choose", "say": "@jack_mom I want new shoes for Jack. Which are shoes? ｜ 我想给杰克买一双新鞋。哪个是鞋子？", "options": [
         { "en": "Shoes", "zh": "鞋子", "emoji": "👟" },
         { "en": "Hat", "zh": "帽子", "emoji": "👒" },
         { "en": "Bread", "zh": "面包", "emoji": "🍞" }

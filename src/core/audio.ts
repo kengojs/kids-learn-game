@@ -40,6 +40,15 @@ function load(text: string): Promise<AudioBuffer | null> {
   return p;
 }
 
+/** the clip key for `text` said in a story character's `voice` ("<voice>:<text>", tools/gen_audio.py), or the text
+   itself (the narrator's clip, else the device voice) when that character has no clip for it */
+export function voiced(text: string, voice?: string): string {
+  const key = `${voice}:${text}`;
+  return voice && manifest[key] ? key : text;
+}
+/** the words of a clip key (without a "<voice>:" in front), for the device voice */
+const plain = (key: string) => key.replace(/^a[fm]_[a-z]+:/, '');
+
 export function stopVoice() {
   token++;
   music.duck(false);
@@ -66,7 +75,7 @@ async function playOne(text: string, t: number): Promise<void> {
   }
   if (!('speechSynthesis' in window) || muted()) return;
   return new Promise(resolve => {
-    const u = new SpeechSynthesisUtterance(text);
+    const u = new SpeechSynthesisUtterance(plain(text));
     u.lang = 'en-US'; u.rate = 0.85;
     u.onend = () => resolve(); u.onerror = () => resolve();
     setTimeout(resolve, 1200 + text.length * 120); // some WebViews never fire onend

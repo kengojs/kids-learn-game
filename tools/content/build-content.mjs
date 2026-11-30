@@ -106,7 +106,8 @@ const common = {
   petEvolutions: (cb.pet_evolutions ?? []).map(e => ({ id: e.id, from: e.from, to: e.to, level: Number(e.level || 1), rebirth: Number(e.rebirth || 0), items: e.items ?? {}, gold: Number(e.gold || 0), points: Number(e.points || 0), line: e.line ?? '', desc: e.desc ?? '' })),
   // equipment sets: bonus {"pieces worn": stats} (GDD §7.1)
   sets: byId((cb.sets ?? []).map(s => ({ id: s.id, name: s.name, emoji: s.emoji ?? '', pieces: s.pieces ?? [], bonus: s.bonus ?? {}, desc: s.desc ?? '', school: s.school ?? '', cls: s.cls ?? '', direction: s.direction ?? '', level: Number(s.level ?? 1), skillDamage: Number(s.skillDamage ?? 0), manaReduce: Number(s.manaReduce ?? 0), special: s.special ?? '', specialChance: Number(s.specialChance ?? 0) })), 'sets'),
-  avatars: cb.avatars,
+  // voice: the American Kokoro voice of the hero's story lines with this look (tools/content/patch-voices.mjs)
+  avatars: cb.avatars.map(a => ({ ...a, voice: a.voice || 'am_liam' })),
   // the 7-box sign-in week (GDD §9), one row per day
   checkinWeek: (cb.checkin ?? []).sort((a, b) => a.day - b.day).map(r => ({ ...(r.gold ? { gold: Number(r.gold) } : {}), ...(r.points ? { points: Number(r.points) } : {}), ...(r.items ? { items: r.items } : {}) })),
   // hero names (GDD §5.0): random-name parts, banned words, names the mock backend counts as taken
@@ -251,6 +252,8 @@ for (const g of knowledge.grammar) {
 const regions = [];
 const speechVoices = {};
 const storySpeech = []; // [english, voice] from bilingual story lines "English ｜ 中文"
+const NARRATOR = 'af_heart';
+const heroVoices = [...new Set(common.avatars.map(a => a.voice))]; // a hero line is voiced once per hero voice
 for (const dir of readdirSync('assets/content-src/regions')) {
   const base = `assets/content-src/regions/${dir}`;
   if (!statSync(base).isDirectory()) continue;
@@ -276,20 +279,27 @@ for (const dir of readdirSync('assets/content-src/regions')) {
   const voices = {};
   Object.entries(meta.voice ?? {}).forEach(([k, v]) => { voices[k] = v; });
   Object.assign(speechVoices, voices);
+  // every voice is an American one (af_* / am_*); every speaker of a line has one, the hero has one per look
+  for (const [k, v] of Object.entries(voices)) if (!/^a[fm]_[a-z]+$/.test(v)) fail(`${dir}: voice.${k} "${v}" is not an American Kokoro voice`);
+  const lineVoices = who => {
+    if (who === 'hero') return heroVoices;
+    if (who && !voices[who]) fail(`${dir}: no voice.${who} in region.xlsx for its lines`);
+    return [voices[who ?? 'narrator'] ?? voices.narrator ?? NARRATOR];
+  };
   for (const raw of inkSrc.split(/\r?\n/)) {
     // the English of a cutscene instruction (# tap / # drag / # timing) is read aloud too
     for (const t of raw.matchAll(/#\s*(tap|drag|timing)\s*:?\s*([^\n#]*)/g)) {
       let d = null;
       try { d = parseDirection({ tag: t[1], arg: t[2].trim() }); } catch { /* reported by the tag checks below */ }
       const en = d && 'prompt' in d && d.prompt.includes('｜') ? d.prompt.split('｜')[0].trim() : '';
-      if (en) storySpeech.push([en, voices.narrator ?? 'af_heart']);
+      if (en) storySpeech.push([en, voices.narrator ?? NARRATOR]);
     }
     if (raw.trim().startsWith('#')) continue;
     const line = raw.trim().replace(/^[-*]\s*\[?/, '').replace(/\]\s*$/, '');
     const m = line.match(/^(?:@(\w+)\s+)?(.+?)\s*｜/);
     if (!m || line.startsWith('//') || m[2].includes('{')) continue; // lines with the hero's name are spoken by the device voice
     const en = m[2].replace(/^.*[\u4e00-\u9fff：]\s*/, '').trim(); // a Chinese lead-in before the English is not spoken
-    if (en) storySpeech.push([en, voices[m[1] ?? 'narrator'] ?? voices.narrator ?? 'af_heart']);
+    if (en) for (const v of lineVoices(m[1])) storySpeech.push([en, v]);
   }
 
   const region = {
@@ -318,9 +328,9 @@ for (const dir of readdirSync('assets/content-src/regions')) {
     const lines = [...e.intro, ...e.outro, ...e.steps.map(s => s.say), ...e.steps.flatMap(s => s.kind === 'choose' ? s.options.map(o => o.en) : [])];
     for (const l of lines) {
       const m = String(l).match(/^(?:@(\w+)\s+)?(.+?)\s*｜/);
-      if (m && !m[2].includes('{')) storySpeech.push([m[2].trim(), voices[m[1] ?? 'narrator'] ?? voices.narrator ?? 'af_heart']);
+      if (m && !m[2].includes('{')) for (const v of lineVoices(m[1])) storySpeech.push([m[2].trim(), v]);
     }
-    for (const o of e.objects) storySpeech.push([o.en, voices.narrator ?? 'af_heart']);
+    for (const o of e.objects) storySpeech.push([o.en, voices.narrator ?? NARRATOR]);
   }
   // merge region-local tables into the global ones (for reference checks; the game merges them at load too)
   Object.assign(common.equipment, region.equipment);
@@ -519,11 +529,14 @@ for (const { region } of regions) {
   manifest.regions.push({ id: region.id, version: '1', url: `regions/${region.id}.json`, size });
 }
 write('manifest.json', manifest);
+// one clip per (voice, line): the same English said by two characters is recorded in each one's voice
 const speech = new Map();
-const say = t => { t = String(t).trim(); if (t && !speech.has(t)) speech.set(t, 'narrator'); };
+const add = (t, voice) => { t = String(t).trim(); const k = `${voice}\t${t}`; if (t && !speech.has(k)) speech.set(k, { text: t, voice }); };
+const say = t => add(t, NARRATOR);
 knowledge.words.forEach(w => { say(w.en); say(w.example.en); });
 knowledge.sentences.forEach(s => say(s.en));
-for (const [t, v] of storySpeech) if (!speech.has(t)) speech.set(t, v);
+for (const [t, v] of storySpeech) add(t, v);
 knowledge.grammar.forEach(g => { g.examples.forEach(say); g.make.forEach(m => say(m.chunks.join(' '))); });
-write('speech.json', { id: 'knowledge', voices: { narrator: 'af_heart', ...speechVoices }, speech: [...speech].map(([text, voice]) => ({ text, voice })) });
+// voice: the Kokoro voice itself; tools/gen_audio.py keys a narrator clip by its text and any other by "voice:text"
+write('speech.json', { id: 'knowledge', narrator: NARRATOR, voices: speechVoices, speech: [...speech.values()] });
 console.log(`content ok: ${knowledge.words.length} words, ${knowledge.sentences.length} sentences, ${knowledge.grammar.length} grammar, ${regions.length} regions (${regions.map(r => r.region.id).join(', ')}), ${speech.size} spoken lines`);

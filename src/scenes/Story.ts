@@ -10,12 +10,12 @@
 import Phaser from 'phaser';
 import { C, W, H, Button, text, roundRect, cardShape, halo, UI } from '../ui/kit';
 import { enter, go, toast, gainsText, paintedBackdrop, tryAct } from './common';
-import { StoryRun, speakerInfo, currentChapter, failOf, firstViewing, prepPhase, type Beat, type Tag } from '../story/story';
+import { StoryRun, speakerInfo, voiceOf, currentChapter, failOf, firstViewing, prepPhase, type Beat, type Tag } from '../story/story';
 import { S, commit, regionState } from '../core/progress/save';
 import { cfg, region, findBattle } from '../core/data/content';
 import type { Gains } from '../core/progress/adventure';
 import { SAVE_TAGS } from '../core/actions/story';
-import { sfx, say, stopVoice } from '../core/audio';
+import { sfx, say, stopVoice, voiced } from '../core/audio';
 import { charArt } from '../ui/actor';
 import { Stage, stopStage } from '../ui/stage';
 import { directionsOf, speakVerdict } from '../story/stage';
@@ -157,7 +157,7 @@ export class StoryScene extends Phaser.Scene {
       const both = showZh() && zh;
       box.add(text(this, 30, both ? -30 : 0, en, 32, { wrap: 960, color, weight: 800 }));
       if (both) box.add(text(this, 30, 50, zh, 22, { wrap: 960, color: C.muted }));
-      const voice = spoken(en);
+      const voice = spoken(en) && voiced(spoken(en), voiceOf(this.regionId, b.speaker, S())); // in the speaker's own voice
       if (voice) {
         box.add(new Button(this, -500, both ? -30 : 0, { emoji: '🔊', kind: 'alt', w: 72, h: 72, onClick: () => this.voice(voice) }));
         if (speak) { if (this.firstView) this.heard = false; this.voice(voice); }

@@ -91,6 +91,14 @@ export function speakerInfo(regionId: string, id: string | null, save: SaveData)
   return n ? { id, name: n.name, emoji: n.emoji } : { id, name: id, emoji: '❔' };
 }
 
+/** the Kokoro voice a speaker's lines are recorded in (region.xlsx `voice.<id>`; the hero's follows the chosen look,
+   common.xlsx avatars.voice), or undefined for the narrator */
+export function voiceOf(regionId: string, id: string | null, save: SaveData): string | undefined {
+  if (!id) return undefined;
+  if (id === 'hero') return G().common.avatars.find(x => x.id === heroAvatar(save))?.voice;
+  return region(regionId).voices[id];
+}
+
 /** apply a beat's reward tags; returns what was given (for the toast) */
 export function applyTags(save: SaveData, regionId: string, tags: Tag[], rng: Rng): Gains | null {
   let g: Gains | null = null;
