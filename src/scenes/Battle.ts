@@ -10,7 +10,7 @@ import { C, W, H, Button, Bar, text, groundShadow, roundRect, cardShape, halo } 
 import { floatText, flash, burst, impact } from '../ui/fx';
 import { landHit } from '../ui/hitfeel';
 import { actorBody, act, charArt, tintBody, setPose } from '../ui/actor';
-import { playFx } from '../ui/skillfx';
+import { playFx, MELEE_FX } from '../ui/skillfx';
 import { askQuestion } from '../ui/question';
 import { enter, go, toast, dialog, tryAct, WEAPON_ZH, gainsText } from './common';
 import {
@@ -52,7 +52,7 @@ const EL = (id: string) => G().common.elements.find(e => e.id === id);
    Units stand in slanted rows (ui/formation.ts): heroes left, pets one column in front, monsters right. */
 const PANEL = { top: 522, h: 274 }, QUESTION = { cx: W / 2, top: 470, w: 1240, h: 326 };
 /** skill effects that are blows: the attacker runs up to its target for them (GDD §4.3) */
-const MELEE_FX = ['slash', 'pounce', 'claw', 'heavy', 'counter'];
+// MELEE_FX (the effects where the caster runs up and strikes) lives with the effects in ui/skillfx.ts
 /** how far in front of the target a runner stops, and how long the run takes each way */
 const MELEE_GAP = 120, MELEE_RUN_MS = 220;
 
@@ -882,7 +882,7 @@ export class BattleScene extends Phaser.Scene {
           const lag = act(this, bodyOf(e.who), melee ? 'attack' : 'cast', (to[0]?.x ?? from.x) >= from.x ? 1 : -1);
           if (melee) { sfx.swing(); await wait(lag || 110); } // the lunge reaches the target
           else { sfx.cast(e.element); if (lag) await wait(lag); }
-          await playFx(this, e.fx, from, to, e.element, { heavy: e.heavy });
+          await playFx(this, e.fx, from, to, e.element, { heavy: e.heavy, shine: unit(this.b, e.who)?.side === 'ally' });
           ms = 0;
           break;
         }

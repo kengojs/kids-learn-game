@@ -581,7 +581,9 @@ export class Card extends Phaser.GameObjects.Container {
     this.draw();
     this.setSize(this.cw, this.ch + 5);
     this.setInteractive({ useHandCursor: true });
-    this.on('pointerup', () => onTap(this));
+    // a tapped card drops its hover outline at once (a letter tile flies off to its slot: the outline would ride
+    // along and blink off on the next mouse move)
+    this.on('pointerup', () => { if (this.hover) { this.hover = false; this.draw(); } onTap(this); });
     if (PIXEL) {
       this.on('pointerover', () => { this.hover = true; this.draw(); });
       this.on('pointerout', () => { this.hover = false; this.draw(); });

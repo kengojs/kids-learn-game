@@ -28,6 +28,10 @@ export function makeSkillTextures(scene: Phaser.Scene) {
   g.clear().lineStyle(2, 0xffffff, 1).strokeCircle(12, 12, 10).fillStyle(0xffffff, 0.9).fillCircle(8, 8, 3); g.generateTexture('fx:bubble', 24, 24);
   g.clear().fillStyle(0xffffff, 1).fillTriangle(0, 14, 7, 0, 14, 14); g.generateTexture('fx:shard', 14, 14);
   g.clear(); for (let r = 40; r > 0; r -= 4) g.fillStyle(0xffffff, 0.08).fillCircle(40, 40, r); g.generateTexture('fx:puff', 80, 80);
+  // hero skills: an arrow and a small sword (both pointing right), a rock
+  g.clear().fillStyle(0xffffff, 1).fillRect(0, 4, 34, 3).fillTriangle(34, 0, 46, 5.5, 34, 11).fillStyle(0xdddddd, 1).fillTriangle(0, 0, 8, 4, 0, 4).fillTriangle(0, 11, 8, 7, 0, 7); g.generateTexture('fx:arrow', 46, 11);
+  g.clear().fillStyle(0xffffff, 1).fillTriangle(12, 2, 46, 6, 12, 10).fillRect(9, 0, 4, 12).fillStyle(0xdddddd, 1).fillRect(0, 4, 10, 4); g.generateTexture('fx:blade', 46, 12);
+  g.clear().fillStyle(0xffffff, 1).fillPoints([{ x: 4, y: 6 }, { x: 12, y: 1 }, { x: 22, y: 4 }, { x: 25, y: 14 }, { x: 17, y: 22 }, { x: 5, y: 19 }, { x: 0, y: 12 }].map(q => new Phaser.Math.Vector2(q.x, q.y)), true); g.generateTexture('fx:rock', 26, 23);
   g.destroy();
 }
 
@@ -253,6 +257,331 @@ const FX: Record<string, Fx> = {
   },
 };
 
+/* ---- hero skill effects (2026-12-04, GDD §5.5 技能特效): every warrior and mage class skill has its own effect.
+   Blades are light: a crescent with a soft wide glow, its colour and a white core; the weapon gathers light before
+   a big blow and light rays burst where it lands. Hammers shake the ground, bows fire real arrows, the top spells
+   come out of the sky. Drawn in code like the effects above (no image files), coloured by the skill's element
+   (a plain 'none' skill uses the weapon's own colour). ---- */
+const WHITE = 0xffffff, GOLD = 0xffd75e, STEEL = 0x9fe3ff, SHADOW = 0xc9a0ff;
+const tone = (c: number, d: number) => (c === WHITE ? d : c);
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** a crescent of light, like a blade's swing (angle 0 = bulging right), sweeping open and fading */
+function lightArc(s: Phaser.Scene, p: Pt, color: number, r: number, angle: number, o: { w?: number; dur?: number; sweep?: number; delay?: number } = {}) {
+  const w = o.w ?? 12, sw = Phaser.Math.DegToRad(o.sweep ?? 150), dur = o.dur ?? 320;
+  const g = s.add.graphics({ x: p.x, y: p.y }).setDepth(DEPTH + 1).setAngle(angle).setAlpha(0).setScale(0.55);
+  for (const [lw, c, a] of [[w * 2.6, color, 0.22], [w, color, 1], [w * 0.4, WHITE, 1]] as [number, number, number][]) g.lineStyle(lw, c, a).beginPath().arc(0, 0, r, -sw / 2, sw / 2).strokePath();
+  s.tweens.add({ targets: g, alpha: 1, scale: 1.1, duration: dur * 0.4, delay: o.delay ?? 0, ease: 'Quad.out',
+    onComplete: () => s.tweens.add({ targets: g, alpha: 0, scale: 1.25, duration: dur * 0.6, onComplete: () => g.destroy() }) });
+}
+/** a straight streak of light through p (a thrust or a cut), `len` long at `angle` degrees */
+function lightSlash(s: Phaser.Scene, p: Pt, color: number, len: number, angle: number, o: { w?: number; delay?: number } = {}) {
+  const w = o.w ?? 10, g = s.add.graphics({ x: p.x, y: p.y }).setDepth(DEPTH + 1).setAngle(angle).setAlpha(0);
+  g.fillStyle(color, 0.25).fillEllipse(0, 0, len * 1.1, w * 2.8).fillStyle(color, 1).fillEllipse(0, 0, len, w).fillStyle(WHITE, 1).fillEllipse(0, 0, len * 0.8, w * 0.35);
+  g.scaleX = 0.2;
+  s.tweens.add({ targets: g, alpha: 1, scaleX: 1, duration: 90, delay: o.delay ?? 0, ease: 'Quad.out',
+    onComplete: () => s.tweens.add({ targets: g, alpha: 0, scaleY: 0.2, duration: 220, onComplete: () => g.destroy() }) });
+}
+/** a crescent that keeps turning round p (a spinning blade) */
+function spinArc(s: Phaser.Scene, p: Pt, color: number, r: number, o: { dur?: number; delay?: number; turns?: number; w?: number } = {}) {
+  const w = o.w ?? 10, g = s.add.graphics({ x: p.x, y: p.y }).setDepth(DEPTH + 1).setAlpha(0);
+  for (const [lw, c, a] of [[w * 2.6, color, 0.22], [w, color, 1], [w * 0.4, WHITE, 1]] as [number, number, number][]) g.lineStyle(lw, c, a).beginPath().arc(0, 0, r, 0, Math.PI * 1.1).strokePath();
+  g.scaleY = 0.55; // a flat circle: the blade sweeps round the body
+  s.tweens.add({ targets: g, alpha: 1, duration: 80, delay: o.delay ?? 0 });
+  s.tweens.add({ targets: g, angle: 360 * (o.turns ?? 1.5), duration: o.dur ?? 520, delay: o.delay ?? 0, ease: 'Sine.inOut',
+    onComplete: () => s.tweens.add({ targets: g, alpha: 0, duration: 160, onComplete: () => g.destroy() }) });
+}
+/** light rays bursting out of p */
+function rays(s: Phaser.Scene, p: Pt, color: number, n = 8, len = 90, dur = 380) {
+  const g = s.add.graphics({ x: p.x, y: p.y }).setDepth(DEPTH + 1).setScale(0.3);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rnd(0, 0.3), x = Math.cos(a), y = Math.sin(a);
+    g.lineStyle(6, color, 0.9).lineBetween(x * 18, y * 18, x * len, y * len);
+    g.lineStyle(2, WHITE, 1).lineBetween(x * 18, y * 18, x * len * 0.8, y * len * 0.8);
+  }
+  s.tweens.add({ targets: g, scale: 1, alpha: 0, duration: dur, ease: 'Quad.out', onComplete: () => g.destroy() });
+}
+/** the weapon gathers light before a big blow: a ring closing in, motes rising, then a flare */
+function chargeUp(s: Phaser.Scene, p: Pt, color: number, ms = 240) {
+  const r = s.add.image(p.x, p.y, 'fx:ring').setTint(color).setScale(2.6).setAlpha(0.25).setDepth(DEPTH);
+  s.tweens.add({ targets: r, scale: 0.5, alpha: 1, duration: ms, ease: 'Quad.in', onComplete: () => { r.destroy(); glow(s, p, color, 1.8, 320); } });
+  const e = s.add.particles(p.x, p.y + 30, 'fx:star', { x: { min: -40, max: 40 }, speedY: { min: -180, max: -80 }, scale: { start: 0.5, end: 0 }, lifespan: 420, tint: [color, WHITE], frequency: 25 }).setDepth(DEPTH);
+  s.time.delayedCall(ms, () => e.stop()); s.time.delayedCall(ms + 500, () => e.destroy());
+}
+/** a flat ring running out along the ground under p, kicking up dust */
+function shockwave(s: Phaser.Scene, p: Pt, color: number, size = 1) {
+  const y = p.y + 46;
+  for (let i = 0; i < 2; i++) {
+    const g = s.add.graphics({ x: p.x, y }).setDepth(DEPTH).setScale(0.3 * size);
+    g.lineStyle(8 - i * 3, i ? WHITE : color, 1).strokeEllipse(0, 0, 120, 36);
+    s.tweens.add({ targets: g, scale: 2.2 * size, alpha: 0, duration: 480, delay: i * 90, ease: 'Quad.out', onComplete: () => g.destroy() });
+  }
+  burstAt(s, { x: p.x, y }, 'fx:dot', [0xc9a26b, 0x9a7448, WHITE], 14, { angle: { min: 200, max: 340 }, speed: { min: 120, max: 300 }, gravityY: 700 });
+}
+/** cracks spreading out on the ground under p */
+function groundCracks(s: Phaser.Scene, p: Pt, color: number) {
+  const g = s.add.graphics({ x: p.x, y: p.y + 46 }).setDepth(DEPTH).setScale(0.2);
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI + (i / 5) * Math.PI + rnd(-0.2, 0.2), r = rnd(50, 95);
+    const mx = Math.cos(a) * r * 0.5 + rnd(-8, 8), my = Math.sin(a) * r * 0.16;
+    g.lineStyle(6, 0x3b2414, 1).beginPath().moveTo(0, 0).lineTo(mx, my).lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.32 + (i % 2 ? 6 : -4)).strokePath();
+    g.lineStyle(2, color, 1).beginPath().moveTo(0, 0).lineTo(mx, my).strokePath();
+  }
+  s.tweens.add({ targets: g, scale: 1, duration: 160, ease: 'Back.out' });
+  s.tweens.add({ targets: g, alpha: 0, delay: 520, duration: 320, onComplete: () => g.destroy() });
+}
+/** a column of light coming down on p */
+function pillar(s: Phaser.Scene, p: Pt, color: number, w = 60) {
+  const h = p.y + 60, b = s.add.rectangle(p.x, h / 2, w * 0.3, h, color, 0.85).setDepth(DEPTH);
+  const core = s.add.rectangle(p.x, h / 2, w * 0.1, h, WHITE, 1).setDepth(DEPTH + 1);
+  s.tweens.add({ targets: b, width: w * 1.6, alpha: 0, duration: 560, ease: 'Quad.out', onComplete: () => b.destroy() });
+  s.tweens.add({ targets: core, alpha: 0, duration: 440, onComplete: () => core.destroy() });
+  glow(s, p, color, 2.6, 520);
+}
+/** a texture flying from → to, pointing along its path, leaving a light trail; resolves on arrival */
+function dart(s: Phaser.Scene, from: Pt, to: Pt, tex: string, tint: number, o: { scale?: number; dur?: number; arc?: number; trail?: number[]; delay?: number } = {}) {
+  return new Promise<void>(res => s.time.delayedCall(o.delay ?? 0, () => {
+    const im = s.add.image(from.x, from.y, tex).setTint(tint).setScale(o.scale ?? 1.4).setDepth(DEPTH + 1);
+    const tr = o.trail ? s.add.particles(0, 0, 'fx:dot', { follow: im, lifespan: 260, scale: { start: 0.7, end: 0 }, alpha: { start: 0.9, end: 0 }, tint: o.trail, frequency: 16 }).setDepth(DEPTH) : null;
+    const arc = o.arc ?? -30, mid = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) + arc };
+    const curve = new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(from.x, from.y), new Phaser.Math.Vector2(mid.x, mid.y), new Phaser.Math.Vector2(to.x, to.y));
+    s.tweens.addCounter({
+      from: 0, to: 1, duration: o.dur ?? 320, ease: 'Sine.in',
+      onUpdate: t => { const k = t.getValue() ?? 0, v = curve.getPoint(k), d = curve.getTangent(k); im.setPosition(v.x, v.y).setRotation(Math.atan2(d.y, d.x)); },
+      onComplete: () => { im.destroy(); tr?.stop(); s.time.delayedCall(300, () => tr?.destroy()); res(); },
+    });
+  }));
+}
+/** `n` things falling out of the sky onto p (blades, arrows, rocks, meteors); resolves when the last one lands */
+function skyFall(s: Phaser.Scene, p: Pt, tex: string, tint: number, n: number, o: { spread?: number; gap?: number; dur?: number; scale?: number; trail?: number[]; slant?: number; land?: (q: Pt) => void } = {}) {
+  const jobs: Promise<void>[] = [];
+  for (let i = 0; i < n; i++) {
+    const q = { x: p.x + rnd(-(o.spread ?? 50), o.spread ?? 50), y: p.y + rnd(-25, 25) }, slant = o.slant ?? 80;
+    jobs.push(dart(s, { x: q.x - slant, y: -60 }, q, tex, tint, { scale: o.scale, dur: o.dur ?? 300, arc: 0, trail: o.trail, delay: i * (o.gap ?? 60) })
+      .then(() => { if (o.land) o.land(q); else burstAt(s, q, 'fx:star', [tint, WHITE], 4, { speed: { min: 60, max: 160 } }); }));
+  }
+  return Promise.all(jobs).then(() => undefined);
+}
+/** a light crescent flying from → to (a sword wave), facing its way */
+function crescent(s: Phaser.Scene, from: Pt, to: Pt, color: number, dir: number, dur = 300) {
+  return new Promise<void>(res => {
+    const g = s.add.graphics({ x: from.x, y: from.y }).setDepth(DEPTH + 1).setAngle(dir > 0 ? 0 : 180).setScale(0.6);
+    for (const [lw, c, a] of [[26, color, 0.22], [10, color, 1], [4, WHITE, 1]] as [number, number, number][]) g.lineStyle(lw, c, a).beginPath().arc(0, 0, 40, -1.1, 1.1).strokePath();
+    const tr = s.add.particles(0, 0, 'fx:star', { follow: g, lifespan: 240, scale: { start: 0.5, end: 0 }, tint: [color, WHITE], frequency: 20 }).setDepth(DEPTH);
+    s.tweens.add({ targets: g, x: to.x, y: to.y, scale: 1.2, duration: dur, ease: 'Quad.in', onComplete: () => { g.destroy(); tr.stop(); s.time.delayedCall(300, () => tr.destroy()); res(); } });
+  });
+}
+/** a jagged bolt between two points */
+function arcBolt(s: Phaser.Scene, a: Pt, b: Pt, color: number) {
+  const g = s.add.graphics().setDepth(DEPTH + 1), pts: Pt[] = [a];
+  for (let k = 1; k < 6; k++) pts.push({ x: a.x + (b.x - a.x) * k / 6 + rnd(-18, 18), y: a.y + (b.y - a.y) * k / 6 + rnd(-18, 18) });
+  pts.push(b);
+  for (const [w, c] of [[12, color], [4, WHITE]] as [number, number][]) { g.lineStyle(w, c, 1).beginPath().moveTo(a.x, a.y); pts.slice(1).forEach(q => g.lineTo(q.x, q.y)); g.strokePath(); }
+  s.tweens.add({ targets: g, alpha: 0, delay: 140, duration: 200, onComplete: () => g.destroy() });
+}
+/** an explosion of fire at p */
+function blast(s: Phaser.Scene, p: Pt, big = 1) {
+  glow(s, p, 0xff6a2b, 2.6 * big, 520); ring(s, p, 0xffb02e, 2.4 * big);
+  burstAt(s, p, 'fx:dot', [0xffe08a, 0xff6a2b, 0xff3d2e], Math.round(20 * big), { speed: { min: 120, max: 340 * big } });
+}
+
+const HFX: Record<string, Fx> = {
+  /* sword: crescents of light */
+  sword_wave: async (s, f, to, c, o) => { // 剑气斩: the blade throws a crescent of light
+    const k = tone(c, STEEL); chargeUp(s, f, k, 180); await wait(s, 150);
+    await Promise.all(to.map(p => crescent(s, f, p, k, o.dir)));
+    for (const p of to) { lightArc(s, p, k, 58, o.dir > 0 ? -25 : 205, { w: 13 }); spark(s, p); rays(s, p, k, 6, 70); }
+    await wait(s, 60);
+  },
+  sword_spin: async (s, _f, to, c) => { // 回旋剑: the blade circles each enemy
+    const k = tone(c, STEEL);
+    for (const p of to) { spinArc(s, p, k, 62, { dur: 460 }); spinArc(s, p, WHITE, 46, { dur: 460, delay: 60, w: 6 }); }
+    await wait(s, 300); for (const p of to) spark(s, p); await wait(s, 80);
+  },
+  sword_break: async (s, f, to, c) => { // 破甲重斩: gathers light, one huge downward cut, armour shards fly
+    const k = tone(c, GOLD); chargeUp(s, f, k, 260); await wait(s, 240);
+    for (const p of to) {
+      lightArc(s, { x: p.x, y: p.y - 20 }, k, 90, 90, { w: 20, sweep: 120, dur: 420 }); glow(s, p, k, 2.8, 460); rays(s, p, k, 10, 120);
+      burstAt(s, p, 'fx:shard', [0xc9d2e0, WHITE, k], 14, { speed: { min: 150, max: 360 }, rotate: { min: 0, max: 360 }, gravityY: 500 });
+    }
+    s.cameras.main.shake(200, 0.01); await wait(s, 100);
+  },
+  sword_rain: async (s, f, to, c) => { // 万剑归一: swords of light rain down on every enemy
+    const k = tone(c, STEEL); chargeUp(s, f, k, 240); await wait(s, 200);
+    await Promise.all(to.map(p => skyFall(s, p, 'fx:blade', k, 6, { spread: 55, gap: 45, scale: 1.5, slant: 0, trail: [k, WHITE] })));
+    for (const p of to) { pillar(s, p, k, 56); rays(s, p, k, 8, 100); }
+    s.cameras.main.shake(160, 0.008);
+  },
+  /* blade: fast streaks */
+  blade_rush: async (s, _f, to, c, o) => { // 疾风连刺: four quick thrusts
+    const k = tone(c, STEEL);
+    for (let i = 0; i < 4; i++) for (const p of to) lightSlash(s, { x: p.x - o.dir * 10, y: p.y + rnd(-26, 26) }, k, 120, rnd(-8, 8), { delay: i * 70 });
+    await wait(s, 240); for (const p of to) { spark(s, p); rays(s, p, k, 6, 70); } await wait(s, 60);
+  },
+  blade_dance: async (s, _f, to, c) => { // 影刃乱舞: shadowy cuts from every side
+    const k = tone(c, SHADOW);
+    for (const p of to) for (let i = 0; i < 6; i++) lightArc(s, { x: p.x + rnd(-14, 14), y: p.y + rnd(-14, 14) }, i % 2 ? WHITE : k, rnd(40, 60), rnd(0, 360), { w: 8, delay: i * 55, dur: 260 });
+    await wait(s, 330); for (const p of to) spark(s, p); await wait(s, 60);
+  },
+  blade_storm: async (s, f, to, c) => { // 千刃突袭: a spray of blades, then a cross cut
+    const k = tone(c, STEEL);
+    await Promise.all(to.flatMap(p => [0, 1, 2, 3, 4].map(i => dart(s, f, { x: p.x + rnd(-24, 24), y: p.y + rnd(-30, 30) }, 'fx:blade', k, { scale: 1.3, dur: 260, arc: rnd(-60, 20), trail: [k, WHITE], delay: i * 45 }))));
+    for (const p of to) { lightSlash(s, p, k, 150, 45, { w: 12 }); lightSlash(s, p, k, 150, -45, { w: 12, delay: 60 }); rays(s, p, k, 8, 100); }
+    await wait(s, 120);
+  },
+  blade_cyclone: async (s, _f, to, c) => { // 刀光旋风: a whirl of blade light
+    const k = tone(c, STEEL);
+    for (const p of to) {
+      [70, 54, 38].forEach((r, i) => spinArc(s, { x: p.x, y: p.y + 10 - i * 18 }, i === 1 ? WHITE : k, r, { dur: 560, delay: i * 50, turns: 2 }));
+      burstAt(s, p, 'fx:star', [k, WHITE], 12, { speed: { min: 80, max: 220 }, rotate: { min: 0, max: 360 } });
+    }
+    await wait(s, 380); for (const p of to) spark(s, p); await wait(s, 60);
+  },
+  /* hammer: the ground shakes */
+  hammer_smash: async (s, f, to, c) => { // 重锤击: a golden flash and a shockwave
+    const k = tone(c, GOLD); chargeUp(s, f, k, 200); await wait(s, 180);
+    for (const p of to) { glow(s, p, k, 2.4, 420); rays(s, p, k, 10, 110); shockwave(s, p, k); spark(s, p); }
+    s.cameras.main.shake(200, 0.012); await wait(s, 100);
+  },
+  hammer_quake: async (s, _f, to, c) => { // 震地锤: the ground cracks under every enemy
+    const k = tone(c, GOLD);
+    for (const p of to) { shockwave(s, p, k, 1.3); groundCracks(s, p, k); glow(s, p, k, 1.8, 360); }
+    s.cameras.main.shake(260, 0.012); await wait(s, 160);
+  },
+  hammer_rocks: async (s, f, to, c) => { // 山崩锤: rocks crash down after the blow
+    const k = tone(c, GOLD); chargeUp(s, f, k, 220); await wait(s, 200);
+    for (const p of to) { glow(s, p, k, 2.2, 400); shockwave(s, p, k); }
+    await Promise.all(to.map(p => skyFall(s, p, 'fx:rock', 0xb08a5a, 4, { spread: 45, gap: 70, scale: 1.6, slant: 30, land: q => burstAt(s, q, 'fx:shard', [0xc9a26b, 0x9a7448], 6, { speed: { min: 80, max: 220 }, gravityY: 500 }) })));
+    s.cameras.main.shake(220, 0.012);
+  },
+  hammer_cataclysm: async (s, f, to, c) => { // 地裂天崩: a pillar of light, the earth splits, rocks fall
+    const k = tone(c, GOLD); chargeUp(s, f, k, 280); await wait(s, 240);
+    for (const p of to) { pillar(s, p, k, 70); groundCracks(s, p, k); shockwave(s, p, k, 1.6); }
+    void Promise.all(to.map(p => skyFall(s, p, 'fx:rock', 0xb08a5a, 3, { spread: 50, gap: 60, scale: 1.4, slant: 20 })));
+    s.cameras.main.shake(320, 0.016); await wait(s, 200);
+  },
+  /* bow: arrows */
+  arrow_shot: async (s, f, to, c) => { // 连珠箭: three arrows one after another
+    const k = tone(c, GOLD);
+    await Promise.all(to.flatMap(p => [0, 1, 2].map(i => dart(s, f, { x: p.x, y: p.y + (i - 1) * 14 }, 'fx:arrow', WHITE, { dur: 240, arc: -20, trail: [k, WHITE], delay: i * 90 }).then(() => spark(s, p)))));
+  },
+  arrow_rain: async (s, f, to, c) => { // 箭雨: arrows fall on every enemy
+    const k = tone(c, GOLD); glow(s, f, k, 1.4, 300);
+    await Promise.all(to.map(p => skyFall(s, p, 'fx:arrow', WHITE, 7, { spread: 60, gap: 40, dur: 260, slant: 60, trail: [k] })));
+  },
+  arrow_pierce: async (s, f, to, c, o) => { // 穿云箭: one huge glowing arrow straight through
+    const k = tone(c, GOLD); chargeUp(s, f, k, 260); await wait(s, 230);
+    await Promise.all(to.map(p => dart(s, f, p, 'fx:arrow', k, { scale: 2.4, dur: 220, arc: 0, trail: [k, WHITE, WHITE] })));
+    for (const p of to) { lightSlash(s, { x: p.x + o.dir * 60, y: p.y }, k, 220, 0, { w: 14 }); rays(s, p, k, 10, 120); glow(s, p, k, 2.4, 420); }
+    s.cameras.main.shake(140, 0.008);
+  },
+  arrow_meteor: async (s, f, to, c) => { // 流星箭雨: burning arrows streak down like meteors
+    const k = tone(c, 0xffb02e); chargeUp(s, f, k, 240); await wait(s, 200);
+    await Promise.all(to.map(p => skyFall(s, p, 'fx:arrow', 0xffe08a, 6, { spread: 60, gap: 55, dur: 300, scale: 1.7, slant: 120, trail: [0xffe08a, 0xff8a3d, 0xff3d2e], land: q => { glow(s, q, k, 1.4, 300); burstAt(s, q, 'fx:dot', [0xffe08a, 0xff6a2b], 6); } })));
+    s.cameras.main.shake(160, 0.008);
+  },
+  /* mage tiers 2–4 */
+  fire_ring: async (s, f, to) => { // 火圈术: a ring of fire closes on each enemy
+    castGlow(s, f, 0xff6a2b);
+    for (const p of to) for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2, im = s.add.image(p.x + Math.cos(a) * 90, p.y + Math.sin(a) * 40, 'fx:glow').setTint(i % 2 ? 0xffb02e : 0xff5a2b).setScale(0.9).setDepth(DEPTH);
+      s.tweens.add({ targets: im, x: p.x + Math.cos(a) * 20, y: p.y + Math.sin(a) * 10, scale: 0.5, duration: 380, ease: 'Quad.in', onComplete: () => im.destroy() });
+    }
+    await wait(s, 380); for (const p of to) blast(s, p, 0.8);
+  },
+  fire_dragon: async (s, f, to) => { // 炎龙破: a dragon of flame winds its way in
+    castGlow(s, f, 0xff6a2b); await wait(s, 120);
+    await Promise.all(to.map(p => Promise.all(Array.from({ length: 9 }, (_, i) => {
+      const mid = { x: (f.x + p.x) / 2, y: (f.y + p.y) / 2 + (i % 2 ? -60 : 60) };
+      return dart(s, f, p, 'fx:glow', i ? 0xff8a3d : 0xffe08a, { scale: 1.3 - i * 0.08, dur: 460, arc: mid.y - Math.min(f.y, p.y), trail: [0xffe08a, 0xff6a2b, 0xff3d2e], delay: i * 28 });
+    }))));
+    for (const p of to) blast(s, p, 1.4);
+    s.cameras.main.shake(200, 0.01);
+  },
+  fire_meteor: async (s, f, to) => { // 天火陨落: meteors fall from the sky
+    castGlow(s, f, 0xff6a2b); await wait(s, 120);
+    await Promise.all(to.map(p => skyFall(s, p, 'fx:glow', 0xff8a3d, 3, { spread: 40, gap: 110, dur: 380, scale: 1.4, slant: 140, trail: [0xffe08a, 0xff6a2b, 0xff3d2e], land: q => blast(s, q, 0.8) })));
+    for (const p of to) shockwave(s, p, 0xff6a2b);
+    s.cameras.main.shake(220, 0.012);
+  },
+  torrent: async (s, f, to, c) => { // 激流冲: a jet of water
+    castGlow(s, f, c); await wait(s, 100);
+    await Promise.all(to.flatMap(p => Array.from({ length: 12 }, (_, i) => dart(s, f, { x: p.x + rnd(-12, 12), y: p.y + rnd(-12, 12) }, 'fx:drop', i % 3 ? c : WHITE, { scale: 1.6, dur: 240, arc: -10, delay: i * 22 }))));
+    for (const p of to) { ring(s, p, c, 2.4, 420); burstAt(s, p, 'fx:drop', [c, 0xbfe6ff, WHITE], 16, { speed: { min: 140, max: 320 }, gravityY: 700 }); }
+  },
+  tsunami: async (s, f, to, c) => { // 怒海狂涛: a great wave rises under everyone
+    castGlow(s, f, c); await wait(s, 120);
+    for (const p of to) for (let i = 0; i < 5; i++) s.time.delayedCall(i * 50, () => {
+      burstAt(s, { x: p.x - 80 + i * 40, y: p.y + 50 }, 'fx:drop', [c, 0xbfe6ff, WHITE], 10, { angle: { min: 250, max: 290 }, speed: { min: 320, max: 560 }, gravityY: 900, lifespan: 700, scale: { start: 1.2, end: 0.4 } });
+    });
+    for (const p of to) { shockwave(s, p, c, 1.4); ring(s, p, c, 2.8, 520); }
+    s.cameras.main.shake(200, 0.01); await wait(s, 220);
+  },
+  vacuum: async (s, f, to, c, o) => { // 真空斩: a wind crescent, then a cross cut
+    await Promise.all(to.map(p => crescent(s, f, p, c, o.dir, 260)));
+    for (const p of to) { lightSlash(s, p, c, 150, 40, { w: 12 }); lightSlash(s, p, c, 150, -40, { w: 12, delay: 70 }); burstAt(s, p, 'fx:leaf', [c, WHITE], 10, { rotate: { min: 0, max: 360 } }); }
+    await wait(s, 120);
+  },
+  tornado: async (s, f, to, c) => { // 龙卷风暴: a tornado over every enemy
+    castGlow(s, f, c);
+    for (const p of to) {
+      const g = s.add.graphics().setDepth(DEPTH + 1);
+      s.tweens.addCounter({ from: 0, to: 1, duration: 700, onUpdate: t => {
+        const k = t.getValue() ?? 0; g.clear();
+        for (let i = 0; i < 7; i++) { const w = 30 + i * 16, y = p.y + 50 - i * 22, x = p.x + Math.sin(k * 14 + i) * 10; g.lineStyle(5, i % 2 ? WHITE : c, 0.9).strokeEllipse(x, y, w, w * 0.3); }
+      }, onComplete: () => s.tweens.add({ targets: g, alpha: 0, duration: 200, onComplete: () => g.destroy() }) });
+      burstAt(s, { x: p.x, y: p.y + 40 }, 'fx:leaf', [c, WHITE], 14, { angle: { min: 240, max: 300 }, speed: { min: 150, max: 320 }, rotate: { min: 0, max: 360 }, lifespan: 700 });
+    }
+    await wait(s, 420);
+  },
+  spikes: async (s, f, to, c) => { // 地刺阵: stone spikes burst up from the ground
+    castGlow(s, f, c);
+    for (const p of to) for (let i = 0; i < 5; i++) {
+      const x = p.x + (i - 2) * 26, g = s.add.graphics({ x, y: p.y + 56 }).setDepth(DEPTH + 1);
+      g.fillStyle(0x3b2414, 1).fillTriangle(-13, 0, 0, -62, 13, 0).fillStyle(c, 1).fillTriangle(-9, -2, 0, -54, 9, -2).fillStyle(WHITE, 0.8).fillTriangle(-2, -6, 0, -48, 3, -6);
+      g.scaleY = 0;
+      s.tweens.add({ targets: g, scaleY: i % 2 ? 0.8 : 1.1, duration: 140, delay: i * 40, ease: 'Back.out' });
+      s.tweens.add({ targets: g, alpha: 0, delay: 520 + i * 40, duration: 260, onComplete: () => g.destroy() });
+    }
+    await wait(s, 260); for (const p of to) burstAt(s, p, 'fx:shard', [c, 0x9a7448], 8, { speed: { min: 80, max: 220 }, gravityY: 500 });
+  },
+  boulder: async (s, f, to, c) => { // 巨岩崩: a huge rock drops
+    castGlow(s, f, c); await wait(s, 100);
+    await Promise.all(to.map(p => skyFall(s, p, 'fx:rock', 0xb08a5a, 1, { spread: 0, dur: 360, scale: 4, slant: 40 })));
+    for (const p of to) { groundCracks(s, p, c); shockwave(s, p, c, 1.3); burstAt(s, p, 'fx:shard', [0xc9a26b, 0x9a7448, WHITE], 16, { speed: { min: 150, max: 360 }, rotate: { min: 0, max: 360 }, gravityY: 600 }); }
+    s.cameras.main.shake(240, 0.014);
+  },
+  quake: async (s, f, to, c) => { // 大地震怒: the whole ground heaves
+    castGlow(s, f, c); await wait(s, 120);
+    for (const p of to) { shockwave(s, p, c, 1.6); groundCracks(s, p, c); }
+    await HFX.spikes(s, f, to, c, { dir: 1 });
+    s.cameras.main.shake(320, 0.016);
+  },
+  chain: async (s, f, to, c) => { // 连锁闪电: a bolt jumps from enemy to enemy
+    castGlow(s, f, c); await wait(s, 120);
+    let at = f;
+    for (const p of to) { arcBolt(s, at, p, c); glow(s, p, c, 2, 320); burstAt(s, p, 'fx:star', [c, WHITE], 8, { speed: { min: 120, max: 300 } }); at = p; await wait(s, 90); }
+  },
+  thunder_big: async (s, f, to, c) => { // 雷霆一击: one great thunderbolt
+    castGlow(s, f, c); await wait(s, 160);
+    for (const p of to) { bolt(s, p, c); pillar(s, p, c, 70); rays(s, p, c, 10, 120); shockwave(s, p, c); }
+    s.cameras.main.shake(200, 0.012); await wait(s, 80);
+  },
+  thunder_storm: async (s, f, to, c) => { // 天雷万钧: bolt after bolt rains down
+    castGlow(s, f, c);
+    for (let i = 0; i < 3; i++) { for (const p of to) { bolt(s, { x: p.x + rnd(-30, 30), y: p.y + rnd(-20, 20) }, c); glow(s, p, c, 2, 300); } await wait(s, 140); }
+    for (const p of to) burstAt(s, p, 'fx:star', [c, WHITE], 12, { speed: { min: 150, max: 380 } });
+    s.cameras.main.shake(220, 0.012);
+  },
+};
+/** effects where the caster runs up to the target and strikes (the battle scene moves it first) */
+export const MELEE_FX = ['slash', 'pounce', 'claw', 'heavy', 'counter', 'sword_spin', 'sword_break', 'blade_rush', 'blade_dance', 'blade_cyclone', 'hammer_smash', 'hammer_quake', 'hammer_rocks', 'hammer_cataclysm'];
+/** the light added to a hero's or a pet's plain melee blow (近战光效): a crescent of light and a flare where it lands */
+function shine(s: Phaser.Scene, to: Pt[], c: number, dir: number) {
+  const k = tone(c, GOLD);
+  for (const p of to) { lightArc(s, p, k, 54, dir > 0 ? -25 : 205, { w: 10, dur: 300 }); glow(s, p, k, 1.6, 320); rays(s, p, k, 6, 64, 300); }
+}
+
 /* ---- pixel effects: animated sheets from the Ninja Adventure pack (packart.ts) and PixelLab (fx-pixellab.ts: the fireball,
    the hit spark), drawn at whole-number scale ---- */
 /** play one sheet once at p; resolves when it ends */
@@ -357,12 +686,15 @@ const PFX: Record<string, Fx> = {
 };
 const PFX_SHEETS: Record<string, string[]> = { fireball: ['proj_fireball', 'explosion'], ember: ['proj_fireball', 'flam'], leaf: ['proj_plant', 'plant'], seeds: ['proj_rock', 'rock'] };
 
-/** run effect `fx` from the caster to the targets; resolves at impact */
-export function playFx(scene: Phaser.Scene, fx: string, from: Pt, targets: Pt[], element: string, opt: { heavy?: boolean } = {}): Promise<void> {
+/** run effect `fx` from the caster to the targets; resolves at impact. `shine`: the caster is on the player's side,
+    so a plain melee blow also gets its light (the hero skills carry their own) */
+export function playFx(scene: Phaser.Scene, fx: string, from: Pt, targets: Pt[], element: string, opt: { heavy?: boolean; shine?: boolean } = {}): Promise<void> {
   const c = EL_COLOR[element] ?? 0xffffff;
+  const to = targets.length ? targets : [from], dir = (targets[0]?.x ?? from.x) >= from.x ? 1 : -1;
+  if (HFX[fx]) { makeSkillTextures(scene); return HFX[fx](scene, from, to, c, { ...opt, dir }); }
   const pf = PIXEL ? PFX[fx] ?? (FX[fx] ? undefined : PFX.pounce) : undefined; // petals and bubbles keep the drawn ones
   const f = pf && (PFX_SHEETS[fx] ?? ['circle_white', 'claw']).every(n => hasSheet(scene, n)) ? pf : FX[fx] ?? FX.pounce;
-  const dir = (targets[0]?.x ?? from.x) >= from.x ? 1 : -1;
-  return f(scene, from, targets.length ? targets : [from], c, { ...opt, dir });
+  if (opt.shine && MELEE_FX.includes(fx)) shine(scene, to, c, dir);
+  return f(scene, from, to, c, { ...opt, dir });
 }
-export const FX_NAMES = Object.keys(FX);
+export const FX_NAMES = [...Object.keys(FX), ...Object.keys(HFX)];

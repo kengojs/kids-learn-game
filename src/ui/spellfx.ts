@@ -1,11 +1,11 @@
-/* Spelling feel (GDD §4.3 拼写, 2026-11-24): the letter tiles of a spelling question come alive.
-   - letterTap: the moment a letter is tapped — a flash ring and sparks under the finger, a wiggle, and a sparkle trail
-     behind it as it flies to its slot (blue when tapped back to the tray);
-   - letterLand: a letter drops into its slot — it pops, a little ring of light and sparks, and a note that climbs the
-     scale with each letter, so a word "plays a tune" as it is spelt;
-   - slotPulse: the next empty slot breathes with a soft glow, so the child sees where the next letter goes;
-   - spellWin: right — the letters hop one after another in gold with a rising chime, a shine sweeps across the word,
-     stars burst and the screen gives a small happy bump;
+/* Spelling feel (GDD §4.3 拼写, 2026-11-24; 2026-12-04 no flashing while spelling, user request): the letter tiles of a
+   spelling question come alive, but nothing blinks while the child is spelling.
+   - letterTap: the moment a letter is tapped — a quick wiggle as it flies to its slot (or back to the tray);
+   - letterLand: a letter drops into its slot — it pops, with a note that climbs the scale with each letter, so a word
+     "plays a tune" as it is spelt;
+   - slotPulse: the next empty slot has a steady gold frame (no breathing), so the child sees where the next letter goes;
+   - spellWin: right — the letters hop one after another in gold with a rising chime, stars burst and the screen gives
+     a small happy bump;
    - spellFail: wrong — the letters shake and flash red, the screen gives a short buzz-shake.
    - choice cards: every tap presses the card down and springs it back; right = gold light, sparks all round, a hop
      and a small bump; wrong = red flash, shake and a buzz-shake, then the right card breathes green until read;
@@ -52,9 +52,6 @@ export function letterLand(s: Phaser.Scene, card: Obj, k: number, x: number, y: 
     if (!card.active || Math.abs(card.y - y) > 2) return; // taken back already
     s.tweens.add({ targets: card, scaleX: scale * 1.22, scaleY: scale * 0.86, duration: 70, yoyo: true, ease: 'Quad.out',
       onComplete: () => { if (card.active && Math.abs(card.y - y) <= 2) card.setScale(scale); } });
-    glowAt(s, x, y, C.sun, 1.6, 360);
-    ringAt(s, x, y, 0xffffff, 1.4, 320);
-    sparks(s, x, y - 20, C.sun, 6);
   });
 }
 
@@ -69,7 +66,6 @@ export function slotPulse(s: Phaser.Scene, layer: Phaser.GameObjects.Container, 
   } else g.fillStyle(C.sun, 0.22).fillRoundedRect(-w / 2, -h / 2, w, h, 14).lineStyle(4, C.sun, 0.9).strokeRoundedRect(-w / 2, -h / 2, w, h, 14);
   const box = s.add.container(0, 0, [g]).setVisible(false);
   layer.add(box);
-  s.tweens.add({ targets: g, alpha: PIXEL ? 0.55 : 0.35, duration: 520, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
   return {
     move(x: number, y: number) { box.setPosition(x, y).setVisible(true); },
     hide() { box.setVisible(false); },
@@ -89,10 +85,8 @@ export function spellWin(s: Phaser.Scene, cards: Obj[], at: { x: number; y: numb
     sfx.letter(i + 2);
   }));
   const wave = cards.length * step;
-  // the shine: a bright slanted bar sweeping left to right over the word
+  // then a ring and a burst of stars round the word (no white shine bar: it read as a flash)
   s.time.delayedCall(wave, () => {
-    const bar = s.add.rectangle(at.x - wordW / 2 - 40, at.y, 34, h + 30, 0xffffff, 0.75).setAngle(18).setDepth(DEPTH).setBlendMode(Phaser.BlendModes.ADD);
-    s.tweens.add({ targets: bar, x: at.x + wordW / 2 + 40, duration: 380, ease: 'Sine.inOut', onComplete: () => bar.destroy() });
     ringAt(s, at.x, at.y, C.sun, Math.max(3, wordW / 50), 520);
     burst(s, at.x, at.y, 22, DEPTH);
     s.cameras.main.shake(120, 0.004);
@@ -166,16 +160,7 @@ export function wordLand(s: Phaser.Scene, card: Obj, still: () => boolean) {
 /** a letter tile is tapped: a white flash ring and sparks where the finger is, a quick wiggle, and a sparkle trail
     that follows the tile as it flies (to its slot, or back to the tray when `back`) */
 export function letterTap(s: Phaser.Scene, card: Obj, back = false) {
-  const x = card.x, y = card.y;
-  ringAt(s, x, y, back ? C.blue : 0xffffff, 2, 260);
-  glowAt(s, x, y, back ? C.blue : C.sun, 1.8, 300);
-  if (!back) sparks(s, x, y - 10, C.sun, 5);
-  // the wiggle uses the angle, so it never fights the slide (which tweens position and scale)
-  s.tweens.add({ targets: card, angle: back ? -10 : 10, duration: 55, yoyo: true, repeat: 1, ease: 'Sine.inOut', onComplete: () => { if (card.active) card.angle = 0; } });
-  const trail = s.add.particles(0, 0, 'fx:star', {
-    follow: card, lifespan: 260, speed: { min: 10, max: 40 }, scale: { start: 0.35, end: 0 }, alpha: { start: 0.9, end: 0 },
-    tint: back ? [C.blue, 0xffffff] : [C.sun, 0xffffff], frequency: 18, quantity: 1,
-  }).setDepth(DEPTH - 1);
-  s.time.delayedCall(170, () => trail.stop());
-  s.time.delayedCall(500, () => trail.destroy());
+  // no flash ring, glow or sparkle trail (2026-12-04: spelling must not flicker); the wiggle uses the angle, so it
+  // never fights the slide (which tweens position and scale)
+  s.tweens.add({ targets: card, angle: back ? -8 : 8, duration: 55, yoyo: true, ease: 'Sine.inOut', onComplete: () => { if (card.active) card.angle = 0; } });
 }
