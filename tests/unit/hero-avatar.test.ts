@@ -12,7 +12,7 @@ describe('hero avatar', () => {
     expect(heroAvatar(s)).toBe(G().common.avatars[0].id);
   });
   it('uses the chosen character once there is one', () => {
-    const s = freshSave(); s.profile = { heroName: '小勇', avatar: G().common.avatars[2].id, createdAt: 0, playerId: 'p_test' };
-    expect(heroAvatar(s)).toBe(G().common.avatars[2].id);
+    const s = freshSave(); s.profile = { heroName: '小勇', avatar: G().common.avatars[1].id, createdAt: 0, playerId: 'p_test' };
+    expect(heroAvatar(s)).toBe(G().common.avatars[1].id);
   });
 });

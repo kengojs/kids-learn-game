@@ -36,7 +36,8 @@ if (PIXEL_NOW) Object.assign(C, {
   bg: UI.M, surface: UI.N, ink: UI.PK, muted: UI.PM, line: UI.S,
   sun: UI.Y, sunShade: UI.O, sunInk: UI.B, leaf: UI.G, coral: UI.R, blue: UI.T, gold: UI.Y, dust: UI.T, silver: UI.S,
   leafSoft: UI.N, coralSoft: UI.N, dustSoft: UI.N, goldSoft: UI.N, silverSoft: UI.N, stormSoft: UI.N,
-  hp: UI.R, mp: UI.T, exp: UI.G,
+  // battle bars: a plain red HP bar and a plain blue MP bar (2026-12-03, user asked for red / blue)
+  hp: 0xe0352b, mp: 0x3b6fe0, exp: UI.G,
 });
 export const css = (n: number) => '#' + n.toString(16).padStart(6, '0');
 /** the outline colour for a label drawn over scenery: the light halo it asks for, or ink in the pixel look (where text
@@ -654,7 +655,10 @@ export class Bar extends Phaser.GameObjects.Container {
     if (v <= 0) return;
     if (PIXEL) {
       // segments 3 art pixels wide with a 1-pixel gap, each lit along its top (4.5); thin bars fill solid
-      const x0 = -this.bw / 2 + PU * 2, y0 = -this.bh / 2 + PU * 2, inner = this.bw - PU * 3, h = this.bh - PU * 3;
+      // a thin bar (the battle HP / MP bars) fills everything inside the outline, over the track's lit and shaded
+      // edge, or its colour is a 1-pixel sliver lost in the dark frame (2026-12-03)
+      const thin = this.bh <= PU * 5, e = thin ? PU : PU * 2;
+      const x0 = -this.bw / 2 + e, y0 = -this.bh / 2 + e, inner = this.bw - (thin ? PU * 2 : PU * 3), h = this.bh - (thin ? PU * 2 : PU * 3);
       const end = Math.max(PU, snap(inner * v)), hi = shadesOf(this.color).hi;
       if (h < PU * 2 || inner < PU * 24) {
         this.fillG.fillStyle(this.color, 1).fillRect(x0, y0, end, h);

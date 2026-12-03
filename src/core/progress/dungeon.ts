@@ -1,8 +1,9 @@
 /* 地宫挑战 (GDD §5.8): floors 1..cfg.dungeon.floors of ordinary battles against the storybooks' monsters, scaled to
    the floor's level. Two ways to play a floor:
      - 闯关 (climb): winsPerFloor wins in a row clear the floor and open the next one; a loss or a retreat starts over;
-     - 无尽 (endless): fight the floor's monsters again and again until the child retreats (or loses); every few wins
-       the monsters are a level higher and every few more one more comes (endlessBoost).
+     - 无尽 (endless): one long fight on the floor: when a wave falls the next one comes at once (battle.next), until the
+       child retreats or the hero and the pets are all down; every few waves the monsters are a level higher and every few
+       more one more comes (endlessBoost), and each wave cleared makes them tougher and their skills stronger (endlessPower).
    Battles, rewards and HP/MP are the normal ones (battle.ts, adventure.battleRewards); only the monsters are made here.
    Everything is pure: a floor's roster comes from the floor number, a fight's line-up from the Rng passed in. */
 import { G, cfg, findMonster } from '../data/content';
@@ -15,8 +16,9 @@ import type { SaveData } from './save';
 export type DungeonMode = 'climb' | 'endless';
 /** one visit to the dungeon: carried from battle to battle in the scene data (never saved) */
 export interface DungeonRun { mode: DungeonMode; floor: number; wins: number }
-/** what the save keeps: the highest floor cleared in 闯关, and the best endless streak (and its floor) */
-export interface DungeonSave { cleared: number; endlessBest: number; endlessFloor: number }
+/** what the save keeps: the highest floor cleared in 闯关, the best endless run (and its floor), and the best 无尽
+    waves on each floor (endlessFloors, by floor number; the 无尽 leaderboard ranks each floor on its own) */
+export interface DungeonSave { cleared: number; endlessBest: number; endlessFloor: number; endlessFloors?: Record<string, number> }
 
 const D = () => cfg().dungeon;
 /** the save's dungeon record (older saves get an empty one) */
@@ -27,6 +29,12 @@ export const dungeonUnlocked = (save: SaveData) => save.adventure.level >= D().u
 /** the highest floor the child may enter: one past the highest cleared */
 export const topFloor = (save: SaveData) => Math.min(D().floors, dungeonOf(save).cleared + 1);
 export const floorOpen = (save: SaveData, floor: number) => floor >= 1 && floor <= topFloor(save);
+/** the best 无尽 waves on each floor (an older save starts from its one best run) */
+export function endlessFloors(save: SaveData): Record<string, number> {
+  const d = dungeonOf(save);
+  if (!d.endlessFloors) d.endlessFloors = d.endlessBest > 0 && d.endlessFloor > 0 ? { [d.endlessFloor]: d.endlessBest } : {};
+  return d.endlessFloors;
+}
 /** floor N's monster level */
 export const floorLevel = (floor: number) => Math.max(1, Math.round(D().levelStart + (floor - 1) * D().levelPerFloor));
 export const bossFloor = (floor: number) => D().bossEvery > 0 && floor % D().bossEvery === 0;
@@ -76,8 +84,24 @@ export function dungeonMonster(id: string, floor: number, level = floorLevel(flo
 }
 /** any monster as it fights on `floor`: a 地宫 monster, or a storybook one (the bosses) lifted to the floor's level
     (or to `level`: an endless fight later in the streak) */
-export function floorMonster(id: string, floor: number, level = floorLevel(floor)): MonsterDef {
-  return G().common.dungeonMonsters[id] ? dungeonMonster(id, floor, level) : scaleMonster(findMonster(id), Math.max(1, Math.round(level)));
+export function floorMonster(id: string, floor: number, level = floorLevel(floor), boost = 0): MonsterDef {
+  const m = G().common.dungeonMonsters[id] ? dungeonMonster(id, floor, level) : scaleMonster(findMonster(id), Math.max(1, Math.round(level)));
+  return boostMonster(m, boost);
+}
+
+/** how much stronger a 无尽 monster is after `waves` waves cleared in the same fight (config dungeon.endless):
+    stats × (1 + statStep·waves), skill power × (1 + skillStep·waves). Example: statStep 0.04, wave 6 (5 cleared) → ×1.2 */
+export function endlessPower(waves: number) {
+  const e = D().endless, n = Math.max(0, Math.floor(waves) || 0);
+  return { stat: 1 + (e?.statStep ?? 0) * n, skill: 1 + (e?.skillStep ?? 0) * n };
+}
+/** a monster made stronger for a later 无尽 wave: HP, attack and defence up, and its skills (not the plain attack) hit harder */
+export function boostMonster(m: MonsterDef, waves: number): MonsterDef {
+  if (!(waves > 0)) return m;
+  const p = endlessPower(waves), stats: Stats = { ...m.stats };
+  for (const k of ['hp', 'atk', 'def']) if (stats[k] !== undefined) stats[k] = Math.max(1, Math.round(stats[k] * p.stat));
+  const intents = m.intents.map(i => (i.kind === 'attack' ? i : { ...i, power: Math.round(i.power * p.skill * 100) / 100 }));
+  return { ...m, stats, intents };
 }
 
 /** how much harder the n-th (1-based) endless fight of a run is: monster levels added and extra monsters
@@ -149,8 +173,9 @@ export function dungeonBattle(run: DungeonRun, rng: Rng): BattleDef {
   const mates = rng.shuffle(roster.monsters);
   const wave = isBoss ? [roster.boss!, ...mates.slice(0, count - 1)] : Array.from({ length: count }, (_, i) => mates[i % mates.length]);
   const level = floorLevel(floor) + boost.levels;
-  const name = run.mode === 'climb' ? `🏰 地宫 第 ${floor} 层 · 第 ${n}/${per} 战` : `♾️ 地宫 第 ${floor} 层 · 无尽第 ${n} 战 · 怪物 Lv ${level}`;
-  return { id: `dungeon:${floor}`, name, waves: [wave], recLevel: level, recRank: '', tutorial: '', firstReward: {}, reward: {}, repeatable: true, field: false };
+  const name = run.mode === 'climb' ? `🏰 地宫 第 ${floor} 层 · 第 ${n}/${per} 战` : `♾️ 地宫 第 ${floor} 层 · 无尽第 ${n} 波 · 怪物 Lv ${level}`;
+  return { id: `dungeon:${floor}`, name, waves: [wave], recLevel: level, recRank: '', tutorial: '', firstReward: {}, reward: {}, repeatable: true, field: false,
+    ...(run.mode === 'endless' ? { boost: run.wins } : {}) };
 }
 
 /** the reward for first clearing a floor in 闯关: the first floorRewards tier whose `every` divides the floor
@@ -187,5 +212,7 @@ export function dungeonWin(save: SaveData, run: DungeonRun): { run: DungeonRun; 
   }
   const record = next.wins > d.endlessBest;
   if (record) { d.endlessBest = next.wins; d.endlessFloor = run.floor; }
+  const floors = endlessFloors(save);
+  if (next.wins > (floors[run.floor] ?? 0)) floors[run.floor] = next.wins;
   return { run: next, cleared: false, firstClear: false, record };
 }

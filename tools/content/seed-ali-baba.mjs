@@ -71,7 +71,7 @@ const battles = [
 const npcs = [
   { id: 'ali', name: '阿里巴巴', emoji: '🪓', role: '伙伴 · 砍柴的阿里巴巴，老实又胆小', shop: [], knot: 'npc_ali', companion: 1 },
   { id: 'marjana', name: '玛尔佳娜', emoji: '🏺', role: '伙伴 · 阿里巴巴家最聪明的姑娘', shop: [], knot: 'npc_marjana', companion: 1 },
-  { id: 'spice_granny', name: '香料奶奶', emoji: '👵', role: '香料铺 · 卖药水', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'revive_bell', 'rainbow_potion', 'life_gourd'], knot: 'npc_spice_granny', companion: 0 },
+  { id: 'spice_granny', name: '香料奶奶', emoji: '👵', role: '香料铺 · 卖药水', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'rainbow_potion', 'life_gourd'], knot: 'npc_spice_granny', companion: 0 },
   { id: 'coppersmith', name: '铜匠大叔', emoji: '🧑‍🏭', role: '铜匠铺 · 做装备', shop: ['equip:palm_bow', 'equip:curved_dagger', 'equip:jar_hammer', 'equip:scimitar'], knot: 'npc_coppersmith', companion: 0 },
   { id: 'kasim', name: '卡西姆', emoji: '💰', role: '阿里巴巴的哥哥，有钱又贪心', shop: [], knot: 'npc_kasim', companion: 0 },
   { id: 'jackal_boss', name: '胡狼大盗首领', emoji: '🐺', role: '四十大盗的首领（只在故事里）', shop: [], knot: '', companion: 0 },

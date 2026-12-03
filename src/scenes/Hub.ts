@@ -312,7 +312,7 @@ export class HubScene extends Phaser.Scene {
 
   /** developer panel: move the clock (reviews, trial), add currencies, reset */
   private async debug() {
-    const i = await dialog(this, '开发者工具：时间快进用来测试复习节点和试用期。', ['+1 天', '+7 天', '+1000 金币/积分', '清空存档', '+动画宠物'], { title: '🛠 调试', w: 1000 });
+    const i = await dialog(this, '开发者工具：时间快进用来测试复习节点和试用期。', ['+1 天', '+7 天', '+10万金币积分', '+1 级', '+10 级', '清空存档', '+动画宠物'], { title: '🛠 调试', w: 1180 });
     if (i === 0 || i === 1) {
       // the save's debug clock: only a DEV_CHEATS=1 server takes it (online-server-spec §2.4)
       shiftDays(i === 0 ? 1 : 7);
@@ -320,10 +320,16 @@ export class HubScene extends Phaser.Scene {
       toast(this, `时间前进了 ${i === 0 ? 1 : 7} 天`);
       if (locked()) { go(this, 'Paywall'); return; }
     }
-    if (i === 2 && !await tryAct(this, 'debug.grant', { gold: 1000, points: 1000 })) return;
-    if (i === 3) { localStorage.clear(); location.reload(); return; }
+    if (i === 2 && !await tryAct(this, 'debug.grant', { gold: 100000, points: 100000 })) return;
+    // level-ups with their usual rewards (2026-12-03, user asked for a level button in the debug panel)
+    if (i === 3 || i === 4) {
+      const r = await tryAct<{ level: number }>(this, 'debug.grant', { levels: i === 3 ? 1 : 10 });
+      if (!r) return;
+      toast(this, `冒险等级 ${r.level}`);
+    }
+    if (i === 5) { localStorage.clear(); location.reload(); return; }
     // the pets drawn with real animation frames (ui/chars-anim.ts), to look at them in battle
-    if (i === 4 && !await tryAct(this, 'debug.grant', { pets: Object.keys(CHARS_ANIM).filter(id => id in G().common.pets) })) return;
+    if (i === 6 && !await tryAct(this, 'debug.grant', { pets: Object.keys(CHARS_ANIM).filter(id => id in G().common.pets) })) return;
     this.scene.restart({});
   }
 }

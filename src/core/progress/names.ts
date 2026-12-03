@@ -43,8 +43,12 @@ export function newPlayerId(rng: () => number = Math.random): string {
 }
 
 /** what changing the hero costs after creation: cfg.renameGold for a new name, cfg.avatarChangeGold for a new look */
-export function profileChangeCost(save: SaveData, next: { name: string; avatar: string }, c: { renameGold: number; avatarChangeGold: number }) {
+export function profileChangeCost(save: SaveData, next: { name: string; avatar: string; colors?: number[] }, c: { renameGold: number; avatarChangeGold: number }, offered?: string[]) {
   const p = save.profile;
-  const rename = !!p && nameKey(next.name) !== nameKey(p.heroName), look = !!p && next.avatar !== p.avatar;
-  return { rename, look, gold: (rename ? c.renameGold : 0) + (look ? c.avatarChangeGold : 0) };
+  const same = (a: number[] = [], b: number[] = []) => [0, 1, 2].every(i => (a[i] ?? 0) === (b[i] ?? 0));
+  // a new look or new colours cost avatarChangeGold; free when the saved look is no longer offered (`offered` = the looks' ids)
+  const gone = !!p && !!offered && !offered.includes(p.avatar);
+  const rename = !!p && nameKey(next.name) !== nameKey(p.heroName);
+  const look = !!p && (next.avatar !== p.avatar || !same(next.colors, p.colors));
+  return { rename, look, gold: (rename ? c.renameGold : 0) + (look && !gone ? c.avatarChangeGold : 0) };
 }

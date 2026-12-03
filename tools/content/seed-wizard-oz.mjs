@@ -77,7 +77,7 @@ const npcs = [
   { id: 'dorothy', name: '多萝西', emoji: '👧', role: '伙伴 · 被龙卷风吹来的堪萨斯小女孩', shop: [], knot: 'npc_dorothy', companion: 1 },
   { id: 'straw_man', name: '稻草人', emoji: '🌾', role: '伙伴 · 想要一个脑子的稻草人', shop: [], knot: 'npc_straw_man', companion: 1 },
   { id: 'tin_man', name: '铁皮人', emoji: '🤖', role: '伙伴 · 想要一颗心的铁皮樵夫', shop: [], knot: 'npc_tin_man', companion: 1 },
-  { id: 'munchkin_cook', name: '芒奇金大婶', emoji: '👒', role: '芒奇金村 · 卖药水', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'revive_bell', 'rainbow_potion', 'life_gourd'], knot: 'npc_munchkin_cook', companion: 0 },
+  { id: 'munchkin_cook', name: '芒奇金大婶', emoji: '👒', role: '芒奇金村 · 卖药水', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'rainbow_potion', 'life_gourd'], knot: 'npc_munchkin_cook', companion: 0 },
   { id: 'gate_guard', name: '翡翠城守门人', emoji: '💂', role: '翡翠城 · 做装备（发绿眼镜）', shop: ['equip:straw_staff', 'equip:tin_axe', 'equip:oil_hammer', 'equip:lion_sword'], knot: 'npc_gate_guard', companion: 0 },
   { id: 'toto', name: '小狗托托', emoji: '🐶', role: '多萝西的小黑狗（只在故事里）', shop: [], knot: '', companion: 0 },
   { id: 'north_witch', name: '北方的好女巫', emoji: '👵', role: '亲切的北方女巫（只在故事里）', shop: [], knot: '', companion: 0 },

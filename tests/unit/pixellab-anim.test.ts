@@ -5,6 +5,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { loadTestContent, freshSave } from './helpers';
 import { CHARS_ANIM } from '../../src/ui/chars-anim';
+import { PIXELLAB_FX } from '../../src/ui/fx-pixellab';
 import { G } from '../../src/core/data/content';
 import { runAction, ActError } from '../../src/core/actions';
 import { makeRng } from '../../src/core/rng';
@@ -21,8 +22,9 @@ function pngSize(path: string) {
 describe('PixelLab animated characters', () => {
   it('each has a 128 x 128 still and a sheet holding all its pose frames', () => {
     for (const [id, a] of Object.entries(CHARS_ANIM)) {
-      expect(pngSize(`public/assets/chars/${id}.png`)).toEqual({ w: 128, h: 128 });
-      const { w, h } = pngSize(`public/assets/chars/anim/${id}.png`);
+      const file = id.replace(':', '_'); // 'hero:avatar_02' -> hero_avatar_02.png (ui/pixel.ts artFile)
+      expect(pngSize(`public/assets/chars/${file}.png`)).toEqual({ w: 128, h: 128 });
+      const { w, h } = pngSize(`public/assets/chars/anim/${file}.png`);
       expect(w).toBe(a.cols * a.frame);
       const cells = (w / a.frame) * Math.floor(h / a.frame);
       for (const [pose, [start, n, fps]] of Object.entries(a.poses)) {
@@ -31,6 +33,25 @@ describe('PixelLab animated characters', () => {
         expect(fps).toBeGreaterThan(0);
       }
       expect(a.poses.idle, `${id} needs an idle loop`).toBeDefined();
+    }
+  });
+
+  it('an impact frame (the battle waits for it, ui/actor.ts act) lies inside its pose', () => {
+    for (const [id, a] of Object.entries(CHARS_ANIM))
+      for (const [pose, [, n, , impact]] of Object.entries(a.poses))
+        if (impact !== undefined) { expect(impact, `${id} ${pose}`).toBeGreaterThanOrEqual(0); expect(impact, `${id} ${pose}`).toBeLessThan(n); }
+  });
+});
+
+describe('PixelLab skill effects (src/ui/fx-pixellab.ts, tools/art-gen/export_pixellab_vfx.py)', () => {
+  it('each sheet holds its frames row by row and has an anchor inside the frame', () => {
+    expect(Object.keys(PIXELLAB_FX)).toEqual(expect.arrayContaining(['fireball', 'hit']));
+    for (const [name, f] of Object.entries(PIXELLAB_FX)) {
+      const { w, h } = pngSize(`public/assets/fx/${name}.png`);
+      expect(w % f.fw, name).toBe(0);
+      expect((w / f.fw) * Math.floor(h / f.fh), name).toBeGreaterThanOrEqual(f.frames);
+      expect(f.fps).toBeGreaterThan(0);
+      for (const v of [f.px, f.py]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }
     }
   });
 
@@ -57,6 +78,18 @@ describe('debug.grant pets (developer panel, to try new pet art)', () => {
     expect(once.save.pets.filter(p => p.base === 'leaf_star_fox')).toHaveLength(1);
     expect(twice.save.pets.filter(p => p.base === 'leaf_star_fox')).toHaveLength(1);
     expect((twice.result as { pets: string[] }).pets).toEqual([]);
+  });
+
+  it('raises the hero exactly the asked number of levels, and gold / points by the asked amount', () => {
+    // arrange
+    const s = freshSave();
+    const from = s.adventure.level;
+    // act
+    const r = runAction(s, 'debug.grant', { levels: 3, gold: 100000, points: 100000 }, ctx(true));
+    // assert
+    expect(r.save.adventure.level).toBe(from + 3);
+    expect(r.save.currencies.gold).toBeGreaterThanOrEqual(s.currencies.gold + 100000);
+    expect(r.save.currencies.points).toBe(s.currencies.points + 100000);
   });
 
   it('refuses an unknown pet and any grant off a dev server', () => {

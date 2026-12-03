@@ -1,6 +1,6 @@
 /* 地宫挑战 (GDD §5.8): pick a floor (1 .. one past the highest cleared), see its monsters, and start a run:
      ⚔️ 闯关 — winsPerFloor wins in a row clear the floor and open the next;
-     ♾️ 无尽 — the floor's monsters again and again until the child retreats.
+     ♾️ 无尽 — one long fight: wave after stronger wave until the child retreats or everyone is down.
    The fights themselves are the normal Battle scene (data.run carries the run); BattleEnd offers 下一战 / 撤退.
    Picking another floor redraws only that floor's parts in place at once (no scene restart, no fade, no waiting on
    downloads); the floors 1, 2, 10 and 20 away are fetched ahead, and a picture not there yet shows as its emoji until it lands. */
@@ -119,7 +119,7 @@ export class DungeonScene extends Phaser.Scene {
     // behind it all: the picked floor's own dungeon (dungeonbg.ts), else the village
     if (this.cave) dungeonBackground(this, floor, { wallH: 330 });
     text(this, W / 2, 118, this.cave ? `🏰 语灵地宫 · ${dungeonTheme(floor).name}` : '🏰 语灵地宫', 40, { display: true }).setStroke(halo('#fff8e6'), 6);
-    text(this, W / 2, 178, `已通关：第 ${rec.cleared} / ${dc.floors} 层　　♾️ 无尽最佳：连胜 ${rec.endlessBest} 场${rec.endlessBest ? `（第 ${rec.endlessFloor} 层）` : ''}`, 19, { color: C.muted, weight: 800 });
+    text(this, W / 2, 178, `已通关：第 ${rec.cleared} / ${dc.floors} 层　　♾️ 无尽最佳：${rec.endlessBest} 波${rec.endlessBest ? `（第 ${rec.endlessFloor} 层）` : ''}`, 19, { color: C.muted, weight: 800 });
 
     // floor picker: −10 / −1 / the floor / +1 / +10, and a jump to the highest open floor
     const pick = this.add.container(W / 2, 256);
@@ -162,7 +162,7 @@ export class DungeonScene extends Phaser.Scene {
     const prizeText = !prize ? '' : floor <= rec.cleared ? `${prize.tier.emoji} 这一层的通关奖励已经领过了`
       : `${prize.tier.emoji} 首次通关奖励：🪙${prize.gold} ` + Object.entries(prize.items).map(([id, n]) => `${itemName(id)}×${n}`).join(' ') + (prize.equip ? ` ${qualityLabel(prize.equip)}装备` : '');
     mode(W / 2 - 270, 'climb', '⚔️ 闯关模式', `连续赢 ${dc.winsPerFloor} 场就通过这一层，打开下一层。\n中途输了或撤退，要从第 1 场重新来。`, '开始闯关', prizeText);
-    mode(W / 2 + 270, 'endless', '♾️ 无尽模式', '一直挑战这一层的怪物，越打越强、越来越多，\n奖励也越来越多。想停就撤退。', '开始无尽');
+    mode(W / 2 + 270, 'endless', '♾️ 无尽模式', '一场打到底：一波打完下一波马上来，\n怪物越来越强、越来越多。撤退或全倒下才结束。', '开始无尽');
     text(this, W / 2, H - 42, '地宫的战斗和野外一样：经验、金币、掉落照拿，体力和魔力会带到下一场，记得带药。', 15, { color: C.muted });
   }
 }

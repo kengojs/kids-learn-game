@@ -85,6 +85,26 @@ describe('battle actions', () => {
     const { r: next } = run(s2, 'battle.start', { kind: 'dungeon', run: { mode: 'climb', floor: 1, wins: 1 } }, ctx(T0 + 130000));
     expect(next.run.wins).toBe(1);
   });
+  it('无尽: battle.next settles a wave and hands out the next, stronger wave in one request, HP left to the fight', () => {
+    const s0 = freshSave();
+    s0.adventure.level = 20; s0.adventure.pool = 5000; s0.adventure.vit = { hp: 10, mp: 0 };
+    const { s: s1, r: start } = run(s0, 'battle.start', { kind: 'dungeon', run: { mode: 'endless', floor: 1, wins: 0 } });
+    expect(start.def.boost).toBe(0);
+    s1.stats.answered += start.ticket.roster.length;
+    const { s: s2, r } = run(s1, 'battle.next', { ticketId: start.ticket.id, won: true, vit: { hp: 50, mp: 5 }, potions: {}, pets: [] }, ctx(T0 + 120000));
+    expect(r.run).toEqual({ mode: 'endless', floor: 1, wins: 1 });
+    expect(r.gains).toBeTruthy();
+    expect(r.next.def.boost).toBe(1);                 // one wave cleared: the next one is stronger
+    expect(r.next.ticket.id).not.toBe(start.ticket.id);
+    expect(s2.online?.ticket?.id).toBe(r.next.ticket.id);
+    expect(s2.adventure.pool).toBe(5000);              // the 回春葫芦 waits for the real end of the fight
+    expect(s2.dungeon?.endlessBest).toBe(1);
+    expect(s2.dungeon?.endlessFloors).toEqual({ 1: 1 });   // the floor's own best, for the 无尽 board
+    // climb fights cannot be chained
+    const { s: c1, r: cs } = run(s0, 'battle.start', { kind: 'dungeon', run: { mode: 'climb', floor: 1, wins: 0 } });
+    c1.stats.answered += cs.ticket.roster.length;
+    expect(() => runAction(c1, 'battle.next', { ticketId: cs.ticket.id, won: true, vit: { hp: 50, mp: 5 }, potions: {}, pets: [] }, ctx(T0 + 120000))).toThrow(ActError);
+  });
 });
 
 describe('learning, story and village actions', () => {

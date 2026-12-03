@@ -37,9 +37,8 @@ const VOICES = {
     lion_friend: 'am_michael', north_witch: 'af_sarah', oz_wizard: 'am_onyx', munchkin_cook: 'af_jessica',
     gate_guard: 'am_adam', witch_boss: 'af_nova', toto: 'am_puck', south_witch: 'af_nicole' },
 };
-/** the hero's voice by look: 马尾 and 红发 are girls, the other four boys */
-const HERO = { avatar_01: 'am_liam', avatar_02: 'af_sky', avatar_03: 'am_liam', avatar_04: 'am_liam',
-  avatar_05: 'af_sky', avatar_06: 'am_liam' };
+/** the hero's voice by look: 短发 is a boy, 马尾 a girl (the only two looks since patch-hero-looks.mjs) */
+const HERO = { avatar_01: 'am_liam', avatar_02: 'af_sky' };
 
 for (const [region, voices] of Object.entries(VOICES)) {
   const path = `${SRC}/regions/${region}/region.xlsx`, wb = new ExcelJS.Workbook();

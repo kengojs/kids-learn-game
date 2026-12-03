@@ -1,0 +1,20 @@
+{
+  "fireball": {
+    "fw": 72,
+    "fh": 36,
+    "fps": 12,
+    "frames": 12,
+    "px": 0.819,
+    "py": 0.528,
+    "src": "tools/art-gen/out/pixellab/vfx/fireball"
+  },
+  "hit": {
+    "fw": 64,
+    "fh": 64,
+    "fps": 14,
+    "frames": 6,
+    "px": 0.5,
+    "py": 0.5,
+    "src": "tools/art-gen/out/pixellab/vfx/hit"
+  }
+}

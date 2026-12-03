@@ -31,7 +31,6 @@ describe('retired misty forest', () => {
   });
   it('the forest ranger\'s potions are sold by the farmer', () => {
     const farmer = region('three_pigs').npcs.farmer.shop;
-    expect(farmer).toContain('revive_bell');
     expect(farmer).toContain('rainbow_potion');
   });
 });

@@ -12,6 +12,11 @@ Usage:
     python tools/art-gen/pixellab_gen.py --character --prompt-file tools/art-gen/prompts/pixellab-hero-test.txt \
         --size 64 --seed 101 --out tools/art-gen/out/pixellab/hero_test_v3
     python tools/art-gen/pixellab_gen.py --balance
+    python tools/art-gen/pixellab_gen.py --animate-image public/assets/chars/angry_bunny.png --canvas 192 \
+        --anim-action "$(cat tools/art-gen/prompts/pixellab-angry_bunny-attack.txt)" --frames 10 \
+        --out tools/art-gen/out/pixellab/angry_bunny/anim/attack
+    python tools/art-gen/pixellab_gen.py --vfx "$(cat tools/art-gen/prompts/pixellab-vfx-fireball.txt)" \
+        --vfx-name fireball --out tools/art-gen/out/pixellab/vfx/fireball
 
 Costs (trial generations): pixflux image ~1; create-character-v3 from text = 1 + ceil(s*s*8/65536)
 (2 at 64 px). API reference: https://api.pixellab.ai/v2/openapi.json, https://www.pixellab.ai/llms.txt
@@ -130,6 +135,111 @@ def animate(cid: str, template: str | None, directions: list[str], out_dir: Path
     save_animations(cid, out_dir, only_group=group, folder_name=name)
 
 
+def wait_job(job: str, minutes: int = 10) -> dict:
+    """Poll a background job until it is done; return its last_response."""
+    import time
+
+    for _ in range(minutes * 12):
+        time.sleep(5)
+        st = call("GET", f"/background-jobs/{job}")
+        if st["status"] == "completed":
+            return st.get("last_response") or {}
+        if st["status"] == "failed":
+            sys.exit(f"PixelLab job failed: {json.dumps(st.get('last_response'))[:500]}")
+    sys.exit(f"timed out waiting for job {job}")
+
+
+def animate_image(still: Path, action: str, frames: int, canvas: int, out_dir: Path, seed: int | None,
+                  job: str | None = None) -> None:
+    """Animate one of our own pictures (animate-with-text-v3): the still is padded, centred, onto a canvas x canvas
+    transparent square so a lunge or a fall has room, sent as the first frame, and the frames come back the same size
+    (out_dir/east_NN.png). The padded still is saved as out_dir/first.png. Pixel art is never rescaled.
+    job: an already queued job (its id is in the log) whose frames never arrived, e.g. the network dropped while
+    waiting: its frames are collected without a new (paid) request."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    im = Image.open(still).convert("RGBA")
+    assert im.width <= canvas and im.height <= canvas, (im.size, canvas)
+    pad = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
+    pad.alpha_composite(im, ((canvas - im.width) // 2, (canvas - im.height) // 2))
+    buf = BytesIO()
+    pad.save(buf, "PNG")
+    body = {"first_frame": {"type": "base64", "base64": base64.b64encode(buf.getvalue()).decode(), "format": "png"},
+            "action": action, "frame_count": frames, "no_background": True}
+    if seed is not None:
+        body["seed"] = seed
+    reply = {"background_job_id": job} if job else call("POST", "/animate-with-text-v3", body)
+    print(f"animation queued (job {reply['background_job_id']}) usage={reply.get('usage')}")
+    res = wait_job(reply["background_job_id"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pad.save(out_dir / "first.png")
+    images = res.get("images") or []
+    for i, img in enumerate(images):
+        data = (img.get("base64") if isinstance(img, dict) else img).split(",", 1)[-1]
+        (out_dir / f"east_{i:02d}.png").write_bytes(base64.b64decode(data))
+    record = {"endpoint": "animate-with-text-v3", "still": str(still), "canvas": canvas, "action": action,
+              "frame_count": frames, "seed": seed, "usage": reply.get("usage")}
+    (out_dir / "animation.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"saved {len(images)} frames to {out_dir}")
+
+
+def edit_image(src: Path, description: str, out: Path, seed: int | None) -> None:
+    """Change one thing on one of our own pictures (edit-image-pixen, 1 generation): pose, look and pixel style stay,
+    only what `description` asks for changes, e.g. swapping the weapon in the hand. The picture must be at most 256 px
+    a side with sides a multiple of 4 (our 128 px stills are). Writes out (PNG) and out.json (the request record)."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    im = Image.open(src).convert("RGBA")
+    assert im.width % 4 == 0 and im.height % 4 == 0 and max(im.size) <= 256, im.size
+    buf = BytesIO()
+    im.save(buf, "PNG")
+    body: dict = {"image": {"base64": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()},
+                  "description": description, "no_background": True}
+    if seed is not None:
+        body["seed"] = seed
+    reply = call("POST", "/edit-image-pixen", body)
+    print(f"edit queued (job {reply.get('background_job_id')}) usage={reply.get('usage')}")
+    res = wait_job(reply["background_job_id"])
+    img = res.get("image") or (res.get("images") or [None])[0]
+    if not img:
+        sys.exit(f"no image in reply: {json.dumps(res)[:300]}")
+    data = (img.get("base64") if isinstance(img, dict) else img).split(",", 1)[-1]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(base64.b64decode(data))
+    record = {"endpoint": "edit-image-pixen", "source": str(src), "description": description, "seed": seed,
+              "usage": reply.get("usage")}
+    out.with_suffix(".json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"saved {out}")
+
+
+def make_vfx(description: str, out_dir: Path, name: str | None, sprite: Path | None) -> None:
+    """Make an animated effect (/vfx, lite artist: 1 generation for a new effect up to 128 px) and download its files
+    (the GIF, the spritesheet PNG and its JSON with frame times and the anchor) into out_dir."""
+    body: dict = {"description": description, "artist": "lite"}
+    if name:
+        body["name"] = name
+    if sprite:
+        body["sprite"] = {"type": "base64", "base64": base64.b64encode(sprite.read_bytes()).decode(), "format": "png"}
+    reply = call("POST", "/vfx", body)
+    print(f"effect queued (job {reply.get('background_job_id')}) quoted={reply.get('quoted_generations')}")
+    res = wait_job(reply["background_job_id"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    files = res.get("files") or {}
+    for fname, url in (files.items() if isinstance(files, dict) else ((f.get("name"), f.get("url")) for f in files)):
+        if url and fname:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (art-gen)"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                (out_dir / Path(fname).name).write_bytes(r.read())
+    record = {k: res.get(k) for k in ("effect_id", "name", "edit_url", "message", "canvas", "frames", "fps", "loop", "anchor")}
+    record.update(description=description, quoted=reply.get("quoted_generations"))
+    (out_dir / "effect.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"saved effect to {out_dir}: {res.get('message', '')[:200]}")
+
+
 def save_animations(cid: str, out_dir: Path, only_group: str | None = None, folder_name: str | None = None) -> None:
     """Download the frames of a character's animations (no generation cost).
 
@@ -165,6 +275,15 @@ def main() -> None:
     ap.add_argument("--directions", default="east", help="comma list, e.g. east,west,south")
     ap.add_argument("--fetch-animations", metavar="CHARACTER_ID", help="download all animations of a character")
     ap.add_argument("--group", help="with --fetch-animations: only this animation_group_id (use --anim-name for its folder)")
+    ap.add_argument("--animate-image", metavar="PNG",
+                    help="animate one of our own pictures with --anim-action (animate-with-text-v3) into --out")
+    ap.add_argument("--job", help="with --animate-image: collect this already queued job instead of a new request")
+    ap.add_argument("--canvas", type=int, default=192, help="with --animate-image: square canvas the still is padded to")
+    ap.add_argument("--edit-image", metavar="PNG",
+                    help="change one of our own pictures as --prompt/--prompt-file says (edit-image-pixen, 1 gen) into --out")
+    ap.add_argument("--vfx", metavar="DESCRIPTION", help="make an animated effect (lite artist) into --out")
+    ap.add_argument("--vfx-name", help="with --vfx: the effect's name")
+    ap.add_argument("--sprite", help="with --vfx: our character PNG the effect is made around")
     ap.add_argument("--prompt", help="text description")
     ap.add_argument("--prompt-file", help="file holding the text description")
     ap.add_argument("--size", type=int, default=64, help="square size, 16-400 (transparent up to 200x200)")
@@ -188,6 +307,22 @@ def main() -> None:
     if a.animate:
         animate(a.animate, a.anim_template, a.directions.split(","), Path(a.out), a.anim_name,
                 a.anim_action, a.frames, a.anim_mode)
+        return
+    if a.animate_image:
+        if not a.anim_action or not a.out:
+            ap.error("--animate-image needs --anim-action and --out")
+        animate_image(Path(a.animate_image), a.anim_action, a.frames, a.canvas, Path(a.out), a.seed, a.job)
+        return
+    if a.edit_image:
+        text = a.prompt or (Path(a.prompt_file).read_text(encoding="utf-8").strip() if a.prompt_file else None)
+        if not text or not a.out:
+            ap.error("--edit-image needs --prompt/--prompt-file and --out")
+        edit_image(Path(a.edit_image), text, Path(a.out), a.seed)
+        return
+    if a.vfx:
+        if not a.out:
+            ap.error("--vfx needs --out")
+        make_vfx(a.vfx, Path(a.out), a.vfx_name, Path(a.sprite) if a.sprite else None)
         return
     if a.fetch_animations:
         save_animations(a.fetch_animations, Path(a.out), a.group, a.anim_name)

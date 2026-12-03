@@ -69,12 +69,12 @@ export function vitLine(save: SaveData) {
 }
 
 /** what a potion does (items `value{}`, GDD §6.4): heal / mp = the share of max HP / MP it gives back, cure = clears
-   点燃、眩晕、攻击降低, revive = a fainted pet wakes with this share of its HP, pool = the 回春葫芦's store */
-export interface PotionEffect { heal?: number; mp?: number; cure?: number; revive?: number; pool?: number }
+   点燃、眩晕、攻击降低, pool = the 回春葫芦's store. In a fight a pet's heal potion also wakes a fallen hero (battle.ts) */
+export interface PotionEffect { heal?: number; mp?: number; cure?: number; pool?: number }
 /** the effect of item `id` (empty for anything that is not a potion) */
 export const potionOf = (id: string): PotionEffect => (G().common.items[id]?.value ?? {}) as PotionEffect;
-/** a cure or a revive only does something in a battle, so the bag will not use it */
-export const battleOnly = (id: string) => { const v = potionOf(id); return !!(v.cure || v.revive); };
+/** a cure only does something in a battle, so the bag will not use it */
+export const battleOnly = (id: string) => !!potionOf(id).cure;
 
 /** a potion drunk from the bag: heals the hero and the active pet */
 export function drinkOutside(save: SaveData, id: string) {

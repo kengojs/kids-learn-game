@@ -29,10 +29,10 @@ describe('story voices', () => {
   it('voices the hero by the chosen look', () => {
     // arrange
     const s = freshSave();
-    // act + assert: 马尾 (avatar_02) is a girl, 小刺头 (avatar_03) a boy
+    // act + assert: 马尾 (avatar_02) is a girl, 短发 (avatar_01) a boy
     s.profile!.avatar = 'avatar_02';
     expect(female(voiceOf('xinxin_meadow', 'hero', s))).toBe(true);
-    s.profile!.avatar = 'avatar_03';
+    s.profile!.avatar = 'avatar_01';
     expect(male(voiceOf('xinxin_meadow', 'hero', s))).toBe(true);
     expect(voiceOf('xinxin_meadow', null, s)).toBeUndefined();
   });

@@ -86,8 +86,8 @@ describe('player id and paid changes', () => {
     const s = freshSave(), c = cfg();
     expect(profileChangeCost(s, { name: s.profile!.heroName, avatar: s.profile!.avatar }, c).gold).toBe(0);
     expect(profileChangeCost(s, { name: '月光小鹿', avatar: s.profile!.avatar }, c).gold).toBe(c.renameGold);
-    expect(profileChangeCost(s, { name: s.profile!.heroName, avatar: 'avatar_03' }, c).gold).toBe(c.avatarChangeGold);
-    expect(profileChangeCost(s, { name: '月光小鹿', avatar: 'avatar_03' }, c).gold).toBe(c.renameGold + c.avatarChangeGold);
+    expect(profileChangeCost(s, { name: s.profile!.heroName, avatar: 'avatar_02' }, c).gold).toBe(c.avatarChangeGold);
+    expect(profileChangeCost(s, { name: '月光小鹿', avatar: 'avatar_02' }, c).gold).toBe(c.renameGold + c.avatarChangeGold);
     expect([c.renameGold, c.avatarChangeGold]).toEqual([5000, 200]);
   });
 });

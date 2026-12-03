@@ -116,7 +116,7 @@ export class BattleEndScene extends Phaser.Scene {
     } else if (d.run) {
       if (vitLine) line(vitLine);
       const dc = cfg().dungeon;
-      line(text(this, 0, 0, (d.run.mode === 'climb' ? `这一层的连胜断了（${d.run.wins}/${dc.winsPerFloor}），要从第 1 场重新来。` : `♾️ 这次无尽挑战连胜了 ${d.run.wins} 场。`) + '\n不会损失金币和物品，赢过的那几场奖励都已经拿到。\n喝药补满体力、换更好的装备，或者先去低一层练练再来！', 22, { wrap: 800 }));
+      line(text(this, 0, 0, (d.run.mode === 'climb' ? `这一层的连胜断了（${d.run.wins}/${dc.winsPerFloor}），要从第 1 场重新来。` : `♾️ 这次无尽挑战打退了 ${d.run.wins} 波怪物。`) + '\n不会损失金币和物品，赢过的那几场奖励都已经拿到。\n喝药补满体力、换更好的装备，或者先去低一层练练再来！', 22, { wrap: 800 }));
       buttons.push(new Button(this, -170, 0, { label: '回地宫', w: 240, h: 74, onClick: () => go(this, 'Dungeon', { floor: d.run!.floor }) }));
       buttons.push(new Button(this, 170, 0, { label: '再试一次', kind: 'alt', w: 240, h: 74, onClick: () => go(this, 'Battle', { run: { ...d.run!, wins: 0 } }) }));
     } else if (d.win && d.partyFloor != null) {

@@ -5,18 +5,18 @@ import { RES } from '../ui/hdart';
 import { C, W, H, Button, text, cardShape, art, Bar, css, roundRect, tabShape, inset, PU, UI } from '../ui/kit';
 const snapPU = (v: number) => Math.round(v / PU) * PU;
 import { scenery, lookOf } from '../ui/scenery';
-import { S, commit, heroAvatar } from '../core/progress/save';
-import { pointStatIds } from '../core/progress/points';
+import { S, commit, heroAvatar, heroLook } from '../core/progress/save';
+import { pointStatIds, heroPointText } from '../core/progress/points';
 import { vitLine } from '../core/progress/vitals';
 import { stopVoice, sfx, music } from '../core/audio';
 
 /** the background music for each screen; screens not listed play the village tune (Battle picks its own) */
 const MOOD: Record<string, string | null> = { Story: 'story', CreateHero: 'story', Explore: 'explore', Battle: null, BattleEnd: null, Clear: 'story' };
-import { G, cfg, region } from '../core/data/content';
+import { G, region } from '../core/data/content';
 import { rankName } from '../core/learn/engine';
 import { expNeed } from '../core/progress/adventure';
 import type { Gains } from '../core/progress/adventure';
-import type { WeaponType } from '../core/data/types';
+import type { Stats, WeaponType } from '../core/data/types';
 import { locked } from '../core/progress/subscription';
 import { pixelHead, PIXEL } from '../ui/pixel';
 import { hdBg, bgScale } from '../ui/hdart';
@@ -155,7 +155,7 @@ export function topBar(scene: Phaser.Scene, back?: { label: string; to: string; 
   const chip = scene.add.container(x0, 40);
   const need = expNeed(s.adventure.level, s.adventure.rebirth);
   const bar = new Bar(scene, 40, 16, 150, 14, C.exp).set(s.adventure.exp / need, false);
-  chip.add([cardShape(scene, 320, 64, 32, C.surface, C.line, { shadow: 5 }), heroFace(scene, -128, 0, heroAvatar(s), a?.emoji ?? '🧒'),
+  chip.add([cardShape(scene, 320, 64, 32, C.surface, C.line, { shadow: 5 }), heroFace(scene, -128, 0, heroLook(s), a?.emoji ?? '🧒'),
     text(scene, 40, -12, `${s.profile?.heroName ?? ''}  Lv ${s.adventure.level}${s.adventure.rebirth ? ` · ${s.adventure.rebirth}转` : ''}`, 18, { weight: 800 }), bar]);
   bar.setPosition(40, 16);
   // HP/MP carry over between battles, so the village shows them (and what refills them)
@@ -240,15 +240,19 @@ export async function tryAct<R = any>(scene: Phaser.Scene, name: string, args: o
 
 /** the add-points window (points.alloc / points.reset on `target`: 'hero' or a pet uid); `costLine` = what a reset costs
     (resetCostText), asked again before it is paid */
-export async function pointsDialog(scene: Phaser.Scene, who: string, target: string, free: () => number, alloc: () => Record<string, number>, costLine: () => string, gains?: Record<string, number>) {
-  const ids = pointStatIds(), ps = gains ?? cfg().pointStats, name = (k: string) => G().common.attributes.find(a => a.id === k)?.name ?? k;
+export async function pointsDialog(scene: Phaser.Scene, who: string, target: string, free: () => number, alloc: () => Record<string, number>, costLine: () => string, gains?: Record<string, Stats>) {
+  const ids = pointStatIds(), name = (k: string) => G().common.attributes.find(a => a.id === k)?.name ?? k;
+  // a point may give more than its own stat (攻击 → 物理攻击, 魔力 → 魔力 + 魔法攻击): spelled out per point; a pet's
+  // own numbers come in `gains` (petPointGain), the hero's from the table
+  const each = (k: string) => `${name(k)}：${heroPointText(k, gains?.[k])}`;
+  const label = (k: string) => `加${name(k)}`;
   for (;;) {
     const spentLine = Object.entries(alloc()).filter(([, n]) => n).map(([k, n]) => `${name(k)} ${n} 点`).join('、') || '还没加过';
     const msg = `剩余属性点：${free()}
 已加：${spentLine}
-每 1 点：${ids.map(k => `${name(k)}+${ps[k]}`).join('　')}${gains ? '\n（宠物每点加多少看它天生哪项强：天生攻击高的，加攻击更多）' : ''}
+每 1 点：${ids.map(each).join('　')}${gains ? '\n（宠物每点加多少看它天生哪项强：天生攻击高的，加攻击更多）' : ''}
 重置全部要：${costLine()}`;
-    const i = await dialog(scene, msg, [...ids.map(k => `${name(k)}+${ps[k]}`), '重置', '完成'], { title: `✨ ${who} 加点`, w: 1180 });
+    const i = await dialog(scene, msg, [...ids.map(label), '重置', '完成'], { title: `✨ ${who} 加点`, w: 1180 });
     if (i < ids.length) {
       if (free() <= 0) toast(scene, '没有剩余属性点了', 'bad');
       else if (await tryAct(scene, 'points.alloc', { target, stat: ids[i] })) sfx.levelUp();

@@ -121,25 +121,30 @@ describe('pet points follow the pet', () => {
     const s = freshSave();
     const fox = givePet(s, 'ember_kit', 5)!, pig = givePet(s, 'brick_pig', 5)!;
     const f = petPointGain(fox), p = petPointGain(pig);
-    expect(f.atk).toBeGreaterThan(p.atk);
-    expect(p.def).toBeGreaterThan(f.def);
+    // an 攻击 point gives 物理攻击, a 魔力 point 魔力 + 魔法攻击 (2026-12-03); both attacks follow the pet's 攻击 shape
+    expect(f.atk.patk).toBeGreaterThan(p.atk.patk);
+    expect(f.mp.matk).toBeGreaterThan(p.mp.matk);
+    expect(p.def.def).toBeGreaterThan(f.def.def);
   });
   it('every gain stays inside the configured range', () => {
     const s = freshSave(), [lo, hi] = cfg().petPointMul;
     for (const id of Object.keys(G().common.pets).slice(0, 8)) {
       const g = petPointGain({ uid: 'x', base: id, level: 5, exp: 0 });
-      for (const [k, v] of Object.entries(cfg().pointStats)) {
-        expect(g[k]).toBeGreaterThanOrEqual(Math.round(v * lo * 10) / 10 - 0.05);
-        expect(g[k]).toBeLessThanOrEqual(Math.round(v * hi * 10) / 10 + 0.05);
+      for (const k of Object.keys(cfg().pointStats)) for (const [a, v] of Object.entries(cfg().heroPointStats![k])) {
+        expect(g[k][a]).toBeGreaterThanOrEqual(Math.round(v * lo * 10) / 10 - 0.05);
+        expect(g[k][a]).toBeLessThanOrEqual(Math.round(v * hi * 10) / 10 + 0.05);
       }
     }
     void s;
   });
   it('the pet sheet adds the pet\'s own gain per point', () => {
     const s = freshSave(), fox = givePet(s, 'ember_kit', 5)!;
-    const before = petInstStats(fox).stats.atk;
+    const before = petInstStats(fox).stats;
     expect(allocPet(fox, 'atk', 3)).toBe(true);
-    expect(petInstStats(fox).stats.atk).toBe(Math.round(before + 3 * petPointGain(fox).atk) || petInstStats(fox).stats.atk);
-    expect(petInstStats(fox).stats.atk).toBeGreaterThan(before);
+    expect(allocPet(fox, 'mp', 1)).toBe(true);
+    const after = petInstStats(fox).stats;
+    expect(after.atk).toBe(before.atk); // the shared 攻击 stays
+    expect(after.patk).toBe(Math.round(3 * petPointGain(fox).atk.patk));
+    expect(after.matk).toBe(Math.round(petPointGain(fox).mp.matk));
   });
 });

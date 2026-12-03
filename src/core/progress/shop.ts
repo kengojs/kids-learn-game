@@ -72,7 +72,7 @@ export function hatchEgg(save: SaveData, id: string, allRight: boolean, rng: Rng
   if (!chk.ok) return { ok: false as const, why: chk.why };
   if (!allRight) return { ok: false as const, why: '孵化失败了，蛋还在，再试一次吧' };
   const pet = G().common.pets[String(G().common.items[id].value.pet)];
-  addItem(id, -1); givePet(save, pet.id, undefined, rng);
+  addItem(id, -1); givePet(save, pet.id, 1, rng); // a newly hatched pet always starts at level 1 (2026-12-04)
   return { ok: true as const, why: `${pet.name} 孵出来了！`, pet: pet.id };
 }
 

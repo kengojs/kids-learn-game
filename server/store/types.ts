@@ -1,4 +1,4 @@
-import type { LearnEvent, RankBoard, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
+import type { LearnEvent, RankKey, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
 
 export interface User { id: string; phone: string; createdAt: number }
 export interface CodeRecord { phone: string; hash: string; expiresAt: number; attempts: number; sentAt: number }
@@ -6,7 +6,7 @@ export interface CodeRecord { phone: string; hash: string; expiresAt: number; at
 export interface FriendRow { a: string; b: string; since: number }
 export interface FriendRequestRow { fromId: string; toId: string; at: number }
 /** periodKey = 'all' or the server day number as string */
-export interface RankEntry { board: RankBoard; periodKey: string; playerId: string; value: number; at: number }
+export interface RankEntry { board: RankKey; periodKey: string; playerId: string; value: number; at: number }
 export interface Store {
   userByPhone(phone: string): User | undefined;
   createUser(phone: string, now: number): User;
@@ -56,12 +56,14 @@ export interface Store {
 
   /* ---- ranks (online-server-spec §3.3) ---- */
   /** write only when value grows; returns true when a new high was stored */
-  putRank(board: RankBoard, periodKey: string, playerId: string, value: number, at: number): boolean;
-  getRank(board: RankBoard, periodKey: string, playerId: string): RankEntry | undefined;
+  putRank(board: RankKey, periodKey: string, playerId: string, value: number, at: number): boolean;
+  getRank(board: RankKey, periodKey: string, playerId: string): RankEntry | undefined;
   /** top N by value desc, then at asc; value 0 never stored */
-  topRanks(board: RankBoard, periodKey: string, limit: number, onlyPlayerIds?: string[]): RankEntry[];
+  topRanks(board: RankKey, periodKey: string, limit: number, onlyPlayerIds?: string[]): RankEntry[];
   /** 1-based place among everyone on this board/period (or among onlyPlayerIds); null if no entry */
-  rankPlace(board: RankBoard, periodKey: string, playerId: string, onlyPlayerIds?: string[]): number | null;
+  rankPlace(board: RankKey, periodKey: string, playerId: string, onlyPlayerIds?: string[]): number | null;
+  /** the boards of this period whose key starts with `prefix` (e.g. every `endless:<floor>`) */
+  rankBoards(prefix: string, periodKey: string): RankKey[];
 
   close?(): void;
 }

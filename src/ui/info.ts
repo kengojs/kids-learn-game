@@ -6,7 +6,7 @@ import { G, region } from '../core/data/content';
 import type { SkillDef, ItemDef, Stats, MonsterDef, Element } from '../core/data/types';
 import type { SaveData, EquipInstance } from '../core/progress/save';
 import { heroStats, equipStats, enhanceMul, fmt, attr, setOf, setProgress, wornBases } from '../core/stats/stats';
-import { expectedDamage, type Combatant } from '../core/battle/battle';
+import { expectedDamage, isSpell, type Combatant } from '../core/battle/battle';
 import { skillPowerMul } from '../core/progress/shop';
 import { dialog } from '../scenes/common';
 
@@ -30,9 +30,11 @@ export function skillLines(s: SkillDef, level: number, from: Combatant & { maxHp
   const lines = [`${el?.emoji ?? ''}${el?.name ?? ''}属性 · ${s.target === 'all' ? (s.power > 0 ? '打全体敌人' : '给全队每个人') : s.target === 'single' ? '打一个敌人' : s.target === 'ally' ? '给一个队友' : '给自己'} · ${s.mpCost ? `耗 ${s.mpCost} 魔力` : '不耗魔力'}${s.cooldown ? ` · 冷却 ${s.cooldown} 回合` : ''}`];
   const pierce = s.effects.find(f => f.kind === 'pierce')?.value ?? 0;
   if (s.power > 0 && (s.target === 'single' || s.target === 'all')) {
-    lines.push(`威力 ${Math.round(power * 100)}%（攻击力 ${Math.round(from.stats.atk)} 的 ${power.toFixed(2)} 倍，再看对方防御）${level > 1 ? `　Lv${level} 威力 +${Math.round((skillPowerMul(level) - 1) * 100)}%` : ''}`);
+    // a spell hits with 攻击 + 魔法攻击, everything else with 攻击 + 物理攻击 (the hero's points, GDD §6.1)
+    const spell = isSpell(s), atk = from.stats.atk + ((spell ? from.stats.matk : from.stats.patk) ?? 0);
+    lines.push(`威力 ${Math.round(power * 100)}%（${spell ? '魔法攻击' : '物理攻击'} ${Math.round(atk)} 的 ${power.toFixed(2)} 倍，再看对方防御）${level > 1 ? `　Lv${level} 威力 +${Math.round((skillPowerMul(level) - 1) * 100)}%` : ''}`);
     if (vs) {
-      const d = expectedDamage(from, vs.c, power, s.element, pierce);
+      const d = expectedDamage(from, vs.c, power, s.element, pierce, spell);
       const tag = d.ctr > 1 ? '　克制！伤害 ×' + d.ctr : d.ctr < 1 ? '　被抵抗 ×' + d.ctr : '';
       lines.push(`打 ${vs.emoji}${vs.name}${vs.level ? `（Lv${vs.level}，防御 ${Math.round(vs.c.stats.def ?? 0)}）` : ''}：约 ${d.lo}–${d.hi}${s.target === 'all' ? '（每个敌人）' : ''}，暴击约 ${d.crit}${tag}`);
     }
@@ -69,12 +71,12 @@ export function heroSkillText(save: SaveData, s: SkillDef, level = save.skills.o
 export function itemText(save: SaveData, it: ItemDef, count?: number) {
   const st = heroStats(save), v = it.value as Record<string, number | string>, lines: string[] = [];
   if (count !== undefined) lines.push(`拥有 ${count} 个`);
+  if (typeof v.heal === 'number' && it.kind === 'potion') lines.push('勇者倒下时，宠物可以用它把勇者救醒（宠物倒下只能换别的宠物上场）');
   if (typeof v.heal === 'number') lines.push(v.heal >= 1 ? `体力回满（你现在的最大体力 ${Math.round(st.hp)}）` : `回复 ${pct(v.heal)} 体力 ≈ ${Math.round(st.hp * v.heal)} 点（按你现在的最大体力 ${Math.round(st.hp)}）`);
   if (typeof v.mp === 'number') lines.push(v.mp >= 1 ? `魔力回满（你现在的最大魔力 ${Math.round(st.mp)}）` : `回复 ${pct(v.mp)} 魔力 ≈ ${Math.round(st.mp * v.mp)} 点（按你现在的最大魔力 ${Math.round(st.mp)}）`);
   if (v.cure) lines.push('解除点燃、眩晕、攻击降低');
   if (typeof v.pool === 'number') lines.push(`喝下后存起 ${v.pool} 点恢复力：每场战斗结束，自动给勇者、再给宠物补满体力和魔力（体力、魔力共用这 ${v.pool} 点），用完为止；可以叠加喝`);
-  if (typeof v.revive === 'number') lines.push(`叫醒一只累倒的宠物，带着 ${pct(v.revive)} 体力回来`);
-  if (it.kind === 'potion') lines.push(v.cure || v.revive ? '只能在战斗里用，要先答对一道题；可以给自己或宠物用' : '战斗里喝要先答对一道题（答错药水留在包里）；可以给自己或宠物用');
+  if (it.kind === 'potion') lines.push(v.cure ? '只能在战斗里用，要先答对一道题；可以给自己或宠物用' : '战斗里喝要先答对一道题（答错药水留在包里）；可以给自己或宠物用');
   if (typeof v.protectTo === 'number') lines.push(v.protectTo >= 9999 ? '强化任何等级失败时，装备都不会碎' : `强化到 +${v.protectTo} 以内失败时，装备不会碎`);
   if (typeof v.skill === 'string') { const s = G().common.skills[v.skill]; if (s) lines.push(`学会技能「${s.emoji}${s.name}」：`, heroSkillText(save, s, 1)); }
   if (it.kind === 'egg') lines.push('🥚 里面是谁？孵出来才知道！'); // a mystery egg never names its pet (GDD §8)
@@ -124,7 +126,7 @@ export function skillSummary(save: SaveData, s: SkillDef) {
   const st = heroStats(save), m = refMonster(save), power = s.power * skillPowerMul(save.skills.owned[s.id] ?? 1);
   const bits: string[] = [];
   if (s.power > 0 && (s.target === 'single' || s.target === 'all') && m) {
-    const d = expectedDamage({ stats: st, element: 'none' }, monsterCombatant(m), power, s.element, s.effects.find(f => f.kind === 'pierce')?.value ?? 0);
+    const d = expectedDamage({ stats: st, element: 'none' }, monsterCombatant(m), power, s.element, s.effects.find(f => f.kind === 'pierce')?.value ?? 0, isSpell(s));
     bits.push(`打${m.name}约 ${d.lo}–${d.hi}${s.target === 'all' ? '（全体）' : ''}`);
   }
   for (const f of s.effects) {

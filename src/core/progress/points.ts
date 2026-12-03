@@ -10,18 +10,27 @@ import { aptStat, growthRate } from './pets';
 /** the stats a point can go to, in display order */
 export const pointStatIds = () => Object.keys(cfg().pointStats);
 const spent = (alloc: Record<string, number> | undefined) => Object.values(alloc ?? {}).reduce((s, n) => s + n, 0);
-/** the stats an allocation adds: pointStats × points */
+/** what one hero point in `stat` gives: cfg.heroPointStats (攻击 → 物理攻击; 魔力 → 魔力 and 魔法攻击, 2026-12-03),
+   or pointStats[stat] in that same stat when the table has no entry */
+export function heroPointGain(stat: string): Stats {
+  return cfg().heroPointStats?.[stat] ?? (cfg().pointStats[stat] ? { [stat]: cfg().pointStats[stat] } : {});
+}
+/** the stats the hero's allocation adds: heroPointGain × points */
 export function pointBonus(alloc: Record<string, number> | undefined): Stats {
-  const ps = cfg().pointStats, s: Stats = {};
-  for (const [k, n] of Object.entries(alloc ?? {})) if (ps[k] && n) s[k] = ps[k] * n;
+  const s: Stats = {};
+  for (const [k, n] of Object.entries(alloc ?? {})) if (n) for (const [a, v] of Object.entries(heroPointGain(k))) s[a] = (s[a] ?? 0) + v * n;
   return s;
 }
+/** one point as words, e.g. "魔力+4 魔法攻击+2": the hero's (heroPointGain), or `gain` (a pet's petPointGain entry) */
+export const heroPointText = (stat: string, gain: Stats = heroPointGain(stat)) => Object.entries(gain).map(([a, v]) => `${G().common.attributes.find(x => x.id === a)?.name ?? a}+${v}`).join(' ');
 
-/** what one point gives this pet in each stat: cfg.pointStats × how strong the pet starts in that stat compared with
-   its other stats (its starting stats, aptitude roll included, each divided by the average of every species, then by the
-   mean of those ratios), kept inside cfg.petPointMul. A hard-hitting pet gets more 攻击 per point, a sturdy one more 防御.
-   Stats a pet has no starting value in (魔力) stay at pointStats. Everything × the pet's growth rate (成长率, pets.ts). */
-export function petPointGain(p: PetInstance): Stats {
+/** what one point in each stat gives this pet: the hero's table (heroPointGain: 攻击 → 物理攻击, 魔力 → 魔力 + 魔法攻击,
+   2026-12-03) × how strong the pet starts in that stat compared with its other stats (its starting stats, aptitude roll
+   included, each divided by the average of every species, then by the mean of those ratios), kept inside
+   cfg.petPointMul. 物理攻击 and 魔法攻击 follow the pet's 攻击 shape, so a hard-hitting pet gets more of both per point,
+   a sturdy one more 防御. Stats a pet has no starting value in (魔力) keep the table's number. Everything × the pet's
+   growth rate (成长率, pets.ts). */
+export function petPointGain(p: PetInstance): Record<string, Stats> {
   const ps = cfg().pointStats, [lo, hi] = cfg().petPointMul, pets = Object.values(G().common.pets), def = G().common.pets[p.base];
   const start = (k: string) => (def?.stats[k] ?? 0) * aptStat(p, k), rate = growthRate(p);
   const ratio: Record<string, number> = {};
@@ -30,14 +39,18 @@ export function petPointGain(p: PetInstance): Stats {
     if (ref > 0 && start(k) > 0) ratio[k] = start(k) / ref;
   }
   const mean = Object.values(ratio).reduce((a, b) => a + b, 0) / Math.max(1, Object.keys(ratio).length);
-  const out: Stats = {};
-  for (const [k, v] of Object.entries(ps)) out[k] = Math.round(v * (ratio[k] ? Math.min(hi, Math.max(lo, ratio[k] / mean)) : 1) * rate * 10) / 10;
+  const shape = (a: string) => { const k = a === 'patk' || a === 'matk' ? 'atk' : a; return ratio[k] ? Math.min(hi, Math.max(lo, ratio[k] / mean)) : 1; };
+  const out: Record<string, Stats> = {};
+  for (const k of Object.keys(ps)) {
+    out[k] = {};
+    for (const [a, v] of Object.entries(heroPointGain(k))) out[k][a] = Math.round(v * shape(a) * rate * 10) / 10;
+  }
   return out;
 }
 /** the stats a pet's points add (petPointGain × points) */
 export function petPointBonus(p: PetInstance): Stats {
   const g = petPointGain(p), s: Stats = {};
-  for (const [k, n] of Object.entries(p.alloc ?? {})) if (g[k] && n) s[k] = g[k] * n;
+  for (const [k, n] of Object.entries(p.alloc ?? {})) if (n) for (const [a, v] of Object.entries(g[k] ?? {})) s[a] = (s[a] ?? 0) + v * n;
   return s;
 }
 

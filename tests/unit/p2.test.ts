@@ -7,14 +7,16 @@ import {
   type Battle, type Commands, type Command,
 } from '../../src/core/battle/battle';
 import { counter } from '../../src/core/stats/stats';
+import { isSpell } from '../../src/core/battle/battle';
 import { makeRng, type Rng } from '../../src/core/rng';
 import { G } from '../../src/core/data/content';
 import { givePet, newEquip } from '../../src/core/progress/adventure';
+import { allocHero, heroPointsFree } from '../../src/core/progress/points';
 import type { SaveData } from '../../src/core/progress/save';
 
 beforeAll(loadTestContent);
 
-function hero(level: number, skills: string[], opts: { pet?: number; pets?: string[]; potions?: number; gear?: string[] } = {}): SaveData {
+function hero(level: number, skills: string[], opts: { pet?: number; pets?: string[]; potions?: number; gear?: string[]; points?: string } = {}): SaveData {
   const s = freshSave(), rng = makeRng(level);
   s.adventure.level = level;
   skills.forEach(k => { s.skills.owned[k] = 1; });
@@ -22,6 +24,8 @@ function hero(level: number, skills: string[], opts: { pet?: number; pets?: stri
   if (opts.pet) for (const id of opts.pets ?? ['sprout_bunny']) { givePet(s, id); s.pets[s.pets.length - 1].level = opts.pet; }
   (opts.gear ?? []).forEach(g => { const e = newEquip(s, g, G().common.equipment[g].quality, rng); s.inventory.equipment.push(e); const slot = G().common.equipment[g].slot; s.inventory.equipped[slot === 'acc' ? 'acc1' : slot] = e.uid; });
   if (opts.potions) s.inventory.items.potion_s = opts.potions;
+  // a player spends the level-up points: a staff hero puts them into 魔力 (魔力 + 魔法攻击)
+  if (opts.points) allocHero(s, opts.points, heroPointsFree(s));
   return s;
 }
 
@@ -48,7 +52,9 @@ const smart: Policy = (b) => {
       if (!canUse(b, s) || s.target === 'self' || s.target === 'ally' || s.power <= 0) continue;
       const ts = s.target === 'all' ? foes : [target];
       const pierce = s.effects.some(f => f.kind === 'pierce');
-      const v = ts.reduce((sum, t) => sum + s.power * counter(s.element, t.element) * (t.defUp ? (pierce ? 1.5 : 0.6) : 1), 0);
+      // a thoughtful player weighs the skill by the attack it uses: staff spells hit with 魔攻, swings with 物攻
+      const atkOf = h.stats.atk + ((isSpell(s) ? h.stats.matk : h.stats.patk) ?? 0);
+      const v = ts.reduce((sum, t) => sum + atkOf * s.power * counter(s.element, t.element) * (t.defUp ? (pierce ? 1.5 : 0.6) : 1), 0);
       if (v > bestV) { bestV = v; best = { kind: 'skill', skill: s.id, target: target.key }; }
     }
     hc = best;
@@ -233,7 +239,7 @@ describe('teaching battles and boss', () => {
   });
   it('boss at its recommended level: thoughtful play wins, mashing loses', () => {
     const lv = G().regions[0].battles.b_boss.recLevel;
-    const mk = () => hero(lv, ['strike', 'stone_wall', 'break_spell', 'light_beam'], { pet: Math.max(1, lv - 1), potions: 4, gear: STARTER_GEAR });
+    const mk = () => hero(lv, ['strike', 'stone_wall', 'light_beam'], { pet: Math.max(1, lv - 1), potions: 4, gear: STARTER_GEAR, points: 'mp' });
     const s = rate(mk, 'b_boss', smart), m = rate(mk, 'b_boss', mash);
     console.log('boss smart', s, 'mash', m);
     expect(s.win).toBeGreaterThan(0.7);

@@ -28,6 +28,14 @@ export function upkeep(data: SaveData, user: AuthenticatedUser, ctx: ActCtx, dep
   return data;
 }
 
+/** the learn_events row a counted learn.answer makes (the parent report reads these); null for any other action */
+export function answerEvent(name: string, args: unknown, at: number) {
+  if (name !== 'learn.answer' || !args || typeof args !== 'object') return null;
+  const a = args as Record<string, unknown>;
+  if (typeof a.itemId !== 'string' || typeof a.questionType !== 'string') return null;
+  return { itemId: a.itemId, questionType: a.questionType, correct: a.correct === true, ms: Math.max(0, Math.round(Number(a.ms) || 0)), at };
+}
+
 /** POST /api/act { name, args, baseRev }: run one action on the server's copy of the save (§2.1). */
 export async function handleAct(req: IncomingMessage, res: ServerResponse, path: string, user: AuthenticatedUser, deps: ActDeps): Promise<boolean> {
   if (path !== '/api/act' || req.method !== 'POST') return false;
@@ -56,6 +64,9 @@ export async function handleAct(req: IncomingMessage, res: ServerResponse, path:
   if (current) deps.store.addSaveHistory(user.userId, current, time);
   deps.store.putSave(user.userId, next);
   updateRanksFromSave(deps.store, user.userId, current?.data, out.save, time);
+  // the parent report's answer log rides along with learn.answer: one request per answer instead of two (2026-12-04)
+  const ev = answerEvent(body.name, body.args, ctx.now);
+  if (ev) deps.store.addLearnEvents(user.userId, [ev]);
   json(res, 200, { rev: next.rev, updatedAt, save: out.save, result: out.result });
   return true;
 }

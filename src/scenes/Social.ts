@@ -126,12 +126,12 @@ export class SocialScene extends Phaser.Scene {
 
   private async paintRank() {
     const page = await api.getRank(this.board, this.period, this.scope);
-    // one board: the highest 地宫 floor cleared (无尽 streaks are not ranked, floors differ in level)
-    const boards: [RankBoard, string][] = [['dungeon', '🏰 地宫最高层']];
+    // 地宫最高层 (highest floor cleared), and 无尽 shown floor by floor (floors differ in level): each floor's top 3
+    const boards: [RankBoard, string][] = [['dungeon', '🏰 地宫最高层'], ['endless', '♾️ 无尽每层']];
     const periods: [RankPeriod, string][] = [['day', '今天'], ['all', '总榜']];
     const scopes: [RankScope, string][] = [['all', '全服'], ['friends', '好友']];
     // the filter row sits inside the board (x 120–1160, top 206)
-    let x = 250;
+    let x = 215;
     for (const [id, label] of boards) {
       this.body.add(new Button(this, x, 252, {
         label, kind: this.board === id ? 'go' : 'ghost', w: 160, h: 40, size: 16,
@@ -155,6 +155,7 @@ export class SocialScene extends Phaser.Scene {
       }));
       x += 130;
     }
+    if (page.floors) { this.paintEndless(page); return; }
     const rows = page.rows;
     if (!rows.length) this.body.add(text(this, W / 2, 460, '还没有人上榜，去地宫闯一闯吧', 22, { color: C.muted }));
     this.lists.push(scrollList(this, rows, { x: W / 2 - 480, y: 290, w: 960, h: 370 }, (row, i, list) => {
@@ -165,6 +166,27 @@ export class SocialScene extends Phaser.Scene {
       layer.add(text(this, 860, 28, String(row.value), 22, { weight: 800, color: C.dust }).setOrigin(1, 0.5));
     }));
     this.paintMeRow(page);
+  }
+
+  /** the 无尽 board: one row per floor (highest first) with its top 3 and the waves each beat; my best floor below */
+  private paintEndless(page: RankPage) {
+    const floors = page.floors ?? [], medal = ['🥇', '🥈', '🥉'];
+    if (!floors.length) this.body.add(text(this, W / 2, 460, '还没有人上榜，去地宫无尽模式打一打吧', 22, { color: C.muted }));
+    this.lists.push(scrollList(this, floors, { x: W / 2 - 480, y: 290, w: 960, h: 370 }, (f, i, list) => {
+      const layer = slot(this, list, W / 2 - 480, 290, i, 64);
+      const mineHere = !!f.me && f.rows.some(r => r.player.playerId === f.me!.player.playerId);
+      layer.add(cardShape(this, 920, 56, 14, mineHere ? C.goldSoft : C.surface, mineHere ? C.sunShade : C.line, { shadow: 2 }).setPosition(480, 28));
+      layer.add(text(this, 40, 28, `第 ${f.floor} 层`, 19, { weight: 800 }).setOrigin(0, 0.5));
+      f.rows.forEach((r, k) => {
+        layer.add(text(this, 160 + k * 255, 28, `${medal[k] ?? '#' + r.rank} ${r.player.name}  ${r.value} 波`, 17, { align: 'left' }).setOrigin(0, 0.5));
+      });
+    }));
+    const me = page.me, y = 700;
+    this.body.add(cardShape(this, 960, 56, 14, C.goldSoft, C.sunShade, { shadow: 4 }).setPosition(W / 2, y));
+    if (me && page.meFloor) {
+      this.body.add(text(this, W / 2 - 400, y, `我  第 ${page.meFloor} 层  #${me.rank}  ${me.player.name}`, 20, { weight: 800, align: 'left' }).setOrigin(0, 0.5));
+      this.body.add(text(this, W / 2 + 400, y, `${me.value} 波`, 22, { weight: 800 }).setOrigin(1, 0.5));
+    } else this.body.add(text(this, W / 2, y, '我还没有无尽成绩（打退 1 波就上榜）', 18, { color: C.muted }));
   }
 
   private paintMeRow(page: RankPage) {

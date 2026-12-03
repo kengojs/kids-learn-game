@@ -1,5 +1,5 @@
 /* Leaderboard writes after any save-changing action (online-server-spec §3.3). */
-import type { RankBoard } from '../../src/core/api/api';
+import type { RankKey } from '../../src/core/api/api';
 import { dayOf, migrate, type SaveData } from '../../src/core/progress/save';
 import type { Store } from '../store/types';
 
@@ -7,17 +7,26 @@ export function periodKeyAll() { return 'all'; }
 export function periodKeyDay(now: number) { return String(dayOf(now)); }
 
 function dungeonValue(s: SaveData) { return s.dungeon?.cleared ?? 0; }
+/** the best 无尽 waves per floor (an older save: its one best run, on its floor) */
+function endlessValues(s: SaveData): Record<string, number> {
+  const d = s.dungeon;
+  if (!d) return {};
+  return d.endlessFloors ?? (d.endlessBest > 0 && d.endlessFloor > 0 ? { [d.endlessFloor]: d.endlessBest } : {});
+}
 
-/** compare old vs new save and bump ranks when a score grows (only 地宫闯关: 无尽 streaks are not ranked) */
+/** compare old vs new save and bump ranks when a score grows: 地宫闯关 (highest floor) and 无尽 (best waves, per floor) */
 export function updateRanksFromSave(store: Store, playerId: string, prevData: unknown | undefined, nextData: unknown, now: number): void {
   let prev: SaveData | null = null;
   let next: SaveData;
   try { next = migrate(nextData); } catch { return; }
   try { if (prevData !== undefined) prev = migrate(prevData); } catch { prev = null; }
   const day = periodKeyDay(now);
-  const boards: { board: RankBoard; oldV: number; newV: number }[] = [
+  const boards: { board: RankKey; oldV: number; newV: number }[] = [
     { board: 'dungeon', oldV: prev ? dungeonValue(prev) : 0, newV: dungeonValue(next) },
   ];
+  // 无尽: each floor is its own board (endless:<floor>), ranked by the waves beaten there
+  const before = prev ? endlessValues(prev) : {};
+  for (const [floor, v] of Object.entries(endlessValues(next))) boards.push({ board: `endless:${Number(floor)}`, oldV: before[floor] ?? 0, newV: v });
   for (const b of boards) {
     if (b.newV > b.oldV && b.newV > 0) {
       store.putRank(b.board, periodKeyAll(), playerId, b.newV, now);

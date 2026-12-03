@@ -49,12 +49,15 @@ describe('set pieces and relics', () => {
     const L = d.level, hero = Object.fromEntries(Object.entries(G().common.levelStats).map(([k, v]) => [k, v.base + v.perLevel * (L - 1)]));
     return Object.entries(share).reduce((n, [k, r]) => n + Math.round(r * hero[k]) * (G().common.attributes.find(a => a.id === k)?.score ?? 0), 0);
   };
-  const score = (id: string) => Object.entries(G().common.equipment[id].stats).reduce((n, [k, v]) => n + v * (G().common.attributes.find(a => a.id === k)?.score ?? 0), 0);
+  // a staff's small 物理攻击 (a third of its 魔法攻击, 2026-12-03) comes on top of its budget
+  const score = (id: string) => { const e = G().common.equipment[id]; return Object.entries(e.stats).filter(([k]) => !(e.slot === 'weapon' && e.wtype === 'staff' && k === 'patk')).reduce((n, [k, v]) => n + v * (G().common.attributes.find(a => a.id === k)?.score ?? 0), 0); };
   it('carry the white-gear budget of their level, so a Lv91 set weapon keeps up with Lv91 gear', () => {
     const ids = Object.values(G().common.equipment).filter(e => e.setId || e.effectId).map(e => e.id);
     expect(ids.length).toBe(460);
     for (const id of ids) expect(score(id), id).toBe(budgetScore(id));
-    expect(G().common.equipment.set_10_bow_weapon.stats.atk).toBeGreaterThan(100);
+    expect(G().common.equipment.set_10_bow_weapon.stats.patk).toBeGreaterThan(100);
+    const staff = G().common.equipment.set_01_fire_weapon.stats;
+    expect(staff.patk).toBe(Math.max(1, Math.round(staff.matk / 3)));
   });
   it('name each set weapon after its own weapon type', () => {
     expect(G().common.equipment.set_01_sword_weapon.name).toMatch(/长剑$/);

@@ -1,4 +1,5 @@
-/* Hero creation (GDD §5.0): pick one of the looks (big breathing preview, try each weapon on it) and a name.
+/* Hero creation (GDD §5.0): pick one of the looks (a boy or a girl; big breathing preview, try each weapon on it),
+   the colours of its hair, robe and cape (common.heroColors, recoloured through masks: ui/recolor.ts) and a name.
    Names follow the rules in core/progress/names.ts and are unique across players: the backend (api.checkNames /
    claimName) says whether one is free, and random names are only ever picked from free ones.
    With { edit: true } (from the hero page) the same screen changes the name and look for gold (cfg.renameGold /
@@ -8,7 +9,7 @@ import { RES } from '../ui/hdart';
 import { C, Button, Card, text, cardShape, css } from '../ui/kit';
 import { enter, title, go, toast, tryAct } from './common';
 import { G, cfg } from '../core/data/content';
-import { S } from '../core/progress/save';
+import { S, heroAvatar, cleanColors, lookId, COLOR_PARTS } from '../core/progress/save';
 import { cleanName, nameProblem, randomNames, newPlayerId, profileChangeCost, type NameRules } from '../core/progress/names';
 import { NameTakenError } from '../core/api/api';
 import { api, rng } from '../app';
@@ -29,7 +30,9 @@ export class CreateHeroScene extends Phaser.Scene {
     if (edit) new Button(this, 90, 50, { label: '← 返回', kind: 'ghost', w: 130, h: 48, size: 18, onClick: () => go(this, 'Hero') });
 
     const avatars = G().common.avatars;
-    let avatar = edit ? s.profile!.avatar : avatars[0].id, weapon = 'staff';
+    let avatar = edit ? heroAvatar(s) : avatars[0].id, weapon = 'staff';
+    const colors = edit ? cleanColors(s.profile!.colors) : [0, 0, 0];
+    const offered = avatars.map(a => a.id);
 
     /* ---- left: the big preview ---- */
     this.add.container(330, 400, [cardShape(this, 440, 520, 30, C.surface, C.line, { strokeW: 3 })]);
@@ -38,7 +41,7 @@ export class CreateHeroScene extends Phaser.Scene {
     const showBig = () => {
       big?.destroy();
       const a = avatars.find(x => x.id === avatar)!;
-      big = charArt(this, 330, 360, avatar + (weapon === 'staff' ? '' : '@' + weapon), a.emoji, 260);
+      big = charArt(this, 330, 360, lookId(avatar, colors) + (weapon === 'staff' ? '' : '@' + weapon), a.emoji, 260);
       lookName.setText(a.name);
     };
     // the weapon being tried has a blue ring round its button
@@ -52,17 +55,42 @@ export class CreateHeroScene extends Phaser.Scene {
     text(this, 330, 650, '试试不同的武器（只是看看，不会改变装备）', 14, { color: C.muted });
 
     /* ---- right: the looks ---- */
-    const cards: Card[] = [];
+    const cards: Card[] = [], faces: Phaser.GameObjects.Container[] = [];
     avatars.forEach((a, i) => {
-      const x = 760 + (i % 3) * 150, y = 200 + Math.floor(i / 3) * 170;
+      const x = 860 + (i - (avatars.length - 1) / 2) * 150, y = 190;
       const c = new Card(this, x, y, 136, 150, {}, () => {
         avatar = a.id; cards.forEach(k => k.setState('idle')); c.setState('sel'); showBig(); refreshCost();
       });
-      c.add([charArt(this, 0, -8, a.id, a.emoji, 104), text(this, 0, 56, a.name, 16, { color: C.muted })]);
+      c.add(text(this, 0, 56, a.name, 16, { color: C.muted }));
       if (a.id === avatar) c.setState('sel');
       cards.push(c);
     });
+    // the looks' small pictures, in the chosen colours
+    const showFaces = () => avatars.forEach((a, i) => {
+      faces[i]?.destroy();
+      faces[i] = charArt(this, 0, -8, lookId(a.id, colors), a.emoji, 104);
+      cards[i].add(faces[i]);
+    });
+
+    /* ---- right: the colours (a row of swatches per part; slot 0 = the picture's own colour) ---- */
+    const PART_NAME: Record<string, string> = { hair: '头发', clothes: '衣服', cape: '披风' };
+    COLOR_PARTS.forEach((part, row) => {
+      const list = G().common.heroColors[part] ?? [], y = 310 + row * 50;
+      text(this, 668, y, PART_NAME[part], 18, { color: C.ink });
+      const rings = this.add.graphics().setDepth(5);
+      const ringAt = (slot: number) => rings.clear().lineStyle(4, C.blue, 1).strokeCircle(730 + slot * 46, y, 21);
+      list.forEach((sw, slot) => {
+        const x = 730 + slot * 46;
+        const dot = this.add.circle(x, y, 16, sw.color ? parseInt(sw.color.slice(1), 16) : 0xffffff).setStrokeStyle(2, C.line);
+        if (!sw.color) text(this, x, y, '原', 14, { color: C.muted });
+        dot.setInteractive({ useHandCursor: true }).on('pointerup', () => {
+          colors[row] = slot; ringAt(slot); showBig(); showFaces(); refreshCost();
+        });
+      });
+      ringAt(colors[row]);
+    });
     showBig();
+    showFaces();
 
     /* ---- right: the name ---- */
     const NY = 500;
@@ -116,7 +144,7 @@ export class CreateHeroScene extends Phaser.Scene {
       const name = cleanName(input.value);
       const bad = nameProblem(name, rules());
       if (bad) { say(bad, 'bad'); toast(this, bad, 'bad'); return; }
-      const cost = edit ? profileChangeCost(s, { name, avatar }, cfg()) : { gold: 0, rename: true, look: true };
+      const cost = edit ? profileChangeCost(s, { name, avatar, colors }, cfg(), offered) : { gold: 0, rename: true, look: true };
       if (edit && !cost.rename && !cost.look) { go(this, 'Hero'); return; }
       if (cost.gold > s.currencies.gold) { toast(this, `金币不够（要 🪙${cost.gold}）`, 'bad'); return; }
       busy = true; goBtn.setEnabled(false);
@@ -129,8 +157,8 @@ export class CreateHeroScene extends Phaser.Scene {
         else toast(this, '现在连不上，等一下再试', 'bad');
         return;
       }
-      const r = edit ? await tryAct<{ gold: number }>(this, 'profile.edit', { heroName: name, avatar })
-        : await tryAct(this, 'profile.create', { heroName: name, avatar, playerId });
+      const r = edit ? await tryAct<{ gold: number }>(this, 'profile.edit', { heroName: name, avatar, colors })
+        : await tryAct(this, 'profile.create', { heroName: name, avatar, colors, playerId });
       if (!this.sys.isActive()) return;
       if (!r) { busy = false; goBtn.setEnabled(true); return; }
       if (edit) {
@@ -142,7 +170,7 @@ export class CreateHeroScene extends Phaser.Scene {
     } });
     const refreshCost = () => {
       if (!edit) return;
-      const c = profileChangeCost(s, { name: cleanName(input.value) || s.profile!.heroName, avatar }, cfg());
+      const c = profileChangeCost(s, { name: cleanName(input.value) || s.profile!.heroName, avatar, colors }, cfg(), offered);
       goBtn.setLabel(c.gold ? `确定（🪙${c.gold}）` : '确定');
     };
     refreshCost();

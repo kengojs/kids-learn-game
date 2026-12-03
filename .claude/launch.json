@@ -48,7 +48,7 @@
       "runtimeExecutable": "node",
       "runtimeArgs": [
         "-e",
-        "process.env.SMS_PROVIDER='dev';process.chdir('C:/Users/admin/Documents/ChatGPT/kids-game-learn');import('file:///C:/Users/admin/Documents/ChatGPT/kids-game-learn/dist-server/main.js')"
+        "process.env.SMS_PROVIDER='dev';process.env.DEV_CHEATS='1';process.chdir('C:/Users/admin/Documents/ChatGPT/kids-game-learn');import('file:///C:/Users/admin/Documents/ChatGPT/kids-game-learn/dist-server/main.js')"
       ],
       "port": 8787,
       "url": "http://[::1]:8787"

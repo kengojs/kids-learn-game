@@ -18,12 +18,14 @@
       "attack": [
         16,
         11,
-        18
+        18,
+        5
       ],
       "cast": [
         27,
         13,
-        16
+        16,
+        10
       ],
       "hit": [
         40,
@@ -32,5 +34,641 @@
       ]
     },
     "src": "tools/art-gen/out/pixellab/pet_test_v3"
+  },
+  "angry_bunny": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/angry_bunny"
+  },
+  "hero": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        8
+      ],
+      "cast": [
+        22,
+        13,
+        16,
+        8
+      ],
+      "hit": [
+        35,
+        11,
+        16
+      ],
+      "die": [
+        46,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/hero"
+  },
+  "hero@sword": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        4
+      ],
+      "cast": [
+        22,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        35,
+        11,
+        16
+      ],
+      "die": [
+        46,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/hero@sword"
+  },
+  "hero@blade": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        8
+      ],
+      "cast": [
+        22,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        35,
+        11,
+        16
+      ],
+      "die": [
+        46,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/hero@blade"
+  },
+  "hero@hammer": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        5
+      ],
+      "cast": [
+        22,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        35,
+        11,
+        16
+      ],
+      "die": [
+        46,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/hero@hammer"
+  },
+  "hero@bow": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        10
+      ],
+      "cast": [
+        22,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        35,
+        11,
+        16
+      ],
+      "die": [
+        46,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/hero@bow"
+  },
+  "hero:avatar_02": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        8
+      ],
+      "cast": [
+        22,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        35,
+        11,
+        16
+      ],
+      "die": [
+        46,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/hero_avatar_02"
+  },
+  "hero:avatar_02@sword": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        7
+      ],
+      "cast": [
+        22,
+        13,
+        16,
+        5
+      ],
+      "hit": [
+        35,
+        11,
+        16
+      ],
+      "die": [
+        46,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/hero_avatar_02@sword"
+  },
+  "hero:avatar_02@blade": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        4
+      ],
+      "cast": [
+        22,
+        13,
+        16,
+        5
+      ],
+      "hit": [
+        35,
+        11,
+        16
+      ],
+      "die": [
+        46,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/hero_avatar_02@blade"
+  },
+  "hero:avatar_02@hammer": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "cast": [
+        22,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        35,
+        11,
+        16
+      ],
+      "die": [
+        46,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/hero_avatar_02@hammer"
+  },
+  "hero:avatar_02@bow": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        9
+      ],
+      "cast": [
+        22,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        35,
+        11,
+        16
+      ],
+      "die": [
+        46,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/hero_avatar_02@bow"
+  },
+  "dizzy_sheep": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        9
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/dizzy_sheep"
+  },
+  "firetail_fox": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        4
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/firetail_fox"
+  },
+  "mud_pig": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        8
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/mud_pig"
+  },
+  "thunder_bull": {
+    "rel": 1.0,
+    "left": true,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        8
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/thunder_bull"
+  },
+  "little_wolf": {
+    "rel": 1.0,
+    "left": true,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/little_wolf"
+  },
+  "faded_wolf": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        8
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/faded_wolf"
+  },
+  "puddle_frog": {
+    "rel": 1.0,
+    "left": true,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/puddle_frog"
+  },
+  "sprout_bunny": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "cast": [
+        22,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        35,
+        11,
+        16
+      ],
+      "die": [
+        46,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/sprout_bunny"
   }
 }

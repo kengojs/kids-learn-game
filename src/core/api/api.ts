@@ -35,13 +35,19 @@ export class SmsError extends Error {
 /** online social: a player's public card (no phone / secrets) */
 export interface PlayerCard { playerId: string; name: string; avatar: string; level: number; online: boolean }
 export interface FriendList { friends: PlayerCard[]; incoming: PlayerCard[]; outgoing: PlayerCard[] }
-/** the one leaderboard: 地宫闯关, the highest floor cleared. 无尽 has none (2026-11-25): a streak on floor 1 and one on
-    floor 50 are not the same thing, so the endless best stays the child's own record on the dungeon page */
-export type RankBoard = 'dungeon';
+/** the leaderboards: 地宫闯关 (highest floor cleared) and, since 2026-12-04, 无尽 ranked floor by floor (a run on floor 1
+    and one on floor 50 are not the same thing, so each floor is its own board and shows its top 3) */
+/** dungeon = highest 地宫 floor cleared; endless = the best 无尽 waves, one board per floor (stored as `endless:<floor>`) */
+export type RankBoard = 'dungeon' | 'endless';
+/** the store's key for a board: a RankBoard, or `endless:<floor>` for one floor of the 无尽 board */
+export type RankKey = RankBoard | `endless:${number}`;
 export type RankPeriod = 'day' | 'all';
 export type RankScope = 'all' | 'friends';
 export interface RankRow { rank: number; value: number; player: PlayerCard }
-export interface RankPage { board: RankBoard; period: RankPeriod; scope: RankScope; rows: RankRow[]; me: RankRow | null }
+export interface RankPage { board: RankBoard; period: RankPeriod; scope: RankScope; rows: RankRow[]; me: RankRow | null;
+  /** the 无尽 board: one group per floor (highest first), each its top cfg.endlessRankPerFloor (3) and this player's row there.
+      `me` is then this player's best floor (meFloor) */
+  floors?: { floor: number; rows: RankRow[]; me: RankRow | null }[]; meFloor?: number }
 export interface PartyMember { player: PlayerCard; ready: boolean; connected: boolean }
 export type PartyBattle =
   | { kind: 'region'; regionId: string; battleId: string; name: string; recLevel: number }

@@ -13,9 +13,19 @@ import { CHARS_HD } from './chars-hd';
 import { CHARS_ANIM } from './chars-anim';
 import { DMON_HD, DMON_REL } from './dmon-hd';
 import { EQUIP_HD } from './equip-hd';
+import { HERO_MASKS } from './hero-masks';
+import { partStats, recolor } from './recolor';
+import { G } from '../core/data/content';
 
-// the PixelLab characters (chars-anim.ts) have their still in assets/chars like the other HD pictures
-for (const [id, a] of Object.entries(CHARS_ANIM)) CHARS_HD[id] ??= [id + '.png', a.rel, a.left];
+/** the file name (without .png) of a character's pictures: ids like 'hero:avatar_02' keep their ':' out of file names */
+export const artFile = (id: string) => id.replace(':', '_');
+// the PixelLab characters (chars-anim.ts) have their still in assets/chars like the other HD pictures. Their frames
+// are drawn facing the way chars-anim.ts says (right), and the strikes go that way, so that facing wins over the
+// still's own entry (an older still may be marked as looking left); its size stays.
+for (const [id, a] of Object.entries(CHARS_ANIM)) {
+  const hd = CHARS_HD[id];
+  CHARS_HD[id] = hd ? [hd[0], hd[1], a.left] : [artFile(id) + '.png', a.rel, a.left];
+}
 
 /** on by default; ?px=0 shows the old emoji / Spine bodies */
 export const PIXEL = typeof location === 'undefined' || new URLSearchParams(location.search).get('px') !== '0';
@@ -148,13 +158,59 @@ const hdCanvases = new Map<string, HTMLCanvasElement>();
 /** the PixelLab frame sheets (chars-anim.ts), by character id */
 const animCanvases = new Map<string, HTMLCanvasElement>();
 const HD_TALL = 124;
+/** the hero looks' colour masks (hero-masks.ts): id -> the still's mask pixels, id + ':anim' -> the frame sheet's */
+const maskPixels = new Map<string, Uint8ClampedArray>();
+
+/** a recoloured copy of a hero look: '<look>#<hair>.<clothes>.<cape>' (swatch slots of common.heroColors), made on
+    first use from the look's still and frame sheet and their masks, and registered like any other character so the
+    battle, the poses and the faces use it. Returns the look itself when it has no mask or the colours are all 0. */
+function tinted(look: string, code: string): string {
+  const id = look + '#' + code;
+  if (hdCanvases.has(id)) return id;
+  const still = hdCanvases.get(look), mask = maskPixels.get(look), slots = code.split('.').map(Number);
+  const pal = G().common.heroColors;
+  const targets = (['hair', 'clothes', 'cape'] as const).map((p, i) => pal?.[p]?.[slots[i]]?.color ?? '');
+  if (!still || !mask || !targets.some(Boolean)) return look;
+  const copy = (src: HTMLCanvasElement, m: Uint8ClampedArray | undefined, st: ReturnType<typeof partStats>) => {
+    const c = canvas(src.width, src.height), g = c.getContext('2d')!;
+    g.drawImage(src, 0, 0);
+    if (m && m.length === src.width * src.height * 4) {
+      const d = g.getImageData(0, 0, c.width, c.height);
+      recolor(d.data, m, st, targets);
+      g.putImageData(d, 0, 0);
+    }
+    return c;
+  };
+  const sd = still.getContext('2d')!.getImageData(0, 0, still.width, still.height).data, st = partStats(sd, mask);
+  hdCanvases.set(id, copy(still, mask, st));
+  CHARS_HD[id] = CHARS_HD[look];
+  const sheet = animCanvases.get(look);
+  if (sheet && CHARS_ANIM[look]) {
+    animCanvases.set(id, copy(sheet, maskPixels.get(look + ':anim'), st));
+    CHARS_ANIM[id] = CHARS_ANIM[look];
+  }
+  return id;
+}
 export function loadCharArt(scene: Phaser.Scene): Promise<void> {
   if (!PIXEL) return Promise.resolve();
   for (const [id, [file]] of Object.entries(CHARS_HD)) scene.load.image('hdsrc:' + id, 'assets/chars/' + file);
-  for (const id of Object.keys(CHARS_ANIM)) scene.load.image('animsrc:' + id, 'assets/chars/anim/' + id + '.png');
+  for (const id of Object.keys(CHARS_ANIM)) scene.load.image('animsrc:' + id, 'assets/chars/anim/' + artFile(id) + '.png');
   for (const id of EQUIP_HD) scene.load.image('eqhd:' + id, 'assets/equip/' + id + '.png');
+  for (const [id, m] of Object.entries(HERO_MASKS)) {
+    scene.load.image('mask:' + id, 'assets/chars/mask/' + artFile(id) + '.png');
+    if (m.anim) scene.load.image('maskanim:' + id, 'assets/chars/mask/anim/' + artFile(id) + '.png');
+  }
   return new Promise<void>(res => {
     scene.load.once('complete', () => {
+      const pixels = (k: string) => {
+        const img = scene.textures.get(k).getSourceImage() as HTMLImageElement, c = canvas(img.width, img.height);
+        c.getContext('2d')!.drawImage(img, 0, 0);
+        return c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      };
+      for (const id of Object.keys(HERO_MASKS)) {
+        if (scene.textures.exists('mask:' + id)) maskPixels.set(id, pixels('mask:' + id));
+        if (scene.textures.exists('maskanim:' + id)) maskPixels.set(id + ':anim', pixels('maskanim:' + id));
+      }
       for (const id of Object.keys(CHARS_ANIM)) {
         if (!scene.textures.exists('animsrc:' + id)) continue;
         const img = scene.textures.get('animsrc:' + id).getSourceImage() as HTMLImageElement, c = canvas(img.width, img.height);
@@ -237,14 +293,17 @@ export function pixelTexture(scene: Phaser.Scene, id: string, smooth = false): s
    breathe, the body rises and one foot lifts to walk, the top leans back then forward to strike, the body crouches
    then stretches with a star in front to cast, and leans back when hit. Every frame is the sprite's own pixels, so
    it stays on the grid and works for any character, drawn now or later. Sprites face right (+x is "forward"). */
-export type Pose = 'idle' | 'walk' | 'attack' | 'cast' | 'hit';
+export type Pose = 'idle' | 'walk' | 'attack' | 'cast' | 'hit' | 'die';
 const PAD_X = 4, PAD_Y = 3;
-const POSE_FRAMES: Record<Pose, { frames: number[]; fps: number; loop: boolean }> = {
+/** loop: plays on until another pose; hold: a one-off pose that stays on its last frame (fainting) instead of
+   going back to idle */
+const POSE_FRAMES: Record<Pose, { frames: number[]; fps: number; loop: boolean; hold?: boolean }> = {
   idle: { frames: [0, 1], fps: 2.5, loop: true },
   walk: { frames: [2, 0, 3, 0], fps: 8, loop: true },
   attack: { frames: [4, 4, 5, 5, 5, 0], fps: 14, loop: false },
   cast: { frames: [6, 6, 7, 8, 8, 8, 0], fps: 12, loop: false },
   hit: { frames: [9, 9, 9, 0], fps: 14, loop: false },
+  die: { frames: [9], fps: 4, loop: false, hold: true },
 };
 
 /** the strip of pose frames for a sprite. `walk` = two hand-drawn stride pictures (art-gen/gen_walk.py, the same size
@@ -332,16 +391,31 @@ function animTexture(scene: Phaser.Scene, id: string, key: string, sheet: HTMLCa
     if (!scene.anims.exists(ak)) scene.anims.create({ key: ak, frames: Array.from({ length: n }, (_, i) => ({ key, frame: start + i })),
       frameRate: fps, repeat: POSE_FRAMES[p as Pose].loop ? -1 : 0 });
   }
+  // no drawn walk (a monster or hero animated from its own still): walking plays the idle frames a bit faster
+  const idle = a.poses.idle;
+  if (!a.poses.walk && idle && !scene.anims.exists(key + ':walk'))
+    scene.anims.create({ key: key + ':walk', frames: Array.from({ length: idle[1] }, (_, i) => ({ key, frame: idle[0] + i })), frameRate: idle[2] * 1.5, repeat: -1 });
   return key;
 }
 
-/** play a pose on a pose sprite; one-off poses go back to idle when done */
+/** play a pose on a pose sprite; one-off poses go back to idle when done (a held one, fainting, stays down) */
 export function playPose(sp: Phaser.GameObjects.Sprite, pose: Pose) {
   const key = sp.texture.key + ':' + pose;
   if (!sp.scene || !sp.scene.anims.exists(key)) return;
   sp.off('animationcomplete');
   sp.play(key);
-  if (!POSE_FRAMES[pose].loop) sp.once('animationcomplete', () => sp.active && sp.play(sp.texture.key + ':idle'));
+  const f = POSE_FRAMES[pose];
+  if (!f.loop && !f.hold) sp.once('animationcomplete', () => sp.active && sp.play(sp.texture.key + ':idle'));
+}
+
+/** a pose sprite's drawn frames for `pose` (PixelLab, chars-anim.ts): how long it plays and when its blow lands or
+   its spell leaves (the pose's impact frame; else a bit past half way), in ms. null: the sprite has no drawn frames
+   for that pose (its pose is the shifted-pixel one, or there is none), so the code motion stands in for it. */
+export function drawnPose(sp: Phaser.GameObjects.Sprite | undefined, pose: Pose): { ms: number; impactMs: number } | null {
+  const p = sp?.getData('px') as string | undefined, a = p ? CHARS_ANIM[p] : undefined, f = a?.poses[pose];
+  if (!f || !animCanvases.has(p!)) return null; // the frame sheet did not load: the shifted-pixel poses are playing
+  const [, n, fps, impact] = f;
+  return { ms: (n / fps) * 1000, impactMs: ((impact ?? Math.round(n * 0.55)) / fps) * 1000 };
 }
 
 const ALIAS: Record<string, string> = { lulu: 'red_hood', wolf: 'faded_wolf',
@@ -355,6 +429,9 @@ export function borrowArt(map: Record<string, string>) { Object.assign(BORROWED,
 /** the sprite id for a character id (monster / pet / avatar / NPC), or '' */
 export function pixelIdFor(id: string): string {
   if (!PIXEL) return '';
+  // "avatar_02#3.0.1@sword": that look with recoloured hair / robe / cape (core/progress/save.ts lookId)
+  const tint = /#(\d+\.\d+\.\d+)/.exec(id);
+  if (tint) { const base = pixelIdFor(id.replace(tint[0], '')); return base ? tinted(base, tint[1]) : ''; }
   // "avatar_02@sword": the hero holding that weapon type, when that picture exists (else the plain hero)
   const at = id.indexOf('@');
   if (at > 0) { const base = pixelIdFor(id.slice(0, at)), alt = base + id.slice(at); return hdCanvases.has(alt) ? alt : base; }

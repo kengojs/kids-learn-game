@@ -99,9 +99,10 @@ cute chibi child hero for a kids English learning RPG, original design, young <�
 1. **写夸张、写三段**：先蓄力（crouches low / leans back），再主动作（springs forward lunging far to the right），最后回到起始姿势（lands and hops back to the starting pose）。动作写小了出来几乎不动。
 2. **方向写死**：角色朝右（east），攻击写 `to the right`。
 3. **每条都以 `keep <标志细节> in every frame` 结尾**，不然中间帧会丢。
-4. **特效不能挡脸**：施法写 `the magic glow appears in front of its mouth / above its head, small, never covering the face`。
-5. **受击要看得出疼**：写 `frowning, eyes squeezed, mouth open in an "ouch", knocked back to the left, then recovers`。不要写 `closes its eyes`，会被画成一脸满足。
-6. 不写血、伤口、哭，保持儿童向。
+4. **特效不能挡脸**：施法写 `the magic glow appears in front of its mouth / above its head, small, never covering the face`。拿法杖的角色写 `stretches the staff forward to the right at arm's length ... sparkles gather only around the star at the far end of the staff ... the face is fully visible and unchanged in every frame, no big flash`（主角施法这样重做后才不挡脸）。
+5. **受击要看得出疼**：写 `frowning, eyes squeezed, mouth open in an "ouch", knocked back to the left, then recovers`。只写这些幅度偏小，再加 `the whole body jolts back, leans far back, staggers one clear step back, small white cartoon impact stars pop near the chest`。不要写 `closes its eyes`，会被画成一脸满足。
+6. **待机不要转身**：写 `facing right, in exactly the same three-quarter view as the first frame in every frame, never turning its body or head; small gentle motion only`。
+7. 不写血、伤口、哭，保持儿童向。
 
 ### 4.3 动作模板（宠物，角色朝右）
 
@@ -115,6 +116,50 @@ hit:    gets hit from the right: frowning, eyes squeezed, mouth open in an "ouch
 
 英雄把 `ears / tail / paws` 换成 `arms / staff / feet`，攻击写 `swings the <武器> in a big arc to the right`。
 
+### 4.4 给现有的怪物和主角做动作（不重画角色）
+
+游戏里已有的怪物和主角静止图（`public/assets/chars/<id>.png`，128×128）直接当第一帧做动作，外观完全不变：
+
+```bash
+python tools/art-gen/pixellab_gen.py --animate-image public/assets/chars/angry_bunny.png --canvas 192 \
+    --anim-action "$(cat tools/art-gen/prompts/pixellab-angry_bunny-attack.txt)" --frames 12 \
+    --out tools/art-gen/out/pixellab/angry_bunny/anim/attack
+```
+
+- 静止图居中垫到 192×192 透明画布上（留出前冲、倒地的空间），像素不缩放；帧也是 192×192。
+- 都画朝右（east）：怪物在战斗里会被镜像成朝左，所以提示词一律写 `to the right`，受击写 `from the right`、`knocked back to the left`。
+- **先把静止图翻成朝右**：很多旧静止图是朝左画的（`chars-hd.ts` 里标了 `true`）。直接拿来做，待机朝左、出手却朝右，进游戏会背对敌人。做之前先左右翻转，用翻好的图做动作，导出时 `--still` 指向它（游戏里的静止图会换成这张朝右的）。主角造型一条命令搞定：`bash tools/art-gen/gen_hero_looks.sh hero@sword hero_avatar_02 ...`（翻图、5 个动作、3 个并行，已做好的跳过，失败的重跑同一条命令）。怪物用同一个脚本：`ACTS="idle attack hit die" bash tools/art-gen/gen_hero_looks.sh angry_bunny puddle_frog:noflip ...`，已经朝右或正面朝外的图在 id 后面加 `:noflip`（`chars-hd.ts` 的朝左标记不全对，先看图再定）。**断网时**：日志里有 `animation queued (job …)` 说明已经扣了次数，网络恢复后用 `pixellab_gen.py --animate-image <图> --anim-action "…" --frames N --job <job id> --out <文件夹>` 取回帧，不要重新生成。有真动作的角色在游戏里一律按朝右摆放（`pixel.ts` 开头）。
+- **只换一样东西（武器、配饰）先改静止图**：`python tools/art-gen/pixellab_gen.py --edit-image <静止图> --prompt-file <提示词> --out <新图>`（edit-image-pixen，1 次），提示词写「把什么换成什么 + keep the character, pose, face, hair, clothes, cape and colours exactly the same」（例：`prompts/pixellab-edit-sword.txt`）。改好的图放成 `out/pixellab/<造型>/still-east.png`（已朝右，不用再翻），再跑 `gen_hero_looks.sh` 做动作。
+- **施法动作不画光**：提示词写「raises … as if calling magic … no glow, no light, no sparkles, no flash and no magic effect at all in any frame (the spell effect is added separately)」。让 PixelLab 画光常常整个人被照亮或闪白，换色蒙版也认不出来；光交给游戏的法术特效。
+- 普通怪物 4 个动作：idle（循环，结尾回到起始姿势）、attack、hit、die；Boss 和会法术的再加 cast。主角每个造型（法杖 / 剑 / 刀 / 锤 / 弓）5 个：idle、attack、cast、hit、die。
+- **die 是「晕倒」不是死**：转圈星星、眼睛变漩涡、倒下后最后几帧保持不动，不吓人、不流血。
+- 提示词文件 `tools/art-gen/prompts/pixellab-<id>-<动作>.txt`，标志细节写进每条的 `keep ... in every frame`。
+
+导出时加 `--still`（用游戏里的原图、不移动、不重写它），每个动作写 `动作=文件夹:每秒帧数[:出手帧]`：
+
+```bash
+python tools/art-gen/export_pixellab_anim.py --id angry_bunny --src tools/art-gen/out/pixellab/angry_bunny \
+    --still public/assets/chars/angry_bunny.png --rel 1 --poses idle=idle:8,attack=attack:16:7,hit=hit:16,die=die:12
+```
+
+**主角造型**导出后要重跑换色蒙版：`python tools/art-gen/hero_masks.py`（`--id <造型> --preview 图.png` 看分类：紫 = 头发，绿 = 衣服，青 = 披风），否则这个造型换了颜色也不变。
+
+**出手帧**（从 0 数）= 攻击打中、法术放出的那一帧。战斗等到这一帧才出伤害和特效（`ui/actor.ts` 的 `act()`）；不写就取 55% 处。逐帧看预览图定这个数。
+
+### 4.5 技能特效（VFX）
+
+```bash
+python tools/art-gen/pixellab_gen.py --vfx "$(cat tools/art-gen/prompts/pixellab-vfx-fireball.txt)" \
+    --vfx-name fireball --out tools/art-gen/out/pixellab/vfx/fireball
+python tools/art-gen/export_pixellab_vfx.py --name fireball --src tools/art-gen/out/pixellab/vfx/fireball
+```
+
+导出后在 `ui/skillfx.ts` 里用 `pick(s, '<名字>', '<原素材包特效>')` 或 `sheet(s, p, 'pl_<名字>')` 播放（加载名 `na:fx:pl_<名字>`）。
+
+- lite 模式，新特效 ≤128 px 约 1 次生成；带角色图（`--sprite`，≤256）约 3 次。实际花费提交时服务器会报。
+- 输出 GIF、精灵图 PNG 和它的 JSON，记录写在 `effect.json`。
+- 提示词：`<形状和颜色>, <怎么动：飞向右边 / 从中心炸开>, <循环 / 播一次>; children's storybook pixel art, clean dark outline`。不要烟雾大团、不要写实火焰。
+
 ## 5. 文件与命名
 
 | 东西 | 位置 |
@@ -123,7 +168,8 @@ hit:    gets hit from the right: frowning, eyes squeezed, mouth open in an "ouch
 | 动作提示词 | `tools/art-gen/prompts/pixellab-<id>-<动作>.txt`（idle/walk 用模板时不用写） |
 | 原始输出（不提交） | `tools/art-gen/out/pixellab/<id>/`：`<方向>.png`、`anim/<文件夹>/<方向>_NN.png` |
 | 审核图 | `production/qa/evidence/<id>/`：对比图、GIF、游戏截图 |
-| 进游戏 | `python tools/art-gen/export_pixellab_anim.py --id <id> --src tools/art-gen/out/pixellab/<id> --rel 0.6 --poses idle=<文件夹>:8,walk=<文件夹>:12,attack=<文件夹>:18,cast=<文件夹>:16,hit=<文件夹>:18` |
+| 进游戏 | `python tools/art-gen/export_pixellab_anim.py --id <id> --src tools/art-gen/out/pixellab/<id> --rel 0.6 --poses idle=<文件夹>:8,walk=<文件夹>:12,attack=<文件夹>:18:<出手帧>,cast=<文件夹>:16:<出手帧>,hit=<文件夹>:18[,die=<文件夹>:10]`（现有怪物 / 主角另加 `--still`，见 4.4） |
+| 特效原始输出 | `tools/art-gen/out/pixellab/vfx/<名字>/` |
 
 ## 6. 审核清单（每个静态图和动作都过一遍）
 
@@ -144,4 +190,7 @@ hit:    gets hit from the right: frowning, eyes squeezed, mouth open in an "ouch
 - 角色：`1 + ceil(尺寸² × 8 / 65536)` 次（128 → 3 次）。
 - 动作：skeleton-v3 约 3 次，v3 文字动作约 4–5 次。
 - 一个完整宠物（静态 + 5 个动作）约 20–25 次；有重做再加。
+- 给现有图做动作（4.4，192 画布，2026-12-03 实测）：8 帧 5 次、10 帧 6 次、12 帧 7 次。普通怪物 4 个动作约 24 次，主角一个造型 5 个动作约 31 次。
+- 特效（4.5，lite）：每个 1 次。
+- 当前套餐（2026-12-03 用户购买）：Tier 1 Pixel Apprentice，2000 次生成。
 - 购买套餐、升级订阅都要用户自己操作。

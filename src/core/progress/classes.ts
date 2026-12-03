@@ -1,11 +1,10 @@
 /* Hero classes and skill learning (GDD §5 职业与技能). Up to cfg.classLevel everyone has the 通用 skills only; then
    the hero picks 战士 or 魔法师 (free the first time, cfg.classChangePoints study points to change later; skills of
-   the other class stay learnt but cannot be used). Each school has four tiers, learnt in order, each needing an
-   adventure level, a number of words learnt in this game (learntWords: never particular words) and study points.
+   the other class stay learnt but cannot be used). Each school has four tiers, learnt in order, each needing only an
+   adventure level (10 / 20 / 30 / 40, 2026-12-03: no words-learnt gate any more) and study points.
    Pets know the skill of every form on their evolution path: one more skill per evolution. */
 import { cfg, G } from '../data/content';
 import type { HeroClass, SkillDef, SkillSchool } from '../data/types';
-import { learntWords } from '../learn/engine';
 import type { SaveData } from './save';
 
 export const classOf = (save: SaveData): HeroClass => save.skills.cls ?? '';
@@ -14,8 +13,9 @@ export const schoolsOf = (cls: HeroClass): SkillSchool[] => cfg().skillSchools.f
 export const schoolOf = (sk: SkillDef) => cfg().skillSchools.find(s => s.id === sk.school);
 /** the four skills of a school, tier 1 → 4 */
 export const schoolSkills = (school: string) => Object.values(G().common.skills).filter(k => k.school === school && k.cls !== 'pet').sort((a, b) => a.tier - b.tier);
-/** 通用 skills: everyone's, whatever the class */
-export const commonSkills = () => Object.values(G().common.skills).filter(k => k.cls === '');
+/** 通用 skills: the hero's own, whatever the class (武器敲击, 火球术, 岩石护盾, 圣光). The fairy-tale partners' skills
+   are class-less too but have no tier, so they are not the hero's. */
+export const commonSkills = () => Object.values(G().common.skills).filter(k => k.cls === '' && (k.tier as unknown) !== '');
 /** the hero may pick a class now (level reached, none picked yet) */
 export const classDue = (save: SaveData) => !classOf(save) && save.adventure.level >= cfg().classLevel;
 
@@ -49,7 +49,6 @@ export function skillNeeds(save: SaveData, sk: SkillDef) {
     if (prev) out.push({ what: `先学会「${prev.name}」`, ok: !!save.skills.owned[prev.id] });
   }
   if (sk.unlockLevel > 1) out.push({ what: `冒险 ${sk.unlockLevel} 级`, ok: save.adventure.level >= sk.unlockLevel });
-  if (sk.words > 0) out.push({ what: `新学会 ${sk.words} 个单词（现在 ${learntWords(save)}）`, ok: learntWords(save) >= sk.words });
   return out;
 }
 

@@ -68,7 +68,7 @@ const battles = [
 const npcs = [
   { id: 'houyi', name: '后羿', emoji: '🏹', role: '伙伴 · 力气最大的神箭手', shop: [], knot: 'npc_houyi', companion: 1 },
   { id: 'change_e', name: '嫦娥', emoji: '🌙', role: '伙伴 · 后羿的妻子，聪明又温柔', shop: [], knot: 'npc_change_e', companion: 1 },
-  { id: 'herb_auntie', name: '草药大婶', emoji: '👩‍🌾', role: '草药铺 · 卖药水', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'revive_bell', 'rainbow_potion', 'life_gourd'], knot: 'npc_herb_auntie', companion: 0 },
+  { id: 'herb_auntie', name: '草药大婶', emoji: '👩‍🌾', role: '草药铺 · 卖药水', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'rainbow_potion', 'life_gourd'], knot: 'npc_herb_auntie', companion: 0 },
   { id: 'bow_smith', name: '做弓的爷爷', emoji: '👴', role: '弓箭铺 · 做装备', shop: ['equip:red_bow', 'equip:jade_knife', 'equip:sky_hammer', 'equip:sunset_sword'], knot: 'npc_bow_smith', companion: 0 },
   { id: 'mountain_sage', name: '昆仑山神', emoji: '🏔️', role: '守着神弓的山神（只在故事里）', shop: [], knot: '', companion: 0 },
   { id: 'sun_boy', name: '太阳大哥', emoji: '🌞', role: '最大、最倔的那个太阳（只在故事里）', shop: [], knot: '', companion: 0 },

@@ -69,7 +69,7 @@ const battles = [
 const npcs = [
   { id: 'mama_duck', name: '鸭妈妈', emoji: '🦆', role: '伙伴 · 孵出一窝小鸭的鸭妈妈', shop: [], knot: 'npc_mama_duck', companion: 1 },
   { id: 'cottage_cat', name: '小屋的猫', emoji: '🐈', role: '伙伴 · 老婆婆家会打呼噜的猫', shop: [], knot: 'npc_cottage_cat', companion: 1 },
-  { id: 'cottage_granny', name: '小屋婆婆', emoji: '👵', role: '小屋 · 卖药水', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'revive_bell', 'rainbow_potion', 'life_gourd'], knot: 'npc_cottage_granny', companion: 0 },
+  { id: 'cottage_granny', name: '小屋婆婆', emoji: '👵', role: '小屋 · 卖药水', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'rainbow_potion', 'life_gourd'], knot: 'npc_cottage_granny', companion: 0 },
   { id: 'beaver_carpenter', name: '河狸木匠', emoji: '🦫', role: '木匠铺 · 做装备', shop: ['equip:swan_bow', 'equip:ice_dagger', 'equip:frost_hammer', 'equip:north_sword'], knot: 'npc_beaver_carpenter', companion: 0 },
   { id: 'grey_duckling', name: '丑小鸭', emoji: '🐥', role: '灰灰的小鸭子（只在故事里）', shop: [], knot: '', companion: 0 },
   { id: 'cottage_hen', name: '小屋的母鸡', emoji: '🐔', role: '老婆婆家会下蛋的母鸡（只在故事里）', shop: [], knot: '', companion: 0 },

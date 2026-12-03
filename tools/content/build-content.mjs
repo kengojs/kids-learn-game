@@ -108,6 +108,9 @@ const common = {
   sets: byId((cb.sets ?? []).map(s => ({ id: s.id, name: s.name, emoji: s.emoji ?? '', pieces: s.pieces ?? [], bonus: s.bonus ?? {}, desc: s.desc ?? '', school: s.school ?? '', cls: s.cls ?? '', direction: s.direction ?? '', level: Number(s.level ?? 1), skillDamage: Number(s.skillDamage ?? 0), manaReduce: Number(s.manaReduce ?? 0), special: s.special ?? '', specialChance: Number(s.specialChance ?? 0) })), 'sets'),
   // voice: the American Kokoro voice of the hero's story lines with this look (tools/content/patch-voices.mjs)
   avatars: cb.avatars.map(a => ({ ...a, voice: a.voice || 'am_liam' })),
+  // the hero's colour swatches per part (hair / clothes / cape), slot 0 = the picture's own colour ('' color); patch-hero-looks.mjs
+  heroColors: Object.fromEntries(['hair', 'clothes', 'cape'].map(part => [part, (cb.heroColors ?? []).filter(r => r.part === part)
+    .sort((x, y) => Number(x.slot) - Number(y.slot)).map(r => ({ name: String(r.name), color: r.color ? String(r.color) : '' }))])),
   // the 7-box sign-in week (GDD §9), one row per day
   checkinWeek: (cb.checkin ?? []).sort((a, b) => a.day - b.day).map(r => ({ ...(r.gold ? { gold: Number(r.gold) } : {}), ...(r.points ? { points: Number(r.points) } : {}), ...(r.items ? { items: r.items } : {}) })),
   // hero names (GDD §5.0): random-name parts, banned words, names the mock backend counts as taken
@@ -125,6 +128,7 @@ const common = {
   }
 }
 for (const k of ['adj', 'noun']) if (!common.names[k].length) fail(`names: no ${k} rows (random names need both)`);
+for (const [part, list] of Object.entries(common.heroColors)) if (!list.length || list[0].color || list.slice(1).some(c => !/^#[0-9a-f]{6}$/i.test(c.color))) fail(`heroColors ${part}: slot 0 is the own colour (empty), the others #rrggbb`);
 if (common.checkinWeek.length !== 7) fail(`checkin: needs 7 days, has ${common.checkinWeek.length}`);
 for (const k of ['startGold', 'spreadMin', 'pierceCap', 'enemyMax', 'atkDownDefault', 'atkDownTurns', 'drainDefault', 'checkEvery', 'shortMasteredMul', 'placementPer', 'placementPass', 'fsrsRetention', 'fsrsMaxDays', 'sellRate', 'sellEnhanceStep', 'trialRounds', 'exploreHintAfter', 'speakPass', 'speakTries', 'dodgeMs', 'dodgeGreen',
   'actMinAnswerMs', 'actMaxAnswersPerMin', 'actMaxUnderLevel', 'ticketMaxMinutes', 'hatchQuestions'])
@@ -364,6 +368,10 @@ const WTYPES = ['staff', 'sword', 'blade', 'hammer', 'bow'];
 Object.values(common.equipment).forEach(e => e.slot !== 'weapon' || WTYPES.includes(e.wtype) || fail(`equipment ${e.id}: unknown weapon type ${e.wtype}`));
 Object.values(common.skills).forEach(s => !s.weapon || WTYPES.includes(s.weapon) || fail(`skill ${s.id}: unknown weapon type ${s.weapon}`));
 for (const k of Object.keys(config.pointStats ?? {})) attrIds.has(k) || fail(`config pointStats: unknown attribute ${k}`);
+for (const [k, g] of Object.entries(config.heroPointStats ?? {})) {
+  (config.pointStats ?? {})[k] !== undefined || fail(`config heroPointStats: ${k} is not a point stat`);
+  for (const a of Object.keys(g)) attrIds.has(a) || fail(`config heroPointStats.${k}: unknown attribute ${a}`);
+}
 Object.values(common.items).forEach(i => {
   if (i.kind === 'book' && !skillIds.has(i.value.skill)) fail(`item ${i.id}: book teaches unknown skill`);
   if (i.kind === 'egg' && !common.pets[i.value.pet]) fail(`item ${i.id}: egg hatches unknown pet`);

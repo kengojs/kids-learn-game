@@ -12,16 +12,16 @@ import { landHit } from '../ui/hitfeel';
 import { actorBody, act, charArt, tintBody, setPose } from '../ui/actor';
 import { playFx } from '../ui/skillfx';
 import { askQuestion } from '../ui/question';
-import { enter, go, toast, dialog, tryAct, WEAPON_ZH } from './common';
+import { enter, go, toast, dialog, tryAct, WEAPON_ZH, gainsText } from './common';
 import {
   createBattle, expectedDamage, isSpell, streakMul, beginRound, runRound, canUse, weaponOk, petSkillReady, intentText, intentEmoji, intentAims, skillWords, unit, heroOf, petOf, partyOf, bench,
-  canSummon, summonsLeft, faintedPets, roundAsks, potionsLeft, living, livingAllies, ME,
+  canSummon, summonsLeft, roundAsks, potionsLeft, living, livingAllies, ME, nextEndlessWave,
   type Battle, type BEvent, type Unit, type Command, type Commands,
 } from '../core/battle/battle';
 import { nextQuestion } from '../core/learn/engine';
 import { G, cfg, findBattle } from '../core/data/content';
 import type { BattleDef, SkillDef, WeaponType } from '../core/data/types';
-import { S, heroAvatar } from '../core/progress/save';
+import { S, heroLook } from '../core/progress/save';
 import { potionOf } from '../core/progress/vitals';
 import { recordAnswer } from './learning';
 import { floorRoster, type DungeonRun } from '../core/progress/dungeon';
@@ -29,7 +29,7 @@ import type { BattleStartResult, BattleFinishResult } from '../core/actions/batt
 import type { Gains } from '../core/progress/adventure';
 import { api, day, now, rng } from '../app';
 import { music, sfx } from '../core/audio';
-import { weakTo } from '../core/stats/stats';
+import { weakTo, atkLine } from '../core/stats/stats';
 import { PIXEL, queueDmonArt, adoptDmonArt } from '../ui/pixel';
 import { lookOf } from '../ui/scenery';
 import { region } from '../core/data/content';
@@ -69,6 +69,10 @@ export class BattleScene extends Phaser.Scene {
   private allyLayer!: Phaser.GameObjects.Container;
   private orderLayer!: Phaser.GameObjects.Container;
   private roundTxt!: Phaser.GameObjects.Text;
+  /** the fight's name at the top (a 无尽 fight renames it each wave) */
+  private titleTxt?: Phaser.GameObjects.Text;
+  /** 无尽: the one small reward card of the last wave (top left, clicks pass through) */
+  private waveCard?: Phaser.GameObjects.Container;
   private lastItem?: string;
   private busy = false;
   private cmds: Commands = {};
@@ -324,7 +328,7 @@ export class BattleScene extends Phaser.Scene {
     this.drawOrder();
     this.refresh();
     if (!h.alive) {
-      if (!this.heroDownSaid) { this.heroDownSaid = true; toast(this, `${h.name} 倒下了！宠物还在战斗——宠物也倒下才算输`, 'bad'); }
+      if (!this.heroDownSaid) { this.heroDownSaid = true; toast(this, `${h.name} 倒下了！宠物可以用回复药把勇者救醒——宠物也倒下就输了`, 'bad'); }
       this.toPet();
       return;
     }
@@ -357,7 +361,7 @@ export class BattleScene extends Phaser.Scene {
     this.b = createBattle(S(), battleId, rng, [], ddef ? { def: ddef, floor: d.run!.floor } : undefined);
     if (ddef && !cave) this.add.rectangle(W / 2, H / 2, W, H, 0x140c26, 0.45).setDepth(-7); // no pieces: dim den tiles
     music.play(this.b.enemies.some(e => e.monster?.boss) ? 'boss' : 'battle');
-    text(this, W / 2, 28, this.b.def.name, 28, { display: true }).setStroke(halo('#ffffff'), 6);
+    this.titleTxt = text(this, W / 2, 28, this.b.def.name, 28, { display: true }).setStroke(halo('#ffffff'), 6);
     this.roundTxt = text(this, W / 2, 60, '', 17, { color: C.muted }).setStroke(halo('#ffffff'), 4);
     new Button(this, 90, 36, { label: '撤退', kind: 'ghost', w: 130, h: 46, onClick: () => this.flee() });
     this.orderLayer = this.add.container(0, 0);
@@ -393,7 +397,7 @@ export class BattleScene extends Phaser.Scene {
       const size = solo ? 112 : compact ? FORMATION.compactHero : (mine ? 100 : 90), top = -size / 2;
       const c = this.add.container(hs.x, hs.y), ring = this.add.graphics();
       const wt = party.weapon;
-      const avatar = mine ? heroAvatar(S()) : (h.avatar || (h.id === 'hero' ? 'boy1' : h.id));
+      const avatar = mine ? heroLook(S()) : (h.avatar || (h.id === 'hero' ? 'boy1' : h.id));
       const body = actorBody(this, avatar + (wt === 'staff' ? '' : '@' + wt), h.emoji, size);
       // top to bottom: status, name (a star = the hero I command in a party), HP, MP, body
       c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, body,
@@ -432,7 +436,7 @@ export class BattleScene extends Phaser.Scene {
     c.setSize(w, h).setInteractive({ useHandCursor: true }).on('pointerup', () => toast(this, this.describe(u)));
   }
   private describe(u: Unit) {
-    const s = u.stats, bits = [`❤️ ${u.hp}/${u.maxHp}`, `攻 ${Math.round(s.atk)}`, `防 ${Math.round(s.def)}`, `速 ${Math.round(s.spd)}`];
+    const s = u.stats, bits = [`❤️ ${u.hp}/${u.maxHp}`, u.side === 'ally' ? atkLine(s) : `攻 ${Math.round(s.atk)}`, `防 ${Math.round(s.def)}`, `速 ${Math.round(s.spd)}`];
     if (s.counter_rate) bits.push(`反击 ${Math.round(s.counter_rate * 100)}%`);
     if (s.combo_rate) bits.push(`连击 ${Math.round(s.combo_rate * 100)}%`);
     if (s.lifesteal) bits.push(`吸血 ${Math.round(s.lifesteal * 100)}%`);
@@ -442,7 +446,7 @@ export class BattleScene extends Phaser.Scene {
     for (const k of Object.keys(this.views)) if (!this.b.allies.some(a => a.key === k)) { this.views[k].c.destroy(); delete this.views[k]; }
     this.enemyLayer.removeAll(true);
     const list = living(this.b);
-    if (!list.find(e => e.key === this.target)) this.target = [...list].sort((a, b) => b.maxHp - a.maxHp)[0]?.key ?? '';
+    this.aim();
     const col = Math.min(list.length, FORMATION.oneColumnMax);
     // more than 3 monsters (endless, party dungeon): the tight layout — name under the feet, bar on the head, one-line bubble
     const tight = isTight(list.length), TT = FORMATION.tight;
@@ -495,13 +499,20 @@ export class BattleScene extends Phaser.Scene {
     keys.forEach((k, i) => {
       const u = unit(this.b, k)!, x = x0 + i * step, on = k === acting;
       this.orderLayer.add(roundRect(this, 46, 40, 14, u.side === 'ally' ? C.leafSoft : C.coralSoft, on ? C.sunShade : u.side === 'ally' ? C.leaf : C.coral, on ? 4 : 2).setPosition(x, 96));
-      this.orderLayer.add(charArt(this, x, 96, u.role === 'hero' ? (u.owner === this.own() ? heroAvatar(S()) : (u.avatar || heroAvatar(S()))) : u.id, u.emoji, 28));
+      this.orderLayer.add(charArt(this, x, 96, u.role === 'hero' ? (u.owner === this.own() ? heroLook(S()) : (u.avatar || heroLook(S()))) : u.id, u.emoji, 28));
       if (i < keys.length - 1) this.orderLayer.add(text(this, x + step / 2, 96, '›', 16, { color: C.muted }));
     });
   }
   /** HP shown on the bars while a round plays out, by unit key; empty = show the real HP */
   private shown: Record<string, number> = {};
+  /** keep the target on a living enemy: when the chosen one falls, aim at the next (the biggest, as at the start), so
+     the ring, the command panels' numbers and the next command all follow it */
+  private aim() {
+    const list = living(this.b);
+    if (!list.some(e => e.key === this.target)) this.target = [...list].sort((a, b) => b.maxHp - a.maxHp)[0]?.key ?? '';
+  }
   private refresh() {
+    this.aim();
     const b = this.b, h = heroOf(b, this.own());
     this.roundTxt.setText(`第 ${b.round} 回合` + (b.def.waves.length > 1 ? ` · 第 ${b.wave + 1}/${b.def.waves.length} 波` : '') + `　🔷 魔力 ${h.mp}/${h.maxMp}`);
     for (const u of [...b.allies, ...b.enemies]) {
@@ -562,7 +573,7 @@ export class BattleScene extends Phaser.Scene {
     this.refresh();
     const h = heroOf(this.b, this.own());
     // a fallen hero sits the rounds out; the pet fights on (the battle is lost only when both are down)
-    if (!h.alive) { if (!this.heroDownSaid) { this.heroDownSaid = true; toast(this, `${h.name} 倒下了！宠物还在战斗——宠物也倒下才算输`, 'bad'); } this.toPet(); return; }
+    if (!h.alive) { if (!this.heroDownSaid) { this.heroDownSaid = true; toast(this, `${h.name} 倒下了！宠物可以用回复药把勇者救醒——宠物也倒下就输了`, 'bad'); } this.toPet(); return; }
     if (h.stun > 0) { toast(this, `${h.name} 晕住了，这回合动不了`, 'info'); this.toPet(); return; }
     this.heroPanel();
   }
@@ -605,7 +616,7 @@ export class BattleScene extends Phaser.Scene {
   private heroPanel() {
     this.step = 'hero';
     const o = this.own(), b = this.b, h = heroOf(b, o), party = partyOf(b, o), tgt = unit(b, this.target);
-    const P = this.frame(`① ${h.name} 做什么？（点敌人可以换目标）`);
+    const P = this.frame(`① ${h.name} 做什么？${tgt?.alive ? `　🎯 ${tgt.emoji} ${tgt.name}` : ''}（点敌人可以换目标）`);
     const items = party.skills.map(s => {
       const el = EL(s.element);
       const hot = !!tgt && (s.target === 'single' || s.target === 'all') && !!el && el.beats.includes(tgt.element);
@@ -670,14 +681,16 @@ export class BattleScene extends Phaser.Scene {
     this.step = who === 'hero' ? 'potion' : 'petPotion';
     const o = this.own(), b = this.b, u = who === 'hero' ? heroOf(b, o) : petOf(b, o)!, party = partyOf(b, o);
     const P = this.frame(who === 'hero' ? `① ${u.name} 喝哪瓶药？（要先答对一道题；答错药水留在包里）` : `② ${u.emoji} ${u.name} 用哪瓶药？（要先答对一道题；答错药水留在包里）`);
-    const fainted = faintedPets(b, o);
+    // the hero has fallen: the pet can wake them with a 回复药 (a fallen pet never comes back in the fight)
+    const down = who === 'pet' ? heroOf(b, o) : undefined, heroDown = !!down && !down.alive;
     const items = Object.keys(party.items).map(id => [id, potionsLeft(b, this.cmds, id, o, u.key)] as const).filter(([, n]) => n > 0).map(([id, n]) => {
       const it = G().common.items[id], v = potionOf(id);
-      const bits = [v.revive ? `叫醒宠物 ${Math.round(v.revive * 100)}% 体力` : '', v.cure ? '解除点燃、眩晕、攻击降低' : '',
+      const bits = [v.cure ? '解除点燃、眩晕、攻击降低' : '',
         v.heal ? (v.heal >= 1 ? '体力回满' : `+${Math.round(u.maxHp * v.heal)}❤️`) : '', v.mp ? (v.mp >= 1 ? '魔力回满' : `+${Math.round(u.maxMp * v.mp)}🔷`) : ''].filter(Boolean);
-      const ok = !v.revive || fainted.length > 0;
-      return { label: `${it.emoji} ${it.name}×${n}`, sub: ok ? bits.join(' · ') : '没有累倒的宠物', ok,
-        on: () => v.revive ? void this.pickFainted(t => ({ kind: 'item', item: id, target: t }), who) : void this.pickHero('ally', t => ({ kind: 'item', item: id, target: t }), who) };
+      if (heroDown && v.heal) return { label: `${it.emoji} ${it.name}×${n}`, sub: `救醒勇者（${Math.round(Math.min(1, v.heal) * 100)}% 体力）`, ok: true, hot: true,
+        on: () => this.setCmd(who, { kind: 'item', item: id, target: down!.key }) };
+      return { label: `${it.emoji} ${it.name}×${n}`, sub: bits.join(' · '), ok: true,
+        on: () => void this.pickHero('ally', t => ({ kind: 'item', item: id, target: t }), who) };
     });
     this.grid(items);
     P.add(new Button(this, 170, PANEL.top + PANEL.h - 42, { label: '← 回到技能', kind: 'ghost', w: 200, h: 42, size: 17, onClick: () => { if (!this.busy) { if (who === 'hero') this.heroPanel(); else this.petPanel(); } } }));
@@ -688,17 +701,6 @@ export class BattleScene extends Phaser.Scene {
     this.cmds[who === 'hero' ? heroOf(this.b, o).key : petOf(this.b, o)!.key] = c;
     sfx.tap();
     if (who === 'hero') this.toPet(); else void this.go();
-  }
-  /** whom a 复苏铃 wakes: asks only when more than one pet has fallen */
-  private async pickFainted(make: (target?: string) => Command, who: 'hero' | 'pet' = 'hero') {
-    const list = faintedPets(this.b, this.own());
-    let target = list[0]?.key;
-    if (list.length > 1) {
-      const i = await dialog(this, '叫醒谁？', [...list.map(p => `${p.emoji} ${p.name}`), '取消'], { w: 960 });
-      if (i >= list.length) return;
-      target = list[i].key;
-    }
-    this.setCmd(who, make(target));
   }
   private async pickHero(kind: 'ally' | 'enemy', make: (target?: string) => Command, who: 'hero' | 'pet' = 'hero') {
     let target: string | undefined = this.target;
@@ -729,7 +731,7 @@ export class BattleScene extends Phaser.Scene {
   private petPanel() {
     this.step = 'pet';
     const o = this.own(), b = this.b, pet = petOf(b, o)!, tgt = unit(b, this.target);
-    const P = this.frame(`② ${pet.emoji} ${pet.name} 做什么？（🔷 魔力 ${pet.mp}/${pet.maxMp}）`);
+    const P = this.frame(`② ${pet.emoji} ${pet.name} 做什么？（🔷 魔力 ${pet.mp}/${pet.maxMp}）${tgt?.alive ? `　🎯 ${tgt.emoji} ${tgt.name}` : ''}`);
     const set = (c: Command) => { this.cmds[pet.key] = c; sfx.tap(); void this.go(); };
     // one button per skill the pet knows (one more for each evolution, GDD §8.1)
     const skillRows = (pet.skills ?? (pet.skill ? [pet.skill] : [])).map(sk => {
@@ -752,7 +754,8 @@ export class BattleScene extends Phaser.Scene {
     if (heroOf(b, o).alive && heroOf(b, o).stun <= 0) P.add(new Button(this, 170, PANEL.top + PANEL.h - 42, { label: '← 重选勇者', kind: 'ghost', w: 200, h: 42, size: 17, onClick: () => { if (!this.busy) { delete this.cmds[heroOf(b, o).key]; this.heroPanel(); } } }));
     // the pet can use a potion from the same bag (what the hero already took this round is not offered again)
     const left = Object.keys(partyOf(b, o).items).reduce((a, id) => a + Math.max(0, potionsLeft(b, this.cmds, id, o, pet.key)), 0);
-    if (left > 0) P.add(new Button(this, 420, PANEL.top + PANEL.h - 42, { label: `🧪 药水（${left} 瓶）`, kind: 'alt', w: 240, h: 42, size: 17, onClick: () => { if (!this.busy) this.potionPanel('pet'); } }));
+    const heroDown = !heroOf(b, o).alive; // a 回复药 from the pet wakes the fallen hero
+    if (left > 0) P.add(new Button(this, 420, PANEL.top + PANEL.h - 42, { label: heroDown ? `💖 救醒勇者（${left} 瓶药）` : `🧪 药水（${left} 瓶）`, kind: heroDown ? 'go' : 'alt', w: 240, h: 42, size: 17, pulse: heroDown, onClick: () => { if (!this.busy) this.potionPanel('pet'); } }));
     const hc = this.cmds[heroOf(b, o).key];
     if (hc) P.add(text(this, W / 2 + 160, PANEL.top + PANEL.h - 42, `勇者：${this.cmdText(hc)}`, 17, { color: C.muted, weight: 800 }));
     if (!this.partyMode && !guiding()) void coach(this, [{ spot: this.gridSpot(Math.ceil((skillRows.length + 3) / 4)), say: '现在给宠物下命令：🐾 普通攻击不花魔力，宠物技能更厉害，🛡️ 防御这回合少受伤害。' }], 'battle.pet');
@@ -828,7 +831,10 @@ export class BattleScene extends Phaser.Scene {
     const res = await askQuestion(this, q, QUESTION);
     const correct = res.correct;
     this.lastItem = q.itemId;
-    await recordAnswer(this, q, correct, res.ms);
+    // the answer is credited on the server, but the fight does not wait for it: right / wrong is already known here, and
+    // waiting stalled the round whenever the request queued behind a save upload (actions run in order, so
+    // battle.finish still comes after every answer of the fight)
+    void recordAnswer(this, q, correct, res.ms);
     return correct;
   }
 
@@ -872,9 +878,10 @@ export class BattleScene extends Phaser.Scene {
           const melee = MELEE_FX.includes(e.fx);
           if (melee && e.targets[0] && e.targets[0] !== e.who) await runTo(e.who, posOf(e.targets[0]));
           const from = posOf(e.who), to = e.targets.map(posOf);
-          act(this, bodyOf(e.who), melee ? 'attack' : 'cast', (to[0]?.x ?? from.x) >= from.x ? 1 : -1);
-          if (melee) { sfx.swing(); await wait(110); } // the lunge reaches the target
-          else sfx.cast(e.element);
+          // drawn frames (PixelLab): the blow lands / the spell leaves on the pose's impact frame
+          const lag = act(this, bodyOf(e.who), melee ? 'attack' : 'cast', (to[0]?.x ?? from.x) >= from.x ? 1 : -1);
+          if (melee) { sfx.swing(); await wait(lag || 110); } // the lunge reaches the target
+          else { sfx.cast(e.element); if (lag) await wait(lag); }
           await playFx(this, e.fx, from, to, e.element, { heavy: e.heavy });
           ms = 0;
           break;
@@ -904,12 +911,11 @@ export class BattleScene extends Phaser.Scene {
         case 'item': sfx.heal(); break;
         case 'cure': { const p = posOf(e.to); floatText(this, p.x, p.y - 40, '🍵 清醒了', C.leaf); sfx.heal(); ms = 300; break; }
         case 'revive': {
+          // the pet woke the fallen hero with a 回复药: the hero stands up again (drawn fresh)
           sfx.heal();
-          const owner = unit(this.b, e.to)?.owner ?? this.own();
-          const u = Object.values(partyOf(this.b, owner).pets).find(x => x.key === e.to), onField = partyOf(this.b, owner).pet === e.to;
-          // the pet on the field stands up again (drawn fresh); one on the bench can now be summoned
-          if (onField) { delete this.shown[e.to]; this.drawAllies(); const p = posOf(e.to); floatText(this, p.x, p.y - 40, `🔔 醒过来了 +${e.amount}`, C.leaf); }
-          toast(this, `${u?.emoji ?? ''} ${u?.name ?? '宠物'} 醒过来了！${onField ? '' : '可以召唤它上场'}`, 'ok');
+          delete this.shown[e.to]; this.drawAllies(); this.heroDownSaid = false;
+          const p = posOf(e.to); floatText(this, p.x, p.y - 40, `💖 醒过来了 +${e.amount}`, C.leaf);
+          toast(this, `${unit(this.b, e.to)?.name ?? '勇者'} 被宠物救醒了！`, 'ok');
           ms = 420; break;
         }
         case 'counter': { const p = posOf(e.who); floatText(this, p.x, p.y - 60, '↩️ 反击！', C.dust); ms = 200; break; }
@@ -926,13 +932,19 @@ export class BattleScene extends Phaser.Scene {
           this.shown[e.who] = 0;
           const v = this.views[e.who], u = unit(this.b, e.who);
           sfx.ko();
-          if (v) { act(this, v.body, 'die', u?.side === 'ally' ? -1 : 1); burst(this, v.c.x, v.c.y, 16); this.tweens.add({ targets: v.c, alpha: u?.side === 'ally' ? 0.35 : 0, scale: 0.7, duration: 300 }); }
+          if (v) {
+            // a drawn fall plays to its end before the body fades
+            const fall = act(this, v.body, 'die', u?.side === 'ally' ? -1 : 1);
+            burst(this, v.c.x, v.c.y, 16);
+            this.tweens.add({ targets: v.c, alpha: u?.side === 'ally' ? 0.35 : 0, scale: fall ? 1 : 0.7, delay: fall, duration: 300 });
+            if (fall) ms = Math.max(ms, fall);
+          }
           if (u?.role === 'pet') toast(this, `${u.name} 累倒了${canSummon(this.b, u.owner) ? '，勇者可以召唤别的宠物' : ''}`, 'info');
           break;
         }
         case 'retreat': { const v = this.views[e.who]; if (v) this.tweens.add({ targets: v.c, x: v.c.x - 300, alpha: 0, duration: 300 }); await wait(300); break; }
         case 'enter': { delete this.shown[e.who]; this.drawAllies(); const u = unit(this.b, e.who)!; const v = this.views[e.who]; if (v) { v.c.setScale(0.3); this.tweens.add({ targets: v.c, scale: 1, duration: 350, ease: 'Back.out' }); } toast(this, `${u.emoji} ${u.name} 上场！`, 'ok'); sfx.whoosh(); break; }
-        case 'summon': case 'wave': this.shown = Object.fromEntries(Object.entries(this.shown).filter(([k]) => unit(this.b, k)?.side === 'ally')); await wait(250); this.drawEnemies(); if (e.k === 'wave') toast(this, `第 ${e.n} 波敌人来了！`); else toast(this, '敌人召唤了帮手！'); break;
+        case 'summon': case 'wave': this.shown = Object.fromEntries(Object.entries(this.shown).filter(([k]) => unit(this.b, k)?.side === 'ally')); await wait(250); this.drawEnemies(); if (e.k === 'wave') { if (this.run?.mode !== 'endless') toast(this, `第 ${e.n} 波敌人来了！`); } else toast(this, '敌人召唤了帮手！'); break;
         case 'phase': flash(this); sfx.charge(); toast(this, '它被激怒了！进入第二阶段', 'bad'); break;
         case 'end': break;
       }
@@ -952,6 +964,43 @@ export class BattleScene extends Phaser.Scene {
     if (i === 0) { this.b.result = 'lose'; void this.end(); }
   }
 
+  /** 无尽: settle the cleared wave and bring the next one into the fight; false = the server said no (the fight then ends
+      as usual, so the win is still recorded or explained) */
+  private async nextWave(potions: Record<string, number>, petVit: Record<string, { hp: number; mp: number }>): Promise<boolean> {
+    const b = this.b, party = partyOf(b, this.own()), hero = heroOf(b);
+    let r: (BattleFinishResult & { next: BattleStartResult }) | null = null;
+    try {
+      r = await runAct<BattleFinishResult & { next: BattleStartResult }>('battle.next', { ticketId: this.ticket, won: true, vit: { hp: hero.hp, mp: hero.mp }, petVit, potions, pets: party.entered });
+    } catch (e) {
+      if (!(e instanceof ActionError)) console.warn('[act] battle.next', e);
+      return false;
+    }
+    if (!this.sys.isActive() || !r?.next?.def || !r.next.run) return false;
+    this.ticket = r.next.ticket.id;
+    this.run = r.next.run;
+    const ev = nextEndlessWave(b, r.next.def, rng);
+    this.titleTxt?.setText(b.def.name);
+    this.ending = false;
+    this.waveNotice(this.run.wins, gainsText(r.gains), !!r.dungeon?.record);
+    await this.play(ev);
+    void this.round();
+    return true;
+  }
+
+  /** 无尽: one reward card per wave, in the top-left corner (clear of the enemies, their intents and the command
+   *  panel), never interactive so it cannot take a tap meant for the fight; the next wave's card replaces it */
+  private waveNotice(wave: number, gains: string, record: boolean) {
+    this.waveCard?.destroy();
+    const lines = [`♾️ 第 ${wave} 波打退了！${record ? '　🏅 新纪录' : ''}`, gains ? `奖励：${gains}` : '', `第 ${wave + 1} 波来了，怪物更强了`].filter(Boolean);
+    const t = text(this, 0, 0, lines.join('\n'), 17, { weight: 800, wrap: 400 });
+    const w = t.width + 32, h = t.height + 22;
+    const c = this.add.container(20 + w / 2, 78 + h / 2, [cardShape(this, w, h, 16, C.leafSoft, C.leaf, { strokeW: 2 }), t]).setDepth(900).setAlpha(0);
+    this.waveCard = c;
+    this.tweens.add({ targets: c, alpha: 0.95, duration: 200 });
+    this.tweens.add({ targets: c, alpha: 0, delay: 4200, duration: 500, onComplete: () => { c.destroy(); if (this.waveCard === c) this.waveCard = undefined; } });
+    sfx.good();
+  }
+
   /** battle.finish: the server settles the fight by the ticket (afterBattle, rewards, story, 地宫) with the same rules */
   private async end() {
     if (this.ending) return;
@@ -962,6 +1011,9 @@ export class BattleScene extends Phaser.Scene {
     for (const [id, left] of Object.entries(party.items)) { const used = (s.inventory.items[id] ?? 0) - left; if (used > 0) potions[id] = used; }
     const petVit = Object.fromEntries(Object.entries(party.pets).map(([uid, u]) => [uid, { hp: u.hp, mp: u.mp }]));
     const hero = heroOf(b), won = b.result === 'win';
+    // 无尽: a wave fell and nobody retreated — the next, stronger wave joins this same fight at once (battle.next settles
+    // this wave and hands out the next one in one request)
+    if (won && this.run?.mode === 'endless' && await this.nextWave(potions, petVit)) return;
     music.stop();
     // a win the server refuses (too few answers counted, too fast, ticket lost…) is not shown as a loss: the end card
     // says the fight was won but not recorded, and why

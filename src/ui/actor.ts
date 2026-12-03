@@ -4,7 +4,7 @@
 import Phaser from 'phaser';
 import { art } from './kit';
 import { G } from '../core/data/content';
-import { pixelIdFor, pixelTexture, poseTexture, playPose, spriteCanvas, spriteScale, smoothAt, facesLeft, PIXEL, type Pose } from './pixel';
+import { pixelIdFor, pixelTexture, poseTexture, playPose, drawnPose, spriteCanvas, spriteScale, smoothAt, facesLeft, PIXEL, type Pose } from './pixel';
 import { icon48Canvas } from './px48-icons';
 import { lookOf } from '../core/forge/looks';
 
@@ -64,9 +64,19 @@ export function setPose(body: Phaser.GameObjects.Container | undefined, pose: Po
   playPose(sp, pose);
 }
 
-/** play a move. `dir` = +1 when the target is to the right, −1 to the left (for the lunge) */
-export function act(scene: Phaser.Scene, body: Phaser.GameObjects.Container | undefined, move: Move, dir = 1) {
-  if (!body || !body.active) return;
+/** play a move. `dir` = +1 when the target is to the right, −1 to the left (for the lunge).
+   A character with drawn frames for the move (PixelLab, ui/chars-anim.ts) plays just those: the lunge, the recoil and
+   the fall are in the frames, so no code motion is added. Returns ms until the blow lands / the spell leaves / the
+   fall ends for drawn frames, else 0 (the caller keeps its usual timing).
+   e.g. `const lag = act(scene, body, 'attack', 1); await wait(lag || 110);` */
+export function act(scene: Phaser.Scene, body: Phaser.GameObjects.Container | undefined, move: Move, dir = 1): number {
+  if (!body || !body.active) return 0;
+  const drawn = move === 'idle' ? null : drawnPose(body.getData('pose') as Phaser.GameObjects.Sprite | undefined, move);
+  if (drawn) {
+    scene.tweens.killTweensOf(body);
+    setPose(body, move as Pose);
+    return move === 'die' ? drawn.ms : move === 'hit' ? 0 : drawn.impactMs;
+  }
   // pixel bodies: the pose frames, with the same body motion as below on top
   if (move !== 'idle' && move !== 'die') setPose(body, move as Pose);
   // code motion on top of the pose
@@ -89,6 +99,7 @@ export function act(scene: Phaser.Scene, body: Phaser.GameObjects.Container | un
       scene.tweens.add({ targets: body, angle: 90 * dir, alpha: 0.3, duration: 350 });
       break;
   }
+  return 0;
 }
 
 /** strips being loaded → the pictures waiting for them (they show the base picture until then) */

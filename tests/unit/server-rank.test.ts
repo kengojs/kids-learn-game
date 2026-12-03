@@ -80,13 +80,26 @@ describe('server ranks', () => {
     expect(store.getRank('dungeon', periodKeyDay(now), u.id)?.value).toBe(5);
     void id; void dayOf;
   });
-  it('an endless streak never makes a rank, and the endless board is refused', async () => {
-    const a = await login('13810000099');
-    seed(a.userId, '无尽甲', 0, 40);
-    expect(store.topRanks('endless' as never, periodKeyAll(), 50)).toEqual([]);
-    expect(store.getRank('dungeon', periodKeyAll(), a.userId)).toBeFalsy();
-    const r = await fetch(base + `/api/rank?board=endless&period=all&scope=all`, { headers: headers(a.token) });
-    expect(r.status).toBe(422);
+  it('the 无尽 board ranks each floor on its own: floors highest first, each with its top 3 and my best floor', async () => {
+    const me = await login('13810000099');
+    const seedEndless = (userId: string, name: string, floors: Record<string, number>) => {
+      const data = newSave(now);
+      data.version = SAVE_VERSION;
+      data.profile = { heroName: name, avatar: 'boy1', createdAt: now, playerId: 'p_' + name };
+      data.dungeon = { cleared: 0, endlessBest: Math.max(...Object.values(floors)), endlessFloor: 0, endlessFloors: floors };
+      store.claimName(nameKey(name), data.profile.playerId);
+      store.putSave(userId, { version: SAVE_VERSION, rev: 1, updatedAt: now, data });
+      updateRanksFromSave(store, userId, undefined, data, now);
+    };
+    seedEndless(me.userId, '无尽甲', { 3: 4, 8: 2 });
+    for (let i = 0; i < 4; i++) seedEndless(store.createUser('1395' + String(1000000 + i).slice(0, 7), now).id, '无尽' + i, { 3: 10 - i });
+    expect(store.getRank('dungeon', periodKeyAll(), me.userId)).toBeFalsy();   // no floor cleared: not on the 地宫 board
+    const page = await (await fetch(base + `/api/rank?board=endless&period=all&scope=all`, { headers: headers(me.token) })).json() as any;
+    expect(page.floors.map((f: any) => f.floor)).toEqual([8, 3]);
+    expect(page.floors[1].rows.map((r: any) => r.value)).toEqual([10, 9, 8]);     // the top 3 of floor 3 only
+    expect(page.floors[1].me).toMatchObject({ rank: 5, value: 4 });
+    expect(page.meFloor).toBe(8);
+    expect(page.me).toMatchObject({ rank: 1, value: 2 });
   });
 
   it('same value: earlier at ranks higher', async () => {

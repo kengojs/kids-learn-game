@@ -65,6 +65,8 @@ export function petInstStats(p: PetInstance) {
   add(s, petPointBonus(p));
   add(s, def.passive);
   s.hp = Math.round(s.hp ?? 1); s.atk = Math.round(s.atk ?? 1); s.def = Math.round(s.def ?? 0); s.spd = Math.round(s.spd ?? 1);
+  if (s.patk) s.patk = Math.round(s.patk);
+  if (s.matk) s.matk = Math.round(s.matk);
   return { def, inst: p, stats: clampStats(s) };
 }
 /** the pet that goes into battle first */
@@ -125,8 +127,17 @@ export function heroStats(save: SaveData, tryOn?: EquipInstance): Stats {
   }
   add(s, setBonus(bases));
   s.hp = Math.round(s.hp); s.mp = Math.round(s.mp); s.atk = Math.round(s.atk); s.def = Math.round(s.def);
+  if (s.patk) s.patk = Math.round(s.patk);
+  if (s.matk) s.matk = Math.round(s.matk);
   return clampStats(s);
 }
+
+/** the attack a physical hit uses: the shared 攻击 (level, a pet's own) + 物理攻击 (gear, points) */
+export const physAtk = (s: Stats) => Math.round((s.atk ?? 0) + (s.patk ?? 0));
+/** the attack a spell uses: the shared 攻击 + 魔法攻击 (staffs, magic sets, 魔力 points) */
+export const magicAtk = (s: Stats) => Math.round((s.atk ?? 0) + (s.matk ?? 0));
+/** both attacks as a short line for cards, e.g. "物攻 70　魔攻 68" */
+export const atkLine = (s: Stats) => `物攻 ${physAtk(s)}　魔攻 ${magicAtk(s)}`;
 
 /** element multiplier: counter ×1.5, countered ×0.75, otherwise 1 */
 export function counter(att: Element, def: Element) {

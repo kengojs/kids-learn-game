@@ -19,7 +19,7 @@ describe('bag order', () => {
   });
   it('puts items of a better quality first; every item has a quality from the table', () => {
     for (const i of Object.values(G().common.items)) expect(['white', 'green', 'blue', 'purple', 'orange', 'red'], i.id).toContain(i.quality);
-    const out = sortItems(['potion_s', 'shard_red', 'evo_stone', 'egg_ember', 'shard_white', 'reroll_stone', 'book_heal_song']);
-    expect(out).toEqual(['shard_red', 'evo_stone', 'egg_ember', 'book_heal_song', 'reroll_stone', 'potion_s', 'shard_white']);
+    const out = sortItems(['potion_s', 'shard_red', 'evo_stone', 'egg_ember', 'shard_white', 'reroll_stone', 'book_hammer_quake']);
+    expect(out).toEqual(['shard_red', 'evo_stone', 'egg_ember', 'book_hammer_quake', 'reroll_stone', 'potion_s', 'shard_white']);
   });
 });

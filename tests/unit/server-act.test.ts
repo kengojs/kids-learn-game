@@ -70,6 +70,13 @@ async function answer(n: number) {
 }
 
 describe('POST /api/act', () => {
+  it('learn.answer also logs the answer for the parent report, so the device sends one request per answer', async () => {
+    seed();
+    await answer(2);
+    const ev = store.learnEvents(userId, 0);
+    expect(ev.length).toBe(2);
+    expect(ev[0]).toMatchObject({ questionType: 'word.meet', correct: true, ms: 3000 });
+  });
   it('runs an action on the server copy and returns the new save, rev and result', async () => {
     seed();
     const r = await act('checkin.claim');

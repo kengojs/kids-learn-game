@@ -102,7 +102,7 @@ const battles = [
 const npcs = [
   { id: 'jack', name: '杰克', emoji: '👦', role: '伙伴 · 勇敢又爱动脑筋的男孩', shop: [], knot: 'npc_jack', companion: 1 },
   { id: 'harp', name: '金竖琴', emoji: '🎶', role: '伙伴 · 会唱歌的竖琴', shop: [], knot: 'npc_harp', companion: 1 },
-  { id: 'baker', name: '面包婶婶', emoji: '👩‍🍳', role: '面包师 · 卖药水', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'revive_bell', 'rainbow_potion', 'life_gourd'], knot: 'npc_baker', companion: 0 },
+  { id: 'baker', name: '面包婶婶', emoji: '👩‍🍳', role: '面包师 · 卖药水', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'rainbow_potion', 'life_gourd'], knot: 'npc_baker', companion: 0 },
   { id: 'peddler', name: '货郎老乔', emoji: '🧔', role: '货郎 · 做装备', shop: ['equip:leaf_cap', 'equip:vine_vest', 'equip:cloud_boots', 'equip:bean_staff', 'equip:pod_bow', 'equip:jack_axe', 'equip:cloud_dagger', 'equip:spoon_hammer'], knot: 'npc_peddler', companion: 0 },
   { id: 'jack_mom', name: '杰克妈妈', emoji: '👩', role: '杰克的妈妈（只在故事里）', shop: [], knot: '', companion: 0 },
   { id: 'old_man', name: '魔豆老爷爷', emoji: '🧙', role: '卖魔豆的神秘老人（只在故事里）', shop: [], knot: '', companion: 0 },

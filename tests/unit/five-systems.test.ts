@@ -4,10 +4,10 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
 import { gainExp, expNeed, rebirth, petNeed, petGainExp, givePet, newEquip } from '../../src/core/progress/adventure';
-import { heroPointsFree, heroPointsTotal, allocHero, allocPet, petPointsFree, resetPoints } from '../../src/core/progress/points';
+import { heroPointsFree, heroPointsTotal, allocHero, allocPet, petPointGain, petPointsFree, resetPoints } from '../../src/core/progress/points';
 import { enhance, failLevel, salvage, shardsFor, reroll, synthBases, synthLost } from '../../src/core/forge/forge';
 import { heroStats, petInstStats, weaponType, enhanceMul } from '../../src/core/stats/stats';
-import { createBattle, canUse, partyOf, weaponOk } from '../../src/core/battle/battle';
+import { createBattle, canUse, partyOf, weaponOk, expectedDamage } from '../../src/core/battle/battle';
 import { migrate } from '../../src/core/progress/save';
 import { cfg, G } from '../../src/core/data/content';
 import { makeRng } from '../../src/core/rng';
@@ -40,18 +40,29 @@ describe('level milestones (§2.2)', () => {
 });
 
 describe('attribute points (§6.1)', () => {
-  it('one point per level, each adds cfg.pointStats; old saves get theirs from the level', () => {
+  it('one point per level, each adds cfg.heroPointStats; old saves get theirs from the level', () => {
     const s = freshSave(); s.adventure.level = 12;
     expect(heroPointsFree(s)).toBe(11 * cfg().pointsPerLevel);
-    const before = heroStats(s);
+    const before = heroStats(s), hp = cfg().heroPointStats!;
     expect(allocHero(s, 'atk', 3)).toBe(true);
     expect(allocHero(s, 'mp')).toBe(true);
     const after = heroStats(s);
-    expect(after.atk - before.atk).toBe(Math.round(3 * cfg().pointStats.atk));
-    expect(after.mp - before.mp).toBe(cfg().pointStats.mp);
+    // 攻击 points raise 物理攻击 only, 魔力 points raise 魔力 and 魔法攻击 (2026-12-03); the shared 攻击 stays
+    expect(after.atk).toBe(before.atk);
+    expect((after.patk ?? 0) - (before.patk ?? 0)).toBe(3 * hp.atk.patk);
+    expect(after.mp - before.mp).toBe(hp.mp.mp);
+    expect((after.matk ?? 0) - (before.matk ?? 0)).toBe(hp.mp.matk);
     expect(heroPointsFree(s)).toBe(11 - 4);
     expect(allocHero(s, 'crit_rate')).toBe(false);   // not a point stat
     expect(allocHero(s, 'hp', 99)).toBe(false);      // not enough points
+  });
+  it('物理攻击 makes the plain attack hit harder but not a spell; 魔法攻击 the other way round', () => {
+    const base = { atk: 50, def: 0 }, foe = { stats: { hp: 999, def: 20 }, element: 'none' as const };
+    const dmg = (extra: Record<string, number>, spell: boolean) => expectedDamage({ stats: { ...base, ...extra }, element: 'none' }, foe, 1, spell ? 'fire' : 'none', 0, spell).lo;
+    expect(dmg({ patk: 10 }, false)).toBeGreaterThan(dmg({}, false));
+    expect(dmg({ patk: 10 }, true)).toBe(dmg({}, true));
+    expect(dmg({ matk: 10 }, true)).toBeGreaterThan(dmg({}, true));
+    expect(dmg({ matk: 10 }, false)).toBe(dmg({}, false));
   });
   it('a reset frees every point (its cost is tested in evolve-sets-drops)', () => {
     const s = freshSave(); s.adventure.level = 6; allocHero(s, 'def', 5);
@@ -73,9 +84,9 @@ describe('attribute points (§6.1)', () => {
     const s = freshSave(); s.adventure.level = 10;
     const p = givePet(s, 'sprout_bunny', 6)!;
     expect(petPointsFree(p)).toBe(5 * cfg().petPointsPerLevel);
-    const atk0 = petInstStats(p).stats.atk;
-    expect(allocPet(p, 'atk', 2)).toBe(true);
-    expect(petInstStats(p).stats.atk - atk0).toBe(Math.round(2 * cfg().pointStats.atk));
+    const atk0 = petInstStats(p).stats.patk ?? 0;
+    expect(allocPet(p, 'atk', 2)).toBe(true);   // 攻击 points give a pet 物理攻击, as they do the hero
+    expect(petInstStats(p).stats.patk - atk0).toBe(Math.round(2 * petPointGain(p).atk.patk));
     s.currencies.gold = 1e6; s.currencies.points = 1e6; s.inventory.items.forget_glass = 1;
     expect(resetPoints(s, p.uid).ok).toBe(true);
     expect(petPointsFree(p)).toBe(5);

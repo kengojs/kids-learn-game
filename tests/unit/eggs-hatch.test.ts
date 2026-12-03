@@ -28,6 +28,11 @@ describe('hatching is a quiz', () => {
     expect(s.pets.some(p => p.base === 'ember_kit')).toBe(true);
     expect(s.inventory.items[egg] ?? 0).toBe(0);
   });
+  it("a hatched pet always starts at level 1, whatever the hero's level (2026-12-04)", () => {
+    const s = freshSave(); s.adventure.level = 40; s.inventory.items[egg] = 1;
+    expect(hatchEgg(s, egg, true, makeRng(2)).ok).toBe(true);
+    expect(s.pets.find(p => p.base === 'ember_kit')?.level).toBe(1);
+  });
   it('a wrong answer keeps the egg so the child can try again', () => {
     const s = freshSave(); s.inventory.items[egg] = 1;
     expect(hatchEgg(s, egg, false, makeRng(2)).ok).toBe(false);

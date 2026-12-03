@@ -57,8 +57,8 @@ describe('the growth rate also sizes what an attribute point gives', () => {
     const st = { hp: 0.9, atk: 0.9, def: 0.9, spd: 0.9 };
     const a = petPointGain({ uid: 'a', base: 'ember_kit', level: 5, exp: 0, apt: { stats: st, rate: 1 } });
     const b = petPointGain({ uid: 'b', base: 'ember_kit', level: 5, exp: 0, apt: { stats: st, rate: 0.7 } });
-    expect(b.atk / a.atk).toBeCloseTo(0.7, 1);
-    expect(b.hp / a.hp).toBeCloseTo(0.7, 1);
+    expect(b.atk.patk / a.atk.patk).toBeCloseTo(0.7, 1);
+    expect(b.hp.hp / a.hp.hp).toBeCloseTo(0.7, 1);
   });
 });
 

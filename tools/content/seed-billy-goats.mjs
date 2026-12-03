@@ -99,7 +99,7 @@ const battles = [
 const npcs = [
   { id: 'goat_s', name: '小角', emoji: '🐐', role: '伙伴 · 最小的山羊，胆子小，脑子快', shop: [], knot: 'npc_goat_s', companion: 1 },
   { id: 'goat_m', name: '中角', emoji: '🐐', role: '伙伴 · 中间的山羊，最爱出谜语', shop: [], knot: 'npc_goat_m', companion: 1 },
-  { id: 'miller', name: '磨坊奶奶', emoji: '👵', role: '磨坊主 · 卖药水', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'revive_bell', 'rainbow_potion', 'life_gourd'], knot: 'npc_miller', companion: 0 },
+  { id: 'miller', name: '磨坊奶奶', emoji: '👵', role: '磨坊主 · 卖药水', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'rainbow_potion', 'life_gourd'], knot: 'npc_miller', companion: 0 },
   { id: 'ferryman', name: '摆渡人老河', emoji: '🚣', role: '摆渡人 · 做装备', shop: ['equip:reed_longbow', 'equip:troll_knife', 'equip:river_hammer', 'equip:horn_sword'], knot: 'npc_ferryman', companion: 0 },
   { id: 'goat_b', name: '大角', emoji: '🐐', role: '最大的山羊（只在故事里）', shop: [], knot: '', companion: 0 },
   { id: 'troll', name: '桥下巨怪', emoji: '🧌', role: '住在桥下的巨怪（只在故事里）', shop: [], knot: '', companion: 0 },

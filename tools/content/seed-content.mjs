@@ -178,8 +178,7 @@ const pets = [
   P('red_hood', '小红帽', '👧', 'light', { hp: 100, atk: 11, def: 6, spd: 12 }, { hp: 24, atk: 3, def: 2, spd: 0.8 }, { crit_rate: 0.1, res_dark: 0.15 }, 'grandma_cake', '', 0, null, '童话伙伴：讲完《小红帽》的故事后，她决定跟着你去冒险。篮子里永远有外婆的蛋糕'),
 ];
 const avatars = [
-  { id: 'avatar_01', emoji: '🧒', name: '短发' }, { id: 'avatar_02', emoji: '👧', name: '马尾' }, { id: 'avatar_03', emoji: '👦', name: '小刺头' },
-  { id: 'avatar_04', emoji: '🧑‍🦱', name: '卷发' }, { id: 'avatar_05', emoji: '👩‍🦰', name: '红发' }, { id: 'avatar_06', emoji: '🧑‍🦳', name: '银发' },
+  { id: 'avatar_01', emoji: '🧒', name: '短发' }, { id: 'avatar_02', emoji: '👧', name: '马尾' },
 ];
 const plans = [{ id: 'month', name: '月卡', days: 30, price: '待定' }, { id: 'quarter', name: '季卡', days: 90, price: '待定' }, { id: 'year', name: '年卡', days: 365, price: '待定' }];
 

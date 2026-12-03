@@ -7,7 +7,7 @@ import { createBattle, beginRound, runRound, heroOf, living, expectedDamage, hit
 import { makeRng } from '../../src/core/rng';
 import { G } from '../../src/core/data/content';
 import { rollAffix, offUseAttrs } from '../../src/core/forge/forge';
-import { migrate } from '../../src/core/progress/save';
+import { migrate, REVIVE_BELL_PRICE } from '../../src/core/progress/save';
 import type { SaveData } from '../../src/core/progress/save';
 
 beforeAll(loadTestContent);
@@ -104,8 +104,30 @@ describe('physical and spell stats', () => {
       { uid: 'e2', base: ring.id, quality: 'blue', enhance: 0, affixes: [{ attr: 'crit_rate', value: 0.05, locked: false }] },
     ];
     const m = migrate(JSON.parse(JSON.stringify(s)));
-    expect(m.version).toBe(7);
-    expect(m.inventory.equipment[0].affixes.map(a => a.attr)).toEqual(['spell_crit_rate', 'atk']);
+    expect(m.version).toBe(10);
+    expect(m.inventory.equipment[0].affixes.map(a => a.attr)).toEqual(['spell_crit_rate', 'matk']); // 攻击 → 魔法攻击 (migration 8)
     expect(m.inventory.equipment[1].affixes[0].attr).toBe('crit_rate');
+  });
+  it("turns an old save's 攻击 affixes into 物理攻击 or 魔法攻击 by the piece (staff, other weapon, set school)", () => {
+    const s = freshSave() as unknown as Record<string, unknown> & { inventory: { equipment: unknown[] } };
+    s.version = 8;
+    const atk = () => [{ attr: 'atk', value: 5, locked: true, tier: 1, prefix: '锋利的' }];
+    s.inventory.equipment = [
+      { uid: 'e1', base: 'wood_wand', quality: 'blue', enhance: 0, affixes: atk() },
+      { uid: 'e2', base: 'wood_sword', quality: 'blue', enhance: 0, affixes: atk() },
+      { uid: 'e3', base: 'set_01_fire_hands', quality: 'blue', enhance: 0, affixes: atk() },
+      { uid: 'e4', base: 'bunny_charm', quality: 'blue', enhance: 0, affixes: atk() },
+    ];
+    const m = migrate(JSON.parse(JSON.stringify(s)));
+    expect(m.inventory.equipment.map(e => e.affixes[0].attr)).toEqual(['matk', 'patk', 'matk', 'patk']);
+    expect(m.inventory.equipment[0].affixes[0]).toMatchObject({ value: 5, locked: true, prefix: '灵动的' });
+    expect(m.inventory.equipment[1].affixes[0].prefix).toBe('有力的');
+  });
+  it("pays back an old save's 复苏铃 at its shop price (migration 9)", () => {
+    const s = freshSave() as unknown as Record<string, unknown> & { inventory: { items: Record<string, number> }; currencies: { gold: number } };
+    s.version = 9; s.inventory.items.revive_bell = 3; const gold = s.currencies.gold;
+    const m = migrate(JSON.parse(JSON.stringify(s)));
+    expect(m.inventory.items.revive_bell).toBeUndefined();
+    expect(m.currencies.gold).toBe(gold + 3 * REVIVE_BELL_PRICE);
   });
 });

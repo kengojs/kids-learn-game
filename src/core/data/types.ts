@@ -109,7 +109,7 @@ export interface Config {
   synthShards: number;
   /** quality weights of a dropped white-table piece */
   dropQuality: Partial<Record<Quality, number>>;
-  /** pet exp to the next level = petExpBase · level^petExpPow; a pet can be petLevelLead levels above the hero; an egg hatches at hero level × eggLevelRatio */
+  /** pet exp to the next level = petExpBase · level^petExpPow; a pet can be petLevelLead levels above the hero; a reward pet comes at hero level × eggLevelRatio (a hatched one always at level 1) */
   petExpBase: number; petExpPow: number; petLevelLead: number; eggLevelRatio: number;
   /** eggs: chance per monster beaten (bosses eggDropRateBoss); hatching asks hatchQuestions questions, all must be right */
   eggDropRate: number; eggDropRateBoss: number; hatchQuestions: number;
@@ -118,6 +118,8 @@ export interface Config {
   actMinAnswerMs: number; actMaxAnswersPerMin: number; actMaxUnderLevel: number; actKillsPerAnswer: number; ticketMaxMinutes: number;
   /** online social (online-server-spec §3.0) */
   friendMax: number; friendReqPerDay: number; friendPendingMax: number; rankTop: number;
+  /** the 无尽 leaderboard: how many players each floor shows (3) and how many floors at most (highest first) */
+  endlessRankPerFloor?: number; endlessRankFloors?: number;
   partyMax: number; partyRoundSec: number; partyDropSec: number; partyInviteMin: number; partyIdleMin: number;
   /** level at which the hero picks a class; study points to change it later */
   classLevel: number; classChangePoints: number;
@@ -133,6 +135,8 @@ export interface Config {
   nameMin: number; nameMax: number; renameGold: number; avatarChangeGold: number;
   /** attribute points per level (hero, each pet), what one point adds, the share kept at rebirth */
   pointsPerLevel: number; petPointsPerLevel: number; pointStats: Stats; rebirthPointKeep: number;
+  /** what one hero point in each stat gives (2026-12-03: 攻击 → 物理攻击, 魔力 → 魔力 + 魔法攻击); missing = pointStats */
+  heroPointStats?: Record<string, Stats>;
   /** a point reset costs gold and study points × the character's level, plus these items */
   pointResetGold: number; pointResetPoints: number; pointResetItems: Record<string, number>;
   /** a monster-dropped piece: weights of its +N, and extra affixes (each dropAffixChance, up to capBase + capStep × quality index) */
@@ -205,6 +209,8 @@ export interface Common {
   sets: Record<string, SetDef>;
   /** hero looks; voice: the American Kokoro voice of the hero's story lines with this look */
   avatars: { id: string; emoji: string; name: string; voice: string }[];
+  /** the hero's colour swatches per part; slot 0 is the picture's own colour (color '') */
+  heroColors: Record<'hair' | 'clothes' | 'cape', { name: string; color: string }[]>;
   /** the 7-box sign-in week (common.xlsx › checkin) */
   checkinWeek: Reward[];
   /** hero names: random names are adj + noun; banned = words a name may not contain; taken = names the mock backend treats as used */
@@ -294,14 +300,18 @@ export interface DungeonConfig {
   /** every bossEvery floors the last fight of each set is a boss */
   bossEvery: number;
   /** 无尽 gets harder: +levelStep monster levels per levelEvery wins, +1 monster per moreEvery wins (at most enemiesMax) */
-  endless?: { levelEvery: number; levelStep: number; moreEvery: number; enemiesMax: number };
+  endless?: { levelEvery: number; levelStep: number; moreEvery: number; enemiesMax: number;
+    /** per wave cleared in one 无尽 fight: monster HP / attack / defence × (1 + statStep·n), skill power × (1 + skillStep·n) */
+    statStep?: number; skillStep?: number };
   /** 组队地宫: count = roll(enemiesMin..enemiesMax) × max(mulMin, partySize) capped at enemiesMax;
       fights per floor (last is boss); nextSec between fights (party-dungeon-spec) */
   party?: { mulMin: number; enemiesMax: number; fights: number; nextSec: number };
 }
 export interface BattleDef { id: string; name: string; waves: string[][]; recLevel: number; recRank: string; tutorial: string; firstReward: Reward; reward: Reward; repeatable: boolean; field: boolean;
   /** a field battle: the chapter whose battle (or reading) opens it; empty = the first chapter at or above its level */
-  opensAt?: string }
+  opensAt?: string;
+  /** 无尽 (地宫): the waves already cleared in this fight; each makes the monsters stronger (dungeon.endless statStep / skillStep) */
+  boost?: number }
 export interface NpcDef { id: string; name: string; emoji: string; role: string; shop: string[]; knot: string; companion: boolean }
 export interface QuestDef {
   id: string; type: 'main' | 'side' | 'daily'; giver: string; title: string; desc: string;

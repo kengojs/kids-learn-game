@@ -65,13 +65,15 @@ describe('adventure level', () => {
 describe('economy and quests', () => {
   it('buys with gold or points and refuses what it cannot pay', () => {
     const s = freshSave(), rng = makeRng(2);
-    s.currencies.gold = 400; s.currencies.points = G().common.skills.heal_song.learnPoints;
-    expect(buy(s, 'skill:heal_song', 'points', rng).ok).toBe(true);
+    // a class skill taught through the shop entry form (no NPC teaches one now, but the entry still works)
+    s.adventure.level = 10; s.skills.cls = 'warrior';
+    s.currencies.gold = 400; s.currencies.points = G().common.skills.w_sword1.learnPoints;
+    expect(buy(s, 'skill:w_sword1', 'points', rng).ok).toBe(true);
     expect(s.currencies.points).toBe(0);
-    expect(buy(s, 'skill:heal_song', 'points', rng).ok).toBe(false);
+    expect(buy(s, 'skill:w_sword1', 'points', rng).ok).toBe(false);
     expect(buy(s, 'potion_s', 'gold', rng).ok).toBe(true);
     expect(s.inventory.items.potion_s).toBe(1);
-    expect(buy(s, 'skill:heal_song', 'gold', rng).ok).toBe(false); // skills are points only
+    expect(buy(s, 'skill:w_blade1', 'gold', rng).ok).toBe(false); // skills are points only
   });
   it('equipment needs an adventure level, not a magic rank', () => {
     const s = freshSave();

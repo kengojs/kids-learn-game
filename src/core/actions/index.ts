@@ -4,7 +4,7 @@ import { cfg } from '../data/content';
 import { S, setSave, withClock, type SaveData } from '../progress/save';
 import { rollCommissions } from '../progress/quests';
 import { ActError, type Action, type ActCtx } from './core';
-import { battleStart, battleFinish } from './battle';
+import { battleStart, battleFinish, battleNext } from './battle';
 import { learnAnswer } from './learn';
 import {
   storyTags, storyFinish, villageRest, storyPetClaim, exploreChest, exploreFinish, questAccept, questTurnIn, commissionClaim, checkinClaim,
@@ -21,6 +21,7 @@ export { ActError, type Action, type ActCtx } from './core';
 export const ACTIONS: Record<string, Action> = {
   'battle.start': battleStart,
   'battle.finish': battleFinish,
+  'battle.next': battleNext,
   'learn.answer': learnAnswer,
   'explore.chest': exploreChest,
   'explore.finish': exploreFinish,

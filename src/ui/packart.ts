@@ -3,6 +3,7 @@
    sprite sheets. Icons replace emoji (in art() pictures and inside text); the effects are used by skillfx.ts.
    Only loaded in the pixel look. */
 import Phaser from 'phaser';
+import { PIXELLAB_FX } from './fx-pixellab';
 /** tilesets for tile-built scenes (tilemap.ts) */
 export const TILESETS = ['floor', 'nature', 'house', 'floordetail', 'water', 'element'] as const;
 
@@ -44,14 +45,17 @@ export function loadPackArt(scene: Phaser.Scene): Promise<void> {
   for (const f of files) scene.load.image('na:icon:' + f, BASE + 'icon/' + f + '.png');
   for (const t of TILESETS) scene.load.image('na:tiles:' + t, BASE + 'tiles/' + t + '.png');
   for (const [f, s] of Object.entries(SHEETS)) scene.load.spritesheet('na:fx:' + f, BASE + 'fx/' + f + '.png', { frameWidth: s.fw, frameHeight: s.fh });
+  // the PixelLab effects (fx-pixellab.ts) join the pack's as 'pl_<name>'
+  for (const [f, s] of Object.entries(PIXELLAB_FX)) scene.load.spritesheet('na:fx:pl_' + f, 'assets/fx/' + f + '.png', { frameWidth: s.fw, frameHeight: s.fh });
   return new Promise<void>(r => {
     scene.load.once('complete', () => {
       loaded = true;
-      for (const f of Object.keys(SHEETS)) {
+      const all = [...Object.entries(SHEETS), ...Object.entries(PIXELLAB_FX).map(([f, s]) => ['pl_' + f, s] as const)];
+      for (const [f, s] of all) {
         const key = 'na:fx:' + f;
         if (!scene.textures.exists(key)) continue;
         scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
-        if (!scene.anims.exists(key)) scene.anims.create({ key, frames: scene.anims.generateFrameNumbers(key), frameRate: SHEETS[f].fps, repeat: 0 });
+        if (!scene.anims.exists(key)) scene.anims.create({ key, frames: scene.anims.generateFrameNumbers(key), frameRate: s.fps, repeat: 0 });
       }
       r();
     });

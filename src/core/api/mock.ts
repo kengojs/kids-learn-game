@@ -130,6 +130,11 @@ export function createMockApi(o: MockOptions): Api {
       catch (e) { throw e instanceof ActError ? new ActionError(e.code, e.detail) : e; }
       const rev = baseRev + 1, updatedAt = Math.max(now, (cur?.updatedAt ?? 0) + 1);
       write('save', { version: SAVE_VERSION, rev, updatedAt, data: out.save });
+      // like the server: a learn.answer also logs the answer for the parent report
+      if (name === 'learn.answer') {
+        const a = args as Partial<LearnEvent>;
+        write('events', [...(read<LearnEvent[]>('events') ?? []), { itemId: String(a.itemId), questionType: String(a.questionType), correct: a.correct === true, ms: Math.round(Number(a.ms) || 0), at: now }].slice(-5000));
+      }
       return { rev, updatedAt, save: out.save, result: out.result };
     }),
     getManifest: () => authed(() => ({ version: 'local', regions: [], knowledgeVersion: 'local' } as Manifest)),
@@ -147,7 +152,7 @@ export function createMockApi(o: MockOptions): Api {
     requestFriend: () => authed(() => offline('单机模式不能加好友')),
     respondFriend: () => authed(() => offline('单机模式不能加好友')),
     removeFriend: () => authed(() => offline('单机模式不能加好友')),
-    getRank: (board, period, scope) => authed((): RankPage => ({ board, period, scope, rows: [], me: null })),
+    getRank: (board, period, scope) => authed((): RankPage => ({ board, period, scope, rows: [], me: null, ...(board === 'endless' ? { floors: [] } : {}) })),
     createParty: () => authed(() => offline('单机模式不能组队')),
     createDungeonParty: () => authed(() => offline('单机模式不能组队')),
     setPartyFloor: () => authed(() => offline('单机模式不能组队')),

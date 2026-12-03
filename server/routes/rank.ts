@@ -11,8 +11,8 @@ import { periodKeyAll, periodKeyDay } from '../social/rank';
 
 export interface RankDeps { store: Store; hub: Hub; clock: () => number }
 
-/** 无尽 is not ranked: its streaks come from floors of different levels */
-const BOARDS: RankBoard[] = ['dungeon'];
+/** dungeon = highest floor cleared; endless = best waves, ranked floor by floor (floors differ in level) */
+const BOARDS: RankBoard[] = ['dungeon', 'endless'];
 const PERIODS: RankPeriod[] = ['day', 'all'];
 const SCOPES: RankScope[] = ['all', 'friends'];
 
@@ -30,6 +30,7 @@ export async function handleRank(req: IncomingMessage, res: ServerResponse, url:
   const periodKey = period === 'all' ? periodKeyAll() : periodKeyDay(clock());
   const topN = cfg().rankTop ?? 50;
   const only = scope === 'friends' ? [me, ...friendIds(store, me)] : undefined;
+  if (board === 'endless') { json(res, 200, endlessPage(deps, me, period, scope, periodKey, only)); return true; }
   const entries = store.topRanks(board, periodKey, topN, only);
   const rows: RankRow[] = entries.map((e, i) => ({
     rank: i + 1,
@@ -44,4 +45,24 @@ export async function handleRank(req: IncomingMessage, res: ServerResponse, url:
   const page: RankPage = { board, period, scope, rows, me: meRow };
   json(res, 200, page);
   return true;
+}
+
+/** the 无尽 board: every floor anyone has a score on (highest first, at most cfg.endlessRankFloors), each with its top
+    cfg.endlessRankPerFloor players; `me` = this player's row on their highest floor */
+function endlessPage(deps: RankDeps, me: string, period: RankPeriod, scope: RankScope, periodKey: string, only?: string[]): RankPage {
+  const { store, hub } = deps, per = cfg().endlessRankPerFloor ?? 3;
+  const row = (rank: number, value: number, id: string): RankRow => ({ rank, value, player: playerCard(store, hub, id) });
+  const floorOf = (k: string) => Number(k.slice('endless:'.length));
+  const keys = store.rankBoards('endless:', periodKey).filter(k => floorOf(k) > 0).sort((a, b) => floorOf(b) - floorOf(a));
+  const floors: NonNullable<RankPage['floors']> = [];
+  let mine: RankRow | null = null, meFloor: number | undefined;
+  for (const k of keys) {
+    const rows = store.topRanks(k, periodKey, per, only).map((e, i) => row(i + 1, e.value, e.playerId));
+    if (!rows.length) continue;
+    const place = store.rankPlace(k, periodKey, me, only), my = store.getRank(k, periodKey, me);
+    const meRow = place && my ? row(place, my.value, me) : null;
+    if (meRow && !mine) { mine = meRow; meFloor = floorOf(k); }
+    if (floors.length < (cfg().endlessRankFloors ?? 100)) floors.push({ floor: floorOf(k), rows, me: meRow });
+  }
+  return { board: 'endless', period, scope, rows: [], me: mine, floors, ...(meFloor ? { meFloor } : {}) };
 }

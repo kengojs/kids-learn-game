@@ -1,12 +1,12 @@
 /* The 2026-11-21 skill redesign (GDD §5 职业与技能, §8.1): two classes from cfg.classLevel, four warrior weapon schools
    and five mage element schools of four tiers each (1 单体小, 2 全体小, 3 单体高, 4 全体高), learnt in order with a
-   level, a count of words learnt in this game (never particular words) and study points; pets add one skill per
+   level (10 / 20 / 30 / 40 since 2026-12-03, words learnt no longer count) and study points; pets add one skill per
    evolution; old saves keep their skills as the class skills that replaced them. */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
 import { cfg, G, allKnowledge } from '../../src/core/data/content';
+import { commonSkills } from '../../src/core/progress/classes';
 import { chooseClass, learnCheck, learnSkill, petSkillIds, schoolSkills, schoolsOf, usableClass } from '../../src/core/progress/classes';
-import { learntWords } from '../../src/core/learn/engine';
 import { createBattle, partyOf, canUse, runRound, beginRound, heroOf, petOf, living, type BEvent } from '../../src/core/battle/battle';
 import { newEquip, givePet } from '../../src/core/progress/adventure';
 import { migrate, SAVE_VERSION, type ItemState, type SaveData } from '../../src/core/progress/save';
@@ -37,11 +37,16 @@ describe('the tables', () => {
       expect(k[2].power).toBeGreaterThan(k[0].power); // high > small
       expect(k[3].power).toBeGreaterThan(k[1].power);
       expect(k.every(x => x.weapon === sc.weapon), sc.id).toBe(true); // mages: staff
-      for (let i = 1; i < 4; i++) { expect(k[i].unlockLevel).toBeGreaterThan(k[i - 1].unlockLevel); expect(k[i].words).toBeGreaterThan(k[i - 1].words); expect(k[i].learnPoints).toBeGreaterThan(k[i - 1].learnPoints); }
+      expect(k.map(x => x.unlockLevel), sc.id).toEqual([10, 20, 30, 40]); // level only (2026-12-03)
+      expect(k.every(x => !x.words), sc.id).toBe(true);
+      for (let i = 1; i < 4; i++) expect(k[i].learnPoints).toBeGreaterThan(k[i - 1].learnPoints);
     }
   });
   it('level rewards give no skills any more; 书爷爷 teaches only 通用 skills', () => {
     expect(G().common.levelRewards.every(r => !r.skill)).toBe(true);
+  });
+  it('the 通用 skills are only 武器敲击, 火球术, 岩石护盾 and 圣光 (2026-12-03)', () => {
+    expect(commonSkills().map(k => k.id).sort()).toEqual(['fireball', 'light_beam', 'stone_wall', 'strike']);
   });
 });
 
@@ -71,16 +76,13 @@ describe('picking a class', () => {
 });
 
 describe('learning a tier', () => {
-  it('needs the class, the tier before it, the level and the learnt words; then costs study points', () => {
+  it('needs the class, the tier before it and the level, no learnt words; then costs study points', () => {
     const s = ready(30);
     expect(learnCheck(s, 'w_sword1').ok).toBe(false); // no class
     chooseClass(s, 'warrior');
-    expect(learnCheck(s, 'w_sword1').ok).toBe(false); // 0 words
-    words(s, SK('w_sword1').words);
     const p0 = s.currencies.points;
-    expect(learnSkill(s, 'w_sword1').ok).toBe(true);
+    expect(learnSkill(s, 'w_sword1').ok).toBe(true); // no words learnt at all
     expect(p0 - s.currencies.points).toBe(SK('w_sword1').learnPoints);
-    words(s, 400);
     expect(learnCheck(s, 'w_sword3').ok).toBe(false); // tier 2 first
     expect(learnSkill(s, 'w_sword2').ok).toBe(true);
     s.adventure.level = SK('w_sword3').unlockLevel - 1;
@@ -89,15 +91,12 @@ describe('learning a tier', () => {
     expect(learnSkill(s, 'w_sword3').ok).toBe(true);
     expect(learnCheck(s, 'm_fire1').ok).toBe(false); // the other class
   });
-  it('words count by number only: any learnt words do, placement-assumed ones never', () => {
-    const a = ready(12), b = ready(12);
-    words(a, 20, 0); words(b, 20, 500); // different words, same number
-    expect(learntWords(a)).toBe(20); expect(learntWords(b)).toBe(20);
-    chooseClass(a, 'mage'); chooseClass(b, 'mage');
-    expect(learnCheck(a, 'm_wind1').ok).toBe(true); expect(learnCheck(b, 'm_wind1').ok).toBe(true);
-    const c = ready(12); words(c, 500, 0, true); chooseClass(c, 'mage'); // a high start band: lots assumed, none learnt
-    expect(learntWords(c)).toBe(0);
-    expect(learnCheck(c, 'm_wind1').ok).toBe(false);
+  it('tier n needs level 10n: 19 cannot learn tier 2, 20 can', () => {
+    const s = ready(19); chooseClass(s, 'mage');
+    expect(learnSkill(s, 'm_wind1').ok).toBe(true);
+    expect(learnCheck(s, 'm_wind2').ok).toBe(false);
+    s.adventure.level = 20;
+    expect(learnCheck(s, 'm_wind2').ok).toBe(true);
   });
   it('an old skill book goes through the same gates', () => {
     const s = ready(5); s.inventory.items.book_sword_slash = 1;
@@ -183,5 +182,22 @@ describe('old saves', () => {
     expect(s.skills.owned).toEqual({ strike: 1 });
     expect(s.skills.loadout).toEqual(['strike']);
     expect(s.adventure.level).toBe(1); expect(s.currencies.points).toBe(0);
+  });
+});
+
+describe('save migration 7: 治愈之歌 leaves the hero (2026-12-03)', () => {
+  it('removes it from the skills, the loadout and the bag and gives the study points back', () => {
+    // arrange: a version-7 save that learnt 治愈之歌, raised it to Lv3, has it in battle and still holds an old book
+    const s = freshSave() as unknown as Record<string, unknown> & SaveData;
+    (s as { version: number }).version = 7;
+    s.skills.owned.heal_song = 3; s.skills.loadout = ['heal_song']; s.inventory.items.book_heal_song = 1; s.currencies.points = 10;
+    // act
+    const m = migrate(JSON.parse(JSON.stringify(s)));
+    // assert: 260 to learn + 80 + 160 for the two level-ups + 260 for the book
+    expect(m.version).toBe(SAVE_VERSION);
+    expect(m.skills.owned.heal_song).toBeUndefined();
+    expect(m.skills.loadout).toEqual(['strike']);
+    expect(m.inventory.items.book_heal_song).toBeUndefined();
+    expect(m.currencies.points).toBe(10 + 260 + 80 + 160 + 260);
   });
 });

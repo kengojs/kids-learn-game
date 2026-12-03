@@ -8,11 +8,9 @@ import { toast, tryAct } from './common';
 import { rankName, type AnswerResult } from '../core/learn/engine';
 import type { Question } from '../core/learn/questions';
 import { knowledgeItem } from '../core/data/content';
-import { api, now } from '../app';
 
 export async function recordAnswer(scene: Phaser.Scene, q: Question, correct: boolean, ms: number, at = { x: W - 120, y: 100 }): Promise<AnswerResult | null> {
-  const evt = { itemId: q.itemId, questionType: q.type, correct, ms, at: now() };
-  void api.postLearnEvents([evt]).catch(() => undefined);
+  // learn.answer also logs the answer for the parent report on the server (one request per answer)
   const r = await tryAct<AnswerResult>(scene, 'learn.answer', { itemId: q.itemId, source: q.source, questionType: q.type, correct, ms: Math.round(ms) });
   if (!r || !scene.sys.isActive()) return r;
   const k = knowledgeItem(q.itemId)!;

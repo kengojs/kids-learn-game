@@ -69,7 +69,7 @@ const battles = [
 const npcs = [
   { id: 'dog', name: '老黄狗', emoji: '🐕', role: '伙伴 · 跑不动了的猎狗，鼻子还是很灵', shop: [], knot: 'npc_dog', companion: 1 },
   { id: 'cat', name: '老花猫', emoji: '🐈', role: '伙伴 · 抓不动老鼠的老猫，最会唱夜曲', shop: [], knot: 'npc_cat', companion: 1 },
-  { id: 'bread_aunt', name: '面包大婶', emoji: '👩‍🍳', role: '面包房 · 卖药水', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'revive_bell', 'rainbow_potion', 'life_gourd'], knot: 'npc_bread_aunt', companion: 0 },
+  { id: 'bread_aunt', name: '面包大婶', emoji: '👩‍🍳', role: '面包房 · 卖药水', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'rainbow_potion', 'life_gourd'], knot: 'npc_bread_aunt', companion: 0 },
   { id: 'pot_tinker', name: '补锅匠老铜', emoji: '🧑‍🔧', role: '补锅匠 · 做装备', shop: ['equip:horn_bow', 'equip:cat_claw', 'equip:bell_hammer', 'equip:rooster_sword'], knot: 'npc_pot_tinker', companion: 0 },
   { id: 'donkey', name: '老驴子', emoji: '🫏', role: '想当乐手的老驴子（只在故事里）', shop: [], knot: '', companion: 0 },
   { id: 'rooster', name: '大红冠', emoji: '🐓', role: '嗓门最大的公鸡（只在故事里）', shop: [], knot: '', companion: 0 },

@@ -2,13 +2,13 @@
    rebirth, class and skills, potions outside battle, the hero's profile, and the debug grant. */
 import { G, cfg } from '../data/content';
 import type { Element } from '../data/types';
-import { addItem, itemCount, type SaveData } from '../progress/save';
+import { addItem, itemCount, cleanColors, type SaveData } from '../progress/save';
 import { buy, sell, sellItem, useItem, equip, unequip, hatchEgg, upgradeSkill, type Currency } from '../progress/shop';
 import { enhance, reroll, salvage, synthesize, socketGem, removeGem, mergeGems } from '../forge/forge';
 import { evolve } from '../progress/evolve';
 import { renamePet, releasePet } from '../progress/pets';
 import { allocHero, allocPet, resetPoints } from '../progress/points';
-import { rebirth, givePet } from '../progress/adventure';
+import { rebirth, givePet, gainExp, expNeed, levelCap } from '../progress/adventure';
 import { chooseClass, learnSkill } from '../progress/classes';
 import { battleOnly, blessed, drinkOutside, fillAll } from '../progress/vitals';
 import { cleanName, nameKey, nameProblem, profileChangeCost } from '../progress/names';
@@ -174,25 +174,34 @@ const avatarOf = (v: unknown) => {
   need(G().common.avatars.some(x => x.id === id), 'bad_args', 'avatar');
   return id;
 };
+/** the [hair, clothes, cape] swatch slots; missing means the picture's own colours, a slot out of range is refused */
+const colorsOf = (v: unknown) => {
+  if (v === undefined) return [0, 0, 0];
+  need(Array.isArray(v) && v.length <= 3, 'bad_args', 'colors');
+  const c = cleanColors(v);
+  need((v as unknown[]).every((x, i) => x === c[i]), 'bad_args', 'colors');
+  return c;
+};
 export function profileCreate(s: SaveData, raw: unknown, ctx: ActCtx) {
   need(!s.profile, 'has_profile');
   const a = argsOf(raw), name = cleanName(str(a.heroName, 'heroName', 60)), avatar = avatarOf(a.avatar);
   const playerId = str(a.playerId, 'playerId', 60);
   need(/^p_[0-9a-z_]+$/i.test(playerId), 'bad_args', 'playerId');
   checkName(name, playerId, ctx);
-  s.profile = { heroName: name, avatar, createdAt: ctx.now, playerId };
+  s.profile = { heroName: name, avatar, createdAt: ctx.now, playerId, colors: colorsOf(a.colors) };
   return { profile: s.profile };
 }
 export function profileEdit(s: SaveData, raw: unknown, ctx: ActCtx) {
   const p = s.profile;
   need(p, 'no_profile');
   const a = argsOf(raw), avatar = avatarOf(a.avatar);
+  const colors = a.colors === undefined ? cleanColors(p.colors) : colorsOf(a.colors);
   const name = a.heroName === undefined ? p.heroName : cleanName(str(a.heroName, 'heroName', 60));
-  const cost = profileChangeCost(s, { name, avatar }, cfg());
+  const cost = profileChangeCost(s, { name, avatar, colors }, cfg(), G().common.avatars.map(x => x.id));
   if (cost.rename) checkName(name, p.playerId, ctx);
   need(s.currencies.gold >= cost.gold, 'refused', `金币不够（要 🪙${cost.gold}）`);
   s.currencies.gold -= cost.gold;
-  s.profile = { ...p, heroName: cost.rename ? name : p.heroName, avatar };
+  s.profile = { ...p, heroName: cost.rename ? name : p.heroName, avatar, colors };
   return { gold: cost.gold, profile: s.profile };
 }
 
@@ -203,7 +212,12 @@ export function debugGrant(s: SaveData, raw: unknown, ctx: ActCtx) {
   // pets to try out new art (each line once, at the usual new-pet level)
   const pets = (Array.isArray(a.pets) ? a.pets : []).map(id => str(id, 'pets'));
   for (const id of pets) need(G().common.pets[id], 'bad_pet', '没有这只宠物');
+  // levels: exactly the exp for that many level-ups, so level rewards, points and eggs come as in play (stops at the cap)
+  const levels = int(a.levels ?? 0, 'levels', 0, 100);
   s.currencies.gold += gold; s.currencies.points += points;
   const given = pets.filter(id => givePet(s, id));
-  return { gold, points, pets: given };
+  let exp = -s.adventure.exp;
+  for (let l = s.adventure.level, cap = levelCap(s.adventure); l < Math.min(cap, s.adventure.level + levels); l++) exp += expNeed(l, s.adventure.rebirth);
+  const up = levels > 0 && exp > 0 ? gainExp(s, exp) : null;
+  return { gold, points, pets: given, level: s.adventure.level, levelUp: up };
 }

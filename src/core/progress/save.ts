@@ -5,7 +5,7 @@ import type { DungeonMode, DungeonRun, DungeonSave } from './dungeon';
 import { cfg, G } from '../data/content';
 import { newPlayerId } from './names';
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 10;
 
 /** 迷雾森林 (misty_forest) was retired in save version 3; its gear moved to three_pigs, so owned pieces stay valid */
 const RETIRED_REGION = 'misty_forest', RETIRED_COMMISSIONS = ['c_shroom', 'c_bat', 'c_turtle'];
@@ -39,7 +39,8 @@ export interface SaveData {
   version: number;
   savedAt: number;
   /** the hero: name and look (changeable later for gold, GDD §5.0); playerId = who this player is, for online play later */
-  profile: { heroName: string; avatar: string; createdAt: number; playerId: string } | null;
+  /** colors: the hero's [hair, clothes, cape] swatch slots (common.heroColors; 0 = the picture's own colour) */
+  profile: { heroName: string; avatar: string; createdAt: number; playerId: string; colors?: number[] } | null;
   adventure: { level: number; exp: number; rebirth: number; awakened: boolean; bonus: Stats; bestLevel: number;
     /** hero HP/MP left after the last battle (null = full); pool = 回春葫芦 points stored for refills */
     vit: { hp: number; mp: number } | null; pool: number;
@@ -90,7 +91,26 @@ export interface OnlineRecord {
 }
 
 /** the hero's character id for art: the one the child chose, or the first character before one is chosen (never the emoji fallback) */
-export const heroAvatar = (s: SaveData) => s.profile?.avatar || G().common.avatars[0]?.id || '';
+export const heroAvatar = (s: SaveData) => {
+  const list = G().common.avatars, a = s.profile?.avatar;
+  return a && list.some(x => x.id === a) ? a : list[0]?.id || ''; // a look that is no longer offered shows the first one
+};
+
+/** the hero's colour parts, in the order of SaveData.profile.colors */
+export const COLOR_PARTS = ['hair', 'clothes', 'cape'] as const;
+/** colour slots as stored: one whole number per part, each within its swatch list, missing ones 0 */
+export function cleanColors(v: unknown): number[] {
+  const list = Array.isArray(v) ? v : [];
+  return COLOR_PARTS.map((part, i) => {
+    const n = Number(list[i]), max = (G().common.heroColors?.[part]?.length ?? 1) - 1;
+    return Number.isInteger(n) && n >= 0 && n <= max ? n : 0;
+  });
+}
+/** the art id of a look with colours: 'avatar_02' plus '#3.0.1' when any part is not its own colour (ui/pixel.ts
+    pixelIdFor turns it into a recoloured picture) */
+export const lookId = (avatar: string, colors: number[]) => (colors.some(c => c) ? `${avatar}#${colors.join('.')}` : avatar);
+/** the hero's art id with the chosen colours (draw with this; heroAvatar is for the look's data, e.g. its voice) */
+export const heroLook = (s: SaveData) => lookId(heroAvatar(s), cleanColors(s.profile?.colors));
 
 export function newSave(now = Date.now()): SaveData {
   return {
@@ -163,7 +183,63 @@ const migrations: Record<number, (d: Record<string, unknown>) => void> = {
     try { G(); isStaff = base => { const e = G().common.equipment[base]; return !!e && e.slot === 'weapon' && (e.wtype || 'staff') === 'staff'; }; } catch { /* no content loaded */ }
     for (const e of inv?.equipment ?? []) if (isStaff(e.base)) for (const a of e.affixes ?? []) if (a.attr in SPELL_MAP) a.attr = SPELL_MAP[a.attr];
   },
+  // 7 → 8, the 2026-12-03 skill pass: 治愈之歌 is no longer a hero skill. It leaves the skills and the loadout, its old
+  // skill books leave the bag, and the study points paid come back (learning, each level-up, each book)
+  7: d => {
+    const sk = d.skills as { owned?: Record<string, number>; loadout?: string[] } | undefined;
+    const cur = d.currencies as { points?: number } | undefined;
+    const inv = d.inventory as { items?: Record<string, number> } | undefined;
+    let back = 0;
+    const lv = sk?.owned?.heal_song;
+    if (sk?.owned && lv) {
+      back += HEAL_SONG_REFUND.learn + HEAL_SONG_REFUND.perLevel * (lv * (lv - 1)) / 2;
+      delete sk.owned.heal_song;
+    }
+    if (sk) { sk.loadout = (sk.loadout ?? []).filter(id => id !== 'heal_song'); if (!sk.loadout.length) sk.loadout = ['strike']; }
+    const books = inv?.items?.book_heal_song ?? 0;
+    if (inv?.items && books) { back += books * HEAL_SONG_REFUND.learn; delete inv.items.book_heal_song; }
+    if (cur && back) cur.points = (cur.points ?? 0) + back;
+  },
+  // 8 → 9, the 2026-12-03 physical / magic attack split of gear (GDD §7): an owned piece's 攻击 affix becomes 魔法攻击 on
+  // a staff, 物理攻击 on the other weapons, and on gloves and accessories follows the piece's set school (mage schools
+  // 魔法攻击, warrior schools and pieces with no set 物理攻击) — the same rule the tables now use
+  8: d => {
+    const inv = d.inventory as { equipment?: { base: string; affixes?: { attr: string; prefix?: string; suffix?: string }[] }[] } | undefined;
+    let toAttr = (_base: string) => 'patk';
+    try {
+      G();
+      toAttr = base => {
+        const e = G().common.equipment[base];
+        if (!e) return 'patk';
+        if (e.slot === 'weapon') return (e.wtype || 'staff') === 'staff' ? 'matk' : 'patk';
+        const set = Object.values(G().common.sets ?? {}).find(x => x.pieces.includes(base));
+        return set && MAGE_SCHOOLS.includes(set.school ?? '') ? 'matk' : 'patk';
+      };
+    } catch { /* no content loaded (tests of the save shape alone) */ }
+    for (const e of inv?.equipment ?? []) for (const a of e.affixes ?? []) if (a.attr === 'atk') {
+      a.attr = toAttr(e.base);
+      const names = ATK_AFFIX_NAMES[a.attr];
+      if (a.prefix !== undefined) a.prefix = names.prefix;
+      if (a.suffix !== undefined) a.suffix = names.suffix;
+    }
+  },
+  // 9 → 10, the 2026-12-04 revive pass: 复苏铃 is gone (a fallen pet no longer comes back in a fight; the pet wakes a
+  // fallen hero with any 回复药). Bells in the bag are paid back at their shop price
+  9: d => {
+    const inv = d.inventory as { items?: Record<string, number> } | undefined, cur = d.currencies as { gold?: number } | undefined;
+    const n = inv?.items?.revive_bell ?? 0;
+    if (inv?.items && 'revive_bell' in inv.items) delete inv.items.revive_bell;
+    if (cur && n > 0) cur.gold = (cur.gold ?? 0) + n * REVIVE_BELL_PRICE;
+  },
 };
+/** what a 复苏铃 cost in the shops: refunded per bell by save migration 9 */
+export const REVIVE_BELL_PRICE = 120;
+/** the set schools whose gloves and accessories give 魔法攻击 (save migration 8, tools/content/patch-gear-attack-split.mjs) */
+export const MAGE_SCHOOLS = ['fire', 'water', 'wind', 'earth', 'thunder'];
+/** the names of the two attack affixes (affixes table), for the 攻击 affixes save migration 8 converts */
+const ATK_AFFIX_NAMES: Record<string, { prefix: string; suffix: string }> = { patk: { prefix: '有力的', suffix: '·力量' }, matk: { prefix: '灵动的', suffix: '·魔力' } };
+/** what 治愈之歌 cost when it was taught (learnPoints, pointsPerLevel per level-up): refunded by save migration 7 */
+export const HEAL_SONG_REFUND = { learn: 260, perLevel: 80 };
 /** a staff's physical affix → its spell version (save migration 6) */
 export const SPELL_MAP: Record<string, string> = { crit_rate: 'spell_crit_rate', crit_dmg: 'spell_crit_dmg', combo_rate: 'spell_combo_rate', combo_count: 'spell_combo_count' };
 /** old hero skill → the class skill that replaced it ('' = gone from the hero) */

@@ -5,12 +5,39 @@ import { cfg, findMonster, G } from '../../src/core/data/content';
 import { makeRng } from '../../src/core/rng';
 import {
   type DungeonRun, floorLevel, floorRoster, scaleMonster, dungeonBattle, dungeonWin, dungeonOf, topFloor, floorOpen, dungeonUnlocked, enemiesRange, bossFloor,
-  dungeonMonster, floorMonster, ownFloors, floorCycle,
+  dungeonMonster, floorMonster, ownFloors, floorCycle, endlessPower,
 } from '../../src/core/progress/dungeon';
-import { createBattle, battleMonster, beginRound, runRound, heroOf, livingAllies } from '../../src/core/battle/battle';
+import { createBattle, battleMonster, beginRound, runRound, heroOf, livingAllies, nextEndlessWave } from '../../src/core/battle/battle';
 import { battleRewards } from '../../src/core/progress/adventure';
 
 beforeAll(loadTestContent);
+
+describe('无尽 waves (2026-12-04)', () => {
+  it('floor 1 monsters start at level 6', () => {
+    expect(floorLevel(1)).toBe(6);
+  });
+  it('each wave cleared makes the monsters tougher and their skills stronger, and the next wave joins the same fight', () => {
+    const id = floorRoster(3).monsters[0], m0 = floorMonster(id, 3), m4 = floorMonster(id, 3, undefined, 4), p = endlessPower(4);
+    expect(p.stat).toBeGreaterThan(1); expect(p.skill).toBeGreaterThan(1);
+    expect(m4.stats.hp).toBe(Math.max(1, Math.round(m0.stats.hp * p.stat)));
+    const sk0 = m0.intents.find(i => i.kind !== 'attack'), sk4 = m4.intents.find(i => i.kind !== 'attack');
+    if (sk0 && sk4) expect(sk4.power).toBeGreaterThan(sk0.power);
+    const s = freshSave(); s.adventure.level = 30;
+    const rng = makeRng(3), run: DungeonRun = { mode: 'endless', floor: 3, wins: 0 };
+    const def = dungeonBattle(run, rng), b = createBattle(s, def.id, rng, [], { def, floor: 3 });
+    const h = heroOf(b); h.hp = 77; h.shield = 9;
+    for (const e of b.enemies) { e.alive = false; e.hp = 0; }
+    b.result = 'win';
+    const next = dungeonBattle({ ...run, wins: 1 }, rng), ev = nextEndlessWave(b, next, rng);
+    expect(ev).toEqual([{ k: 'wave', n: 2 }]);
+    expect(b.result).toBeNull();
+    expect(b.dungeon?.boost).toBe(1);
+    expect(b.enemies.length).toBe(next.waves[0].length);
+    expect(b.enemies.every(e => e.alive)).toBe(true);
+    expect(heroOf(b).hp).toBe(77); expect(heroOf(b).shield).toBe(9);   // the allies carry on as they were
+    expect(battleMonster(b, next.waves[0][0]).stats.hp).toBe(floorMonster(next.waves[0][0], 3, next.recLevel, 1).stats.hp);
+  });
+});
 
 describe('dungeon floors', () => {
   it('has floors 1..999 with rising monster levels', () => {

@@ -24,7 +24,7 @@ import { cfg, G, findBattle, findMonster } from '../data/content';
 import type { BattleDef, Element, Intent, MonsterDef, SkillDef, Stats, WeaponType } from '../data/types';
 import { floorMonster } from '../progress/dungeon';
 import { counter, heroStats, petInstStats, setSkillBonus, wornBases, weaponType } from '../stats/stats';
-import { heroAvatar, type SaveData } from '../progress/save';
+import { heroAvatar, heroLook, type SaveData } from '../progress/save';
 import { heroNow, petMaxMp, petNow, potionOf } from '../progress/vitals';
 import type { Rng } from '../rng';
 import { petName } from '../progress/pets';
@@ -78,7 +78,7 @@ export type BEvent =
 export interface Battle {
   def: BattleDef; regionId: string; round: number; wave: number;
   /** a 地宫 fight (GDD §5.8): its floor and the level every monster is scaled to */
-  dungeon?: { floor: number; level: number };
+  dungeon?: { floor: number; level: number; /** 无尽 waves cleared (BattleDef.boost) */ boost?: number };
   allies: Unit[]; enemies: Unit[]; parties: Party[]; order: string[];
   result: null | 'win' | 'lose'; kills: Record<string, number>; seq: number;
   answered: number; correct: number;
@@ -99,7 +99,7 @@ const C = cfg;
 const blank = () => ({ shield: 0, shieldTurns: 0, stun: 0, defUp: 0, guard: false, atkDown: 0, atkDownTurns: 0, burn: 0, burnTurns: 0, charged: 0, intent: null, aim: '', phase: 1, alive: true, cd: 0 });
 
 /** the monster as it fights here: in the dungeon lifted to the floor's level (summoned helpers too) */
-export const battleMonster = (b: Pick<Battle, 'dungeon'>, id: string): MonsterDef => (b.dungeon ? floorMonster(id, b.dungeon.floor, b.dungeon.level) : findMonster(id));
+export const battleMonster = (b: Pick<Battle, 'dungeon'>, id: string): MonsterDef => (b.dungeon ? floorMonster(id, b.dungeon.floor, b.dungeon.level, b.dungeon.boost ?? 0) : findMonster(id));
 function enemy(b: Battle, id: string): Unit {
   const m = battleMonster(b, id);
   const stats: Stats = { ...C().monsterBaseStats, ...m.stats, ...m.res };
@@ -113,7 +113,7 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
   const avatarId = heroAvatar(save);
   const avatar = G().common.avatars.find(a => a.id === avatarId);
   const hero: Unit = { ...blank(), key: `${owner}:hero`, id: 'hero', side: 'ally', role: 'hero', owner, name: save.profile?.heroName ?? '勇者', emoji: avatar?.emoji ?? '🧒',
-    element: 'none', level: save.adventure.level, maxHp: hs.hp, hp: heroNow(save).hp, maxMp: hs.mp, mp: heroNow(save).mp, stats: hs, avatar: avatarId };
+    element: 'none', level: save.adventure.level, maxHp: hs.hp, hp: heroNow(save).hp, maxMp: hs.mp, mp: heroNow(save).mp, stats: hs, avatar: heroLook(save) };
   // the active pet first, then up to 3 more from the bag
   const bag = [...save.pets].sort((x, y) => (x.uid === save.activePet ? -1 : y.uid === save.activePet ? 1 : y.level - x.level)).slice(0, 4);
   const pets: Record<string, Unit> = {};
@@ -142,8 +142,12 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
 /** `friends` are extra parties (co-op); the battle itself does not care how many there are.
  *  `hostOwner` defaults to ME (solo); party battles pass the host's playerId so every party is keyed by playerId. */
 export function createBattle(save: SaveData, battleId: string, rng: Rng, friends: { save: SaveData; owner: string }[] = [], dungeon?: { def: BattleDef; floor: number }, hostOwner = ME): Battle {
-  const { battle, region } = dungeon ? { battle: dungeon.def, region: { id: save.currentRegion } } : findBattle(battleId);
-  const b: Battle = { def: battle, regionId: region.id, dungeon: dungeon ? { floor: dungeon.floor, level: battle.recLevel } : undefined, round: 0, wave: 0, allies: [], enemies: [], parties: [], order: [], result: null, kills: {}, seq: 1, answered: 0, correct: 0 };
+  const found = dungeon ? { battle: dungeon.def, region: { id: save.currentRegion } } : findBattle(battleId);
+  const { region } = found;
+  // every monster of the fight is on the field from the start (2026-12-03, user: no 第 1 波 / 第 2 波): the table's waves
+  // are put together into one (at most 3 monsters in today's tables)
+  const battle: BattleDef = found.battle.waves.length > 1 ? { ...found.battle, waves: [found.battle.waves.flat()] } : found.battle;
+  const b: Battle = { def: battle, regionId: region.id, dungeon: dungeon ? { floor: dungeon.floor, level: battle.recLevel, boost: battle.boost ?? 0 } : undefined, round: 0, wave: 0, allies: [], enemies: [], parties: [], order: [], result: null, kills: {}, seq: 1, answered: 0, correct: 0 };
   for (const p of [{ save, owner: hostOwner }, ...friends]) {
     const { party, hero, pet } = makeParty(p.save, p.owner);
     b.parties.push(party); b.allies.push(hero);
@@ -233,9 +237,10 @@ function aimOf(b: Battle, e: Unit, rng: Rng) {
 export interface Combatant { stats: Stats; element: Element; atkDown?: number; defUp?: number }
 /** damage before crit, combo and the ±5% wobble. `depth` = how much defence is ignored (0 = no pierce);
  *  `pen` = how much of the target's resistance to this element is ignored (a spell's 穿透; resistance below 0 is kept) */
-function damageCore(from: Combatant, to: Combatant, power: number, element: Element, depth: number, pen = 0) {
+function damageCore(from: Combatant, to: Combatant, power: number, element: Element, depth: number, pen = 0, spell = false) {
   const s = from.stats, d = to.stats;
-  const atk = s.atk * (1 - (from.atkDown ?? 0));
+  // the hero's points (GDD §6.1): 物理攻击 adds to physical hits, 魔法攻击 to spells; everyone else has neither
+  const atk = (s.atk + ((spell ? s.matk : s.patk) ?? 0)) * (1 - (from.atkDown ?? 0));
   const def = (d.def ?? 0) * (1 + (to.defUp ?? 0));
   const base = power * atk * atk / (atk + def * (1 - depth));
   const ctr = counter(element, to.element);
@@ -248,7 +253,7 @@ export const spreadOf = (s: Stats) => Math.max(C().spreadMin, s.dmg_spread ?? 0)
 /** what one hit will usually do (no crit, no combo): the range of the wobble, and the crit value */
 export function expectedDamage(from: Combatant, to: Combatant, power: number, element: Element, pierce = 0, spell = false) {
   const hs = hitStats(from.stats, spell, element);
-  const { base, ctr, elem } = damageCore(from, to, power, element, Math.min(C().pierceCap, pierce), hs.pen);
+  const { base, ctr, elem } = damageCore(from, to, power, element, Math.min(C().pierceCap, pierce), hs.pen, spell);
   const v = base * elem, w = spreadOf(from.stats);
   return { lo: Math.max(1, Math.round(v * (1 - w))), hi: Math.max(1, Math.round(v * (1 + w))), crit: Math.max(1, Math.round(v * hs.critDmg)), ctr };
 }
@@ -273,7 +278,7 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
   const s = from.stats, forcePierce = opt.pierce ?? 0, w = spreadOf(s), sm = streakMul(b, from), hs = hitStats(s, !!opt.spell, element);
   const pierce = forcePierce > 0 || rng.chance(hs.pierceRate);
   const depth = Math.min(C().pierceCap, Math.max(forcePierce, hs.pierceDepth));
-  const { base, ctr, elem } = damageCore(from, to, power, element, pierce ? depth : 0, hs.pen);
+  const { base, ctr, elem } = damageCore(from, to, power, element, pierce ? depth : 0, hs.pen, !!opt.spell);
   const out: BEvent[] = [];
   // 多段 skills split the damage into equal hits; otherwise a combo may add hits (weaker each)
   const multi = Math.max(1, Math.round(opt.multi ?? 1));
@@ -452,15 +457,21 @@ function allyAct(b: Battle, u: Unit, cmd: Command | undefined, correct: boolean,
       if (!it || !(p.items[cmd.item] > 0)) return [];
       if (!correct) { ev.push({ k: 'fizzle', who: u.key, skill: '', item: cmd.item }); break; }
       const v = potionOf(cmd.item);
-      // 复苏铃: only on a pet of this party that fell (on the field or on the bench); with none it is not used up
-      const t = v.revive ? faintedPets(b, u.owner).find(x => x.key === cmd.target) ?? faintedPets(b, u.owner)[0] : allyTarget(b, u, cmd.target);
+      // a fallen hero can be brought back by the pet with any 回复药 (heal), at that share of max HP; a fallen pet
+      // never comes back in the fight: the hero summons another one (2026-12-04)
+      const fallenHero = heroOf(b, u.owner);
+      if (!fallenHero.alive && cmd.target === fallenHero.key) {
+        if (u.role !== 'pet' || !v.heal) break;
+        p.items[cmd.item]--;
+        fallenHero.alive = true; fallenHero.hp = Math.max(1, Math.round(fallenHero.maxHp * Math.min(1, v.heal)));
+        ev.push({ k: 'item', item: cmd.item, to: fallenHero.key }, { k: 'revive', to: fallenHero.key, amount: fallenHero.hp });
+        if (v.mp) { const amt = Math.min(fallenHero.maxMp - fallenHero.mp, Math.round(fallenHero.maxMp * v.mp)); fallenHero.mp += amt; ev.push({ k: 'mp', to: fallenHero.key, amount: amt }); }
+        break;
+      }
+      const t = allyTarget(b, u, cmd.target);
       if (!t) break;
       p.items[cmd.item]--;
       ev.push({ k: 'item', item: cmd.item, to: t.key });
-      if (v.revive) {
-        t.alive = true; t.hp = Math.max(1, Math.round(t.maxHp * v.revive));
-        ev.push({ k: 'revive', to: t.key, amount: t.hp });
-      }
       if (v.cure) {
         t.stun = 0; t.burn = 0; t.burnTurns = 0; t.atkDown = 0; t.atkDownTurns = 0;
         ev.push({ k: 'cure', to: t.key });
@@ -648,6 +659,17 @@ function callHelper(b: Battle, e: Unit, rng: Rng, id = e.monster?.intents.find(x
   if (!id || living(b).length >= C().enemyMax) return [];
   const n = enemy(b, id); rollIntent(b, n, rng); b.enemies.push(n);
   return [{ k: 'summon', who: n.key, by: e.key }];
+}
+
+/** 无尽 (地宫): the next wave joins the same fight at once — the won fight goes on with `def` (battle.next's stronger
+    line-up): the allies keep their HP, MP, shields and items, the enemies are the new wave. Returns the 'wave' event. */
+export function nextEndlessWave(b: Battle, def: BattleDef, rng: Rng): BEvent[] {
+  if (!b.dungeon) return [];
+  b.def = def; b.result = null; b.wave = 0;
+  b.dungeon = { ...b.dungeon, level: def.recLevel, boost: def.boost ?? 0 };
+  b.enemies = def.waves[0].map(id => enemy(b, id));
+  b.enemies.forEach(e => rollIntent(b, e, rng));
+  return [{ k: 'wave', n: (def.boost ?? 0) + 1 }];
 }
 
 function checkEnd(b: Battle, rng: Rng): BEvent[] {

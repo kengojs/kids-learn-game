@@ -7,6 +7,7 @@
 import Phaser from 'phaser';
 import { PIXEL } from './pixel';
 import { hasSheet } from './packart';
+import { PIXELLAB_FX } from './fx-pixellab';
 
 export interface Pt { x: number; y: number }
 type Fx = (s: Phaser.Scene, from: Pt, to: Pt[], c: number, opt: { heavy?: boolean; dir: number }) => Promise<void>;
@@ -252,7 +253,8 @@ const FX: Record<string, Fx> = {
   },
 };
 
-/* ---- pixel effects: animated sheets from the Ninja Adventure pack (packart.ts), drawn at whole-number scale ---- */
+/* ---- pixel effects: animated sheets from the Ninja Adventure pack (packart.ts) and PixelLab (fx-pixellab.ts: the fireball,
+   the hit spark), drawn at whole-number scale ---- */
 /** play one sheet once at p; resolves when it ends */
 function sheet(s: Phaser.Scene, p: Pt, name: string, o: { scale?: number; tint?: number; flip?: boolean; angle?: number; dy?: number; depth?: number } = {}) {
   return new Promise<void>(res => {
@@ -267,7 +269,8 @@ function sheet(s: Phaser.Scene, p: Pt, name: string, o: { scale?: number; tint?:
 function shoot(s: Phaser.Scene, from: Pt, to: Pt, name: string, o: { scale?: number; dur?: number; arc?: number; tint?: number } = {}) {
   return new Promise<void>(res => {
     const key = 'na:fx:' + name;
-    const sp = s.add.sprite(from.x, from.y, key).setScale(o.scale ?? 4).setDepth(DEPTH + 1);
+    const pl = PIXELLAB_FX[name.replace(/^pl_/, '')], sp = s.add.sprite(from.x, from.y, key).setScale(o.scale ?? 4).setDepth(DEPTH + 1);
+    if (name.startsWith('pl_') && pl) sp.setOrigin(pl.px, pl.py); // a PixelLab projectile flies head first (its anchor)
     if (o.tint !== undefined) sp.setTint(o.tint);
     sp.play({ key, repeat: -1 });
     const arc = o.arc ?? -60, mid = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) + arc };
@@ -279,14 +282,21 @@ function shoot(s: Phaser.Scene, from: Pt, to: Pt, name: string, o: { scale?: num
     });
   });
 }
+/** the PixelLab effect `name` (fx-pixellab.ts) when it is loaded, else the pack's `fallback` */
+const pick = (s: Phaser.Scene, name: string, fallback: string) => (hasSheet(s, 'pl_' + name) ? 'pl_' + name : fallback);
+/** the impact spark of a blow: the PixelLab hit spark, else a few code stars */
+function spark(s: Phaser.Scene, p: Pt) {
+  if (hasSheet(s, 'pl_hit')) void sheet(s, { x: p.x, y: p.y - 10 }, 'pl_hit', { scale: 2 });
+  else burstAt(s, p, 'fx:star', [0xffffff, 0xffe08a], 6);
+}
 const cast = (s: Phaser.Scene, from: Pt, c: number) => void sheet(s, from, 'circle_white', { scale: 3, tint: c === 0xffffff ? 0xffe08a : c, depth: DEPTH });
 
 const PFX: Record<string, Fx> = {
-  slash: async (s, _f, to, _c, o) => { for (const p of to) { void sheet(s, p, 'slash_curved', { flip: o.dir < 0 }); burstAt(s, p, 'fx:star', [0xffffff, 0xffe08a], 6); } await wait(s, 140); },
+  slash: async (s, _f, to, _c, o) => { for (const p of to) { void sheet(s, p, 'slash_curved', { flip: o.dir < 0 }); spark(s, p); } await wait(s, 140); },
   counter: async (s, _f, to, _c, o) => { for (const p of to) void sheet(s, p, 'slash_double', { scale: 3, flip: o.dir > 0 }); await wait(s, 120); },
-  pounce: async (s, _f, to, _c, o) => { for (const p of to) { void sheet(s, p, 'claw', { scale: 3, flip: o.dir < 0 }); burstAt(s, p, 'fx:star', [0xffffff, 0xffe08a], 6, { speed: { min: 60, max: 180 } }); } await wait(s, 120); },
+  pounce: async (s, _f, to, _c, o) => { for (const p of to) { void sheet(s, p, 'claw', { scale: 3, flip: o.dir < 0 }); spark(s, p); } await wait(s, 120); },
   claw: async (s, _f, to, _c, o) => {
-    for (const p of to) { void sheet(s, p, o.heavy ? 'claw_double' : 'claw', { scale: o.heavy ? 5 : 4, flip: o.dir < 0 }); if (o.heavy) s.cameras.main.shake(220, 0.012); }
+    for (const p of to) { void sheet(s, p, o.heavy ? 'claw_double' : 'claw', { scale: o.heavy ? 5 : 4, flip: o.dir < 0 }); spark(s, p); if (o.heavy) s.cameras.main.shake(220, 0.012); }
     await wait(s, 140);
   },
   heavy: async (s, f, to, c, o) => PFX.claw(s, f, to, c, { ...o, heavy: true }),
@@ -294,12 +304,14 @@ const PFX: Record<string, Fx> = {
   fireball: async (s, f, to, c) => {
     cast(s, f, c);
     await wait(s, 120);
-    await Promise.all(to.map(p => shoot(s, f, p, 'proj_fireball', { scale: 4, arc: -70 })));
-    for (const p of to) void sheet(s, p, 'explosion', { scale: 4 });
+    const ball = pick(s, 'fireball', 'proj_fireball');
+    await Promise.all(to.map(p => shoot(s, f, p, ball, { scale: ball === 'proj_fireball' ? 4 : 2, arc: -70, dur: 420 })));
+    for (const p of to) { void sheet(s, p, 'explosion', { scale: 4 }); spark(s, p); }
     s.cameras.main.shake(140, 0.006);
   },
   ember: async (s, f, to) => {
-    await Promise.all(to.map(p => shoot(s, f, p, 'proj_fireball', { scale: 3, dur: 300, arc: -40 })));
+    const ball = pick(s, 'fireball', 'proj_fireball');
+    await Promise.all(to.map(p => shoot(s, f, p, ball, { scale: ball === 'proj_fireball' ? 3 : 1, dur: 300, arc: -40 })));
     for (const p of to) void sheet(s, p, 'flam', { scale: 3, dy: -10 });
   },
   lightning: async (s, f, to, c) => {

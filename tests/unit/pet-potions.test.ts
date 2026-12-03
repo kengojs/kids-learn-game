@@ -2,9 +2,10 @@
    bag, it asks the round's one question, a wrong answer keeps the potion and the party guards. */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
-import { createBattle, beginRound, runRound, heroOf, petOf, partyOf, faintedPets, roundAsks, potionsLeft } from '../../src/core/battle/battle';
+import { createBattle, beginRound, runRound, heroOf, petOf, partyOf, roundAsks, potionsLeft } from '../../src/core/battle/battle';
 import { makeRng } from '../../src/core/rng';
 import { givePet } from '../../src/core/progress/adventure';
+import { G } from '../../src/core/data/content';
 
 beforeAll(loadTestContent);
 
@@ -52,16 +53,28 @@ describe('pet potions', () => {
     expect(potionsLeft(b, cmds, 'potion_s', undefined, pet.key)).toBe(0);
     expect(potionsLeft(b, cmds, 'potion_s', undefined, h.key)).toBe(1); // the hero's own page still shows its pick
   });
-  it('a pet can ring the 复苏铃 for a fallen benchmate', () => {
+  it('a pet wakes the fallen hero with a 回复药, at that share of max HP', () => {
+    const s = setup();
+    const rng = makeRng(15), b = createBattle(s, 'f_grass', rng);
+    partyOf(b).items.potion_m = 1;
+    beginRound(b, rng);
+    const pet = petOf(b)!, h = heroOf(b);
+    h.alive = false; h.hp = 0;
+    const ev = runRound(b, { [pet.key]: { kind: 'item', item: 'potion_m', target: h.key } }, { me: true }, rng);
+    const rev = ev.find(e => e.k === 'revive' && e.to === h.key) as { amount: number } | undefined;
+    expect(rev?.amount).toBe(Math.round(h.maxHp * (G().common.items.potion_m.value.heal as number)));
+    expect(partyOf(b).items.potion_m).toBe(0);
+  });
+  it('a fallen pet cannot be brought back in the fight: no potion targets it, the hero summons another', () => {
     const s = setup(); givePet(s, 'ember_kit', 10);
     const rng = makeRng(15), b = createBattle(s, 'f_grass', rng);
-    partyOf(b).items.revive_bell = 1;
+    partyOf(b).items.potion_l = 1;
     beginRound(b, rng);
-    const pet = petOf(b)!, other = Object.values(partyOf(b).pets).find(p => p.key !== pet.key)!;
+    const pet = petOf(b)!, h = heroOf(b), other = Object.values(partyOf(b).pets).find(p => p.key !== pet.key)!;
     other.alive = false; other.hp = 0;
-    expect(faintedPets(b).map(p => p.key)).toEqual([other.key]);
-    const ev = runRound(b, { [pet.key]: { kind: 'item', item: 'revive_bell', target: other.key } }, { me: true }, rng);
-    expect(ev.some(e => e.k === 'revive' && e.to === other.key)).toBe(true);
-    expect(partyOf(b).items.revive_bell).toBe(0);
+    const ev = runRound(b, { [h.key]: { kind: 'item', item: 'potion_l', target: other.key } }, { me: true }, rng);
+    expect(ev.some(e => e.k === 'revive')).toBe(false);
+    expect(other.alive).toBe(false);
+    expect(G().common.items.revive_bell).toBeUndefined();
   });
 });

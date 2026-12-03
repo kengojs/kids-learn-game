@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { SAVE_VERSION } from '../../src/core/progress/save';
-import type { LearnEvent, RankBoard, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
+import type { LearnEvent, RankKey, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
 import type { CodeRecord, FriendRequestRow, FriendRow, RankEntry, Store, User } from './types';
 
 export class SqliteStore implements Store {
@@ -123,18 +123,18 @@ export class SqliteStore implements Store {
     return Number((this.db.prepare('SELECT count(*) n FROM friend_requests WHERE from_id=? AND at>=?').get(fromId, since) as any).n);
   }
 
-  putRank(board: RankBoard, periodKey: string, playerId: string, value: number, at: number): boolean {
+  putRank(board: RankKey, periodKey: string, playerId: string, value: number, at: number): boolean {
     if (value <= 0) return false;
     const cur = this.getRank(board, periodKey, playerId);
     if (cur && cur.value >= value) return false;
     this.db.prepare('INSERT OR REPLACE INTO ranks VALUES(?,?,?,?,?)').run(board, periodKey, playerId, value, at);
     return true;
   }
-  getRank(board: RankBoard, periodKey: string, playerId: string): RankEntry | undefined {
+  getRank(board: RankKey, periodKey: string, playerId: string): RankEntry | undefined {
     const r = this.db.prepare('SELECT board,period_key,player_id,value,at FROM ranks WHERE board=? AND period_key=? AND player_id=?').get(board, periodKey, playerId) as any;
     return r && { board: r.board, periodKey: r.period_key, playerId: r.player_id, value: r.value, at: r.at };
   }
-  topRanks(board: RankBoard, periodKey: string, limit: number, onlyPlayerIds?: string[]): RankEntry[] {
+  topRanks(board: RankKey, periodKey: string, limit: number, onlyPlayerIds?: string[]): RankEntry[] {
     if (onlyPlayerIds) {
       if (!onlyPlayerIds.length) return [];
       const placeholders = onlyPlayerIds.map(() => '?').join(',');
@@ -148,7 +148,10 @@ export class SqliteStore implements Store {
     ).all(board, periodKey, limit) as any[])
       .map(r => ({ board: r.board, periodKey: r.period_key, playerId: r.player_id, value: r.value, at: r.at }));
   }
-  rankPlace(board: RankBoard, periodKey: string, playerId: string, onlyPlayerIds?: string[]): number | null {
+  rankBoards(prefix: string, periodKey: string): RankKey[] {
+    return (this.db.prepare('SELECT DISTINCT board FROM ranks WHERE period_key=? AND substr(board,1,?)=?').all(periodKey, prefix.length, prefix) as any[]).map(r => r.board as RankKey);
+  }
+  rankPlace(board: RankKey, periodKey: string, playerId: string, onlyPlayerIds?: string[]): number | null {
     const mine = this.getRank(board, periodKey, playerId);
     if (!mine || mine.value <= 0) return null;
     if (onlyPlayerIds && !onlyPlayerIds.includes(playerId)) return null;

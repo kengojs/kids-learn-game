@@ -14,12 +14,12 @@ import { evolutionsFrom, evolveMissing, canEvolveSome, petRoot } from '../core/p
 import { sortEquip, sortItems } from '../core/progress/bag';
 import { statText } from './Npc';
 import { G, cfg } from '../core/data/content';
-import { S, commit, heroAvatar, itemCount, type EquipInstance } from '../core/progress/save';
-import { heroStats, equipStats, SLOTS, fmt, ELEMENTS, petInstStats, attr, setProgress, wornBases } from '../core/stats/stats';
+import { S, commit, heroAvatar, heroLook, itemCount, type EquipInstance } from '../core/progress/save';
+import { heroStats, equipStats, SLOTS, fmt, ELEMENTS, petInstStats, attr, setProgress, wornBases, weaponType, physAtk, magicAtk, atkLine } from '../core/stats/stats';
 import { expNeed, levelCap, rebirthCheck, eggFor } from '../core/progress/adventure';
 import { blessed, heroNow, petNow, petMaxMp, vitLine } from '../core/progress/vitals';
 import { equipCheck, sellPrice, itemSellPrice, hatchCheck, toggleLoadout, loadoutMax, skillUpCost } from '../core/progress/shop';
-import { rankName, gateText, learntWords } from '../core/learn/engine';
+import { rankName, gateText } from '../core/learn/engine';
 import { classOf, classDef, commonSkills, learnCheck, schoolsOf, schoolSkills, skillNeeds, usableClass } from '../core/progress/classes';
 import { chooseClassDialog } from '../ui/classpick';
 import { petSkillIds } from '../core/progress/classes';
@@ -36,6 +36,10 @@ const SLOT_NAME: Record<EquipSlot, string> = { weapon: '武器', head: '头', bo
 export const equipName = (e: EquipInstance) => `${equipmentName(e)}${e.enhance ? ` +${e.enhance}` : ''}`;
 const EL = (id: string) => G().common.elements.find(e => e.id === id)!;
 
+/** the hero's picture as in battle and on the creation screen: the chosen look and colours holding the worn weapon type
+   (the staff look has no suffix) */
+const heroPic = (s: ReturnType<typeof S>) => { const wt = weaponType(s); return heroLook(s) + (wt === 'staff' ? '' : '@' + wt); };
+
 export class HeroScene extends Phaser.Scene {
   constructor() { super('Hero'); }
   create() {
@@ -43,16 +47,18 @@ export class HeroScene extends Phaser.Scene {
     topBar(this, { label: '← 村子', to: 'Hub' });
     const s = S(), a = s.adventure, st = heroStats(s);
     const av = G().common.avatars.find(x => x.id === heroAvatar(s));
-    const L = this.add.container(250, 420);
-    L.add(cardShape(this, 440, 620, 30, C.surface, C.line, { strokeW: 3 }));
-    const stage = PIXEL ? hdBgBox(this, 'portrait', 392, 146) : null; // the painted study behind the hero (hdart.ts)
-    if (stage) { stage.setY(-250); L.add([stage, this.add.graphics().lineStyle(4, WOOD.outline, 1).strokeRect(-198, -325, 396, 150)]); }
-    L.add([charArt(this, 0, -246, heroAvatar(s), av?.emoji ?? '🧒', 132), // the hero's own picture (falls back to the emoji)
-      text(this, 0, -160, s.profile?.heroName ?? '', 30, { display: true }),
+    // the card reaches near the bottom so the hero's picture can be as roomy as on the creation screen (2026-12-03, user:
+    // the hero page should look like the character choice): the whole figure, larger, with space round it
+    const L = this.add.container(250, 440);
+    L.add(cardShape(this, 440, 660, 30, C.surface, C.line, { strokeW: 3 }));
+    const stage = PIXEL ? hdBgBox(this, 'portrait', 392, 216) : null; // the painted study behind the hero (hdart.ts)
+    if (stage) { stage.setY(-210); L.add([stage, this.add.graphics().lineStyle(4, WOOD.outline, 1).strokeRect(-198, -320, 396, 220)]); }
+    L.add([charArt(this, 0, -212, heroPic(s), av?.emoji ?? '🧒', 160), // the hero's own picture (falls back to the emoji)
+      text(this, 0, -80, s.profile?.heroName ?? '', 30, { display: true }),
       // change the name / look for gold (GDD §5.0): the creation screen in edit mode
-      new Button(this, 172, -160, { label: '✏️ 修改', kind: 'ghost', w: 96, h: 40, size: 15, onClick: () => go(this, 'CreateHero', { edit: true }) }),
+      new Button(this, 172, -80, { label: '✏️ 修改', kind: 'ghost', w: 96, h: 40, size: 15, onClick: () => go(this, 'CreateHero', { edit: true }) }),
       // log out (online-server-spec §1.2), opposite the rename button so the top bar's gold stays visible
-      new Button(this, -172, -160, {
+      new Button(this, -172, -80, {
         label: '退出', kind: 'ghost', w: 96, h: 40, size: 15,
         onClick: async () => {
           if ((await dialog(this, '退出后需要重新用手机号登录才能继续玩。', ['退出登录', '再想想'], { title: '退出登录' })) !== 0) return;
@@ -60,25 +66,27 @@ export class HeroScene extends Phaser.Scene {
           logoutToLogin(this.game);
         },
       }),
-      text(this, 0, -122, `冒险等级 ${a.level} / ${levelCap(a)}${a.rebirth ? `　${a.rebirth} 转` : ''}${a.awakened ? '　已觉醒' : ''}`, 18, { weight: 800 }),
-      new Bar(this, 0, -94, 320, 16, C.exp).set(a.exp / expNeed(a.level, a.rebirth), false),
-      text(this, 0, -70, `经验 ${a.exp} / ${expNeed(a.level, a.rebirth)}　·　魔法阶位 ${rankName(s.rank)}`, 15, { color: C.muted })]);
+      text(this, 0, -44, `冒险等级 ${a.level} / ${levelCap(a)}${a.rebirth ? `　${a.rebirth} 转` : ''}${a.awakened ? '　已觉醒' : ''}`, 18, { weight: 800 }),
+      new Bar(this, 0, -18, 320, 16, C.exp).set(a.exp / expNeed(a.level, a.rebirth), false),
+      text(this, 0, 6, `经验 ${a.exp} / ${expNeed(a.level, a.rebirth)}　·　魔法阶位 ${rankName(s.rank)}`, 15, { color: C.muted })]);
     // base stats, then the physical set, then the spell set (GDD §5.3); more rows than fit, so they scroll in a fixed area
-    const rows = ['hp', 'mp', 'atk', 'def', 'spd', 'crit_rate', 'crit_dmg', 'combo_rate', 'combo_count', 'pierce_rate', 'pierce_depth',
+    // 攻击 shows as the two numbers a hit really uses: 物理攻击 (weapon) and 魔法攻击 (spells), each 攻击 + its point bonus
+    const rows = ['hp', 'mp', 'patk', 'matk', 'def', 'spd', 'crit_rate', 'crit_dmg', 'combo_rate', 'combo_count', 'pierce_rate', 'pierce_depth',
       'splash_rate', 'splash_dmg', 'spell_crit_rate', 'spell_crit_dmg', 'spell_combo_rate', 'spell_combo_count'];
-    scrollList(this, rows, { x: 250 - 205, y: 420 - 48, w: 410, h: 196 }, (id, i, layer) => {
+    scrollList(this, rows, { x: 250 - 205, y: 440 + 24, w: 410, h: 140 }, (id, i, layer) => {
       const at = G().common.attributes.find(x => x.id === id)!;
-      layer.add(text(this, 250 - 190 + (i % 2) * 200, 420 - 30 + Math.floor(i / 2) * 32, `${at.name}  ${fmt(id, st[id])}`, 17, { align: 'left' }).setOrigin(0, 0.5));
+      const v = id === 'patk' ? physAtk(st) : id === 'matk' ? magicAtk(st) : st[id];
+      layer.add(text(this, 250 - 190 + (i % 2) * 200, 440 + 42 + Math.floor(i / 2) * 32, `${at.name}  ${fmt(id, v)}`, 17, { align: 'left' }).setOrigin(0, 0.5));
     }, { key: 'hero-stats' });
-    L.add(text(this, 0, 205, vitLine(s), 15, { weight: 800, color: blessed(s) ? C.leaf : C.ink, wrap: 410 }));
+    L.add(text(this, 0, 222, vitLine(s), 15, { weight: 800, color: blessed(s) ? C.leaf : C.ink, wrap: 410 }));
     const elems = ELEMENTS.flatMap(e => [['dmg_' + e, st['dmg_' + e]], ['pen_' + e, st['pen_' + e]], ['res_' + e, st['res_' + e]]]).filter(([, v]) => (v as number) > 0);
-    L.add(text(this, 0, 172, elems.length ? elems.map(([k, v]) => `${G().common.attributes.find(x => x.id === k)!.name} ${fmt(k as string, v as number)}`).join('  ') : '元素加成：无', 14, { color: C.dust, wrap: 400 }));
+    L.add(text(this, 0, 186, elems.length ? elems.map(([k, v]) => `${G().common.attributes.find(x => x.id === k)!.name} ${fmt(k as string, v as number)}`).join('  ') : '元素加成：无', 14, { color: C.dust, wrap: 400 }));
     const chk = rebirthCheck(s);
     // 加点 shows only while there are free points (GDD §6.1); the rebirth button then sits alone in the middle
     const free = heroPointsFree(s);
-    if (free > 0) L.add(new Button(this, 105, 250, { label: `✨ 加点（${free}）`, kind: 'go', w: 190, h: 60, pulse: true,
+    if (free > 0) L.add(new Button(this, 105, 274, { label: `✨ 加点（${free}）`, kind: 'go', w: 190, h: 60, pulse: true,
       onClick: async () => { await pointsDialog(this, s.profile?.heroName ?? '勇者', 'hero', () => heroPointsFree(s), () => s.adventure.alloc ?? {}, () => resetCostText(s.adventure.level)); this.scene.restart(); } }));
-    L.add(new Button(this, free > 0 ? -105 : 0, 250, {
+    L.add(new Button(this, free > 0 ? -105 : 0, 274, {
       label: chk.awakening ? '✨ 觉醒' : '🔄 转生', kind: chk.ok ? 'go' : 'ghost', w: 190, h: 60,
       onClick: () => (chk.ok ? this.rebirth() : toast(this, chk.needSage ? '觉醒需要达到最高魔法阶位「贤者」' : `到 ${levelCap(a)} 级才能${chk.awakening ? '觉醒' : '转生'}`, 'bad')),
     }));
@@ -133,7 +141,7 @@ export class SkillsScene extends Phaser.Scene {
     enter(this);
     topBar(this, { label: '← 村子', to: 'Hub' });
     const s = S(), cls = classOf(s), cd = classDef(cls);
-    text(this, 40, 122, `${cd ? `${cd.emoji} ${cd.name}` : '🎓 还没选职业'}　·　出战技能 ${s.skills.loadout.length} / ${loadoutMax(s)}　·　新学会单词 ${learntWords(s)} 个　·　📖 ${s.currencies.points}`, 19, { weight: 800, align: 'left' }).setOrigin(0, 0.5);
+    text(this, 40, 122, `${cd ? `${cd.emoji} ${cd.name}` : '🎓 还没选职业'}　·　出战技能 ${s.skills.loadout.length} / ${loadoutMax(s)}　·　📖 ${s.currencies.points}`, 19, { weight: 800, align: 'left' }).setOrigin(0, 0.5);
     const canPick = s.adventure.level >= cfg().classLevel;
     new Button(this, W - 120, 122, { label: cls ? '🎓 转职' : canPick ? '🎓 选职业' : `🔒 ${cfg().classLevel} 级选职业`, kind: !cls && canPick ? 'go' : 'alt', w: 200, h: 44, size: 18, pulse: !cls && canPick,
       onClick: async () => { if (!canPick) { toast(this, `${cfg().classLevel} 级才能选职业，先去冒险升级吧`, 'info'); return; } if (await chooseClassDialog(this)) this.scene.restart(); } });
@@ -146,7 +154,7 @@ export class SkillsScene extends Phaser.Scene {
       skills.forEach((k, i) => { rows.push({ kind: 'card', k, x: 180 + (i % 4) * 307, y: y + Math.floor(i / 4) * 168 }); });
       y += Math.ceil(skills.length / 4) * 168 + 4;
     };
-    section('通用技能', '谁都能用，拿什么武器都行（剧情里学会，治愈之歌找书爷爷学）', commonSkills());
+    section('通用技能', '谁都能用，拿什么武器都行（在故事里学会）', commonSkills());
     for (const c of cls ? [cls] : (['warrior', 'mage'] as const)) for (const sc of schoolsOf(c))
       section(`${sc.emoji} ${classDef(c)?.name} · ${sc.name}`, `要拿${WEAPON_ZH[sc.weapon]} · ${sc.trait}${cls ? '' : '（选了职业才能学）'}`, schoolSkills(sc.id));
     scrollList(this, rows, { x: 20, y: 148, w: 1250, h: 640 }, (r, _i, layer) => {
@@ -272,7 +280,7 @@ export class BagScene extends Phaser.Scene {
     const stage = PIXEL ? hdBgBox(this, 'portrait', 124, 200) : null; // the painted study behind the hero (hdart.ts)
     const plate = stage ? stage.setY(-50) : this.add.graphics();
     if (plate instanceof Phaser.GameObjects.Graphics) { if (PIXEL) { plate.fillStyle(C.bg, 1); pxBox(plate, -62, -150, 124, 200, 30); } else plate.fillStyle(C.bg, 1).fillRoundedRect(-62, -150, 124, 200, 30); }
-    P.add([plate, charArt(this, 0, -60, heroAvatar(s), av?.emoji ?? '🧒', 128)]);
+    P.add([plate, charArt(this, 0, -60, heroPic(s), av?.emoji ?? '🧒', 128)]);
     const marks: (Phaser.GameObjects.Graphics | Phaser.GameObjects.Container)[] = [];
     SLOTS.forEach(slot => {
       const [x, y] = DOLL[slot], uid = s.inventory.equipped[slot], e = uid ? s.inventory.equipment.find(z => z.uid === uid) : undefined;
@@ -293,10 +301,10 @@ export class BagScene extends Phaser.Scene {
       P.add(c);
     });
     // the main numbers, so a change of gear shows at once
-    const rows: [string, string][] = [['hp', 'atk'], ['def', 'spd'], ['crit_rate', 'mp']];
+    const rows: [string, string][] = [['hp', 'mp'], ['patk', 'matk'], ['def', 'spd']];
     rows.forEach(([a, b], i) => [a, b].forEach((id, j) => {
       const at = G().common.attributes.find(x => x.id === id);
-      const now = heroNow(s), v = id === 'hp' ? `${now.hp}/${st.hp}` : id === 'mp' ? `${now.mp}/${st.mp}` : fmt(id, st[id]);
+      const now = heroNow(s), v = id === 'hp' ? `${now.hp}/${st.hp}` : id === 'mp' ? `${now.mp}/${st.mp}` : id === 'patk' ? physAtk(st) : id === 'matk' ? magicAtk(st) : fmt(id, st[id]);
       if (at) P.add(text(this, -140 + j * 150, 186 + i * 30, `${at.name}  ${v}`, 17, { align: 'left' }).setOrigin(0, 0.5));
     }));
     P.add(text(this, 0, 282, '点身上的装备可以看详情、卸下', 13, { color: C.muted }));
@@ -412,7 +420,7 @@ export class PetsScene extends Phaser.Scene {
       const ps = petInstStats(p).stats;
       const c = this.add.container(x, y, [cardShape(this, 600, 210, 24, active ? C.goldSoft : C.surface, active ? C.sunShade : C.line, { strokeW: 3 }), charArt(this, -220, -10, p.base, d.emoji, 110),
         text(this, -140, -76, `${petName(p)}  Lv ${p.level}${p.name ? `（${d.name}）` : ''}`, 26, { display: true, align: 'left' }).setOrigin(0, 0.5),
-        text(this, -140, -46, `${EL(d.element).emoji}${EL(d.element).name} · ❤️${petNow(p).hp}/${ps.hp} 🔷${petNow(p).mp}/${petMaxMp(p.level)} 攻${ps.atk} 防${ps.def} 速${ps.spd}`, 15, { align: 'left' }).setOrigin(0, 0.5),
+        text(this, -140, -46, `${EL(d.element).emoji}${EL(d.element).name} · ❤️${petNow(p).hp}/${ps.hp} 🔷${petNow(p).mp}/${petMaxMp(p.level)} ${atkLine(ps)} 防${ps.def} 速${ps.spd}`, 15, { align: 'left' }).setOrigin(0, 0.5),
         // one skill per form (GDD §8.1): the line grows with each evolution
         text(this, -140, -22, `技能：${petSkillIds(p.base).map(id => G().common.skills[id].name).join('、')}`, 15, { weight: 800, align: 'left' }).setOrigin(0, 0.5),
         text(this, -140, 2, `宠物被动：${statText(d.passive)}`, 15, { color: C.dust, align: 'left' }).setOrigin(0, 0.5),
@@ -439,7 +447,7 @@ export class PetsScene extends Phaser.Scene {
         if (ptr.worldY - (y + layer.y) > 40) return; // the button row
         const m = refMonster(s), vs = m ? { c: monsterCombatant(m), name: m.name, emoji: m.emoji, level: m.level } : undefined;
         const me = { stats: ps, element: d.element, maxHp: ps.hp };
-        const lines = [`❤️ 体力 ${ps.hp}　攻击 ${ps.atk}　防御 ${ps.def}　速度 ${ps.spd}`,
+        const lines = [`❤️ 体力 ${ps.hp}　物理攻击 ${physAtk(ps)}　魔法攻击 ${magicAtk(ps)}　防御 ${ps.def}　速度 ${ps.spd}`,
           `每升 1 级：${statText(Object.fromEntries(Object.entries(d.growth).map(([k, v]) => [k, Math.round(v * growthRate(p) * 10) / 10])))}`, `宠物被动：${statText(d.passive)}`];
         // pets from eggs (and later caught ones) have their own aptitude; story pets are the standard
         if (p.apt) {
@@ -455,7 +463,9 @@ export class PetsScene extends Phaser.Scene {
         void showInfo(this, `${d.emoji} ${petName(p)}  Lv ${p.level}`, lines.join('\n'));
       });
       const pf = petPointsFree(p); // shown only while there are free points
-      if (pf > 0) c.add(new Button(this, -220, 70, { label: `✨ 加点（${pf}）`, kind: 'go', w: 128, h: 48, size: 18, pulse: true, onClick: async () => { await pointsDialog(this, d.name, p.uid, () => petPointsFree(p), () => p.alloc ?? {}, () => resetCostText(p.level), petPointGain(p)); this.scene.restart(); } }));
+      if (pf > 0) c.add(new Button(this, -220, 70, { label: `✨ 加点（${pf}）`, kind: 'go', w: 128, h: 48, size: 18, pulse: true, onClick: async () => { // the server's answer replaces the save's pets with new objects: look the pet up again on every read
+        const cur = () => S().pets.find(x => x.uid === p.uid) ?? p;
+        await pointsDialog(this, d.name, p.uid, () => petPointsFree(cur()), () => cur().alloc ?? {}, () => resetCostText(cur().level), petPointGain(p)); this.scene.restart(); } }));
       c.add(new Button(this, -86, 70, { label: active ? '首发中' : '设为首发', kind: active ? 'ghost' : 'go', w: 120, h: 48, size: 19, onClick: async () => { if (!active && await tryAct(this, 'pet.setActive', { uid: p.uid })) this.scene.restart(); } }));
       // evolution (GDD §8.1): one button; the picker lists every line from this form
       const evos = evolutionsFrom(p.base);

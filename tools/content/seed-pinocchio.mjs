@@ -71,7 +71,7 @@ const battles = [
 const npcs = [
   { id: 'pinocchio', name: '木偶皮诺乔', emoji: '🪵', role: '伙伴 · 会说话、会跑的木偶', shop: [], knot: 'npc_pinocchio', companion: 1 },
   { id: 'geppetto', name: '老木匠', emoji: '👴', role: '伙伴 · 刻出木偶的老木匠爸爸', shop: [], knot: 'npc_geppetto', companion: 1 },
-  { id: 'fairy_snail', name: '仙女家的蜗牛', emoji: '🐌', role: '仙女家 · 卖药水（走得很慢）', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'revive_bell', 'rainbow_potion', 'life_gourd'], knot: 'npc_fairy_snail', companion: 0 },
+  { id: 'fairy_snail', name: '仙女家的蜗牛', emoji: '🐌', role: '仙女家 · 卖药水（走得很慢）', shop: ['potion_m', 'potion_l', 'ether', 'ether_l', 'cure_tea', 'rainbow_potion', 'life_gourd'], knot: 'npc_fairy_snail', companion: 0 },
   { id: 'toy_maker', name: '玩具匠', emoji: '🧑‍🔧', role: '玩具铺 · 做装备', shop: ['equip:chestnut_bow', 'equip:carving_knife', 'equip:mallet_hammer', 'equip:cricket_sword'], knot: 'npc_toy_maker', companion: 0 },
   { id: 'blue_fairy', name: '蓝头发的仙女', emoji: '🧚', role: '会魔法的仙女（只在故事里）', shop: [], knot: '', companion: 0 },
   { id: 'liar_fox', name: '狐狸', emoji: '🦊', role: '爱骗人的狐狸（只在故事里）', shop: [], knot: '', companion: 0 },

@@ -4,7 +4,7 @@
 import { Story } from 'inkjs';
 import { G, region } from '../core/data/content';
 import type { ChapterDef, RegionDef, BattleDef } from '../core/data/types';
-import { S, regionState, heroAvatar, type SaveData } from '../core/progress/save';
+import { S, regionState, heroAvatar, heroLook, type SaveData } from '../core/progress/save';
 import { grant, givePet, type Gains } from '../core/progress/adventure';
 import type { Rng } from '../core/rng';
 
@@ -85,7 +85,7 @@ export function speakerInfo(regionId: string, id: string | null, save: SaveData)
   if (!id) return null;
   if (id === 'hero') {
     const a = G().common.avatars.find(x => x.id === heroAvatar(save));
-    return { id: heroAvatar(save), name: save.profile?.heroName ?? '勇者', emoji: a?.emoji ?? '🧒' };
+    return { id: heroLook(save), name: save.profile?.heroName ?? '勇者', emoji: a?.emoji ?? '🧒' };
   }
   const n = region(regionId).npcs[id];
   return n ? { id, name: n.name, emoji: n.emoji } : { id, name: id, emoji: '❔' };
@@ -223,7 +223,7 @@ export function grantStoryPet(save: SaveData, regionId: string) {
 export function clearCast(regionId: string, save: SaveData): { id: string; emoji: string; name: string }[] {
   const r = region(regionId);
   const a = G().common.avatars.find(x => x.id === heroAvatar(save));
-  const cast = [{ id: heroAvatar(save), emoji: a?.emoji ?? '🧒', name: save.profile?.heroName ?? '勇者' }];
+  const cast = [{ id: heroLook(save), emoji: a?.emoji ?? '🧒', name: save.profile?.heroName ?? '勇者' }];
   for (const n of Object.values(r.npcs)) if (n.companion) cast.push({ id: n.id, emoji: n.emoji, name: n.name });
   const p = r.storyPet ? G().common.pets[r.storyPet] : undefined;
   if (p) cast.push({ id: r.storyPet, emoji: p.emoji, name: p.name });

@@ -5,7 +5,7 @@ import { G, cfg, region } from '../data/content';
 import type { BattleDef } from '../data/types';
 import { itemCount, addItem, regionState, type BattleTicket, type SaveData } from '../progress/save';
 import { createBattle, heroOf, partyOf, type Battle } from '../battle/battle';
-import { afterBattle, type AfterBattle } from '../progress/vitals';
+import { afterBattle, heroNow, type AfterBattle } from '../progress/vitals';
 import { battleRewards, type Gains } from '../progress/adventure';
 import { recordBattle, regionOpen } from '../progress/quests';
 import { currentChapter, fieldOpen, bossRematch, storyBattleWon } from '../../story/story';
@@ -61,7 +61,21 @@ export function battleStart(s: SaveData, raw: unknown, ctx: ActCtx): BattleStart
   return { ticket: on.ticket, def, run };
 }
 
-export function battleFinish(s: SaveData, raw: unknown, ctx: ActCtx): BattleFinishResult {
+export function battleFinish(s: SaveData, raw: unknown, ctx: ActCtx): BattleFinishResult { return settle(s, raw, ctx, false); }
+
+/** battle.next (无尽 地宫): one wave of the endless fight was won and the fight goes on — settles that wave like
+    battle.finish (rewards, record, potions) but leaves HP/MP to the fight (no write-back, no 回春葫芦 refill), then hands
+    out the next, stronger wave's ticket at once. One request instead of two, so the next wave comes without a wait. */
+export function battleNext(s: SaveData, raw: unknown, ctx: ActCtx): BattleFinishResult & { next: BattleStartResult } {
+  const t = onlineOf(s).ticket;
+  need(t?.kind === 'dungeon' && t.mode === 'endless', 'bad_ticket', '只有无尽模式可以接着打下一波');
+  need(bool(argsOf(raw).won, 'won'), 'bad_args', 'won');
+  const done = settle(s, raw, ctx, true);
+  need(done.won && !!done.run, 'bad_run');
+  return { ...done, next: battleStart(s, { kind: 'dungeon', run: done.run }, ctx) };
+}
+
+function settle(s: SaveData, raw: unknown, ctx: ActCtx, goesOn: boolean): BattleFinishResult {
   const a = argsOf(raw), c = cfg(), on = onlineOf(s), t = on.ticket;
   const ticketId = str(a.ticketId, 'ticketId'), won = bool(a.won, 'won');
   need(t && t.id === ticketId, 'bad_ticket', '这场战斗的记录对不上');
@@ -105,7 +119,8 @@ export function battleFinish(s: SaveData, raw: unknown, ctx: ActCtx): BattleFini
   party.entered = pets as string[];
   b.result = won ? 'win' : 'lose';
 
-  const vit = afterBattle(s, b);
+  // a wave of an endless fight that goes on: HP/MP stay with the fight until it really ends
+  const vit: AfterBattle = goesOn ? { blessed: false, poolUsed: 0, poolLeft: s.adventure.pool, hero: heroNow(s), pets: [] } : afterBattle(s, b);
   const out: BattleFinishResult = { won, vit, gains: null, advanced: false };
   if (won) {
     // the kills are the ticket's line-up, never the device's count
