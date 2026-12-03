@@ -252,7 +252,7 @@
 ```ts
 export interface PlayerCard { playerId: string; name: string; avatar: string; level: number; online: boolean }
 export interface FriendList { friends: PlayerCard[]; incoming: PlayerCard[]; outgoing: PlayerCard[] }
-export type RankBoard = 'dungeon' | 'endless';
+export type RankBoard = 'dungeon' | 'endless' | 'pk'; // pk: PK 挑战榜 (GDD §12.3.3); rank 0 rows = players with no PK points yet
 export type RankPeriod = 'day' | 'all';
 export type RankScope = 'all' | 'friends';
 export interface RankRow { rank: number; value: number; player: PlayerCard }

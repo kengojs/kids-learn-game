@@ -629,13 +629,13 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
     }
     case 'skill': {
       // a named skill attack (GDD §5.8): on one target or everyone, maybe several hits, then its touches
-      const targets = i.all ? livingAllies(b) : [t];
-      ev.push({ k: 'cast', who: e.key, fx: i.all ? 'crack' : (i.hits ?? 1) > 1 ? 'claw' : 'heavy', element: e.element, targets: targets.map(a => a.key), heavy: !i.all && (i.hits ?? 1) <= 1 });
+      const targets = i.all ? livingAllies(b) : [t], el = i.element ?? e.element;
+      ev.push({ k: 'cast', who: e.key, fx: i.all ? 'crack' : (i.hits ?? 1) > 1 ? 'claw' : 'heavy', element: el, targets: targets.map(a => a.key), heavy: !i.all && (i.hits ?? 1) <= 1 });
       let dealt = 0;
       for (const a of targets) {
         if (!a.alive || b.result) continue;
         const before = a.hp;
-        ev.push(...hit(b, e, a, i.power, e.element, i.name ?? 'skill', rng, { canCounter: !i.all, pierce: i.pierce ?? 0, multi: i.hits ?? 1 }));
+        ev.push(...hit(b, e, a, i.power, el, i.name ?? 'skill', rng, { canCounter: !i.all, pierce: i.pierce ?? 0, multi: i.hits ?? 1, spell: !!i.spell }));
         dealt += Math.max(0, before - a.hp);
         if (!a.alive) continue;
         if (i.burn && (i.chance === undefined || rng.chance(i.chance))) { a.burn = i.burn; a.burnTurns = i.burnTurns ?? 2; ev.push({ k: 'status', to: a.key, what: 'burn', turns: a.burnTurns }); }

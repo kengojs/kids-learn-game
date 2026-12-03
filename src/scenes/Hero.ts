@@ -9,7 +9,8 @@ import { enter, go, topBar, toast, dialog, scrollList, qualityColor, qualityLabe
 import { api } from '../app';
 import { logoutToLogin } from './Boot';
 import { aptStat, growthRate, petGrade, petName } from '../core/progress/pets';
-import { heroPointsFree, petPointsFree, resetCostText, petPointGain } from '../core/progress/points';
+import { heroPointsFree, petPointsFree, resetCostText, petPointGain, pointStatIds, heroPointText } from '../core/progress/points';
+import { coach, spotOf } from '../ui/guide';
 import { evolutionsFrom, evolveMissing, canEvolveSome, petRoot } from '../core/progress/evolve';
 import { sortEquip, sortItems } from '../core/progress/bag';
 import { statText } from './Npc';
@@ -42,6 +43,16 @@ const heroPic = (s: ReturnType<typeof S>) => { const wt = weaponType(s); return 
 
 export class HeroScene extends Phaser.Scene {
   constructor() { super('Hero'); }
+  /** 加点引导 (GDD §6.1), once, while the first points wait: the 加点 button, what one point in each stat gives, and
+      that a wrong choice can be reset (the village's 'points' step brought the child here) */
+  private async pointsGuide(addBtn: Button) {
+    if (!this.sys.isActive()) return;
+    const name = (k: string) => G().common.attributes.find(a => a.id === k)?.name ?? k;
+    await coach(this, [
+      { spot: spotOf(addBtn, 8), say: '这里是「加点」：升级得到的属性点，点它加到勇者身上，勇者马上变强！' },
+      { spot: null, say: `每加 1 点：\n${pointStatIds().map(k => `${name(k)} → ${heroPointText(k)}`).join('\n')}\n\n拿剑、锤的战士多加攻击和体力；拿法杖的魔法师多加魔力。加错了也能「重置」。宠物升级也有属性点，在宠物页给它加。` },
+    ], 'points.hero');
+  }
   create() {
     enter(this);
     topBar(this, { label: '← 村子', to: 'Hub' });
@@ -84,8 +95,12 @@ export class HeroScene extends Phaser.Scene {
     const chk = rebirthCheck(s);
     // 加点 shows only while there are free points (GDD §6.1); the rebirth button then sits alone in the middle
     const free = heroPointsFree(s);
-    if (free > 0) L.add(new Button(this, 105, 274, { label: `✨ 加点（${free}）`, kind: 'go', w: 190, h: 60, pulse: true,
-      onClick: async () => { await pointsDialog(this, s.profile?.heroName ?? '勇者', 'hero', () => heroPointsFree(s), () => s.adventure.alloc ?? {}, () => resetCostText(s.adventure.level)); this.scene.restart(); } }));
+    if (free > 0) {
+      const addBtn = new Button(this, 105, 274, { label: `✨ 加点（${free}）`, kind: 'go', w: 190, h: 60, pulse: true,
+        onClick: async () => { await pointsDialog(this, s.profile?.heroName ?? '勇者', 'hero', () => heroPointsFree(s), () => s.adventure.alloc ?? {}, () => resetCostText(s.adventure.level)); this.scene.restart(); } });
+      L.add(addBtn);
+      this.time.delayedCall(400, () => void this.pointsGuide(addBtn));
+    }
     L.add(new Button(this, free > 0 ? -105 : 0, 274, {
       label: chk.awakening ? '✨ 觉醒' : '🔄 转生', kind: chk.ok ? 'go' : 'ghost', w: 190, h: 60,
       onClick: () => (chk.ok ? this.rebirth() : toast(this, chk.needSage ? '觉醒需要达到最高魔法阶位「贤者」' : `到 ${levelCap(a)} 级才能${chk.awakening ? '觉醒' : '转生'}`, 'bad')),

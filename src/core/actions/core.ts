@@ -9,6 +9,9 @@ export interface ActCtx {
   dev: boolean;
   /** who holds a hero name (by nameKey): the server's name table; without it names are not checked here */
   nameOwner?: (key: string) => string | null | undefined;
+  /** PK (battle/pk.ts): another player's save by their id, as the server has it; null = no such player, or this player
+      themself. Without it (offline) there is nobody to challenge */
+  pkOpponent?: (playerId: string) => SaveData | null;
 }
 export type Action = (s: SaveData, args: any, ctx: ActCtx) => unknown;
 

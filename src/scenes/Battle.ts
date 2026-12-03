@@ -26,6 +26,7 @@ import { potionOf } from '../core/progress/vitals';
 import { recordAnswer } from './learning';
 import { floorRoster, type DungeonRun } from '../core/progress/dungeon';
 import type { BattleStartResult, BattleFinishResult } from '../core/actions/battle';
+import { pkBattle, type PkFighter } from '../core/battle/pk';
 import type { Gains } from '../core/progress/adventure';
 import { api, day, now, rng } from '../app';
 import { music, sfx } from '../core/audio';
@@ -82,6 +83,8 @@ export class BattleScene extends Phaser.Scene {
   private run?: DungeonRun;
   /** battle.start's ticket: battle.finish settles the fight against it */
   private ticket = '';
+  /** a PK fight (battle/pk.ts): the opponent the server built; null in every other fight */
+  private pk: PkFighter | null = null;
   private ending = false;
   private heroDownSaid = false;
   /** party co-op: state comes from the push stream */
@@ -101,10 +104,11 @@ export class BattleScene extends Phaser.Scene {
     const run = (this.sys.settings.data as { run?: DungeonRun } | undefined)?.run;
     if (run) queueDmonArt(this, floorRoster(run.floor).monsters);
   }
-  create(d: { battle?: string; run?: DungeonRun; party?: boolean; partyId?: string }) {
+  create(d: { battle?: string; run?: DungeonRun; party?: boolean; partyId?: string; pk?: string }) {
     adoptDmonArt(this);
     this.run = d.run;
     this.ticket = '';
+    this.pk = null;
     this.ending = false;
     this.partyMode = !!d.party;
     this.partyDeferred = [];
@@ -336,18 +340,19 @@ export class BattleScene extends Phaser.Scene {
     this.heroPanel();
   }
   /** the server hands out the ticket for this fight (and rolls a 地宫 line-up) before anything is drawn */
-  private async start(d: { battle?: string; run?: DungeonRun }) {
+  private async start(d: { battle?: string; run?: DungeonRun; pk?: string }) {
     const wait = text(this, W / 2, H / 2, '准备战斗…', 26, { color: C.muted });
-    const args = d.run ? { kind: 'dungeon', run: d.run } : { kind: 'region', regionId: findBattle(d.battle!).region.id, battleId: d.battle };
+    const args = d.pk ? { kind: 'pk', opponent: d.pk } : d.run ? { kind: 'dungeon', run: d.run } : { kind: 'region', regionId: findBattle(d.battle!).region.id, battleId: d.battle };
     const r = await tryAct<BattleStartResult>(this, 'battle.start', args);
     if (!this.sys.isActive()) return;
     wait.destroy();
-    if (!r) { go(this, d.run ? 'Dungeon' : 'Hub', d.run ? { floor: d.run.floor } : undefined); return; }
+    if (!r) { if (d.pk) go(this, 'Social', { tab: 'rank', board: 'pk' }); else go(this, d.run ? 'Dungeon' : 'Hub', d.run ? { floor: d.run.floor } : undefined); return; }
     this.ticket = r.ticket.id;
+    this.pk = r.pk ?? null;
     this.build(d, r.def ?? null);
   }
   private build(d: { battle?: string; run?: DungeonRun }, ddef: BattleDef | null) {
-    const battleId = ddef?.id ?? d.battle!;
+    const battleId = this.pk ? 'pk' : ddef?.id ?? d.battle!;
     // the dungeon is the boss den's dark tiles; elsewhere the painted field (hdart.ts) first
     const painted = PIXEL && !ddef ? hdBg(this, S().currentRegion + '_battle') : '';
     const cave = ddef && PIXEL && dungeonArtReady(this); // the floor's own dungeon, built from the GPT pieces (dungeonbg.ts)
@@ -358,7 +363,7 @@ export class BattleScene extends Phaser.Scene {
     else if (field) this.add.image(0, 0, field).setOrigin(0, 0).setScale(TILE_K).setDepth(-8);
     this.heroDownSaid = false;
     this.views = {}; this.busy = false; this.lastItem = undefined; this.cmds = {}; this.step = 'wait';
-    this.b = createBattle(S(), battleId, rng, [], ddef ? { def: ddef, floor: d.run!.floor } : undefined);
+    this.b = this.pk ? pkBattle(S(), this.pk, rng) : createBattle(S(), battleId, rng, [], ddef ? { def: ddef, floor: d.run!.floor } : undefined);
     if (ddef && !cave) this.add.rectangle(W / 2, H / 2, W, H, 0x140c26, 0.45).setDepth(-7); // no pieces: dim den tiles
     music.play(this.b.enemies.some(e => e.monster?.boss) ? 'boss' : 'battle');
     this.titleTxt = text(this, W / 2, 28, this.b.def.name, 28, { display: true }).setStroke(halo('#ffffff'), 6);
@@ -475,7 +480,7 @@ export class BattleScene extends Phaser.Scene {
         // above: (the intent bubble, drawn in refresh) name, HP; under the feet: element and what it fears
         c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, bob,
           text(this, 0, top - (compact ? 32 : 40), `${e.name}  Lv ${e.level}`, compact ? FORMATION.compactNameSize : 15, { weight: 800 }).setStroke(halo('#ffffff'), 5),
-          text(this, 0, size * 0.5 + (compact ? 14 : 18), `${el?.emoji ?? ''}${el?.name ?? ''} · 怕 ${weakTo(e.element).map(w => EL(w)?.emoji).join('')}`, compact ? 11 : 13, { weight: 800, color: C.muted }).setStroke(halo('#ffffff'), 4)]);
+          text(this, 0, size * 0.5 + (compact ? 14 : 18), `${el?.emoji ?? ''}${el?.name ?? ''}${weakTo(e.element).length ? ` · 怕 ${weakTo(e.element).map(w => EL(w)?.emoji).join('')}` : ''}`, compact ? 11 : 13, { weight: 800, color: C.muted }).setStroke(halo('#ffffff'), 4)]);
       }
       const { hp, hpText } = this.bar(c, top + (tight ? TT.barDy : compact ? -16 : -20), barW);
       c.setSize(size + 50, size + 110).setInteractive({ useHandCursor: true }).on('pointerup', () => {
@@ -960,7 +965,7 @@ export class BattleScene extends Phaser.Scene {
   private async flee() {
     if (this.b.result) return;
     const i = await dialog(this, (this.run?.mode === 'climb' ? `撤退的话，这一层的连胜（${this.run.wins}/${cfg().dungeon.winsPerFloor}）要从头来。
-` : '') + '撤退不会损失金币和物品（体力和魔力保持现在的样子）。可以先去野外练练，或者复习一下古语再来。', ['撤退', '继续战斗']);
+` : '') + (this.pk ? '撤退算输一场（PK 输了不扣分，今天的次数已经用掉了）。' : '撤退不会损失金币和物品（体力和魔力保持现在的样子）。可以先去野外练练，或者复习一下古语再来。'), ['撤退', '继续战斗']);
     if (i === 0) { this.b.result = 'lose'; void this.end(); }
   }
 
@@ -1001,6 +1006,22 @@ export class BattleScene extends Phaser.Scene {
     sfx.good();
   }
 
+  /** PK: battle.finish adds the points for a win (nothing of the save is used up), then back to the PK board */
+  private async endPk(won: boolean, hero: { hp: number; mp: number }, pets: string[]) {
+    music.stop();
+    let r: BattleFinishResult | null = null, why: string | undefined;
+    try { r = await runAct<BattleFinishResult>('battle.finish', { ticketId: this.ticket, won, vit: { hp: hero.hp, mp: hero.mp }, petVit: {}, potions: {}, pets }); }
+    catch (e) { if (!(e instanceof ActionError)) console.warn('[act] battle.finish', e); why = actFailText(e) ?? '没有连上服务器'; }
+    if (!this.sys.isActive()) return;
+    if (r?.won) sfx.levelUp();
+    const name = this.pk?.name ?? '';
+    const msg = r?.won ? `你打赢了 ${name}！
+PK 积分 +${r.pk?.gain ?? 0}，现在 ${r.pk?.score ?? 0} 分。`
+      : won ? `你打赢了 ${name}，可是这场没有记上：${why}`
+        : `这次输给了 ${name}。PK 输了不扣分，练练再来！`;
+    await dialog(this, msg, ['回 PK 挑战榜'], { title: r?.won ? '⚔️ PK 胜利' : '⚔️ PK 结束' });
+    go(this, 'Social', { tab: 'rank', board: 'pk' });
+  }
   /** battle.finish: the server settles the fight by the ticket (afterBattle, rewards, story, 地宫) with the same rules */
   private async end() {
     if (this.ending) return;
@@ -1011,6 +1032,7 @@ export class BattleScene extends Phaser.Scene {
     for (const [id, left] of Object.entries(party.items)) { const used = (s.inventory.items[id] ?? 0) - left; if (used > 0) potions[id] = used; }
     const petVit = Object.fromEntries(Object.entries(party.pets).map(([uid, u]) => [uid, { hp: u.hp, mp: u.mp }]));
     const hero = heroOf(b), won = b.result === 'win';
+    if (this.pk) { void this.endPk(won, hero, party.entered); return; }
     // 无尽: a wave fell and nobody retreated — the next, stronger wave joins this same fight at once (battle.next settles
     // this wave and hands out the next one in one request)
     if (won && this.run?.mode === 'endless' && await this.nextWave(potions, petVit)) return;

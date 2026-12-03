@@ -6,13 +6,13 @@ import type { Store } from '../store/types';
 import type { Hub } from '../hub';
 import { fail, json } from '../http';
 import type { AuthenticatedUser } from './auth';
-import { friendIds, playerCard } from '../social/cards';
+import { cardFromSave, friendIds, playerCard } from '../social/cards';
 import { periodKeyAll, periodKeyDay } from '../social/rank';
 
 export interface RankDeps { store: Store; hub: Hub; clock: () => number }
 
 /** dungeon = highest floor cleared; endless = best waves, ranked floor by floor (floors differ in level) */
-const BOARDS: RankBoard[] = ['dungeon', 'endless'];
+const BOARDS: RankBoard[] = ['dungeon', 'endless', 'pk'];
 const PERIODS: RankPeriod[] = ['day', 'all'];
 const SCOPES: RankScope[] = ['all', 'friends'];
 
@@ -37,6 +37,7 @@ export async function handleRank(req: IncomingMessage, res: ServerResponse, url:
     value: e.value,
     player: playerCard(store, hub, e.playerId),
   }));
+  if (board === 'pk') rows.push(...pkOpponents(deps, me, rows, topN - rows.length, only));
   const place = store.rankPlace(board, periodKey, me, only);
   const mine = store.getRank(board, periodKey, me);
   const meRow: RankRow | null = place && mine
@@ -65,4 +66,19 @@ function endlessPage(deps: RankDeps, me: string, period: RankPeriod, scope: Rank
     if (floors.length < (cfg().endlessRankFloors ?? 100)) floors.push({ floor: floorOf(k), rows, me: meRow });
   }
   return { board: 'endless', period, scope, rows: [], me: mine, floors, ...(meFloor ? { meFloor } : {}) };
+}
+
+/** the PK board also lists players with no PK points yet (rank 0), nearest to my level first, so a new board still has
+    someone to challenge; never me, never anyone already listed, never a save without a hero */
+function pkOpponents(deps: RankDeps, me: string, listed: RankRow[], room: number, only?: string[]): RankRow[] {
+  if (room <= 0) return [];
+  const { store, hub } = deps, myLevel = playerCard(store, hub, me).level, skip = new Set([me, ...listed.map(r => r.player.playerId)]);
+  const out: RankRow[] = [];
+  for (const id of only ?? store.allUserIds()) {
+    if (skip.has(id)) continue;
+    const env = store.getSave(id), d = env?.data as { profile?: unknown } | undefined;
+    if (!d?.profile) continue;
+    out.push({ rank: 0, value: 0, player: cardFromSave(id, env!.data, hub.online(id)) });
+  }
+  return out.sort((a, b) => Math.abs(a.player.level - myLevel) - Math.abs(b.player.level - myLevel)).slice(0, room);
 }

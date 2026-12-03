@@ -182,3 +182,23 @@ describe('server ranks', () => {
     expect(store.getRank('dungeon', 'all', u.id)?.value).toBe(12);
   });
 });
+
+describe('PK board', () => {
+  it('ranks PK points first, then lists players with none yet as challengers, never me', async () => {
+    const me = await login('13810000077');
+    const seedPk = (userId: string, name: string, score: number) => {
+      const data = newSave(now);
+      data.version = SAVE_VERSION;
+      data.profile = { heroName: name, avatar: 'boy1', createdAt: now, playerId: 'p_' + name };
+      if (score) data.online = { pk: { score, wins: 1, losses: 0, day: 0, today: 0 } };
+      store.putSave(userId, { version: SAVE_VERSION, rev: 1, updatedAt: now, data });
+      updateRanksFromSave(store, userId, undefined, data, now);
+    };
+    seedPk(me.userId, 'PK我', 0);
+    seedPk(store.createUser('13950000001', now).id, 'PK甲', 30);
+    seedPk(store.createUser('13950000002', now).id, 'PK乙', 0);
+    const page = await (await fetch(base + `/api/rank?board=pk&period=all&scope=all`, { headers: headers(me.token) })).json() as any;
+    expect(page.rows.map((r: any) => [r.player.name, r.rank, r.value])).toEqual([['PK甲', 1, 30], ['PK乙', 0, 0]]);
+    expect(page.me).toBeNull();
+  });
+});

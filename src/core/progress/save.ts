@@ -2,6 +2,7 @@
    by any earlier build still loads. The rule layer mutates `S()` directly; callers persist with commit(). */
 import type { BattleDef, EquipSlot, HeroClass, Quality, Stats } from '../data/types';
 import type { DungeonMode, DungeonRun, DungeonSave } from './dungeon';
+import type { PkFighter, PkRecord } from '../battle/pk';
 import { cfg, G } from '../data/content';
 import { newPlayerId } from './names';
 
@@ -74,7 +75,9 @@ export interface SaveData {
 
 /** a battle the server has let start (battle.start); battle.finish must name it */
 export interface BattleTicket {
-  id: string; kind: 'region' | 'dungeon'; regionId?: string; battleId?: string;
+  id: string; kind: 'region' | 'dungeon' | 'pk'; regionId?: string; battleId?: string;
+  /** a PK fight (battle/pk.ts): the opponent as the server built it */
+  pk?: PkFighter;
   /** the dungeon fight's floor, its run (mode and wins before this fight) and the battle the server rolled */
   floor?: number; mode?: DungeonMode; wins?: number; def?: BattleDef;
   /** every enemy of every wave */
@@ -88,6 +91,8 @@ export interface OnlineRecord {
   answers?: { at: number; correct: boolean }[];
   /** answers up to this time have already hatched an egg */
   hatchUsedAt?: number;
+  /** PK 挑战榜 record (battle/pk.ts): points, wins / losses, today's fights */
+  pk?: PkRecord;
 }
 
 /** the hero's character id for art: the one the child chose, or the first character before one is chosen (never the emoji fallback) */

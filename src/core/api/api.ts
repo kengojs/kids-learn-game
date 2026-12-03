@@ -37,12 +37,14 @@ export interface PlayerCard { playerId: string; name: string; avatar: string; le
 export interface FriendList { friends: PlayerCard[]; incoming: PlayerCard[]; outgoing: PlayerCard[] }
 /** the leaderboards: 地宫闯关 (highest floor cleared) and, since 2026-12-04, 无尽 ranked floor by floor (a run on floor 1
     and one on floor 50 are not the same thing, so each floor is its own board and shows its top 3) */
-/** dungeon = highest 地宫 floor cleared; endless = the best 无尽 waves, one board per floor (stored as `endless:<floor>`) */
-export type RankBoard = 'dungeon' | 'endless';
+/** dungeon = highest 地宫 floor cleared; endless = the best 无尽 waves, one board per floor (stored as `endless:<floor>`);
+    pk = PK 挑战榜 points (battle/pk.ts, 2026-12-04) */
+export type RankBoard = 'dungeon' | 'endless' | 'pk';
 /** the store's key for a board: a RankBoard, or `endless:<floor>` for one floor of the 无尽 board */
 export type RankKey = RankBoard | `endless:${number}`;
 export type RankPeriod = 'day' | 'all';
 export type RankScope = 'all' | 'friends';
+/** rank 0 = not on the board yet (the PK board lists such players too, so there is always someone to challenge) */
 export interface RankRow { rank: number; value: number; player: PlayerCard }
 export interface RankPage { board: RankBoard; period: RankPeriod; scope: RankScope; rows: RankRow[]; me: RankRow | null;
   /** the 无尽 board: one group per floor (highest first), each its top cfg.endlessRankPerFloor (3) and this player's row there.

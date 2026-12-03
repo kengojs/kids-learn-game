@@ -14,10 +14,20 @@ import type { Hub } from '../hub';
 const DAY = 86_400_000;
 export interface ActDeps { store: Store; bodyMax: number; clock: () => number; trialDays?: number; devCheats?: boolean; hub?: Hub }
 
-/** the server's "now" for this save: its own clock (the save's debug clock only with DEV_CHEATS=1) */
-export function serverCtx(data: SaveData, time: number, deps: ActDeps): ActCtx {
+/** the server's "now" for this save: its own clock (the save's debug clock only with DEV_CHEATS=1); `self` = the player
+    acting, so a PK never finds the player themself as the opponent */
+export function serverCtx(data: SaveData, time: number, deps: ActDeps, self?: string): ActCtx {
   const now = time + (deps.devCheats ? (data.settings.clockOffsetDays || 0) * DAY : 0);
-  return { rng: makeRng(randomInt(2 ** 32)), now, day: dayOf(now), dev: !!deps.devCheats, nameOwner: key => deps.store.nameOwner(key) };
+  return { rng: makeRng(randomInt(2 ** 32)), now, day: dayOf(now), dev: !!deps.devCheats, nameOwner: key => deps.store.nameOwner(key),
+    pkOpponent: id => pkOpponentSave(deps.store, id, self) };
+}
+
+/** another player's save for a PK fight (battle/pk.ts); null for oneself, an unknown id or a save that does not read */
+export function pkOpponentSave(store: Store, id: string, self?: string): SaveData | null {
+  if (!id || id === self) return null;
+  const env = store.getSave(id);
+  if (!env) return null;
+  try { return migrate(env.data); } catch { return null; }
 }
 
 /** daily upkeep (online-server-spec §2.4) plus the subscription as the server has it, so the device's paywall agrees */
@@ -51,7 +61,7 @@ export async function handleAct(req: IncomingMessage, res: ServerResponse, path:
     if (error instanceof SaveTooNewError) { fail(res, 422, 'save_too_new', 'save too new', { version: error.version }); return true; }
     throw error;
   }
-  const ctx = serverCtx(data, time, deps);
+  const ctx = serverCtx(data, time, deps, user.userId);
   upkeep(data, user, ctx, deps);
   let out;
   try { out = runAction(data, body.name, body.args ?? {}, ctx); }

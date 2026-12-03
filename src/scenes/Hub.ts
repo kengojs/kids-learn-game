@@ -23,6 +23,7 @@ import { G, region, findBattle, cfg } from '../core/data/content';
 import { S, regionState, commit, nowMs, type PetInstance } from '../core/progress/save';
 import { currentChapter, chapterStep, chapterScene, reviewable, fieldOpen, fieldUnlockChapter, bossRematch, restOpen, prepPhase } from '../story/story';
 import { coach, spotOf, guideSeen, type GuideStep } from '../ui/guide';
+import { heroPointsFree } from '../core/progress/points';
 import { heroNow, heroMax, petNow, petMax } from '../core/progress/vitals';
 import { showStoryPet } from '../ui/storypet';
 import { questStatus, rollCommissions, dueBondScene } from '../core/progress/quests';
@@ -38,6 +39,8 @@ import { hdBg, bgScale } from '../ui/hdart';
 export class HubScene extends Phaser.Scene {
   constructor() { super('Hub'); }
   private restBtn?: Button;
+  /** the 🧙 英雄 menu button: the first-level-up guide points at it */
+  private heroBtn?: Button;
   private fightBtn?: Button;
   private signs: Phaser.GameObjects.Container[] = [];
   create(d: { review?: boolean; prep?: boolean } = {}) {
@@ -209,6 +212,8 @@ export class HubScene extends Phaser.Scene {
       const p = await tryAct<PetInstance>(this, 'storyPet.claim', { regionId: r.id });
       if (p && this.sys.isActive()) showStoryPet(this, p, r.name, () => this.scene.restart({}));
     });
+    // the first level-up: point at 🧙 英雄, where the new attribute points are spent (GDD §6.1 加点引导, shown once)
+    else if (s.profile && heroPointsFree(s) > 0 && !guideSeen('points')) this.time.delayedCall(700, () => void this.pointsGuide());
     // the class choice opens by itself once per visit to the game when the level is reached and none is picked (GDD §5)
     else if (s.profile && classDue(s) && !classAsked) this.time.delayedCall(700, async () => { classAsked = true; if (await chooseClassDialog(this)) this.scene.restart({}); }); // marked only once it really shows
     else if (can && s.profile && autoCheckinDay !== today()) { autoCheckinDay = today(); this.time.delayedCall(500, () => showCheckin(this, () => this.scene.restart({}))); }
@@ -220,12 +225,19 @@ export class HubScene extends Phaser.Scene {
       [forgeUnlocked(s) ? '🔨' : '🔒', forgeUnlocked(s) ? '锻造' : `${cfg().forgeUnlockLevel}级锻造`, 'Forge'], ['📋', '任务', 'Quests'], ['📚', due ? `学习·${due}待复习` : '学习', 'Learn', due > 0], ['🗺️', '世界', 'World'],
     ];
     menu.forEach(([emoji, label, key, hot], i) => {
-      const b = new Button(this, 90 + i * 157, H - 50, { label, emoji, kind: hot ? 'go' : 'alt', w: 148, h: 64, size: 18, onClick: () => go(this, key) });
+      const b = new Button(this, 90 + i * 157, H - 50, { label, emoji, kind: hot || (key === 'Hero' && heroPointsFree(s) > 0) ? 'go' : 'alt', w: 148, h: 64, size: 18, onClick: () => go(this, key) });
+      if (key === 'Hero') this.heroBtn = b;
       b.y = H + 60; this.tweens.add({ targets: b, y: H - 50, duration: 360, ease: 'Back.out', delay: 60 + i * 35 });
     });
     if (DEV) new Button(this, W - 40, 616, { label: '🛠', kind: 'ghost', w: 56, h: 40, onClick: () => this.debug() });
   }
 
+  /** 加点引导 (GDD §6.1): after the first level-up the village points at 🧙 英雄 once; the hero page then shows the 加点 button */
+  private async pointsGuide() {
+    if (!this.heroBtn || !this.sys.isActive()) return;
+    const n = heroPointsFree(S());
+    await coach(this, [{ spot: spotOf(this.heroBtn, 8), say: `升级啦！🎉 每升 1 级，勇者得 ${cfg().pointsPerLevel} 个属性点，现在有 ${n} 个没用。点「英雄」去加点，让勇者变强！` }], 'points');
+  }
   /** 战前修整 guide (GDD §3.5): once, the first time (rest → train on the signs → challenge) */
   private async prepGuide() {
     const r = region(S().currentRegion), ch = currentChapter(r.id), b = ch?.battle ? findBattle(ch.battle).battle : null;

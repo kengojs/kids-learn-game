@@ -14,13 +14,16 @@ import {
   type DungeonMode, type DungeonRun,
 } from '../progress/dungeon';
 import { argsOf, bool, int, isObj, need, num, oneOf, onlineOf, str, type ActCtx } from './core';
+import { pkFighter, pkGain, pkLeft, pkOf, pkOpen, pkCfg, type PkFighter } from '../battle/pk';
 
-export interface BattleStartResult { ticket: BattleTicket; def?: BattleDef; run?: DungeonRun }
+export interface BattleStartResult { ticket: BattleTicket; def?: BattleDef; run?: DungeonRun; /** a PK fight: the opponent */ pk?: PkFighter }
 export interface BattleFinishResult {
   won: boolean; vit: AfterBattle; gains: Gains | null; advanced: boolean;
   /** 地宫: the run after this fight, the floor cleared / record, the first-clear prize */
   run?: DungeonRun;
   dungeon?: { run: DungeonRun; cleared: boolean; firstClear: boolean; record: boolean; prize: ReturnType<typeof claimFloorReward> };
+  /** PK: points won this fight (0 for a loss) and the points now */
+  pk?: { gain: number; score: number; opponent: string };
 }
 
 /** may this region battle be fought now: the current chapter's battle, a field the story has opened, the boss rematch,
@@ -35,9 +38,21 @@ export function battleAllowed(regionId: string, battleId: string) {
 }
 
 export function battleStart(s: SaveData, raw: unknown, ctx: ActCtx): BattleStartResult {
-  const a = argsOf(raw), kind = oneOf(a.kind, 'kind', ['region', 'dungeon'] as const);
+  const a = argsOf(raw), kind = oneOf(a.kind, 'kind', ['region', 'dungeon', 'pk'] as const);
   const base = { id: `t${ctx.now.toString(36)}${ctx.rng.int(0, 2 ** 30).toString(36)}`, startedAt: ctx.now, answersAtStart: s.stats.answered };
   const on = onlineOf(s);
+  if (kind === 'pk') {
+    // PK 挑战榜 (battle/pk.ts): the opponent is built here from their save; a started fight counts towards today's limit
+    const id = str(a.opponent, 'opponent');
+    need(pkOpen(s), 'pk_locked', `冒险等级 ${pkCfg().unlockLevel} 级开放 PK`);
+    need(pkLeft(s, ctx.day) > 0, 'pk_limit', `今天的 ${pkCfg().dailyMax} 次 PK 用完了，明天再来`);
+    const other = ctx.pkOpponent?.(id);
+    need(!!other && !!other.profile, 'pk_no_opponent', '找不到这位勇者');
+    const pk = pkFighter(other!, id), rec = pkOf(s);
+    on.pk = { ...rec, day: ctx.day, today: (rec.day === ctx.day ? rec.today : 0) + 1 };
+    on.ticket = { ...base, kind, pk, roster: ['pk_hero', ...(pk.pet ? ['pk_pet'] : [])], recLevel: 0 };
+    return { ticket: on.ticket, pk };
+  }
   if (kind === 'region') {
     const regionId = str(a.regionId, 'regionId'), battleId = str(a.battleId, 'battleId');
     need(G().regions.some(r => r.id === regionId), 'bad_region');
@@ -85,6 +100,13 @@ function settle(s: SaveData, raw: unknown, ctx: ActCtx, goesOn: boolean): Battle
   if (won) need(answered >= Math.max(1, Math.ceil(t.roster.length / Math.max(1, c.actKillsPerAnswer))), 'too_few_answers', '这场战斗答题太少，没有记上');
   need(ctx.now - t.startedAt >= answered * c.actMinAnswerMs, 'too_fast', '这场战斗打得太快，没有记上');
   if (won) need(s.adventure.level >= t.recLevel - c.actMaxUnderLevel, 'level_gap', '等级差太多，这场胜利没有记上');
+  // PK: nothing of the save is used up (full HP, no potions) and nothing is dropped; a win adds points, a loss takes none
+  if (t.kind === 'pk') {
+    const rec = pkOf(s), gain = won ? pkGain(rec.score, t.pk!.score) : 0;
+    on.pk = { ...rec, score: rec.score + gain, wins: rec.wins + (won ? 1 : 0), losses: rec.losses + (won ? 0 : 1) };
+    delete on.ticket;
+    return { won, vit: { blessed: false, poolUsed: 0, poolLeft: s.adventure.pool, hero: heroNow(s), pets: [] }, gains: null, advanced: false, pk: { gain, score: on.pk.score, opponent: t.pk!.name } };
+  }
 
   const b: Battle = t.kind === 'dungeon'
     ? createBattle(s, t.def!.id, ctx.rng, [], { def: t.def!, floor: t.floor! })

@@ -660,6 +660,7 @@
 - **宠物每点加多少跟它的初始值挂钩（2026-11-19）**：主角每点固定（见上一条 `heroPointStats`）；宠物每点是 `pointStats` × 它天生的属性偏向：把这只宠物的初始属性（含资质浮动）每项除以所有宠物这一项的平均值，再除以这几个比值的平均数，夹在 `petPointMul`（0.5–1.6）之间。天生攻击高的火狐狸每点加攻击更多、加防御更少；砖头小猪相反。魔力宠物没有初始值，按 `pointStats`。最后整体再 × 这只宠物的成长率（2026-11-19，见 §8 资质），成长率 0.70 的每点只有满成长的七成。加点弹窗里写的就是这只宠物自己的数。**修复（2026-12-04）**：宠物加点后弹窗里的剩余点数和已加点数不变——服务器的回复会换掉存档里的宠物对象，弹窗还拿着旧的那只；现在每次都按宠物编号重新找。规则 `petPointGain`（`src/core/progress/points.ts`）。
 - **转生**：见 §2.2，清零并永久保留 30%。
 - 界面：英雄页「✨ 加点（剩余点数）」按钮、宠物卡上同样的按钮，弹窗里五个属性各一个按钮 + 重置 + 完成。有剩余点数时按钮会跳动提示；**没有剩余点数时不显示加点按钮**（要重置的话，等下次升级有点数时在同一个弹窗里重置）。
+- **第一次升级的加点引导（2026-12-04，用户要求）**：第一次升级后（有剩余属性点、引导 `points` 没看过），回到村子时底部「🧙 英雄」按钮变成亮色并被聚光圈住：「升级啦！每升 1 级，勇者得 N 个属性点……点「英雄」去加点」。进英雄页后再聚光「✨ 加点」按钮，下一步列出每加 1 点各项给什么（读 `pointStatIds` / `heroPointText`，跟表走），并提示战士多加攻击和体力、魔法师多加魔力、加错能重置、宠物在宠物页加（引导 `points.hero`）。两步都只出现一次（`ui/guide.ts`）。有剩余点数时村子的「英雄」按钮一直是亮色。代码 `Hub.pointsGuide`、`Hero.pointsGuide`，截图 `production/qa/evidence/pk/`。
 - 理由：给孩子每升一级都能「自己做决定」的小奖励；数值不大（四成），不会让加点方式决定输赢；重置要花金币、学识积分和稀有的忘却沙漏，让「怎么加」值得想一想，选错了也还能改。规则在 `src/core/progress/points.ts`。
 
 ---
@@ -1405,7 +1406,7 @@ assets/content-src/
 
 **好友** `GET/POST/DELETE /api/friends*`：按勇者名字申请（`names` 表 + 存档桥到 `userId`）。错误码：`no_player` / `self` / `already_friends` / `already_sent` / `friend_full` / `too_many_requests`。对方也申请过则直接成好友；拒绝不通知；删除双向。上限与每日申请数见 `friendMax` / `friendReqPerDay` / `friendPendingMax`。
 
-**排行榜** `GET /api/rank?board=&period=&scope=`：两个榜 × `day`/`all` × `all`/`friends`。`dungeon`（地宫最高层）同以前。**`endless` 无尽按层显示（2026-12-04，用户要求）**：不同层怪物等级不同，所以每一层单独排（库里的榜名 `endless:<层>`，分数 = 这层打退的最多波数），页面一层一行、从高层往低层排，每层只列前 `endlessRankPerFloor`（3）名（🥇🥈🥉 + 名字 + 波数），最多 `endlessRankFloors`（100）层；底下一条写我成绩最好的那层和我在那层的名次。分数来自存档 `dungeon.endlessFloors`（老存档用它唯一的最佳记录补上）。动作或组队结算后分数变大才写；同值先达到的在前；值为 0 不上榜；`me` 总是带回。服务器启动时用现有存档补一次 `all`。界面 `Social.paintEndless`，测试 `tests/unit/server-rank.test.ts`。
+**排行榜** `GET /api/rank?board=&period=&scope=`：三个榜（`dungeon` / `endless` / `pk`，PK 见 §12.3.3）× `day`/`all` × `all`/`friends`。`dungeon`（地宫最高层）同以前。**`endless` 无尽按层显示（2026-12-04，用户要求）**：不同层怪物等级不同，所以每一层单独排（库里的榜名 `endless:<层>`，分数 = 这层打退的最多波数），页面一层一行、从高层往低层排，每层只列前 `endlessRankPerFloor`（3）名（🥇🥈🥉 + 名字 + 波数），最多 `endlessRankFloors`（100）层；底下一条写我成绩最好的那层和我在那层的名次。分数来自存档 `dungeon.endlessFloors`（老存档用它唯一的最佳记录补上）。动作或组队结算后分数变大才写；同值先达到的在前；值为 0 不上榜；`me` 总是带回。服务器启动时用现有存档补一次 `all`。界面 `Social.paintEndless`，测试 `tests/unit/server-rank.test.ts`。
 
 **组队打怪（存量规则，入口已关掉）**：服务器仍保留区域组队结算路径（`createParty(regionId, battleId)` 供单测），但客户端与 `POST /api/party` 入口**只建地宫队伍**；带 `regionId` 返回 `422 party_kind`。区域组队战斗规则（`createBattle`、回合指令、答题、超时自动防御、掉线、结算写档）不变，只是玩家进不了。
 
@@ -1426,6 +1427,17 @@ assets/content-src/
 **调参**（`common.xlsx › config`，`tools/content/patch-social-config.mjs`）：`friendMax` 50、`friendReqPerDay` 20、`friendPendingMax` 20、`rankTop` 50、`partyMax` 5、`partyRoundSec` 60、`partyDropSec` 30、`partyInviteMin` 5、`partyIdleMin` 10；地宫组队见上表 `dungeon.party`。
 
 实现：`server/hub.ts`、`server/party.ts`、`server/social/*`、`server/routes/{friends,rank,events,party}.ts`、`src/core/api/{api,http,mock}.ts`、`src/core/progress/{online,dungeon}.ts`、`src/scenes/Social.ts`、`src/ui/{online,formation}.ts`；测试 `tests/unit/server-social*.test.ts`、`server-rank*.test.ts`、`server-party*.test.ts`、`server-party-dungeon.test.ts`、`party-dungeon-battle.test.ts`、`online-social*.test.ts`。
+
+### 12.3.3 PK 挑战榜（2026-12-04，用户要求）
+
+- **入口**：伙伴 → 排行榜 →「⚔️ PK 挑战」。榜上先按 PK 积分排，后面接着列还没有积分的勇者（名次写「—」、「新挑战者」，按和我等级接近排），所以新服也总有人可以挑战；除了我自己，每行一个「⚔️ 挑战」按钮。底下一条写我的名次、胜负和积分。冒险等级 `pk.unlockLevel`（5）开放。
+- **对手 = 对方角色的电脑分身**：服务器从对方存档造出来（`pkFighter`，只把战斗要用的数发给设备，不发对方存档）：勇者带全身装备、属性点的属性，**每回合都放它出战技能里最强的攻击技能**（威力最高的；技能等级、套装加成都算；武器不对的不算；没有攻击技能就普通攻击），不耗魔力；**带着它的首发宠物**（没设首发就用等级最高的那只），宠物每回合放它最强的宠物技能（没有就普通攻击）。敌方头上照常显示「下一步要放什么、打谁」。
+- **公平**：双方都满血满魔开打，我这边不能喝药水，打完不改我的体力魔力、不掉东西、不给经验。我的宠物照常可以换上场。
+- **积分**：赢一场加 `winBase + winGap × (对手积分 − 我的积分)`，夹在 `winMin..winMax`（10 + 0.1×差，5–20 分）；**输了不扣分**（孩子的游戏，只涨不跌）。每天最多开打 `pk.dailyMax`（10）次，开打就算一次（撤退算输）。
+- **防作弊**：和其他战斗一样走 `battle.start`（`kind:'pk'`, `opponent`）/ `battle.finish`：票据、答题数、用时照常检查；PK 记录 `online.pk { score, wins, losses, day, today }` 只由服务器写；榜单 `pk` 从存档的积分更新（只涨，所以 `putRank` 的「变大才写」正好）。
+- **调参** `common.xlsx › config › pk`：`{ unlockLevel:5, dailyMax:10, winBase:10, winMin:5, winMax:20, winGap:0.1 }`（`tools/content/patch-pk-config.mjs`）。
+- **代码**：规则 `src/core/battle/pk.ts`（`pkFighter`、`pkBattle`、`pkGain`、`strongestHeroSkill`、`defaultPet`）；技能招式带自己的元素、按法术算（`Intent.element/spell`，`battle.ts › enemyAct`）；动作 `src/core/actions/battle.ts`；服务器 `server/routes/act.ts › pkOpponentSave`、`server/routes/rank.ts › pkOpponents`、`server/social/rank.ts`；界面 `Social.paintPk`、`Battle.endPk`。`VITE_API=mock` 时榜上没人可挑战。
+- **测试**：`tests/unit/pk.test.ts`、`tests/unit/server-rank.test.ts › PK board`。截图 `production/qa/evidence/pk/`。
 
 ### 12.4 内容数据格式（构建后 JSON）
 

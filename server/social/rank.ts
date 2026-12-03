@@ -7,6 +7,8 @@ export function periodKeyAll() { return 'all'; }
 export function periodKeyDay(now: number) { return String(dayOf(now)); }
 
 function dungeonValue(s: SaveData) { return s.dungeon?.cleared ?? 0; }
+/** PK 挑战榜: the PK points (they never go down, so the board only grows) */
+function pkValue(s: SaveData) { return s.online?.pk?.score ?? 0; }
 /** the best 无尽 waves per floor (an older save: its one best run, on its floor) */
 function endlessValues(s: SaveData): Record<string, number> {
   const d = s.dungeon;
@@ -23,6 +25,7 @@ export function updateRanksFromSave(store: Store, playerId: string, prevData: un
   const day = periodKeyDay(now);
   const boards: { board: RankKey; oldV: number; newV: number }[] = [
     { board: 'dungeon', oldV: prev ? dungeonValue(prev) : 0, newV: dungeonValue(next) },
+    { board: 'pk', oldV: prev ? pkValue(prev) : 0, newV: pkValue(next) },
   ];
   // 无尽: each floor is its own board (endless:<floor>), ranked by the waves beaten there
   const before = prev ? endlessValues(prev) : {};

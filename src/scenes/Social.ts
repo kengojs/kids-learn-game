@@ -1,7 +1,9 @@
 /* Social hub: friends / leaderboard / party (online-server-spec §3.5). */
 import Phaser from 'phaser';
 import { C, W, Button, text, cardShape } from '../ui/kit';
-import { enter, topBar, toast, askText, dialog, scrollList } from './common';
+import { enter, go, topBar, toast, askText, dialog, scrollList } from './common';
+import { pkCfg, pkLeft, pkOf, pkOpen } from '../core/battle/pk';
+import { day } from '../app';
 import { api } from '../app';
 import { ActionError, type PartyView, type PlayerCard, type RankBoard, type RankPage, type RankPeriod, type RankScope } from '../core/api/api';
 import { cfg } from '../core/data/content';
@@ -21,12 +23,13 @@ export class SocialScene extends Phaser.Scene {
   /** the scroll lists of the tab on show: scrollList draws outside `body`, so paint() takes them down itself */
   private lists: { destroy(): void }[] = [];
 
-  create(d: { tab?: Tab } = {}) {
+  create(d: { tab?: Tab; board?: RankBoard } = {}) {
     enter(this);
     // Phaser calls no shutdown() method by itself: without this the push listener outlives the scene
     this.events.once('shutdown', () => this.shutdown());
     topBar(this, { label: '回村子', to: 'Hub' });
     this.tab = d.tab ?? 'friends';
+    if (d.board) this.board = d.board;
     this.party = getLiveSession()?.getParty() ?? null;
     text(this, W / 2, 100, '👥 伙伴', 34, { display: true });
     this.tabsLayer = this.add.container(0, 0);
@@ -127,35 +130,36 @@ export class SocialScene extends Phaser.Scene {
   private async paintRank() {
     const page = await api.getRank(this.board, this.period, this.scope);
     // 地宫最高层 (highest floor cleared), and 无尽 shown floor by floor (floors differ in level): each floor's top 3
-    const boards: [RankBoard, string][] = [['dungeon', '🏰 地宫最高层'], ['endless', '♾️ 无尽每层']];
+    const boards: [RankBoard, string][] = [['dungeon', '🏰 地宫最高层'], ['endless', '♾️ 无尽每层'], ['pk', '⚔️ PK 挑战']];
     const periods: [RankPeriod, string][] = [['day', '今天'], ['all', '总榜']];
     const scopes: [RankScope, string][] = [['all', '全服'], ['friends', '好友']];
     // the filter row sits inside the board (x 120–1160, top 206)
-    let x = 215;
+    let x = 200;
     for (const [id, label] of boards) {
       this.body.add(new Button(this, x, 252, {
-        label, kind: this.board === id ? 'go' : 'ghost', w: 160, h: 40, size: 16,
+        label, kind: this.board === id ? 'go' : 'ghost', w: 150, h: 40, size: 15,
         onClick: () => { this.board = id; this.paint(); },
       }));
-      x += 170;
+      x += 158;
     }
-    x = 610;
+    x = 700;
     for (const [id, label] of periods) {
       this.body.add(new Button(this, x, 252, {
-        label, kind: this.period === id ? 'go' : 'ghost', w: 120, h: 40, size: 16,
+        label, kind: this.period === id ? 'go' : 'ghost', w: 100, h: 40, size: 16,
         onClick: () => { this.period = id; this.paint(); },
       }));
-      x += 130;
+      x += 110;
     }
-    x = 900;
+    x = 950;
     for (const [id, label] of scopes) {
       this.body.add(new Button(this, x, 252, {
-        label, kind: this.scope === id ? 'go' : 'ghost', w: 120, h: 40, size: 16,
+        label, kind: this.scope === id ? 'go' : 'ghost', w: 100, h: 40, size: 16,
         onClick: () => { this.scope = id; this.paint(); },
       }));
-      x += 130;
+      x += 110;
     }
     if (page.floors) { this.paintEndless(page); return; }
+    if (this.board === 'pk') { this.paintPk(page); return; }
     const rows = page.rows;
     if (!rows.length) this.body.add(text(this, W / 2, 460, '还没有人上榜，去地宫闯一闯吧', 22, { color: C.muted }));
     this.lists.push(scrollList(this, rows, { x: W / 2 - 480, y: 290, w: 960, h: 370 }, (row, i, list) => {
@@ -166,6 +170,42 @@ export class SocialScene extends Phaser.Scene {
       layer.add(text(this, 860, 28, String(row.value), 22, { weight: 800, color: C.dust }).setOrigin(1, 0.5));
     }));
     this.paintMeRow(page);
+  }
+
+  /** the PK 挑战榜 (battle/pk.ts): points, highest first, then players with none yet (rank 0) so there is always someone to
+      fight; each row other than mine has a 挑战 button. The fight is against a copy of that player run by the game: its
+      hero casts its strongest skill every turn and its 首发 pet fights beside it. A win adds points; a loss takes none. */
+  private paintPk(page: RankPage) {
+    const s = S(), open = pkOpen(s), left = pkLeft(s, day()), me = page.me?.player.playerId ?? getLiveSession()?.getUserId() ?? '';
+    const tip = open ? `对手由电脑操控：每回合放最强技能，带着它的首发宠物 · 赢了加积分，输了不扣分 · 今天还能挑战 ${left} / ${pkCfg().dailyMax} 次`
+      : `冒险等级 ${pkCfg().unlockLevel} 级开放 PK 挑战`;
+    this.body.add(text(this, W / 2, 292, tip, 15, { color: C.muted }));
+    const rows = page.rows;
+    if (!rows.length) this.body.add(text(this, W / 2, 460, '还没有可以挑战的勇者', 22, { color: C.muted }));
+    this.lists.push(scrollList(this, rows, { x: W / 2 - 480, y: 312, w: 960, h: 350 }, (row, i, list) => {
+      const layer = slot(this, list, W / 2 - 480, 312, i, 64);
+      layer.add(cardShape(this, 920, 56, 14, C.surface, C.line, { shadow: 2 }).setPosition(480, 28));
+      layer.add(text(this, 50, 28, row.rank ? `#${row.rank}` : '—', 20, { weight: 800 }).setOrigin(0, 0.5));
+      layer.add(text(this, 140, 28, `${row.player.name}  Lv${row.player.level}`, 20, { align: 'left' }).setOrigin(0, 0.5));
+      layer.add(text(this, 720, 28, row.rank ? `${row.value} 分` : '新挑战者', 20, { weight: 800, color: C.dust }).setOrigin(1, 0.5));
+      if (row.player.playerId === me) { layer.add(text(this, 830, 28, '我', 18, { weight: 800 })); return; }
+      layer.add(new Button(this, 830, 28, {
+        label: '⚔️ 挑战', kind: open && left > 0 ? 'go' : 'ghost', w: 120, h: 42, size: 17,
+        onClick: () => void this.challengePk(row.player.playerId, row.player.name),
+      }));
+    }));
+    // my row: points and wins / losses (from my own save)
+    const y = 700, rec = pkOf(s);
+    this.body.add(cardShape(this, 960, 56, 14, C.goldSoft, C.sunShade, { shadow: 4 }).setPosition(W / 2, y));
+    this.body.add(text(this, W / 2 - 400, y, `我  ${page.me ? `#${page.me.rank}` : '还没上榜'}  ·  ${rec.wins} 胜 ${rec.losses} 负`, 20, { weight: 800, align: 'left' }).setOrigin(0, 0.5));
+    this.body.add(text(this, W / 2 + 400, y, `${rec.score} 分`, 22, { weight: 800 }).setOrigin(1, 0.5));
+  }
+  private async challengePk(id: string, name: string) {
+    const s = S();
+    if (!pkOpen(s)) { toast(this, `冒险等级 ${pkCfg().unlockLevel} 级开放 PK 挑战`, 'info'); return; }
+    if (pkLeft(s, day()) <= 0) { toast(this, `今天的 ${pkCfg().dailyMax} 次 PK 用完了，明天再来`, 'info'); return; }
+    const i = await dialog(this, `挑战 ${name}？\n对手是电脑操控的分身：每回合都放最强的技能，还带着首发宠物。\n双方都满血开打，不能喝药水。赢了加 PK 积分，输了不扣分。`, ['开打！', '算了'], { title: '⚔️ PK 挑战' });
+    if (i === 0) go(this, 'Battle', { pk: id });
   }
 
   /** the 无尽 board: one row per floor (highest first) with its top 3 and the waves each beat; my best floor below */

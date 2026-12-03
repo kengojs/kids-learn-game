@@ -321,3 +321,25 @@ describe('review fixes (Claude)', () => {
     expect(stored().settings.muted).toBe(true);
   });
 });
+
+describe('PK over POST /api/act (GDD §12.3.3)', () => {
+  it('fights another player\'s stored hero, never oneself, and the win lands on the PK board', async () => {
+    seed(s => { s.adventure.level = 8; });
+    const other = store.createUser('13900000001', now).id, o = newSave(now);
+    o.version = SAVE_VERSION; o.profile = { heroName: '对手', avatar: 'boy1', createdAt: now, playerId: 'p_o' }; o.adventure.level = 9;
+    store.putSave(other, { version: SAVE_VERSION, rev: 1, updatedAt: now, data: o });
+    expect((await act('battle.start', { kind: 'pk', opponent: userId })).status).toBe(422); // not myself
+    const start = await act('battle.start', { kind: 'pk', opponent: other });
+    expect(start.status).toBe(200);
+    expect(start.body.result.pk).toMatchObject({ name: '对手', level: 9 });
+    expect(JSON.stringify(start.body.result)).not.toContain('13900000001'); // no phone, no save handed over
+    await answer(2);
+    now += 10_000;
+    const fin = await act('battle.finish', { ticketId: start.body.result.ticket.id, won: true, vit: { hp: 1, mp: 0 }, potions: {}, pets: [] });
+    expect(fin.status).toBe(200);
+    expect(fin.body.result.pk.gain).toBeGreaterThan(0);
+    const page = await (await fetch(base + '/api/rank?board=pk&period=all&scope=all', { headers: hdrs() })).json() as any;
+    expect(page.me).toMatchObject({ rank: 1, value: fin.body.result.pk.score });
+    expect(page.rows.map((r: any) => r.player.name)).toContain('对手'); // listed as a challenger (no points yet)
+  });
+});

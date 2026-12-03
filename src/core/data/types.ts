@@ -129,6 +129,8 @@ export interface Config {
   levelEggEvery: number;
   /** 地宫挑战 (GDD §5.8, progress/dungeon.ts) */
   dungeon: DungeonConfig;
+  /** PK 挑战榜 (GDD §12.3.3, battle/pk.ts): opening level, fights a day, points for a win = winBase + winGap × (their − mine) in winMin..winMax */
+  pk?: Partial<{ unlockLevel: number; dailyMax: number; winBase: number; winMin: number; winMax: number; winGap: number }>;
   /** how many pets can be kept (the same species more than once is fine); a pet's own name: at most petNameMax characters */
   petMax: number; petNameMax: number;
   /** hero names (GDD §5.0): length in characters; gold for a new name / a new look after creation */
@@ -255,6 +257,8 @@ export interface Intent {
   kind: 'attack' | 'charge' | 'defend' | 'status' | 'heal' | 'summon' | 'howl' | 'sweep' | 'drain' | 'skill';
   skill?: string; power: number; weight: number; value?: number; summon?: string; phase?: number;
   name?: string; hits?: number; all?: boolean; pierce?: number; drain?: number; burn?: number; burnTurns?: number; chance?: number; stun?: number; weaken?: number;
+  /** a PK copy's skill (battle/pk.ts): the skill's own element instead of the unit's, and whether it hits as a spell */
+  element?: Element; spell?: boolean;
 }
 /** a 地宫 monster row (common.dungeonMonsters, GDD §5.8): stats come from the floor's level (progress/dungeon.ts) */
 export interface DungeonMonsterDef {

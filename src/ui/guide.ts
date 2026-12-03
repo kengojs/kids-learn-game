@@ -65,13 +65,17 @@ export function coach(scene: Phaser.Scene, steps: GuideStep[], id: string): Prom
       } else g.fillRect(0, 0, W, H);
       const hit = scene.add.rectangle(W / 2, H / 2, W, H, 0, 0.001).setInteractive();
       layer.add([g, hit]);
-      // the card goes where the spot is not: below it when the spot is high, above it otherwise
-      const cardH = 150, cy = !sp ? H / 2 : sp.y + sp.h / 2 < H / 2 ? Math.min(H - cardH / 2 - 20, sp.y + sp.h + cardH / 2 + 60) : Math.max(cardH / 2 + 20, sp.y - cardH / 2 - 60);
+      // the card grows with its words (a long step, e.g. the 加点 list, is several lines) and goes where the spot is not:
+      // below it when the spot is high, above it otherwise
+      const say = text(scene, 40, 0, st.say, 22, { wrap: 560, weight: 800, color: C.ink });
+      const cardH = Math.max(150, Math.ceil(say.height) + 76);
+      say.setY(-14);
+      const cy = !sp ? H / 2 : sp.y + sp.h / 2 < H / 2 ? Math.min(H - cardH / 2 - 20, sp.y + sp.h + cardH / 2 + 60) : Math.max(cardH / 2 + 20, sp.y - cardH / 2 - 60);
       const cx = !sp ? W / 2 : Phaser.Math.Clamp(sp.x + sp.w / 2, 380, W - 380);
       const card = scene.add.container(cx, cy, [cardShape(scene, 700, cardH, 26, C.surface, C.sunShade, { strokeW: 4, shadow: 6 }),
         art(scene, -300, -8, '🧙', 64),
-        text(scene, 40, -18, st.say, 22, { wrap: 560, weight: 800, color: C.ink }),
-        text(scene, 300, 52, `${steps.length > 1 ? `${i + 1}/${steps.length}  ` : ''}点一下继续 ▶`, 15, { color: C.muted }).setOrigin(1, 0.5)]);
+        say,
+        text(scene, 300, cardH / 2 - 23, `${steps.length > 1 ? `${i + 1}/${steps.length}  ` : ''}点一下继续 ▶`, 15, { color: C.muted }).setOrigin(1, 0.5)]);
       layer.add(card);
       card.setScale(0.85); scene.tweens.add({ targets: card, scale: 1, duration: 200, ease: 'Back.out' });
       if (sp) { // a hand pointing at the spot from below (or from above when the card sits above)
