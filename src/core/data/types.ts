@@ -189,6 +189,15 @@ export interface Config {
   gemLevelBonus: number; gemUnequipCost: number; gemUpgradeCount: number; gemDropRate: number; setSeriesLevelSpan: number; setDropRate: number; setBossDropRate: number;
   equipLegendaryRate: number; setLegendaryRate: number; equipPowerFloor: number; equipPowerCeiling: number;
   affixTierScale: number[]; affixTierWindow: number; legendEffectKinds: string[];
+  /** 故事屋 reward numbers (GDD §10.17, tools/content/patch-tales.mjs) */
+  tales: TaleConfig;
+}
+/** 故事屋 reward numbers (GDD §10.17): see tools/content/patch-tales.mjs for what each means */
+export interface TaleConfig {
+  endingGold: Record<TaleEndingType, number>; endingExp: Record<TaleEndingType, number>; levelStep: number;
+  chestTypes: TaleEndingType[]; starPoints: number; speakPoints: number; buffBattles: number; buffExp: number;
+  completeGold: number; completeExp: number; completePoints: number; titleBase: number; titlePerLevel: number;
+  commissionGold: number; commissionExp: number;
 }
 
 export interface Common {
@@ -222,6 +231,48 @@ export interface Common {
   plans: { id: string; name: string; days: number; price: string }[];
   /** 地宫 monsters, 3 per floor (GDD §5.8) */
   dungeonMonsters: Record<string, DungeonMonsterDef>;
+  /** 故事屋 picture books (GDD §10.17), from assets/content-src/books/*.json, in reading order */
+  tales: TaleDef[];
+}
+
+/* ---- 故事屋 picture books (GDD §10.17) ---- */
+/** how an ending feels: perfect (best), warm, lesson (a gentle lesson), nearly (almost made it) */
+export type TaleEndingType = 'perfect' | 'warm' | 'lesson' | 'nearly';
+/** one page: a line with its Chinese, and exactly one of next / choices / ending */
+export interface TalePage {
+  id: string; image: string; en: string; zh: string;
+  /** the Chinese of each word of `en` split on spaces (built by build-content; '' for a token with no letters), for
+      tap-to-translate */
+  gl: string[];
+  /** a line the child may read aloud for 学识积分 */
+  speak?: boolean;
+  next?: string; choices?: TaleChoice[]; ending?: string;
+  /** goes on by what the child carries: to `yes` with the item, else to `no` (an earlier choice decides a later scene) */
+  check?: { item: string; yes: string; no: string };
+}
+/** an option of a choice page; `gets` = the item taken with it (TaleDef.items) */
+export interface TaleChoice { en: string; zh: string; next: string; gets?: string }
+/** a thing the child can take along and use later in the book */
+export interface TaleItem { id: string; emoji: string; en: string; zh: string }
+/** the book's word study: opposite pairs (big ↔ small) and groups of related words (colours, animals…), word ids */
+export interface TaleWords { pairs: [string, string][]; groups: { zh: string; words: string[] }[] }
+export interface TaleEnding { id: string; type: TaleEndingType; title: string; titleZh: string; en: string; zh: string }
+/** a comprehension question; `when` = only asked when the path went through that page */
+export interface TaleQuiz { when?: string; en: string; zh: string; options: string[]; answer: number }
+export interface TaleDef {
+  id: string; order: number; level: number; band: string; title: string; titleZh: string; desc: string; cover: string;
+  /** words the child must know before the book opens */
+  targetWords: string[];
+  /** the title (称谓) for reading every ending */
+  titleReward: { id: string; name: string };
+  /** the picture ids already drawn (public/assets/tales/<id>.webp); the prompts stay in the source book file */
+  drawn: string[];
+  /** things a choice can give, used by check pages */
+  items?: TaleItem[];
+  words: TaleWords;
+  /** the Chinese of every study word (target words, pairs, groups) in the sense this book uses, word id → 中文 */
+  wordZh: Record<string, string>;
+  pages: TalePage[]; endings: TaleEnding[]; quiz: TaleQuiz[];
 }
 
 /* ---- knowledge ---- */

@@ -47,6 +47,17 @@ export const isAssumed = (save: SaveData, k: KnowledgeDef) => !save.knowledge[k.
 /** an item below the start band that was started before the start band was raised, and not yet checked */
 const belowStart = (save: SaveData, k: KnowledgeDef, st: ItemState) => bandIdx(k.band) < bandIdx(save.learn.band) && !st.mastered && !st.relearn;
 
+/** does the child know this item well enough to build on it: assumed (below the start band), mastered, its ladder
+    done, or at cfg.requireStage — the same test a sentence uses for its words. 故事屋 books open with it (GDD §10.17).
+    @example itemKnown(save, 'w:apple') // true once 'apple' passed its first ladder stage */
+export function itemKnown(save: SaveData, id: string) {
+  const k = knowledgeItem(id), st = save.knowledge[id];
+  if (!k) return false;
+  if (!st) return isAssumed(save, k);
+  if (belowStart(save, k, st)) return true;
+  return st.mastered || st.ladderDone || st.stage >= Math.min(cfg().requireStage, ladderOf(k));
+}
+
 function unlocked(save: SaveData, k: KnowledgeDef) {
   if (k.kind === 'word') return true;
   return k.requires.every(r => {

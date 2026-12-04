@@ -24,8 +24,9 @@ import { HeroScene, SkillsScene, BagScene, PetsScene } from './scenes/Hero';
 import { ForgeScene } from './scenes/Forge';
 import { DungeonScene } from './scenes/Dungeon';
 import { QuestsScene, LearnScene, WorldScene, PaywallScene } from './scenes/Menu';
+import { TalesScene, TaleReadScene } from './scenes/Tales';
 
-const SCENES = [Boot, LoginScene, CreateHeroScene, PlacementScene, StoryScene, ExploreScene, HubScene, SocialScene, BattleScene, BattleEndScene, ClearScene, NpcScene, HeroScene, SkillsScene, BagScene, PetsScene, ForgeScene, DungeonScene, QuestsScene, LearnScene, TrialScene, HatchScene, WorldScene, PaywallScene];
+const SCENES = [Boot, LoginScene, CreateHeroScene, PlacementScene, StoryScene, ExploreScene, HubScene, SocialScene, BattleScene, BattleEndScene, ClearScene, NpcScene, HeroScene, SkillsScene, BagScene, PetsScene, ForgeScene, DungeonScene, QuestsScene, LearnScene, TrialScene, HatchScene, WorldScene, PaywallScene, TalesScene, TaleReadScene];
 
 // every screen (but Boot) first fetches the painted backgrounds of the region the child is in, and frees the other
 // regions' ones (hdart.ts queueRegionBgs): start-up no longer loads all of them

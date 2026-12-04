@@ -22,7 +22,9 @@ let autoCheckinDay = -1; // the sign-in panel opens by itself once a day, the fi
 import { G, region, findBattle, cfg } from '../core/data/content';
 import { S, regionState, commit, nowMs, type PetInstance } from '../core/progress/save';
 import { currentChapter, chapterStep, chapterScene, reviewable, fieldOpen, fieldUnlockChapter, bossRematch, restOpen, prepPhase } from '../story/story';
-import { coach, spotOf, guideSeen, type GuideStep } from '../ui/guide';
+import { coach, spotOf, guideSeen, markGuide, type GuideStep } from '../ui/guide';
+import { talesToAnnounce, tale } from '../core/progress/tales';
+import { talesWaiting } from './Tales';
 import { heroPointsFree } from '../core/progress/points';
 import { heroNow, heroMax, petNow, petMax } from '../core/progress/vitals';
 import { showStoryPet } from '../ui/storypet';
@@ -43,6 +45,8 @@ export class HubScene extends Phaser.Scene {
   /** the 🧙 英雄 menu button: the first-level-up guide points at it */
   private heroBtn?: Button;
   private fightBtn?: Button;
+  /** the 📚 故事屋 button: the new-book card points at it */
+  private talesBtn?: Button;
   /** the buttons of the features that open with the books (GDD §2.4): the 新功能 card points at them */
   private featureBtns: Partial<Record<FeatureId, Button>> = {};
   private signs: Phaser.GameObjects.Container[] = [];
@@ -118,7 +122,7 @@ export class HubScene extends Phaser.Scene {
     const fb = r.battles[r.finalBattle];
     if (fb) {
       const again = bossRematch(r.id);
-      new Button(this, 232, 328, { label: again ? `👑 再战首领` : '👑 再战首领 🔒', kind: again ? 'alt' : 'ghost', w: 405, h: 46, size: 19, onClick: async () => {
+      new Button(this, 125, 328, { label: again ? `👑 再战首领` : '👑 再战首领 🔒', kind: again ? 'alt' : 'ghost', w: 190, h: 46, size: 19, onClick: async () => {
         if (!again) { toast(this, `先在故事里打赢「${fb.name.replace(/^Boss：/, '')}」，之后就能在这里一次次再挑战`, 'bad'); return; }
         const boss = fb.waves.flat().map(id => r.monsters[id]).find(m => m?.boss);
         const k = await dialog(this, `再挑战 ${boss?.emoji ?? ''} ${boss?.name ?? fb.name}（推荐 ${fb.recLevel} 级）
@@ -127,6 +131,11 @@ export class HubScene extends Phaser.Scene {
         if (k === 0) go(this, 'Battle', { battle: fb.id });
       } });
     }
+
+    // 故事屋 (GDD §10.17): picture books with several endings; a red dot while a new book waits
+    const waiting = talesWaiting();
+    this.talesBtn = new Button(this, 340, 328, { label: '📚 故事屋', kind: waiting ? 'go' : 'alt', w: 190, h: 46, size: 19, pulse: waiting > 0, onClick: () => go(this, 'Tales') });
+    if (waiting) this.talesBtn.add(this.add.circle(86, -18, 9, 0xe2483d).setStrokeStyle(3, 0xffffff));
 
     // fields: wooden signposts on the hills behind the village
     const fields = Object.values(r.battles).filter(b => b.field);
@@ -216,6 +225,8 @@ export class HubScene extends Phaser.Scene {
     // the first level-up: point at 🧙 英雄, where the new attribute points are spent (GDD §6.1 加点引导, shown once)
     // a feature its book has just opened (GDD §2.4): a 新功能 card pointing at it, once each
     else if (s.profile && featuresToAnnounce(s, guideSeen).length) this.time.delayedCall(700, () => void this.announceFeatures());
+    // a book whose words the child has now learnt (GDD §10.17): "故事屋来了新书！", once per book
+    else if (s.profile && talesToAnnounce(s, guideSeen).length) this.time.delayedCall(700, () => void this.announceTales());
     else if (s.profile && heroPointsFree(s) > 0 && !guideSeen('points')) this.time.delayedCall(700, () => void this.pointsGuide());
     // the class choice opens by itself once per visit to the game when the level is reached and none is picked (GDD §5)
     else if (s.profile && classDue(s) && !classAsked) this.time.delayedCall(700, async () => { classAsked = true; if (await chooseClassDialog(this)) this.scene.restart({}); }); // marked only once it really shows
@@ -246,6 +257,15 @@ export class HubScene extends Phaser.Scene {
       await coach(this, [{ spot: b ? spotOf(b, 8) : null, say: `✨ 新功能开放：${f.emoji} ${f.name}！
 ${f.say}` }], 'feature:' + id);
     }
+  }
+  /** 故事屋来了新书 (GDD §10.17): one card for the books not read yet, pointing at the 故事屋 button */
+  private async announceTales() {
+    const ids = talesToAnnounce(S(), guideSeen);
+    if (!ids.length || !this.sys.isActive()) return;
+    const names = ids.map(id => `《${tale(id)!.titleZh}》`).join('');
+    await coach(this, [{ spot: this.talesBtn ? spotOf(this.talesBtn, 8) : null, say: `📚 故事屋来了新书！${names}
+每本书随时都能读：开头先认识新单词，读的时候点单词就能看中文。读完会有结局、宝箱和星星，每本书读完还能得到一个称谓！` }], 'tale:' + ids[0]);
+    for (const id of ids.slice(1)) markGuide('tale:' + id);
   }
   /** 加点引导 (GDD §6.1): after the first level-up the village points at 🧙 英雄 once; the hero page then shows the 加点 button */
   private async pointsGuide() {

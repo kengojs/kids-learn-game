@@ -29,6 +29,7 @@ import { heroNow, petMaxMp, petNow, potionOf } from '../progress/vitals';
 import type { Rng } from '../rng';
 import { petName } from '../progress/pets';
 import { petSkillIds, usableClass } from '../progress/classes';
+import { titleBonus } from '../progress/titles';
 
 export interface Unit {
   key: string; id: string; side: 'ally' | 'enemy'; role: 'hero' | 'pet' | 'monster'; owner: string;
@@ -128,7 +129,8 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
     // a skill's level (raised with study points) adds cfg.skillLevelPower per level
     skills: save.skills.loadout.map(SK).filter(s => usableClass(save, s)).map(s => {
       const school = setSkillBonus(wornBases(save))[s.school];
-      return { ...s, power: s.power * (1 + C().skillLevelPower * ((save.skills.owned[s.id] ?? 1) - 1) + (school?.damage ?? 0)), mpCost: Math.max(0, Math.ceil(s.mpCost * (1 - (school?.manaReduce ?? 0)))) };
+      // + the worn 故事屋 title (GDD §10.17)
+      return { ...s, power: s.power * (1 + C().skillLevelPower * ((save.skills.owned[s.id] ?? 1) - 1) + (school?.damage ?? 0) + titleBonus(save)), mpCost: Math.max(0, Math.ceil(s.mpCost * (1 - (school?.manaReduce ?? 0)))) };
     }),
     weapon: weaponType(save),
     legendary: Object.values(save.inventory.equipped).map(uid => save.inventory.equipment.find(e => e.uid === uid)).filter((e): e is NonNullable<typeof e> => !!e).map(e => G().common.equipment[e.base]).filter(e => !!e.effectId).map(e => ({ id: e.effectId!, params: e.effectParams ?? {} })),

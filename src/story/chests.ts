@@ -90,3 +90,18 @@ export function openChest(save: SaveData, regionId: string, exploreId: string, i
   save.chests = (save.chests ?? 0) + 1;
   return e;
 }
+
+/** the magic chest of a new 故事屋 ending (GDD §10.17): like a scene chest of the region the hero is in (its next slot,
+    quality roll, set and gem chances), but tied to no scene. */
+export function openTaleChest(save: SaveData, rng: Rng, out: { gem?: string } = {}): EquipInstance {
+  const regionId = G().regions.some(r => r.id === save.currentRegion) ? save.currentRegion : G().regions[0].id;
+  const L = region(regionId).recLevel[1], slot = nextChestSlot(save);
+  const e = dropSetEquip(save, L, slot, rng) ?? newEquip(save, chestBase(save, regionId, slot), chestQuality(rng), rng);
+  if (rng.chance(cfg().gemDropRate)) {
+    const gems = Object.keys(G().common.gems);
+    if (gems.length) { const id = rng.pick(gems); save.inventory.items[id] = (save.inventory.items[id] ?? 0) + 1; out.gem = id; }
+  }
+  save.inventory.equipment.push(e);
+  save.chests = (save.chests ?? 0) + 1;
+  return e;
+}

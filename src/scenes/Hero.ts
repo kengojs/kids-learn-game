@@ -1,5 +1,6 @@
 /* Hero sheet (stats, equipment, rebirth), skills, bag and pets. */
 import Phaser from 'phaser';
+import { titleBonus, titleName } from '../core/progress/titles';
 import { hdBgBox } from '../ui/hdart';
 import { WOOD, halo } from '../ui/kit';
 import { C, W, H, Button, Bar, art, text, cardShape, chip, pxFrame, pxBox, slotFrame } from '../ui/kit';
@@ -66,6 +67,8 @@ export class HeroScene extends Phaser.Scene {
     if (stage) { stage.setY(-210); L.add([stage, this.add.graphics().lineStyle(4, WOOD.outline, 1).strokeRect(-198, -320, 396, 220)]); }
     L.add([charArt(this, 0, -212, heroPic(s), av?.emoji ?? '🧒', 160), // the hero's own picture (falls back to the emoji)
       text(this, 0, -80, s.profile?.heroName ?? '', 30, { display: true }),
+      // the worn 故事屋 title (GDD §10.17) on the bottom edge of the picture; a tap opens the titles
+      ...(s.tales?.title ? [new Button(this, 0, -122, { label: `🎖️ ${titleName(s.tales.title)} · 技能威力 +${Math.round(titleBonus(s) * 100)}%`, kind: 'alt', w: 300, h: 34, size: 15, onClick: () => go(this, 'Tales', { tab: 'titles' }) })] : []),
       // change the name / look for gold (GDD §5.0): the creation screen in edit mode
       new Button(this, 172, -80, { label: '✏️ 修改', kind: 'ghost', w: 96, h: 40, size: 15, onClick: () => go(this, 'CreateHero', { edit: true }) }),
       // log out (online-server-spec §1.2), opposite the rename button so the top bar's gold stays visible

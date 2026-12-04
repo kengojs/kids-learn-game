@@ -199,7 +199,10 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME): 
   g.first = first;
   const c = cfg(), bonus = r.exp ?? 0, useFirst = r === battle.firstReward;
   const hero = save.adventure.level, hs = heroStats(save);
-  const expMulHero = 1 + (hs.exp_bonus ?? 0), goldMul = 1 + (hs.gold_bonus ?? 0); // 打怪经验 / 金币收获 from gear
+  // 打怪经验 / 金币收获 from gear; the 故事屋 story buff adds cfg.tales.buffExp for its battles (GDD §10.17)
+  const storyBuff = b.kills && Object.keys(b.kills).length && save.tales?.buff ? c.tales.buffExp : 0;
+  if (storyBuff) save.tales!.buff--;
+  const expMulHero = 1 + (hs.exp_bonus ?? 0) + storyBuff, goldMul = 1 + (hs.gold_bonus ?? 0);
   const used = b.parties?.find(p => p.owner === owner)?.entered ?? (save.activePet ? [save.activePet] : []);
   const pets = save.pets.filter(p => used.includes(p.uid)).map(p => ({ p, exp: 0, full: 0 }));
   const give = (exp: number, level: number, monster = false) => {

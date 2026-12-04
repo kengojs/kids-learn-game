@@ -516,6 +516,125 @@ for (const { region: r, knots, tagsOf } of regions) {
     if (m[1] !== 'hero' && !r.npcs[m[1]]) fail(`${w} ink ${k}: speaker @${m[1]} is not an npc`);
 }
 
+/* ================= 故事屋 picture books (GDD §10.17) ================= */
+// assets/content-src/books/<id>.json → common.tales. Checks: the page graph walked with the items a choice gives (every
+// page reached, no dead end or loop, every ending reached, every item taken and used), the quiz, the target words (all of
+// the book's own band, all in the text), the word study (opposite pairs and related groups, at the band or below, in the
+// text), and that every English word is at the book's band or below, a function word, or listed in extraWords.
+common.tales = [];
+{
+  const dir = 'assets/content-src/books', TYPES = new Set(['perfect', 'warm', 'lesson', 'nearly']);
+  const FUNC = new Set(`i me my you your he him his she her it its we us our they them their a an the and or but so to of in on at
+for with by from up down out over under into is am are was were be been do does did can not no yes this that these there here
+what where when who how very too all some any one two three then just as oh`.split(/\s+/));
+  const titleIds = new Set();
+  for (const f of existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.json')).sort() : []) {
+    const b = JSON.parse(readFileSync(`${dir}/${f}`, 'utf8')), w = `books/${f}`;
+    if (b.id + '.json' !== f) fail(`${w}: id ${b.id} must match the file name`);
+    if (!bandIdx.has(b.band)) fail(`${w}: unknown band ${b.band}`);
+    if (!(b.level >= 1)) fail(`${w}: level must be 1 or more`);
+    if (!b.titleReward?.id || !b.titleReward?.name) fail(`${w}: needs titleReward {id, name}`);
+    else if (titleIds.has(b.titleReward.id)) fail(`${w}: title ${b.titleReward.id} is used twice`); else titleIds.add(b.titleReward.id);
+    for (const t of b.targetWords ?? []) {
+      const k = knowledge.words.find(x => x.id === t);
+      if (!k) fail(`${w}: target word ${t} is not in the bank`);
+      else if (k.band !== b.band) fail(`${w}: target word ${t} (${k.band}) is not of the book's band ${b.band}`);
+    }
+    const pages = new Map(), ends = new Map((b.endings ?? []).map(e => [e.id, e])), itemIds = new Set((b.items ?? []).map(x => x.id));
+    for (const p of b.pages ?? []) { if (pages.has(p.id)) fail(`${w}: page ${p.id} twice`); pages.set(p.id, p); }
+    for (const e of ends.values()) if (!TYPES.has(e.type)) fail(`${w} ending ${e.id}: type must be perfect/warm/lesson/nearly`);
+    if (!b.images?.[b.cover]) fail(`${w}: cover ${b.cover} has no picture prompt`);
+    for (const p of pages.values()) {
+      const outs = [p.next, p.choices, p.ending, p.check].filter(x => x !== undefined).length;
+      if (outs !== 1) fail(`${w} page ${p.id}: needs exactly one of next / choices / ending / check`);
+      if (p.check) {
+        if (!itemIds.has(p.check.item)) fail(`${w} page ${p.id}: checks unknown item ${p.check.item}`);
+        for (const n of [p.check.yes, p.check.no]) if (!pages.has(n)) fail(`${w} page ${p.id}: check goes to unknown ${n}`);
+      }
+      for (const c of p.choices ?? []) if (c.gets && !itemIds.has(c.gets)) fail(`${w} page ${p.id}: choice gives unknown item ${c.gets}`);
+      if (p.next && !pages.has(p.next)) fail(`${w} page ${p.id}: next ${p.next} unknown`);
+      if (p.choices) { if (p.choices.length < 2) fail(`${w} page ${p.id}: a choice needs 2 options or more`); p.choices.forEach(c => pages.has(c.next) || fail(`${w} page ${p.id}: choice goes to unknown ${c.next}`)); }
+      if (p.ending && !ends.has(p.ending)) fail(`${w} page ${p.id}: ending ${p.ending} unknown`);
+      if (!b.images?.[p.image]) fail(`${w} page ${p.id}: image ${p.image} has no picture prompt`);
+      if (!p.en || !p.zh) fail(`${w} page ${p.id}: needs en and zh`);
+    }
+    // walk every reading from the first page, carrying the items its choices gave: no loops, every page, ending, item
+    // and both ways of every check reached
+    const seen = new Set(), endSeen = new Set(), taken = new Set(), checked = new Set();
+    let readings = 0;
+    const walk = (id, path, items) => {
+      if (path.includes(id)) { fail(`${w}: pages loop at ${id}`); return; }
+      const p = pages.get(id); if (!p) return; seen.add(id);
+      if (p.ending) { endSeen.add(p.ending); readings++; return; }
+      if (p.check) { const has = items.has(p.check.item); checked.add(p.id + (has ? ':yes' : ':no')); walk(has ? p.check.yes : p.check.no, [...path, id], items); return; }
+      if (p.next) { walk(p.next, [...path, id], items); return; }
+      for (const c of p.choices ?? []) { if (c.gets) taken.add(c.gets); walk(c.next, [...path, id], c.gets ? new Set([...items, c.gets]) : items); }
+    };
+    if (b.pages?.length) walk(b.pages[0].id, [], new Set());
+    if (readings > 200) fail(`${w}: ${readings} different readings, too many`);
+    for (const it of itemIds) if (!taken.has(it)) fail(`${w}: item ${it} is never given by a choice`);
+    for (const p of pages.values()) if (p.check) for (const k of ['yes', 'no']) if (!checked.has(`${p.id}:${k}`)) fail(`${w} page ${p.id}: the "${k}" way of its check is never taken`);
+    for (const id of pages.keys()) if (!seen.has(id)) fail(`${w}: page ${id} can never be reached`);
+    for (const id of ends.keys()) if (!endSeen.has(id)) fail(`${w}: ending ${id} can never be reached`);
+    if (ends.size < 2) fail(`${w}: a book needs 2 endings or more`);
+    for (const [i, q] of (b.quiz ?? []).entries()) {
+      if (!(q.answer >= 0 && q.answer < q.options.length)) fail(`${w} quiz ${i + 1}: answer out of range`);
+      if (q.when && !pages.has(q.when)) fail(`${w} quiz ${i + 1}: when ${q.when} is not a page`);
+    }
+    if ((b.quiz ?? []).filter(q => !q.when).length < 1) fail(`${w}: needs at least one quiz question asked on every path`);
+    // vocabulary
+    const extra = new Set((b.extraWords ?? []).map(x => x.toLowerCase())), above = new Set();
+    const lines = [...pages.values()].flatMap(p => [p.en, ...(p.choices ?? []).map(c => c.en)]).concat([...ends.values()].map(e => e.en),
+      (b.quiz ?? []).flatMap(q => [q.en, ...q.options]));
+    for (const line of lines) for (const tok of String(line).replace(/\{hero\}/g, '').match(/[A-Za-z]+(?:'[a-z]+)?/g) ?? []) {
+      const t = tok.toLowerCase();
+      if (FUNC.has(t) || extra.has(t) || forms(t).some(x => extra.has(x) || FUNC.has(x))) continue;
+      const { w: k } = lookup(t);
+      if (!k || bandIdx.get(k.band) > bandIdx.get(b.band)) above.add(t);
+    }
+    if (above.size) fail(`${w}: words above ${b.band} (use easier words or list them in extraWords): ${[...above].join(', ')}`);
+    // the target words and the word study must be in the text (a word counts in any of its forms)
+    const said = new Set();
+    for (const line of lines) for (const tok of String(line).match(/[A-Za-z]+/g) ?? []) { const t = tok.toLowerCase(); said.add(t); for (const x of forms(t)) said.add(x); }
+    const inText = (id, what) => {
+      const k = knowledge.words.find(x => x.id === id);
+      if (!k) { fail(`${w}: ${what} ${id} is not in the bank`); return; }
+      if (bandIdx.get(k.band) > bandIdx.get(b.band)) fail(`${w}: ${what} ${id} (${k.band}) is above the book's band ${b.band}`);
+      if (!said.has(k.en.toLowerCase())) fail(`${w}: ${what} ${id} is never used in the book`);
+    };
+    for (const t of b.targetWords ?? []) inText(t, 'target word');
+    if (!b.words?.pairs?.length || !b.words?.groups?.length) fail(`${w}: needs words {pairs, groups} for the word study`);
+    for (const pr of b.words?.pairs ?? []) { if (pr.length !== 2) fail(`${w}: a word pair needs 2 words`); pr.forEach(id => inText(id, 'pair word')); }
+    for (const g of b.words?.groups ?? []) { if (!g.zh || (g.words ?? []).length < 3) fail(`${w}: a word group needs zh and 3 words or more`); (g.words ?? []).forEach(id => inText(id, `${g.zh} word`)); }
+    // tap-to-translate: every word of a page (split on spaces, as the reader does) gets its Chinese, from the book's own
+    // gloss (names, sound words, a better sense for this book), a page's own gloss (a phrase like "turn on"), or the word
+    // bank and its gloss list; a word with letters and no Chinese is an error
+    const bookGloss = new Map(Object.entries(b.gloss ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+    const noZh = new Set();
+    for (const p of pages.values()) p.gl = p.en.split(' ').map(tok => {
+      const pageGloss = new Map(Object.entries(p.gloss ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+      if (tok.includes('{hero}')) return '你的勇者';
+      const t = bare(tok).replace(/'s$/, '');
+      if (!/[a-z]/.test(t)) return '';
+      const zh = pageGloss.get(t) ?? bookGloss.get(t) ?? lookup(t).zh;
+      if (!zh) noZh.add(t);
+      return zh;
+    });
+    for (const p of pages.values()) delete p.gloss;
+    // the Chinese of the book's study words (preview, word panel): the book's own wordZh where the bank's sense is not
+    // the one the book means (high = 高的, not 高度), else the bank's
+    const studyIds = new Set([...(b.targetWords ?? []), ...(b.words?.pairs ?? []).flat(), ...(b.words?.groups ?? []).flatMap(g => g.words ?? [])]);
+    for (const id of Object.keys(b.wordZh ?? {})) if (!studyIds.has(id)) fail(`${w}: wordZh ${id} is not one of the book's study words`);
+    b.wordZh = Object.fromEntries([...studyIds].map(id => [id, b.wordZh?.[id] ?? knowledge.words.find(x => x.id === id)?.zh ?? '']));
+    if (noZh.size) fail(`${w}: words with no Chinese for tap-to-translate (add them to the book's gloss): ${[...noZh].join(', ')}`);
+    // the game gets only the pictures already drawn (public/assets/tales/<image id>.webp, tools/art-gen/gen_tales.py), not the prompts
+    b.drawn = Object.keys(b.images ?? {}).filter(id => existsSync(`public/assets/tales/${id}.webp`));
+    delete b.extraWords; delete b.images; delete b.characters; delete b.style; delete b.gloss;
+    common.tales.push(b);
+  }
+  common.tales.sort((x, y) => x.order - y.order);
+}
+
 // every skill has an effect
 for (const s of Object.values(common.skills)) if (!s.fx) fail(`skill ${s.id}: no fx`);
 
@@ -544,6 +663,8 @@ const say = t => add(t, NARRATOR);
 knowledge.words.forEach(w => { say(w.en); say(w.example.en); });
 knowledge.sentences.forEach(s => say(s.en));
 for (const [t, v] of storySpeech) add(t, v);
+// picture-book lines ({hero} lines are read by the device voice, the hero's name differs)
+for (const b of common.tales) for (const p of b.pages) if (!p.en.includes('{hero}')) say(p.en);
 knowledge.grammar.forEach(g => { g.examples.forEach(say); g.make.forEach(m => say(m.chunks.join(' '))); });
 // voice: the Kokoro voice itself; tools/gen_audio.py keys a narrator clip by its text and any other by "voice:text"
 write('speech.json', { id: 'knowledge', narrator: NARRATOR, voices: speechVoices, speech: [...speech.values()] });

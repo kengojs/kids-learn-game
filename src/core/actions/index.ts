@@ -6,6 +6,7 @@ import { rollCommissions } from '../progress/quests';
 import { ActError, type Action, type ActCtx } from './core';
 import { battleStart, battleFinish, battleNext } from './battle';
 import { learnAnswer } from './learn';
+import { taleFinish, titleWear } from './tales';
 import {
   storyTags, storyFinish, villageRest, storyPetClaim, exploreChest, exploreFinish, questAccept, questTurnIn, commissionClaim, checkinClaim,
 } from './story';
@@ -62,6 +63,8 @@ export const ACTIONS: Record<string, Action> = {
   'vitals.fillAll': vitalsFillAll,
   'profile.create': profileCreate,
   'profile.edit': profileEdit,
+  'tale.finish': taleFinish,
+  'title.wear': titleWear,
   'debug.grant': debugGrant,
 };
 

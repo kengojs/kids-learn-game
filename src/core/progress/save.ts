@@ -71,8 +71,20 @@ export interface SaveData {
   chests?: number;
   /** features this save had before books opened them (GDD §2.4, save migration 10; progress/features.ts) */
   features?: string[];
+  /** 故事屋 record (GDD §10.17; talesOf() fills it in): endings read per book, titles, the worn title, the story exp buff */
+  tales?: TaleSave;
   /** written only by the server's actions (online-server-spec §2.3); a client PUT never changes it */
   online?: OnlineRecord;
+}
+
+/** 故事屋 record (GDD §10.17) */
+export interface TaleSave {
+  /** per book: ending id → best quiz stars (1–3) and the day it was first read */
+  books: Record<string, { endings: Record<string, { stars: number; day: number }>; done?: boolean }>;
+  /** titles (称谓) earned by reading every ending of a book, and the worn one (only it counts) */
+  titles: string[]; title: string | null;
+  /** won battles left with the story exp buff */
+  buff: number;
 }
 
 /** a battle the server has let start (battle.start); battle.finish must name it */

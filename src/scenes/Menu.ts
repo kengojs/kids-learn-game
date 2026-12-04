@@ -9,6 +9,7 @@ import { rewardText } from './Npc';
 import { G, region, knowledgeItem, findMonster, bandIdx } from '../core/data/content';
 import { S, commit, regionState, nowMs } from '../core/progress/save';
 import { questStatus, questProgress, rollCommissions, regionOpen } from '../core/progress/quests';
+import { TALE_COMMISSION, taleCommissionReward } from '../core/progress/tales';
 import { summary, masteredCount, rankName, nextRank, ladderOf, stageName, queue, bandProgress, isAssumed } from '../core/learn/engine';
 import { daysLeft, purchase, locked } from '../core/progress/subscription';
 import { api, day, now } from '../app';
@@ -43,13 +44,15 @@ export class QuestsScene extends Phaser.Scene {
     // commissions
     text(this, 950, 115, '今日委托（每天刷新）', 24, { display: true });
     rollCommissions(s).forEach((c, i) => {
-      const m = findMonster(c.target), t = G().regions.flatMap(x => x.commissions).find(x => x.id === c.id)!;
-      const box = this.add.container(950, 220 + i * 150, [cardShape(this, 580, 136, 22, c.claimed ? C.bg : C.surface, C.line, { strokeW: 3 }), art(this, -240, -10, m.emoji, 56),
-        text(this, -190, -36, `讨伐 ${m.name} ×${c.n}`, 22, { weight: 800, align: 'left' }).setOrigin(0, 0.5),
-        text(this, -190, -4, `奖励：${rewardText(t.reward)}`, 15, { color: C.leaf, align: 'left', wrap: 300 }).setOrigin(0, 0.5),
+      // the 故事屋 commission (GDD §10.17): read any ending; the others: beat monsters
+      const isTale = c.id === TALE_COMMISSION, m = isTale ? null : findMonster(c.target);
+      const reward = isTale ? taleCommissionReward(s) : G().regions.flatMap(x => x.commissions).find(x => x.id === c.id)!.reward;
+      const box = this.add.container(950, 220 + i * 150, [cardShape(this, 580, 136, 22, c.claimed ? C.bg : C.surface, C.line, { strokeW: 3 }), art(this, -240, -10, m?.emoji ?? '📚', 56),
+        text(this, -190, -36, m ? `讨伐 ${m.name} ×${c.n}` : '在故事屋读完一个结局', 22, { weight: 800, align: 'left' }).setOrigin(0, 0.5),
+        text(this, -190, -4, `奖励：${rewardText(reward)}`, 15, { color: C.leaf, align: 'left', wrap: 300 }).setOrigin(0, 0.5),
         new Bar(this, -60, 34, 260, 16, C.leaf).set(c.done / c.n, false), text(this, 100, 34, `${c.done}/${c.n}`, 15, { weight: 800 })]);
       if (!c.claimed) box.add(new Button(this, 210, 0, { label: c.done >= c.n ? '领取' : '未完成', kind: c.done >= c.n ? 'go' : 'ghost', w: 120, h: 54, size: 20, onClick: async () => {
-        if (c.done < c.n) { toast(this, '还没打够', 'bad'); return; }
+        if (c.done < c.n) { toast(this, isTale ? '去村里的📚故事屋读一本书吧' : '还没打够', 'bad'); return; }
         const g = await tryAct<Gains>(this, 'commission.claim', { id: c.id });
         if (g) { toast(this, '领取：' + gainsText(g), 'ok'); this.scene.restart(); }
       } }));

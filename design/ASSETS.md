@@ -70,6 +70,14 @@
 - **特效**：火球 `fireball`（72×36，12 帧循环，火球技能的飞行弹）、打击火花 `hit`（64×64，6 帧，近战命中和火球命中），提示词 `pixellab-vfx-{fireball,hit}.txt`。导出 `tools/art-gen/export_pixellab_vfx.py` → `public/assets/fx/<名字>.png` + `src/ui/fx-pixellab.ts`（登记表 `tools/art-gen/pixellab-vfx.json`）。
 - 动作导出 `export_pixellab_anim.py --still`：网格图 `public/assets/chars/anim/<文件>.png`（每格 192；`hero:avatar_02` 的文件名是 `hero_avatar_02`）。原始输出 `tools/art-gen/out/pixellab/<id>/`（不进 git）。审核图和游戏截图 `production/qa/evidence/pixellab-battle/`。
 
+## 故事屋绘本插图（2026-12-04，计划中，还没生成）
+
+- **例外**：绘本插图用 **ChatGPT 生图**（用户 2026-12-04 指定；角色、宠物、怪物和动作仍按规则 1 用 PixelLab）。
+- 每本书的 `assets/content-src/books/<书 id>.json` 里 `images` 是每张图的提示词（图 id → 画面），`characters` 是书里角色的固定外观描述（每张图都带上，保证同一角色前后一致）；插图里**不画勇者**（游戏把孩子自己的勇者叠在图左下）。
+- 第一批 3 本共 **86** 张（2026-12-04 第二版，故事加长后）：《皮皮和超级大苹果》27 张（封面 + 26）、《默默的超级大风筝》27 张（封面 + 26）、《图书馆的书飞走啦！》32 张（封面 + 31）；相邻两页常共用一张。画风写在每本书的 `style`：夸张有趣的卡通绘本风（大块造型、极端大小对比、动感视角、夸张表情、速度线、鲜艳色、不写字）。先把提示词给用户看（`design/tales/first-books-review.md`），同意后再生成。
+- **出图脚本**（2026-12-04）：`python tools/art-gen/gen_tales.py <书 id> [图 id…] [--ref <图 id>]`，用 Codex CLI 调 ChatGPT 生图（用 ChatGPT 账号的额度，一张约 1–2 分钟）。提示词 = 书的 `style` + 图里提到的角色外观 + 这张图的画面；先画封面，其余用 `--ref <封面>` 带上封面当参考，让角色前后一样。原图 `tools/art-gen/out/tales/<图 id>_raw.png`（3:2，不进 git），裁成阅读页的 2:1（裁的位置默认居中，单张可在 `tools/art-gen/tales-crop.json` 里调，0 = 保留顶部），存成 `public/assets/tales/<图 id>.webp`（1040 × 520，WebP 每张约 100–190 KB），`npm run content` 会把已画好的图 id 写进内容（`drawn`），游戏只加载这些；没画的页显示「插图还在画」。**已画**：《皮皮和超级大苹果》全本 27 张（封面 + 01–26；07、15、20 第一版和故事对不上，改了提示词重画）。《默默的超级大风筝》全本 27 张（11、12 第一版画成了草地，改成雪山重画）、《图书馆的书飞走啦！》全本 32 张。三本共 86 张全部画完。
+- 原创要求：小鸟皮皮、熊猫默默、猫头鹰书爷爷、小狐狸等都是本作原创角色，提示词写清特征，不像任何已有作品的角色。
+
 ## 已下载的素材包
 
 ### Ninja Adventure（2026-11-17 下载，CC0）

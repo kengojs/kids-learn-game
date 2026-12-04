@@ -6,6 +6,7 @@ import { addItem, itemCount, regionState, today, type SaveData } from './save';
 import { gainExp, grant, type Gains } from './adventure';
 import { hash, makeRng, type Rng } from '../rng';
 import type { Battle } from '../battle/battle';
+import { anyTaleOpen, taleCommissionReward, TALE_COMMISSION } from './tales';
 
 export type QuestStatus = 'locked' | 'available' | 'active' | 'ready' | 'done';
 
@@ -61,20 +62,26 @@ export function recordBattle(save: SaveData, b: Battle) {
 
 /* ---- daily commissions ---- */
 export function rollCommissions(save: SaveData, day = today()) {
-  if (save.daily.day === day) return save.daily.commissions;
+  if (save.daily.day === day) {
+    // a book opened later in the day brings the 故事屋 commission at once (GDD §10.17)
+    if (anyTaleOpen(save) && !save.daily.commissions.some(c => c.id === TALE_COMMISSION)) save.daily.commissions.push({ id: TALE_COMMISSION, target: 'tale', n: 1, done: 0, claimed: false });
+    return save.daily.commissions;
+  }
   const rng = makeRng(hash(`${day}:${save.profile?.createdAt ?? 0}`));
   // templates from every region the hero has reached
   const pool = G().regions.filter(r => regionOpen(save, r.id)).flatMap(r => r.commissions);
   const picks = rng.shuffle(pool).slice(0, 3);
   save.daily = { day, commissions: picks.map(c => ({ id: c.id, target: c.target, n: rng.int(c.min, c.max), done: 0, claimed: false })) };
+  // the 故事屋 commission (GDD §10.17): read any ending, once a book is open
+  if (anyTaleOpen(save)) save.daily.commissions.push({ id: TALE_COMMISSION, target: 'tale', n: 1, done: 0, claimed: false });
   return save.daily.commissions;
 }
 export function claimCommission(save: SaveData, id: string, rng: Rng) {
   const c = save.daily.commissions.find(x => x.id === id);
   if (!c || c.claimed || c.done < c.n) return null;
-  const t = G().regions.flatMap(r => r.commissions).find(x => x.id === id)!;
+  const reward = id === TALE_COMMISSION ? taleCommissionReward(save) : G().regions.flatMap(r => r.commissions).find(x => x.id === id)!.reward;
   c.claimed = true;
-  const g = grant(save, t.reward, rng);
+  const g = grant(save, reward, rng);
   g.levelUp = gainExp(save, g.exp);
   return g;
 }
