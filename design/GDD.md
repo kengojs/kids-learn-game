@@ -328,6 +328,7 @@
 - 句子：构建时把每个分词块对上词库（会识别 -s / -es / -ies / -ed / -ing / 双写辅音等变形），生成每块的中文（gloss）；句子依赖它用到的、学段不高于自己的单词。
 - 词库可以拆成多张表：`assets/content-src/knowledge/*.xlsx` 里的额外词表会被一起读入。
 - **批量词库**（`tools/content/import-bank.mjs`，数据来源见 ASSETS.md）：从 ECDICT 和 Tatoeba 生成 `bank-ecdict.xlsx`。手工词库里已有的词不会重复，也不会被改。重新运行：在项目根目录运行 `node tools/content/import-bank.mjs`，然后 `npm run content`。
+  - 小学词（p1–p3）的中文释义已人工校对：ECDICT 按最常用词性取第一个义项，常取到名词义或冷门义（give → 弹性、still → 蒸馏室）。134 个词的释义和词性改在 `tools/content/bank-zh-fixes.mjs`，导入时自动套用；`node tools/content/patch-bank-zh.mjs` 把它写进现有的 `bank-ecdict.xlsx`。新增小学词时，记得在这里核对一下释义。
   - 学段：按词所在的最低一档考试定（中考 → 初中，高考 → 高中，四级、六级、雅思）。中考词里词频前 800 的常用词放进小学高年级（ECDICT 没有小学标签，这是近似做法）。手工句子用到的词会降到那句话的学段（如 go 在小学中年级的句子里）。
   - 核心词：按上面的标准（考试词表 + 词频上限）自动标出。
   - 每个词配一个 Tatoeba 例句：选最短、其他词最简单、中文和释义对得上的句子，同一句最多给两个词用。找不到合适例句的词暂时不收（约 3600 个，多为较难的词）。

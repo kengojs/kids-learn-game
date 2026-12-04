@@ -7,6 +7,7 @@
 import ExcelJS from 'exceljs';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { BANK_ZH_FIX, BANK_EX_FIX } from './bank-zh-fixes.mjs';
 
 const RAW = process.argv[2] ?? 'assets/raw-data';
 const OUT = 'assets/content-src/knowledge/bank-ecdict.xlsx';
@@ -190,6 +191,11 @@ for (const w of [...words.values()].sort((a, b) => (a.frq || 1e9) - (b.frq || 1e
   rows.push({ ...w, exEn: pairs[best].en, exZh: pairs[best].zh });
 }
 console.log(`words with a good example: ${rows.length} (left out ${noEx} without one)`);
+// hand-checked meanings for primary-school words (ECDICT's first sense is often a noun or rare one: give → 弹性)
+for (const r of rows) {
+  const f = BANK_ZH_FIX[r.en]; if (f) { r.zh = f[0]; r.pos = f[1]; }
+  const e = BANK_EX_FIX[r.en]; if (e) { r.exEn = e[0]; r.exZh = e[1]; }
+}
 const kept = new Map(rows.map(r => [r.en, r]));
 
 /* ---------- 5. sentence items per band: every word known at or below the band, one core word of the band to blank ---------- */
