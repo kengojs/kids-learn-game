@@ -45,11 +45,13 @@ export function pkGain(mine: number, theirs: number) {
 function skillMove(s: SkillDef): Intent {
   const eff = (k: string) => s.effects.find(e => e.kind === k);
   const burn = eff('burn'), stun = eff('stun'), weaken = eff('atkDown'), multi = eff('multi')?.value ?? 1;
+  const crit = eff('crit'), combo = eff('combo'), shield = eff('shield');
   return {
     kind: 'skill', name: s.name, power: s.power, weight: 1, all: s.target === 'all', element: s.element, spell: s.element !== 'none',
     ...(multi > 1 ? { hits: Math.round(multi) } : {}), ...(eff('pierce') ? { pierce: eff('pierce')!.value } : {}),
     ...(burn ? { burn: burn.value, burnTurns: burn.turns ?? 2, chance: burn.chance } : {}),
-    ...(stun ? { stun: stun.chance ?? 1 } : {}), ...(weaken ? { weaken: weaken.value } : {}),
+    ...(stun ? { stun: stun.chance ?? 1 } : {}), ...(weaken ? { weaken: weaken.value, ...(weaken.chance !== undefined ? { weakenChance: weaken.chance } : {}) } : {}),
+    ...(crit ? { crit: crit.value } : {}), ...(combo ? { combo: combo.value } : {}), ...(shield ? { shield: shield.value, shieldTurns: shield.turns ?? 2 } : {}),
   };
 }
 const attacks = (s: SkillDef) => (s.target === 'single' || s.target === 'all') && s.power > 0;

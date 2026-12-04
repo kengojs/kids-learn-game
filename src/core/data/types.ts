@@ -259,6 +259,9 @@ export interface Intent {
   name?: string; hits?: number; all?: boolean; pierce?: number; drain?: number; burn?: number; burnTurns?: number; chance?: number; stun?: number; weaken?: number;
   /** a PK copy's skill (battle/pk.ts): the skill's own element instead of the unit's, and whether it hits as a spell */
   element?: Element; spell?: boolean;
+  /** a PK copy's skill touches (battle/pk.ts): extra crit / combo chance, the chance its 降攻 lands (missing = always),
+      and a shield of that share of its own max HP for shieldTurns rounds */
+  crit?: number; combo?: number; weakenChance?: number; shield?: number; shieldTurns?: number;
 }
 /** a 地宫 monster row (common.dungeonMonsters, GDD §5.8): stats come from the floor's level (progress/dungeon.ts) */
 export interface DungeonMonsterDef {

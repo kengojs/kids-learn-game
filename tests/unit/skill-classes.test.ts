@@ -129,9 +129,15 @@ describe('in battle', () => {
     const ev = runRound(b, { [heroOf(b).key]: { kind: 'skill', skill, target: target.key } }, { me: true }, rng);
     return { b, target, hits: ev.filter((e): e is Extract<BEvent, { k: 'hit' }> => e.k === 'hit' && e.skill === skill && e.to === target.key) };
   };
-  it('多段 splits one cast into that many hits', () => {
-    expect(cast('w_bow1', 'reed_bow', 'warrior').hits).toHaveLength(2);
-    expect(cast('w_bow3', 'reed_bow', 'warrior').hits).toHaveLength(3);
+  it('多段 splits one cast into that many hits, and a combo (sure here) adds one more after them', () => {
+    expect(cast('w_bow1', 'reed_bow', 'warrior').hits).toHaveLength(3);
+    const h = cast('w_bow3', 'reed_bow', 'warrior').hits;
+    expect(h).toHaveLength(4);
+    expect(h.map(x => x.combo)).toEqual([0, 1, 2, 3]);
+    // the combo hit is a comboHitMul share of one arrow (give or take the weapon's ±15% wobble on each)
+    const r = h[3].amount / h[0].amount;
+    expect(r).toBeGreaterThan(cfg().comboHitMul * 0.85 / 1.15);
+    expect(r).toBeLessThan(cfg().comboHitMul * 1.15 / 0.85);
   });
   it('潮汐 lowers the target\'s attack; 大地 gives the caster a shield', () => {
     expect(cast('m_water1', 'wood_wand', 'mage').target.atkDown).toBeGreaterThan(0);

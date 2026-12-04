@@ -219,7 +219,7 @@ export function intentText(i: Intent | null) {
 /** what a skill attack does, in a few words: who it hits, then its touches */
 export function skillWords(i: Intent) {
   const who = i.all ? '打所有人' : (i.hits ?? 1) > 1 ? `连打 ${i.hits} 下` : '打一个人';
-  const bits = [who, ...(i.pierce ? ['破甲'] : []), ...(i.burn ? ['灼烧'] : []), ...(i.stun ? ['击晕'] : []), ...(i.weaken ? ['削弱'] : []), ...(i.drain ? ['吸血'] : [])];
+  const bits = [who, ...(i.pierce ? ['破甲'] : []), ...(i.crit ? ['易暴击'] : []), ...(i.combo ? ['连击'] : []), ...(i.burn ? ['灼烧'] : []), ...(i.stun ? ['击晕'] : []), ...(i.weaken ? ['削弱'] : []), ...(i.drain ? ['吸血'] : []), ...(i.shield ? ['护盾'] : [])];
   return bits.join(' · ');
 }
 export const intentEmoji = (i: Intent | null) => !i ? '' : i.kind === 'skill' ? (i.all ? '🌪️' : '💥') : i.kind === 'attack' ? (i.skill === 'heavy' ? '💢' : '⚔️') : ({ charge: '⏫', howl: '📣', defend: '🛡️', status: '🌀', heal: '💚', summon: '📯', sweep: '🌪️', drain: '🩸' } as Record<string, string>)[i.kind];
@@ -280,13 +280,14 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
   const depth = Math.min(C().pierceCap, Math.max(forcePierce, hs.pierceDepth));
   const { base, ctr, elem } = damageCore(from, to, power, element, pierce ? depth : 0, hs.pen, !!opt.spell);
   const out: BEvent[] = [];
-  // 多段 skills split the damage into equal hits; otherwise a combo may add hits (weaker each)
+  // 多段 skills split the damage into equal hits; a combo may add hits after them (each a comboHitMul share of one hit;
+  // 2026-12-04 balance: a 多段 skill combos too, it used to lose the chance)
   const multi = Math.max(1, Math.round(opt.multi ?? 1));
-  const hits = multi > 1 ? multi : 1 + (rng.chance(Math.min(1, hs.comboRate + (opt.combo ?? 0))) ? Math.max(1, Math.round(hs.comboCount)) : 0);
+  const hits = multi + (rng.chance(Math.min(1, hs.comboRate + (opt.combo ?? 0))) ? Math.max(1, Math.round(hs.comboCount)) : 0);
   let dealt = 0;
   for (let h = 0; h < hits && to.alive; h++) {
     const crit = rng.chance(Math.min(1, hs.critRate + (opt.crit ?? 0)));
-    const part = multi > 1 ? 1 / multi : h ? cfg().comboHitMul : 1;
+    const part = (h < multi ? 1 : cfg().comboHitMul) / multi;
     let amount = Math.max(1, Math.round(base * elem * (crit ? hs.critDmg : 1) * (1 - w + rng() * 2 * w) * sm * part));
     let absorbed = 0;
     if (to.shield > 0) { absorbed = Math.min(to.shield, amount); to.shield -= absorbed; amount -= absorbed; }
@@ -350,7 +351,10 @@ export function beginRound(b: Battle, rng: Rng): BEvent[] {
       if (a.shieldTurns > 0 && --a.shieldTurns === 0) a.shield = 0;
       if (a.atkDownTurns > 0 && --a.atkDownTurns === 0) a.atkDown = 0;
     }
-    for (const e of b.enemies) if (e.atkDownTurns > 0 && --e.atkDownTurns === 0) e.atkDown = 0; // 潮汐 skills' 降攻
+    for (const e of b.enemies) {
+      if (e.atkDownTurns > 0 && --e.atkDownTurns === 0) e.atkDown = 0; // 潮汐 skills' 降攻
+      if (e.shieldTurns > 0 && --e.shieldTurns === 0) e.shield = 0; // a PK copy's 大地 shield
+    }
     for (const u of [...living(b), ...livingAllies(b)]) if (u.burnTurns > 0) {
       const amount = Math.max(1, Math.round(u.maxHp * u.burn));
       u.hp = Math.max(0, u.hp - amount); u.burnTurns--;
@@ -545,7 +549,8 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
   if (shield) ev.push(...giveShield(from, Number(shield.params.ratio ?? 0.06)));
   // support effects land on the caster, on the chosen teammate for 'ally' skills, or on the whole team (see `friends`)
   for (const fx of s.effects) for (const friend of friends) {
-    if (fx.kind === 'shield') { friend.shield = Math.round(friend.maxHp * fx.value); friend.shieldTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'shield', to: friend.key, amount: friend.shield }); }
+    // a new shield never stacks: the bigger of it and the one still up stays (2026-12-04 balance)
+    if (fx.kind === 'shield') { friend.shield = Math.max(friend.shield, Math.round(friend.maxHp * fx.value)); friend.shieldTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'shield', to: friend.key, amount: friend.shield }); }
     if (fx.kind === 'heal') { const amt = Math.min(friend.maxHp - friend.hp, Math.round(friend.maxHp * fx.value * (1 + (from.stats.heal_bonus ?? 0)))); friend.hp += amt; ev.push({ k: 'heal', to: friend.key, amount: amt }); }
     // 良心提醒: clear the bad states (as a cure tea does), then a raised attack, kept as a negative atkDown so it ticks the same way
     if (fx.kind === 'cleanse') { friend.stun = 0; friend.burn = 0; friend.burnTurns = 0; if (friend.atkDown > 0) { friend.atkDown = 0; friend.atkDownTurns = 0; } ev.push({ k: 'cure', to: friend.key }); }
@@ -635,13 +640,15 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
       for (const a of targets) {
         if (!a.alive || b.result) continue;
         const before = a.hp;
-        ev.push(...hit(b, e, a, i.power, el, i.name ?? 'skill', rng, { canCounter: !i.all, pierce: i.pierce ?? 0, multi: i.hits ?? 1, spell: !!i.spell }));
+        ev.push(...hit(b, e, a, i.power, el, i.name ?? 'skill', rng, { canCounter: !i.all, pierce: i.pierce ?? 0, multi: i.hits ?? 1, spell: !!i.spell, crit: i.crit ?? 0, combo: i.combo ?? 0 }));
         dealt += Math.max(0, before - a.hp);
         if (!a.alive) continue;
         if (i.burn && (i.chance === undefined || rng.chance(i.chance))) { a.burn = i.burn; a.burnTurns = i.burnTurns ?? 2; ev.push({ k: 'status', to: a.key, what: 'burn', turns: a.burnTurns }); }
         if (i.stun && rng.chance(i.stun)) { a.stun = 1; ev.push({ k: 'status', to: a.key, what: 'stun', turns: 1 }); }
-        if (i.weaken) { a.atkDown = i.weaken; a.atkDownTurns = C().atkDownTurns; ev.push({ k: 'status', to: a.key, what: 'atkDown', turns: C().atkDownTurns }); }
+        if (i.weaken && (i.weakenChance === undefined || rng.chance(i.weakenChance))) { a.atkDown = i.weaken; a.atkDownTurns = C().atkDownTurns; ev.push({ k: 'status', to: a.key, what: 'atkDown', turns: C().atkDownTurns }); }
       }
+      // a PK copy's 大地 skill: a shield of that share of its max HP (the bigger one stays)
+      if (i.shield && e.alive) { e.shield = Math.max(e.shield, Math.round(e.maxHp * i.shield)); e.shieldTurns = (i.shieldTurns ?? 2) + 1; ev.push({ k: 'shield', to: e.key, amount: e.shield }); }
       if (i.drain && e.alive && dealt > 0) { const amt = Math.min(e.maxHp - e.hp, Math.round(dealt * i.drain)); if (amt > 0) { e.hp += amt; ev.push({ k: 'heal', to: e.key, amount: amt }); } }
       e.charged = 0; break;
     }
