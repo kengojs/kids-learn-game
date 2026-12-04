@@ -592,13 +592,19 @@
         16,
         8
       ],
-      "hit": [
+      "cast": [
         22,
+        13,
+        16,
+        8
+      ],
+      "hit": [
+        35,
         11,
         16
       ],
       "die": [
-        33,
+        46,
         11,
         12
       ]
@@ -670,5 +676,497 @@
       ]
     },
     "src": "tools/art-gen/out/pixellab/sprout_bunny"
+  },
+  "tumble_weed": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/tumble_weed"
+  },
+  "stick_bug": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        8
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/stick_bug"
+  },
+  "huff_pup": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/huff_pup"
+  },
+  "thief_crow": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        8
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/thief_crow"
+  },
+  "angry_bee": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/angry_bee"
+  },
+  "huff_wolf": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        9
+      ],
+      "cast": [
+        22,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        35,
+        11,
+        16
+      ],
+      "die": [
+        46,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/huff_wolf"
+  },
+  "field_rat": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/field_rat"
+  },
+  "road_goat": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        8
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/road_goat"
+  },
+  "bean_sprout": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/bean_sprout"
+  },
+  "vine_snake": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/vine_snake"
+  },
+  "cloud_lamb": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/cloud_lamb"
+  },
+  "storm_cloud": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        5
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/storm_cloud"
+  },
+  "soup_pot": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/soup_pot"
+  },
+  "giant_hound": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        8
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/giant_hound"
+  },
+  "guard_goose": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/guard_goose"
+  },
+  "sky_giant": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        7
+      ],
+      "cast": [
+        22,
+        13,
+        16,
+        5
+      ],
+      "hit": [
+        35,
+        11,
+        16
+      ],
+      "die": [
+        46,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/sky_giant"
   }
 }

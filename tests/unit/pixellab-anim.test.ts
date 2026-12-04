@@ -36,6 +36,21 @@ describe('PixelLab animated characters', () => {
     }
   });
 
+  it('every monster of the first three chapters has its battle poses, each boss also a cast (design/ASSETS.md)', () => {
+    // arrange: chapters 1-3 by region order (小红帽, 三只小猪, 杰克与魔豆)
+    const chapters = G().regions.slice(0, 3);
+    expect(chapters.map(r => r.id)).toEqual(['xinxin_meadow', 'three_pigs', 'jack_beanstalk']);
+    for (const r of chapters)
+      for (const m of Object.values(r.monsters)) {
+        // act
+        const poses = Object.keys(CHARS_ANIM[m.id]?.poses ?? {});
+        // assert: a boss's sweep (fx crack) plays the cast pose (scenes/Battle.ts)
+        const want = ['idle', 'attack', 'hit', 'die', ...(m.boss ? ['cast'] : [])];
+        expect(poses, `${r.id} ${m.id}`).toEqual(expect.arrayContaining(want));
+        expect(CHARS_ANIM[m.id].poses.attack?.[3], `${m.id} attack impact frame`).toBeDefined();
+      }
+  });
+
   it('an impact frame (the battle waits for it, ui/actor.ts act) lies inside its pose', () => {
     for (const [id, a] of Object.entries(CHARS_ANIM))
       for (const [pose, [, n, , impact]] of Object.entries(a.poses))
