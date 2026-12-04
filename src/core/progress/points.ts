@@ -10,7 +10,7 @@ import { aptStat, growthRate } from './pets';
 /** the stats a point can go to, in display order */
 export const pointStatIds = () => Object.keys(cfg().pointStats);
 const spent = (alloc: Record<string, number> | undefined) => Object.values(alloc ?? {}).reduce((s, n) => s + n, 0);
-/** what one hero point in `stat` gives: cfg.heroPointStats (攻击 → 物理攻击; 魔力 → 魔力 and 魔法攻击, 2026-12-03),
+/** what one hero point in `stat` gives: cfg.heroPointStats (攻击 → 物理攻击 +2; 魔力 → 魔力 +4 and 魔法攻击 +1, 2026-12-03 / 12-04),
    or pointStats[stat] in that same stat when the table has no entry */
 export function heroPointGain(stat: string): Stats {
   return cfg().heroPointStats?.[stat] ?? (cfg().pointStats[stat] ? { [stat]: cfg().pointStats[stat] } : {});
@@ -21,7 +21,7 @@ export function pointBonus(alloc: Record<string, number> | undefined): Stats {
   for (const [k, n] of Object.entries(alloc ?? {})) if (n) for (const [a, v] of Object.entries(heroPointGain(k))) s[a] = (s[a] ?? 0) + v * n;
   return s;
 }
-/** one point as words, e.g. "魔力+4 魔法攻击+2": the hero's (heroPointGain), or `gain` (a pet's petPointGain entry) */
+/** one point as words, e.g. "魔力+4 魔法攻击+1": the hero's (heroPointGain), or `gain` (a pet's petPointGain entry) */
 export const heroPointText = (stat: string, gain: Stats = heroPointGain(stat)) => Object.entries(gain).map(([a, v]) => `${G().common.attributes.find(x => x.id === a)?.name ?? a}+${v}`).join(' ');
 
 /** what one point in each stat gives this pet: the hero's table (heroPointGain: 攻击 → 物理攻击, 魔力 → 魔力 + 魔法攻击,

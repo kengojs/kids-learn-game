@@ -32,6 +32,9 @@ describe('the tables', () => {
     expect([b['weapon:sword'].atk, b['weapon:hammer'].atk, b['weapon:bow'].atk]).toEqual([0.5, 0.5, 0.44]);
     expect(EQ('legend_houyi_sun').stats.patk).toBe(51); // round(0.44 × the hero's Lv24 attack 115.2)
   });
+  it('a 魔力 point gives 魔力 +4 and 魔法攻击 +1; an 攻击 point 物理攻击 +2', () => {
+    expect(cfg().heroPointStats).toMatchObject({ mp: { mp: 4, matk: 1 }, atk: { patk: 2 } });
+  });
   it('大地 shields are 5/4/7/6% of max HP; mage tiers 3 and 4 cost 15 / 22 mana at power 2.75 / 1.85', () => {
     expect([1, 2, 3, 4].map(t => SK(`m_earth${t}`).effects.find(e => e.kind === 'shield')?.value)).toEqual([0.05, 0.04, 0.07, 0.06]);
     for (const el of ['fire', 'water', 'wind', 'earth', 'thunder']) {

@@ -6,7 +6,9 @@
 //    the sword's old 0.44 (config equipBudget); every sword and bow (white, relic, set) follows;
 //  - 大地 shields covered more than a monster hits in a round (−90% damage taken): 15/10/25/20% → 5/4/7/6% of max HP
 //    (and a new shield no longer stacks over a bigger one: battle.ts useSkill keeps the larger);
-//  - 魔法师 tiers 3 and 4 fell 20..27% behind and ran out of mana: power 2.5 → 2.75 and 1.7 → 1.85, mana 17 → 15 and 26 → 22.
+//  - 魔法师 tiers 3 and 4 fell 20..27% behind and ran out of mana: power 2.5 → 2.75 and 1.7 → 1.85, mana 17 → 15 and 26 → 22;
+//  - a hero 魔力 point gave 魔力 +4 and 魔法攻击 +2 while an 攻击 point gave only 物理攻击 +2, so a mage with every point
+//    in 魔力 out-hit warriors by 20..30% at level 40: 魔力 point → 魔力 +4, 魔法攻击 +1 (config heroPointStats).
 // usage: node tools/content/patch-class-balance.mjs
 import ExcelJS from 'exceljs';
 
@@ -79,6 +81,13 @@ if (todo.length) {
   for (const [t, [, to]] of todo) budget[`weapon:${t}`].atk = to;
   budgetRow.getCell(2).value = JSON.stringify(budget);
 }
+/* hero points: 魔力 → 魔力 +4, 魔法攻击 +1 (was +2) */
+let pointRow = null;
+cfgWs.eachRow((r, i) => { if (i > 1 && r.getCell(1).value === 'heroPointStats') pointRow = r; });
+if (!pointRow) throw new Error('config: no heroPointStats');
+const points = JSON.parse(String(pointRow.getCell(2).value));
+points.mp = { mp: 4, matk: 1 };
+pointRow.getCell(2).value = JSON.stringify(points);
 await wb.xlsx.writeFile(path);
 if (todo.length) {
   const { readdirSync } = await import('node:fs');
