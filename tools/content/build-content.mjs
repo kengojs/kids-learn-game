@@ -178,10 +178,10 @@ const checkStats = (s, where) => Object.keys(s ?? {}).forEach(k => attrIds.has(k
    start, and battles / trials ask from there. Sentences are linked to the words in them automatically, so a
    sentence waits until its words are known and can be taken apart word by word (gloss). */
 const kb = await readBook('assets/content-src/knowledge.xlsx');
-// extra banks (bulk imports per band) live in assets/content-src/knowledge/*.xlsx with the same words / sentences / gloss sheets
+// extra banks (bulk imports per band, grammar.xlsx) live in assets/content-src/knowledge/*.xlsx with the same words / sentences / gloss / grammar sheets
 if (existsSync('assets/content-src/knowledge')) for (const f of readdirSync('assets/content-src/knowledge').filter(f => f.endsWith('.xlsx')).sort()) {
   const extra = await readBook('assets/content-src/knowledge/' + f);
-  for (const k of ['words', 'sentences', 'gloss', 'forms']) if (extra[k]) kb[k] = [...(kb[k] ?? []), ...extra[k]];
+  for (const k of ['words', 'sentences', 'gloss', 'forms', 'grammar']) if (extra[k]) kb[k] = [...(kb[k] ?? []), ...extra[k]];
 }
 const bands = (kb.bands ?? []).sort((x, y) => x.order - y.order).map(b => ({ id: b.id, name: b.name, grades: b.grades, desc: b.desc }));
 const bandIdx = new Map(bands.map((b, i) => [b.id, i]));

@@ -230,6 +230,8 @@
 | Tatoeba 例句 | https://tatoeba.org （downloads.tatoeba.org/exports/per_language） | CC BY 2.0 FR，**要署名** | `eng_sentences.tsv`、`cmn_sentences.tsv`、`eng-cmn_links.tsv` | 单词例句和句型题（英文和中文原样使用）；句子 id 保留为 `s:t<Tatoeba 编号>` |
 | Kokoro-82M 语音模型 + 美音配音 af_heart、af_bella、af_sarah、af_nicole、af_sky、af_jessica、af_nova、am_adam、am_michael、am_eric、am_liam、am_puck、am_santa、am_onyx、am_fenrir（后 10 个 2026-11-30 经用户同意下载，每个约 0.5 MB；英音 bf_emma 不再使用） | https://huggingface.co/hexgrad/Kokoro-82M | Apache-2.0 | 本机 Hugging Face 缓存 | `tools/gen_audio.py` 生成全部英文语音（含故事屋三本书的朗读，2026-12-04 新增 225 条，共 10711 条；环境 `~/.venvs/milo-tts` 装的是显卡版 PyTorch 2.14.1+cu130，BSD-3-Clause，2026-11-17 安装；每分钟约 600 条） |
 
+**原创学习内容（2026-12-04，Claude 手写，不来自外部素材）**：`assets/content-src/knowledge/bank-written.xlsx`（694 个中考 / 高考词的中文释义和例句，源文件 `tools/content/written-words/*.mjs`，学段和词频仍取自 ECDICT）、`assets/content-src/knowledge/grammar.xlsx`（36 条语法的讲解、例句和题目，源文件 `tools/content/seed-grammar.mjs`）。它们的配音同样用 Kokoro 生成（`tools/gen_audio.py`，只生成新增的句子）。
+
 导入时的筛选（适合孩子）：去掉粗俗、色情、毒品类单词；例句去掉涉及暴力、死亡、烟酒、宗教、政治、犯罪等内容的句子；只用简体中文翻译；句中不能有人名；例句的中文要和单词释义有相同的字（过滤翻译不对应的句子）。
 
 ---

@@ -6,6 +6,7 @@
 import Phaser from 'phaser';
 import { S } from './progress/save';
 import { initSynth, music } from './synth';
+import { setHearable } from './learn/questions';
 const muted = () => S().settings.muted;
 
 let game: Phaser.Game;
@@ -23,6 +24,8 @@ function ctx(): AudioContext | null {
 export function initAudio(g: Phaser.Game, m: Record<string, string>, folder: string) {
   game = g; manifest = m; base = folder;
   initSynth(ctx, muted, () => S().settings.music !== false);
+  // listening questions need a voice: a clip, or the device's speech synthesis, and the sound on
+  setHearable(text => !muted() && (!!manifest[text] || 'speechSynthesis' in window));
 }
 /** decode the clips for `texts` (those that have one) quietly, a few at a time, after the first screen is up */
 export async function warmAudio(texts: string[]) {

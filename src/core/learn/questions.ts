@@ -49,6 +49,11 @@ function otherWords(w: WordDef, needEmoji = false) {
 }
 const choice = (answer: string, others: string[], rng: Rng) => shuffled([answer, ...others], rng, false);
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
+
+/** whether `text` can be heard here (a voice clip or the device voice, with the sound on). Listening questions are
+   only built when it can; audio.ts sets it, tests leave it at "always". */
+let hearable: (text: string) => boolean = () => true;
+export const setHearable = (f: (text: string) => boolean) => { hearable = f; };
 const firstSense = (zh: string) => zh.split('；')[0];
 
 /** a sentence that uses the word: its own example, or one from the bank */
@@ -105,7 +110,11 @@ function word(w: WordDef, stage: number, rng: Rng, b: Base): Question {
     }
     case 'pick': {
       const withPic = otherWords(w, true);
-      const sub = rng.int(0, em && withPic.length >= 2 ? 2 : 1);
+      // 0 meaning, 1 which word, 2 hear it → pick the picture, 3 hear it → pick the meaning
+      const subs = [0, 1, ...(em && withPic.length >= 2 && hearable(w.en) ? [2] : []), ...(hearable(w.en) ? [3] : [])];
+      const sub = rng.pick(subs);
+      if (sub === 3) return { ...b, type: 'word.listen_meaning', mode: 'choice', title: '听一听，它是什么意思？', prompt: { speak: w.en, listen: true },
+        options: choice(firstSense(w.zh), distinct(firstSense(w.zh), others.map(o => firstSense(o.zh)), 2, rng), rng), answer: firstSense(w.zh), reveal: `${w.en} · ${w.zh}`, say: w.en };
       if (sub === 0) return { ...b, type: 'word.pick_meaning', mode: 'choice', title: '它是什么意思？', prompt: { en: w.en, speak: w.en },
         options: choice(firstSense(w.zh), distinct(firstSense(w.zh), others.map(o => firstSense(o.zh)), 2, rng), rng), answer: firstSense(w.zh), reveal: `${w.en} · ${w.zh}`, say: w.en };
       if (sub === 1) return { ...b, type: 'word.pick_word', mode: 'choice', title: '这是哪个单词？', prompt: em ? { emoji: em } : { zh: w.zh },
@@ -114,6 +123,18 @@ function word(w: WordDef, stage: number, rng: Rng, b: Base): Question {
         options: choice(w.emoji, distinct(w.emoji, withPic.map(o => o.emoji), 2, rng), rng), optionsAreEmoji: true, answer: w.emoji, reveal: `${w.emoji} ${w.en} · ${w.zh}`, say: w.en };
     }
     case 'spell': {
+      // half the time: hear a sentence, spell the word that is missing from it (in the form it is said there)
+      const ex = w.example, at = findIn(w, ex.chunks);
+      // (not when the word is said twice: the other one would give the answer away)
+      const stem = w.en.toLowerCase().replace(/e$/, '');
+      const once = at && ex.chunks.every((c, i) => i === at.i || !c.toLowerCase().includes(stem));
+      if (at && once && hearable(ex.en) && rng.chance(0.5)) {
+        const ch = ex.chunks[at.i], cut = ch.indexOf(at.form);
+        const shown = ex.chunks.map((c, i) => (i === at.i ? c.slice(0, cut) + '___' + c.slice(cut + at.form.length) : c)).join(' ');
+        const more = distinct('', [...LETTERS].filter(l => !at.form.toLowerCase().includes(l)), Math.min(2, Math.max(1, 7 - at.form.length)), rng);
+        return { ...b, type: 'word.listen_spell', mode: 'arrange', title: '听句子，拼出空着的那个词', prompt: { en: shown, speak: ex.en, listen: true },
+          tiles: shuffled([...at.form, ...more], rng), joiner: '', answer: at.form, reveal: `${ex.en} · ${ex.zh}`, say: ex.en };
+      }
       const extra = distinct('', [...LETTERS].filter(l => !w.en.toLowerCase().includes(l)), Math.min(2, Math.max(1, 7 - w.en.length)), rng);
       return { ...b, type: 'word.spell_meaning', mode: 'arrange', title: '看意思，拼出单词', prompt: { zh: w.zh, emoji: em },
         tiles: shuffled([...w.en, ...extra], rng), joiner: '', answer: w.en, reveal: w.en, say: w.en };
@@ -132,6 +153,9 @@ function word(w: WordDef, stage: number, rng: Rng, b: Base): Question {
     }
     case 'context': {
       const ex = contextOf(w, rng), at = findIn(w, ex.chunks);
+      // a third of the time (when it can be heard): hear the sentence without seeing it, pick what it means
+      if (hearable(ex.en) && rng.chance(1 / 3)) return { ...b, type: 'word.listen_sentence', mode: 'choice', title: '听句子，选出它的意思', prompt: { speak: ex.en, listen: true },
+        options: choice(ex.zh, distinct(ex.zh, others.map(o => o.example.zh), 2, rng), rng), answer: ex.zh, reveal: `${ex.en} · ${ex.zh}`, say: ex.en };
       if (at && rng.chance(0.5)) return { ...b, type: 'word.in_context', mode: 'choice', title: `句子里的「${at.form}」是什么意思？`, prompt: { en: ex.en, focus: at.form, speak: ex.en },
         options: choice(firstSense(w.zh), distinct(firstSense(w.zh), others.map(o => firstSense(o.zh)), 2, rng), rng), answer: firstSense(w.zh), reveal: `${w.en} · ${w.zh}`, say: ex.en };
       return { ...b, type: 'word.sentence_meaning', mode: 'choice', title: '这句话是什么意思？', prompt: { en: ex.en, focus: at?.form, speak: ex.en },
@@ -150,8 +174,12 @@ function sentence(s: SentenceDef, stage: number, rng: Rng, b: Base): Question {
   switch (stage) {
     case 1: return { ...b, type: 'sent.arrange_seen', mode: 'arrange', title: '先看每个词的意思，再排出这句话', prompt: { zh: s.zh, gloss: s.gloss, speak: s.en },
       tiles: shuffled(s.chunks, rng), joiner: ' ', answer: s.chunks.join(' '), reveal: s.en, say: s.en };
-    case 2: return { ...b, type: 'sent.meaning', mode: 'choice', title: '这句话是什么意思？', prompt: { en: s.en, speak: s.en },
-      options: choice(s.zh, distinct(s.zh, [...others.map(o => o.zh), ...G().knowledge.words.map(w => w.example.zh)], 2, rng), rng), answer: s.zh, reveal: `${s.en} · ${s.zh}`, say: s.en };
+    case 2: {
+      // half the time (when it can be heard) the sentence is only heard, not shown
+      const ear = hearable(s.en) && rng.chance(0.5);
+      return { ...b, type: ear ? 'sent.listen_meaning' : 'sent.meaning', mode: 'choice', title: ear ? '听句子，选出它的意思' : '这句话是什么意思？', prompt: ear ? { speak: s.en, listen: true } : { en: s.en, speak: s.en },
+        options: choice(s.zh, distinct(s.zh, [...others.map(o => o.zh), ...G().knowledge.words.map(w => w.example.zh)], 2, rng), rng), answer: s.zh, reveal: `${s.en} · ${s.zh}`, say: s.en };
+    }
     case 3: {
       const chunk = s.chunks[s.blank], ans = core(chunk), tail = chunk.slice(ans.length);
       const shown = s.chunks.map((c, i) => (i === s.blank ? '___' + tail : c)).join(' ');
@@ -172,9 +200,11 @@ function grammar(g: GrammarDef, stage: number, rng: Rng, b: Base): Question {
         options: choice(right, distinct(right, g.wrongs, 2, rng), rng), answer: right, reveal: right, say: right };
     }
     case 2: {
-      const c = rng.pick(g.choices);
+      const c = rng.pick(g.choices), full = c.q.replace('___', c.answer);
+      // the voice reads only the English (a question may carry a Chinese hint: 「鱼在水里：…」「(近处几个)」)
+      const spoken = full.replace(/[（(][^)）]*[)）]/g, '').replace(/^[^A-Za-z—]*：/, '').trim();
       return { ...b, type: 'gram.choice', mode: 'choice', title: `古语法则：${g.title}　选出正确的形式`, prompt: { en: c.q },
-        options: shuffled(c.options, rng, false), answer: c.answer, reveal: c.q.replace('___', c.answer), say: c.q.replace('___', c.answer) };
+        options: shuffled(c.options, rng, false), answer: c.answer, reveal: full, say: spoken };
     }
     default: {
       const m = rng.pick(g.make);
