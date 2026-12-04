@@ -195,7 +195,7 @@ export class TaleReadScene extends Phaser.Scene {
       this.t.words.pairs.forEach(([a, b], j) => {
         const ka = knowledgeItem(a) as WordDef | undefined, kb = knowledgeItem(b) as WordDef | undefined;
         const line = text(this, W / 2, 180 + j * 62, `${ka?.emoji ?? ''} ${ka?.en} ${this.t.wordZh?.[a] ?? ka?.zh}   ↔   ${kb?.emoji ?? ''} ${kb?.en} ${this.t.wordZh?.[b] ?? kb?.zh}`, 30, { display: true });
-        line.setInteractive({ useHandCursor: true }).on('pointerdown', () => void say(`${ka?.en}, ${kb?.en}`));
+        line.setInteractive({ useHandCursor: true }).on('pointerdown', () => void say(ka?.en ?? '', kb?.en ?? ''));
         L.add(line);
       });
     }

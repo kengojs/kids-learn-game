@@ -664,7 +664,12 @@ knowledge.words.forEach(w => { say(w.en); say(w.example.en); });
 knowledge.sentences.forEach(s => say(s.en));
 for (const [t, v] of storySpeech) add(t, v);
 // picture-book lines ({hero} lines are read by the device voice, the hero's name differs)
-for (const b of common.tales) for (const p of b.pages) if (!p.en.includes('{hero}')) say(p.en);
+for (const b of common.tales) {
+  const book = t => { if (!t.includes('{hero}')) say(t); };
+  b.pages.forEach(p => book(p.en));
+  b.endings.forEach(e => book(e.en));
+  b.quiz.forEach(q => { book(q.en); q.options.forEach(book); });
+}
 knowledge.grammar.forEach(g => { g.examples.forEach(say); g.make.forEach(m => say(m.chunks.join(' '))); });
 // voice: the Kokoro voice itself; tools/gen_audio.py keys a narrator clip by its text and any other by "voice:text"
 write('speech.json', { id: 'knowledge', narrator: NARRATOR, voices: speechVoices, speech: [...speech.values()] });
