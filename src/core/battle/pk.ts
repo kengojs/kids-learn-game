@@ -9,6 +9,7 @@ import type { BattleDef, Element, Intent, MonsterDef, SkillDef, Stats } from '..
 import { heroStats, petInstStats, weaponType } from '../stats/stats';
 import { heroLook, type SaveData } from '../progress/save';
 import { petName } from '../progress/pets';
+import { featureOpen } from '../progress/features';
 import { petSkillIds } from '../progress/classes';
 import type { Rng } from '../rng';
 import { createBattle, makeParty, ME, type Battle, type Unit } from './battle';
@@ -31,8 +32,8 @@ export const pkCfg = () => ({ unlockLevel: 5, dailyMax: 10, winBase: 10, winMin:
 export const pkOf = (s: SaveData): PkRecord => ({ score: 0, wins: 0, losses: 0, day: 0, today: 0, ...(s.online?.pk ?? {}) });
 /** PK fights left today */
 export const pkLeft = (s: SaveData, day: number) => { const r = pkOf(s); return Math.max(0, pkCfg().dailyMax - (r.day === day ? r.today : 0)); };
-/** is the PK board open for this hero (adventure level ≥ pk.unlockLevel) */
-export const pkOpen = (s: SaveData) => s.adventure.level >= pkCfg().unlockLevel;
+/** is the PK board open for this hero: its storybook is finished (GDD §2.4, progress/features.ts) */
+export const pkOpen = (s: SaveData) => featureOpen(s, 'pk');
 
 /** points for beating an opponent: winBase + winGap × (their points − mine), kept within winMin..winMax
  *  @example pkGain(100, 200) // 10 + 0.1 × 100 = 20 */

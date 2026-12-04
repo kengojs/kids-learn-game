@@ -7,15 +7,15 @@ import { cfg, G } from '../data/content';
 import type { Quality, Slot, Stats } from '../data/types';
 import { addItem, itemCount, nextUid, type EquipInstance, type SaveData } from '../progress/save';
 import type { Rng } from '../rng';
+import { featureOpen, featureLockText } from '../progress/features';
 import { SLOTS } from '../stats/stats';
 
 export const QUALITIES: Quality[] = ['white', 'green', 'blue', 'purple', 'orange', 'red', 'set'];
 const qIndex = (q: Quality) => QUALITIES.indexOf(q);
 const qDef = (q: Quality) => G().common.qualities.find(x => x.id === q)!;
 
-export function forgeUnlocked(save: SaveData) {
-  return save.adventure.bestLevel >= cfg().forgeUnlockLevel || save.adventure.rebirth > 0 || Object.values(save.regions).some(r => r.flags.forge);
-}
+/** 锻造 is open: its storybook is finished (GDD §2.4, progress/features.ts; saves that had it keep it) */
+export const forgeUnlocked = (save: SaveData) => featureOpen(save, 'forge');
 
 /* ---- making a piece ---- */
 /** one multiplier per stat key, uniform in [lo, hi], kept to 2 decimals */
@@ -92,6 +92,7 @@ export function equipmentName(e: EquipInstance) {
 
 export function socketGem(save: SaveData, uid: string, socket: number, gemId: string) {
   const e = save.inventory.equipment.find(x => x.uid === uid), gem = G().common.gems[gemId];
+  if (!featureOpen(save, 'socket')) return { ok: false as const, why: featureLockText('socket') };
   if (!e || !gem || itemCount(gemId) < 1) return { ok: false as const, why: '找不到装备或宝石' };
   e.sockets ??= [];
   if (socket < 0 || socket >= e.sockets.length) return { ok: false as const, why: '这个位置没有宝石孔' };
@@ -106,6 +107,7 @@ export function removeGem(save: SaveData, uid: string, socket: number) {
   return { ok: true as const, gem: old };
 }
 export function mergeGems(save: SaveData, gemId: string) {
+  if (!featureOpen(save, 'socket')) return { ok: false as const, why: featureLockText('socket') };
   const gem = G().common.gems[gemId];
   if (!gem || itemCount(gemId) < cfg().gemUpgradeCount) return { ok: false as const, why: `需要 ${cfg().gemUpgradeCount} 颗相同宝石` };
   const next = `${gemId.replace(/_\d+$/, '')}_${gem.level + 1}`;
@@ -135,7 +137,7 @@ export type EnhanceResult = { ok: false; why: string } | { ok: true; result: 'su
 export function enhance(save: SaveData, uid: string, rng: Rng): EnhanceResult {
   const e = save.inventory.equipment.find(x => x.uid === uid);
   if (!e) return { ok: false as const, why: '找不到这件装备' };
-  if (!forgeUnlocked(save)) return { ok: false as const, why: `冒险等级 ${cfg().forgeUnlockLevel} 级开放强化` };
+  if (!forgeUnlocked(save)) return { ok: false as const, why: featureLockText('forge') };
   const cost = enhanceCost(e), target = e.enhance + 1;
   if (save.currencies.gold < cost.gold) return { ok: false as const, why: '金币不够' };
   if (itemCount('forge_stone') < cost.stones) return { ok: false as const, why: '强化石不够' };
@@ -181,7 +183,7 @@ export function rerollCost(e: EquipInstance) {
 export function reroll(save: SaveData, uid: string, rng: Rng) {
   const e = save.inventory.equipment.find(x => x.uid === uid);
   if (!e) return { ok: false as const, why: '找不到这件装备' };
-  if (!forgeUnlocked(save)) return { ok: false as const, why: `冒险等级 ${cfg().forgeUnlockLevel} 级开放洗练` };
+  if (!forgeUnlocked(save)) return { ok: false as const, why: featureLockText('forge') };
   if (!e.affixes.length) return { ok: false as const, why: '白色装备没有词条' };
   if (e.affixes.every(a => a.locked)) return { ok: false as const, why: '全部锁住了，没有可以洗的词条' };
   const cost = rerollCost(e);

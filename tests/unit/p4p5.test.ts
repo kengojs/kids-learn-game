@@ -1,6 +1,6 @@
 /* P4 (levels, rebirth, shop, quests) and P5 (forge probabilities, checked statistically with seeded rng). */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { loadTestContent, freshSave } from './helpers';
+import { loadTestContent, freshSave, openFeatures } from './helpers';
 import { expNeed, gainExp, levelCap, rebirth, rebirthCheck, newEquip, battleRewards, expMul, givePet } from '../../src/core/progress/adventure';
 import { findMonster, cfg, G } from '../../src/core/data/content';
 import { buy, equip, equipCheck } from '../../src/core/progress/shop';
@@ -216,7 +216,7 @@ describe('forge probabilities', () => {
     for (const from of [3, 6, 9]) {
       let ok = 0; const n = 4000;
       for (let i = 0; i < n; i++) {
-        const s = freshSave(); s.adventure.bestLevel = 20; s.currencies.gold = 1e9; s.inventory.items.forge_stone = 99;
+        const s = openFeatures(freshSave()); s.adventure.bestLevel = 20; s.currencies.gold = 1e9; s.inventory.items.forge_stone = 99;
         const e = newEquip(s, 'wood_wand', 'white', rng); e.enhance = from; s.inventory.equipment.push(e);
         const r = enhance(s, e.uid, rng);
         expect(s.inventory.equipment.length).toBe(1);
@@ -232,7 +232,7 @@ describe('forge probabilities', () => {
     expect(enhance(s, e.uid, makeRng(1)).ok).toBe(false);
   });
   it('reroll keeps locked affixes and doubles the cost per lock', () => {
-    const s = freshSave(), rng = makeRng(8); s.adventure.bestLevel = 20; s.currencies.gold = 1e6; s.inventory.items.reroll_stone = 50;
+    const s = openFeatures(freshSave()), rng = makeRng(8); s.adventure.bestLevel = 20; s.currencies.gold = 1e6; s.inventory.items.reroll_stone = 50;
     const e = newEquip(s, 'fox_ring', 'blue', rng); s.inventory.equipment.push(e);
     e.affixes[0].locked = true; const kept = { ...e.affixes[0] };
     reroll(s, e.uid, rng);

@@ -1,6 +1,6 @@
 /* 组队挑战地宫 — server (party-dungeon-spec §2 / §5): three fights per floor. */
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
-import { loadTestContent } from './helpers';
+import { loadTestContent, openFeatures } from './helpers';
 import { createServer, type Server } from 'node:http';
 import { SqliteStore } from '../../server/store/sqlite';
 import { createApp } from '../../server/app';
@@ -71,6 +71,7 @@ function seedPlayer(userId: string, name: string, opts: { level?: number; cleare
   data.version = SAVE_VERSION;
   data.profile = { heroName: name, avatar: 'boy1', createdAt: now, playerId: 'p_' + name };
   data.adventure.level = opts.level ?? Math.max(20, cfg().dungeon.unlockLevel);
+  if (data.adventure.level >= cfg().dungeon.unlockLevel) openFeatures(data); // as if 《三只小猪》 were read (GDD §2.4)
   data.dungeon = { cleared: opts.cleared ?? 0, endlessBest: 0, endlessFloor: 0 };
   const r = G().regions[0];
   data.currentRegion = r.id;
@@ -162,7 +163,7 @@ describe('server party dungeon', () => {
       expect.fail('host locked');
     } catch (e: any) {
       expect(e.code).toBe('dungeon_locked');
-      expect(e.detail).toMatch(/还没到/);
+      expect(e.detail).toMatch(/还没开放地宫/);
     }
     seedPlayer(a.userId, '高甲', { level: cfg().dungeon.unlockLevel + 5 });
     const view = party.createDungeonParty(a.userId);
@@ -178,7 +179,7 @@ describe('server party dungeon', () => {
     party.answerInvite(b.userId, 'inv_ok', true);
     party.setReady(b.userId, view.id, true);
     const bEnv = store.getSave(b.userId)!;
-    bEnv.data.adventure.level = cfg().dungeon.unlockLevel - 1;
+    bEnv.data.adventure.level = cfg().dungeon.unlockLevel - 1; bEnv.data.features = [];
     store.putSave(b.userId, bEnv);
     try {
       party.startParty(a.userId, view.id);

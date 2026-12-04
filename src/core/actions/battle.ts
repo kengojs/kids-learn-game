@@ -15,6 +15,7 @@ import {
 } from '../progress/dungeon';
 import { argsOf, bool, int, isObj, need, num, oneOf, onlineOf, str, type ActCtx } from './core';
 import { pkFighter, pkGain, pkLeft, pkOf, pkOpen, pkCfg, type PkFighter } from '../battle/pk';
+import { featureLockText } from '../progress/features';
 
 export interface BattleStartResult { ticket: BattleTicket; def?: BattleDef; run?: DungeonRun; /** a PK fight: the opponent */ pk?: PkFighter }
 export interface BattleFinishResult {
@@ -44,7 +45,7 @@ export function battleStart(s: SaveData, raw: unknown, ctx: ActCtx): BattleStart
   if (kind === 'pk') {
     // PK 挑战榜 (battle/pk.ts): the opponent is built here from their save; a started fight counts towards today's limit
     const id = str(a.opponent, 'opponent');
-    need(pkOpen(s), 'pk_locked', `冒险等级 ${pkCfg().unlockLevel} 级开放 PK`);
+    need(pkOpen(s), 'pk_locked', featureLockText('pk'));
     need(pkLeft(s, ctx.day) > 0, 'pk_limit', `今天的 ${pkCfg().dailyMax} 次 PK 用完了，明天再来`);
     const other = ctx.pkOpponent?.(id);
     need(!!other && !!other.profile, 'pk_no_opponent', '找不到这位勇者');
@@ -62,7 +63,7 @@ export function battleStart(s: SaveData, raw: unknown, ctx: ActCtx): BattleStart
     on.ticket = { ...base, kind, regionId, battleId, roster: def.waves.flat(), recLevel: def.recLevel };
     return { ticket: on.ticket };
   }
-  need(dungeonUnlocked(s), 'dungeon_locked', `冒险等级 ${cfg().dungeon.unlockLevel} 级开放地宫`);
+  need(dungeonUnlocked(s), 'dungeon_locked', featureLockText('dungeon'));
   const r = isObj(a.run) ? a.run : {};
   const mode = oneOf(r.mode, 'run.mode', ['climb', 'endless'] as const) as DungeonMode;
   const floor = int(r.floor, 'run.floor', 1, 100000), wins = int(r.wins ?? 0, 'run.wins', 0, 100000);

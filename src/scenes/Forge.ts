@@ -14,6 +14,7 @@ import { statText } from './Npc';
 import { G, cfg } from '../core/data/content';
 import { S, itemCount, type EquipInstance } from '../core/progress/save';
 import { equipStats } from '../core/stats/stats';
+import { featureOpen, featureLockText } from '../core/progress/features';
 import { forgeUnlocked, enhanceRate, enhanceCost, failLevel, rerollCost, synthCheck, synthLost, synthShardsFor, shardsFor, QUALITIES } from '../core/forge/forge';
 import type { Quality, Slot } from '../core/data/types';
 
@@ -27,14 +28,15 @@ export class ForgeScene extends Phaser.Scene {
   create(d: { tab?: Tab; sel?: string | null; picks?: string[]; scroll?: number; qf?: Quality | ''; sf?: Slot | '' } = {}) {
     enter(this);
     topBar(this, { label: '← 村子', to: 'Hub' });
-    const s = S(), tab = d.tab ?? 'enhance';
+    const s = S(), tab = d.tab === 'socket' && !featureOpen(s, 'socket') ? 'enhance' : d.tab ?? 'enhance';
     this.sel = d.sel ?? null; this.picks = d.picks ?? [];
     if (!forgeUnlocked(s)) {
-      text(this, W / 2, 330, `🔒 冒险等级达到 ${cfg().forgeUnlockLevel} 级后，铁匠大熊会教你强化、洗练和合成。`, 26, { wrap: 900 });
-      text(this, W / 2, 400, `你现在 ${s.adventure.level} 级。`, 22, { color: C.muted });
+      text(this, W / 2, 330, `🔒 ${featureLockText('forge')}。`, 26, { wrap: 900 });
       return;
     }
-    (['enhance', 'reroll', 'synth', 'salvage', 'socket'] as Tab[]).forEach((t, i) => new Button(this, W / 2 + (i - 2) * 176, 112, { label: { enhance: '🔨 强化', reroll: '💠 洗练', synth: '⚗️ 合成', salvage: '🧩 分解', socket: '💎 镶嵌' }[t], kind: t === tab ? 'go' : 'alt', w: 160, h: 54, onClick: () => this.scene.restart({ tab: t }) }));
+    // 💎 镶嵌 opens one book after the rest of the forge (GDD §2.4); a closed tab is not shown
+    const tabs = (['enhance', 'reroll', 'synth', 'salvage', 'socket'] as Tab[]).filter(t => t !== 'socket' || featureOpen(s, 'socket'));
+    tabs.forEach((t, i) => new Button(this, W / 2 + (i - (tabs.length - 1) / 2) * 176, 112, { label: { enhance: '🔨 强化', reroll: '💠 洗练', synth: '⚗️ 合成', salvage: '🧩 分解', socket: '💎 镶嵌' }[t], kind: t === tab ? 'go' : 'alt', w: 160, h: 54, onClick: () => this.scene.restart({ tab: t }) }));
     // filters: quality and slot (two rows of chips over the list); '' = all
     const qf = d.qf ?? '', sf = d.sf ?? '';
     const list = s.inventory.equipment.filter(e => (!qf || e.quality === qf) && (!sf || G().common.equipment[e.base].slot === sf));

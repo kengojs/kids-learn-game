@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
-import { loadTestContent } from './helpers';
+import { loadTestContent, openFeatures } from './helpers';
 import { createServer, type Server } from 'node:http';
 import { SqliteStore } from '../../server/store/sqlite';
 import { createApp } from '../../server/app';
@@ -57,7 +57,7 @@ function seedReady(userId: string, name: string) {
   const data = newSave(now);
   data.version = SAVE_VERSION;
   data.profile = { heroName: name, avatar: 'boy1', createdAt: now, playerId: 'p_' + name };
-  data.adventure.level = 20;
+  data.adventure.level = 20; openFeatures(data);
   // unlock first region and mark its first battle winnable
   const r = G().regions[0];
   data.currentRegion = r.id;

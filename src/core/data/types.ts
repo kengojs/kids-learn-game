@@ -131,6 +131,8 @@ export interface Config {
   dungeon: DungeonConfig;
   /** PK 挑战榜 (GDD §12.3.3, battle/pk.ts): opening level, fights a day, points for a win = winBase + winGap × (their − mine) in winMin..winMax */
   pk?: Partial<{ unlockLevel: number; dailyMax: number; winBase: number; winMin: number; winMax: number; winGap: number }>;
+  /** 功能按书开放 (GDD §2.4, progress/features.ts): feature id → the region whose story opens it */
+  features?: Partial<Record<string, string>>;
   /** how many pets can be kept (the same species more than once is fine); a pet's own name: at most petNameMax characters */
   petMax: number; petNameMax: number;
   /** hero names (GDD §5.0): length in characters; gold for a new name / a new look after creation */

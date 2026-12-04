@@ -6,7 +6,7 @@ import type { PkFighter, PkRecord } from '../battle/pk';
 import { cfg, G } from '../data/content';
 import { newPlayerId } from './names';
 
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 /** 迷雾森林 (misty_forest) was retired in save version 3; its gear moved to three_pigs, so owned pieces stay valid */
 const RETIRED_REGION = 'misty_forest', RETIRED_COMMISSIONS = ['c_shroom', 'c_bat', 'c_turtle'];
@@ -69,6 +69,8 @@ export interface SaveData {
   dungeon?: DungeonSave;
   /** magic chests opened in all (GDD §10.4.1): the next chest gives cfg.chestSlots[chests % length]; missing = 0 */
   chests?: number;
+  /** features this save had before books opened them (GDD §2.4, save migration 10; progress/features.ts) */
+  features?: string[];
   /** written only by the server's actions (online-server-spec §2.3); a client PUT never changes it */
   online?: OnlineRecord;
 }
@@ -236,7 +238,22 @@ const migrations: Record<number, (d: Record<string, unknown>) => void> = {
     if (inv?.items && 'revive_bell' in inv.items) delete inv.items.revive_bell;
     if (cur && n > 0) cur.gold = (cur.gold ?? 0) + n * REVIVE_BELL_PRICE;
   },
+  // 10 → 11, the 2026-12-04 功能按书开放 (GDD §2.4): features now open with the storybooks. Nothing a save already had is
+  // taken away: what the old rules had open (伙伴 always; 地宫 and PK at level 5; 锻造 and 镶嵌 at best level 10, after a
+  // rebirth or with a region's forge flag) is kept in `features`, and marked as announced so no "新功能" card shows for it
+  10: d => {
+    if (!d.profile) return; // no hero yet: a new player, the books open everything
+    const a = d.adventure as { level?: number; bestLevel?: number; rebirth?: number } | undefined;
+    const regions = (d.regions ?? {}) as Record<string, { flags?: Record<string, boolean> }>;
+    const lv = a?.level ?? 1, forge = (a?.bestLevel ?? lv) >= LEGACY_OPEN.forge || (a?.rebirth ?? 0) > 0 || Object.values(regions).some(r => r?.flags?.forge);
+    const had = ['social', ...(lv >= LEGACY_OPEN.dungeon ? ['dungeon'] : []), ...(lv >= LEGACY_OPEN.pk ? ['pk'] : []), ...(forge ? ['forge', 'socket'] : [])];
+    d.features = had;
+    const st = (d.settings ??= {}) as { guides?: string[] };
+    st.guides = [...new Set([...(st.guides ?? []), ...had.map(f => 'feature:' + f)])];
+  },
 };
+/** the levels that opened features before the books did (save migration 10 keeps what they had opened) */
+export const LEGACY_OPEN = { dungeon: 5, pk: 5, forge: 10 };
 /** what a 复苏铃 cost in the shops: refunded per bell by save migration 9 */
 export const REVIVE_BELL_PRICE = 120;
 /** the set schools whose gloves and accessories give 魔法攻击 (save migration 8, tools/content/patch-gear-attack-split.mjs) */

@@ -8,6 +8,7 @@
    Everything is pure: a floor's roster comes from the floor number, a fight's line-up from the Rng passed in. */
 import { G, cfg, findMonster } from '../data/content';
 import { makeRng, type Rng } from '../rng';
+import { featureOpen } from './features';
 import type { BattleDef, MonsterDef, Stats, Quality } from '../data/types';
 import { grant, type Gains } from './adventure';
 import { newEquip, dropSetEquip } from '../forge/forge';
@@ -25,7 +26,8 @@ const D = () => cfg().dungeon;
 export function dungeonOf(save: SaveData): DungeonSave {
   return (save.dungeon ??= { cleared: 0, endlessBest: 0, endlessFloor: 0 });
 }
-export const dungeonUnlocked = (save: SaveData) => save.adventure.level >= D().unlockLevel;
+/** 地宫 (and 组队, which is dungeon-only) is open: its storybook is finished (GDD §2.4, progress/features.ts) */
+export const dungeonUnlocked = (save: SaveData) => featureOpen(save, 'dungeon');
 /** the highest floor the child may enter: one past the highest cleared */
 export const topFloor = (save: SaveData) => Math.min(D().floors, dungeonOf(save).cleared + 1);
 export const floorOpen = (save: SaveData, floor: number) => floor >= 1 && floor <= topFloor(save);

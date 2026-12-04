@@ -9,6 +9,7 @@ import { ActionError, type PartyView, type PlayerCard, type RankBoard, type Rank
 import { cfg } from '../core/data/content';
 import { S } from '../core/progress/save';
 import { dungeonUnlocked } from '../core/progress/dungeon';
+import { featureLockText } from '../core/progress/features';
 import { getLiveSession } from './Boot';
 
 type Tab = 'friends' | 'rank' | 'party';
@@ -30,6 +31,9 @@ export class SocialScene extends Phaser.Scene {
     topBar(this, { label: '回村子', to: 'Hub' });
     this.tab = d.tab ?? 'friends';
     if (d.board) this.board = d.board;
+    // 组队 opens with 地宫 and the PK board with PK (GDD §2.4): a closed one is not shown
+    if (this.tab === 'party' && !dungeonUnlocked(S())) this.tab = 'friends';
+    if (this.board === 'pk' && !pkOpen(S())) this.board = 'dungeon';
     this.party = getLiveSession()?.getParty() ?? null;
     text(this, W / 2, 100, '👥 伙伴', 34, { display: true });
     this.tabsLayer = this.add.container(0, 0);
@@ -50,6 +54,7 @@ export class SocialScene extends Phaser.Scene {
     for (const l of this.lists.splice(0)) l.destroy();
     this.tabsLayer.removeAll(true);
     const tabs: [Tab, string][] = [['friends', '好友'], ['rank', '排行榜'], ['party', '组队']];
+    if (!dungeonUnlocked(S())) tabs.pop(); // 组队 opens with 地宫 (GDD §2.4)
     tabs.forEach(([id, label], i) => {
       this.tabsLayer.add(new Button(this, W / 2 - 220 + i * 220, 160, {
         label, kind: this.tab === id ? 'go' : 'ghost', w: 200, h: 48, size: 20,
@@ -131,6 +136,7 @@ export class SocialScene extends Phaser.Scene {
     const page = await api.getRank(this.board, this.period, this.scope);
     // 地宫最高层 (highest floor cleared), and 无尽 shown floor by floor (floors differ in level): each floor's top 3
     const boards: [RankBoard, string][] = [['dungeon', '🏰 地宫最高层'], ['endless', '♾️ 无尽每层'], ['pk', '⚔️ PK 挑战']];
+    if (!pkOpen(S())) boards.pop(); // the PK board opens with its book (GDD §2.4)
     const periods: [RankPeriod, string][] = [['day', '今天'], ['all', '总榜']];
     const scopes: [RankScope, string][] = [['all', '全服'], ['friends', '好友']];
     // the filter row sits inside the board (x 120–1160, top 206)
@@ -178,7 +184,7 @@ export class SocialScene extends Phaser.Scene {
   private paintPk(page: RankPage) {
     const s = S(), open = pkOpen(s), left = pkLeft(s, day()), me = page.me?.player.playerId ?? getLiveSession()?.getUserId() ?? '';
     const tip = open ? `对手由电脑操控：每回合放最强技能，带着它的首发宠物 · 赢了加积分，输了不扣分 · 今天还能挑战 ${left} / ${pkCfg().dailyMax} 次`
-      : `冒险等级 ${pkCfg().unlockLevel} 级开放 PK 挑战`;
+      : featureLockText('pk');
     this.body.add(text(this, W / 2, 292, tip, 15, { color: C.muted }));
     const rows = page.rows;
     if (!rows.length) this.body.add(text(this, W / 2, 460, '还没有可以挑战的勇者', 22, { color: C.muted }));
@@ -202,7 +208,7 @@ export class SocialScene extends Phaser.Scene {
   }
   private async challengePk(id: string, name: string) {
     const s = S();
-    if (!pkOpen(s)) { toast(this, `冒险等级 ${pkCfg().unlockLevel} 级开放 PK 挑战`, 'info'); return; }
+    if (!pkOpen(s)) { toast(this, featureLockText('pk'), 'info'); return; }
     if (pkLeft(s, day()) <= 0) { toast(this, `今天的 ${pkCfg().dailyMax} 次 PK 用完了，明天再来`, 'info'); return; }
     const i = await dialog(this, `挑战 ${name}？\n对手是电脑操控的分身：每回合都放最强的技能，还带着首发宠物。\n双方都满血开打，不能喝药水。赢了加 PK 积分，输了不扣分。`, ['开打！', '算了'], { title: '⚔️ PK 挑战' });
     if (i === 0) go(this, 'Battle', { pk: id });
@@ -247,18 +253,17 @@ export class SocialScene extends Phaser.Scene {
       return;
     }
     // party-dungeon-spec §7: dungeon-only — one create button, no region battles
-    const unlock = cfg().dungeon.unlockLevel;
     const dgOpen = dungeonUnlocked(S());
     this.body.add(text(this, W / 2, 260, '先建队，再选挑战哪一层地宫', 18, { color: C.muted }));
     this.body.add(cardShape(this, 720, 140, 22, C.surface, C.line, { shadow: 6 }).setPosition(W / 2, 400));
     this.body.add(text(this, W / 2, 370,
-      dgOpen ? '🏰 组队挑战地宫' : `🏰 组队挑战地宫（${unlock} 级开放）`,
+      '🏰 组队挑战地宫',
       26, { display: true, color: dgOpen ? C.ink : C.muted }));
     this.body.add(text(this, W / 2, 410, '按队伍最低可达层选关 · 最多五人', 16, { color: C.muted }));
     this.body.add(new Button(this, W / 2, 460, {
       label: '建队', kind: dgOpen ? 'go' : 'ghost', w: 220, h: 56, size: 22,
       onClick: async () => {
-        if (!dgOpen) { toast(this, `${unlock} 级开放地宫`, 'info'); return; }
+        if (!dgOpen) { toast(this, featureLockText('dungeon'), 'info'); return; }
         try {
           this.party = await api.createDungeonParty();
           toast(this, '地宫队伍建好了', 'ok');

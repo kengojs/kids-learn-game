@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { loadTestContent, freshSave } from './helpers';
+import { loadTestContent, freshSave, openFeatures } from './helpers';
 import { G, cfg } from '../../src/core/data/content';
 import { makeRng } from '../../src/core/rng';
 import { dropSetEquip, equipmentName, mergeGems, newEquip, removeGem, rollAffix, socketGem } from '../../src/core/forge/forge';
@@ -56,7 +56,7 @@ describe('equipment v2 content and rolls', () => {
 
 describe('equipment v2 sockets and reset', () => {
   it('sockets gems, removes them intact, and merges three into the next grade', () => {
-    const s = freshSave(), e = newEquip(s, 'grass_wand', 'blue', makeRng(2));
+    const s = openFeatures(freshSave()), e = newEquip(s, 'grass_wand', 'blue', makeRng(2));
     s.inventory.equipment.push(e); e.sockets = [null];
     const gem1 = 'gear_gem_ruby_1'; s.inventory.items[gem1] = 3;
     expect(socketGem(s, e.uid, 0, gem1).ok).toBe(true);
@@ -70,8 +70,8 @@ describe('equipment v2 sockets and reset', () => {
 
   it('clears all pre-v6 saves and keeps the new save version', () => {
     const s = migrate({ version:5, adventure:{ level:87 }, currencies:{ gold:9999 }, inventory:{ equipment:[], items:{} } });
-    expect(SAVE_VERSION).toBe(10);
-    expect(s.version).toBe(10);
+    expect(SAVE_VERSION).toBe(11);
+    expect(s.version).toBe(11);
     expect(s.adventure.level).toBe(1);
     expect(s.currencies.gold).toBe(cfg().startGold);
   });

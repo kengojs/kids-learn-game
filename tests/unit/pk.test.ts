@@ -1,7 +1,7 @@
 /* PK 挑战榜 (GDD §12.3.3, src/core/battle/pk.ts): the opponent is another player's hero casting its strongest skill every
    turn, with its 首发 pet; battle.start / battle.finish settle it on the server; the board reads the points. */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { loadTestContent, freshSave } from './helpers';
+import { loadTestContent, freshSave, openFeatures } from './helpers';
 import { runAction, type ActCtx } from '../../src/core/actions';
 import { makeRng } from '../../src/core/rng';
 import { G } from '../../src/core/data/content';
@@ -13,9 +13,11 @@ import { beginRound, runRound, living } from '../../src/core/battle/battle';
 beforeAll(loadTestContent);
 
 const T0 = Date.UTC(2026, 11, 4, 4);
-function hero(level = 8): SaveData {
+/** a hero past 《三只小猪》, so PK is open (GDD §2.4); `open` false = PK still closed */
+function hero(level = 8, open = true): SaveData {
   const s = freshSave();
   s.adventure.level = level;
+  if (open) openFeatures(s);
   return s;
 }
 /** two attacking skills anyone can cast with any weapon, weakest first */
@@ -92,7 +94,7 @@ describe('PK actions', () => {
   });
   it('refuses oneself or an unknown player, below the opening level, and past today\'s limit', () => {
     expect(() => runAction(hero(), 'battle.start', { kind: 'pk', opponent: 'u_nobody' }, ctxFor(hero()))).toThrow();
-    expect(() => runAction(hero(pkCfg().unlockLevel - 1), 'battle.start', { kind: 'pk', opponent: 'u_other' }, ctxFor(hero()))).toThrow();
+    expect(() => runAction(hero(30, false), 'battle.start', { kind: 'pk', opponent: 'u_other' }, ctxFor(hero()))).toThrow();
     const me = hero();
     me.online = { pk: { score: 0, wins: 0, losses: 0, day: dayOf(T0), today: pkCfg().dailyMax } };
     expect(pkLeft(me, dayOf(T0))).toBe(0);

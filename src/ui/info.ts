@@ -8,6 +8,7 @@ import type { SaveData, EquipInstance } from '../core/progress/save';
 import { heroStats, equipStats, enhanceMul, fmt, attr, setOf, setProgress, wornBases } from '../core/stats/stats';
 import { expectedDamage, isSpell, type Combatant } from '../core/battle/battle';
 import { skillPowerMul } from '../core/progress/shop';
+import { featureOpen, featureLockText } from '../core/progress/features';
 import { dialog } from '../scenes/common';
 
 const EL = (id: string) => G().common.elements.find(e => e.id === id);
@@ -81,6 +82,7 @@ export function itemText(save: SaveData, it: ItemDef, count?: number) {
   if (typeof v.skill === 'string') { const s = G().common.skills[v.skill]; if (s) lines.push(`学会技能「${s.emoji}${s.name}」：`, heroSkillText(save, s, 1)); }
   if (it.kind === 'egg') lines.push('🥚 里面是谁？孵出来才知道！'); // a mystery egg never names its pet (GDD §8)
   if (!lines.some(l => l.includes(it.desc))) lines.push(it.desc);
+  if (it.kind === 'gem' && !featureOpen(save, 'socket')) lines.push(`🔒 ${featureLockText('socket')}`); // GDD §2.4
   const price = [it.price ? `🪙${it.price}` : '', it.points ? `📖${it.points}` : ''].filter(Boolean).join(' 或 ');
   if (price) lines.push(`商店价格：${price}`);
   return lines.join('\n');

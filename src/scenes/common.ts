@@ -131,10 +131,10 @@ function menuFrame(scene: Phaser.Scene, current: string) {
   const due = queue(s, today(), nowMs()).filter(p => p.source === 'review' || p.source === 'longterm').length;
   const tw = 108, x0 = 140 + tw / 2;
   // the open tab is drawn last so it sits over its neighbours
-  const order = MENU_TABS.map((t, i) => [t, i] as const).sort(([a], [b]) => (a[2] === current ? 1 : 0) - (b[2] === current ? 1 : 0));
+  const tabs = MENU_TABS.filter(t => t[2] !== 'Forge' || forgeUnlocked(s)); // 锻造 appears with its book (GDD §2.4)
+  const order = tabs.map((t, i) => [t, i] as const).sort(([a], [b]) => (a[2] === current ? 1 : 0) - (b[2] === current ? 1 : 0));
   for (const [[emoji, label, key], i] of order) {
-    const lock = key === 'Forge' && !forgeUnlocked(s);
-    menuTab(scene, x0 + i * (tw + 4), tw, lock ? '🔒' : emoji, label, key === current, () => go(scene, key), key === 'Learn' && due ? String(due) : undefined);
+    menuTab(scene, x0 + i * (tw + 4), tw, emoji, label, key === current, () => go(scene, key), key === 'Learn' && due ? String(due) : undefined);
   }
   const pill = (x: number, emoji: string, v: number, fill: number, stroke: number) =>
     scene.add.container(x, 40, [cardShape(scene, 112, 46, 22, fill, stroke, { shadow: 4, strokeW: 2 }), text(scene, 0, 0, `${emoji} ${v}`, 19, { weight: 800 })]);

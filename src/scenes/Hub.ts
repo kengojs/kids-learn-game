@@ -29,6 +29,7 @@ import { showStoryPet } from '../ui/storypet';
 import { questStatus, rollCommissions, dueBondScene } from '../core/progress/quests';
 import { daysLeft } from '../core/progress/subscription';
 import { forgeUnlocked } from '../core/forge/forge';
+import { featureOpen, featuresToAnnounce, FEATURE_INFO, type FeatureId } from '../core/progress/features';
 import { queue } from '../core/learn/engine';
 import { DEV, day, now, shiftDays, api } from '../app';
 import { refreshSubscription, locked } from '../core/progress/subscription';
@@ -42,9 +43,11 @@ export class HubScene extends Phaser.Scene {
   /** the 🧙 英雄 menu button: the first-level-up guide points at it */
   private heroBtn?: Button;
   private fightBtn?: Button;
+  /** the buttons of the features that open with the books (GDD §2.4): the 新功能 card points at them */
+  private featureBtns: Partial<Record<FeatureId, Button>> = {};
   private signs: Phaser.GameObjects.Container[] = [];
   create(d: { review?: boolean; prep?: boolean } = {}) {
-    this.restBtn = this.fightBtn = undefined; this.signs = [];
+    this.restBtn = this.fightBtn = undefined; this.signs = []; this.featureBtns = {};
     const painted = PIXEL ? hdBg(this, S().currentRegion + '_village') : ''; // the painted village (hdart.ts) first
     const tiled = PIXEL && !painted ? tileVillageTexture(this) : '';
     enter(this, tiled || painted ? { backdrop: false } : { stage: true });
@@ -52,7 +55,8 @@ export class HubScene extends Phaser.Scene {
     rollCommissions(s);
     topBar(this);
     // online social (friends / rank / party): in the top row, between the sound switches and 签到
-    new Button(this, 738, 38, { label: '伙伴', emoji: '👥', kind: 'alt', w: 96, h: 52, size: 18, onClick: () => go(this, 'Social') });
+    // shown once the first book is finished (GDD §2.4)
+    if (featureOpen(s, 'social')) this.featureBtns.social = this.featureBtns.pk = new Button(this, 738, 38, { label: '伙伴', emoji: '👥', kind: 'alt', w: 96, h: 52, size: 18, onClick: () => go(this, 'Social') });
     // saves from before the graded word bank: ask once where learning should start
     if (!s.learn.placed) this.time.delayedCall(600, async () => {
       const i = await dialog(this, '学习内容现在按年级分好了难度（小学 → 初中 → 高中 → 大学 → 雅思）。\n选一下你的年级，再做个小测，就能从刚好合适的地方开始。', ['去选年级', '以后再说']);
@@ -106,12 +110,9 @@ export class HubScene extends Phaser.Scene {
     }
     // 魔法试炼: the child's own learning items played as little scene games
     new Button(this, 340, 272, { label: '✨ 魔法试炼', kind: 'go', w: 190, h: 46, size: 19, onClick: () => go(this, 'Trial', { back: 'Hub' }) });
-    // 地宫挑战 (GDD §5.8): floors 1..999 of ordinary battles, open from cfg.dungeon.unlockLevel
-    {
-      const open = dungeonUnlocked(s);
-      new Button(this, 232, 384, { label: open ? `🏰 地宫挑战 · 第 ${topFloor(s)} 层` : `🏰 地宫挑战 🔒 ${cfg().dungeon.unlockLevel} 级`, kind: open ? 'go' : 'ghost', w: 405, h: 46, size: 19,
-        onClick: () => (open ? go(this, 'Dungeon') : toast(this, `冒险等级达到 ${cfg().dungeon.unlockLevel} 级后，地宫的大门才会打开`, 'bad')) });
-    }
+    // 地宫挑战 (GDD §5.8): floors 1..999 of ordinary battles; shown once its book is finished (GDD §2.4)
+    if (dungeonUnlocked(s))
+      this.featureBtns.dungeon = new Button(this, 232, 384, { label: `🏰 地宫挑战 · 第 ${topFloor(s)} 层`, kind: 'go', w: 405, h: 46, size: 19, onClick: () => go(this, 'Dungeon') });
     // the boss again (GDD §10.1): once the story's boss is beaten it can be fought here as often as the child likes;
     // a boss drops better colours than other monsters
     const fb = r.battles[r.finalBattle];
@@ -213,6 +214,8 @@ export class HubScene extends Phaser.Scene {
       if (p && this.sys.isActive()) showStoryPet(this, p, r.name, () => this.scene.restart({}));
     });
     // the first level-up: point at 🧙 英雄, where the new attribute points are spent (GDD §6.1 加点引导, shown once)
+    // a feature its book has just opened (GDD §2.4): a 新功能 card pointing at it, once each
+    else if (s.profile && featuresToAnnounce(s, guideSeen).length) this.time.delayedCall(700, () => void this.announceFeatures());
     else if (s.profile && heroPointsFree(s) > 0 && !guideSeen('points')) this.time.delayedCall(700, () => void this.pointsGuide());
     // the class choice opens by itself once per visit to the game when the level is reached and none is picked (GDD §5)
     else if (s.profile && classDue(s) && !classAsked) this.time.delayedCall(700, async () => { classAsked = true; if (await chooseClassDialog(this)) this.scene.restart({}); }); // marked only once it really shows
@@ -222,16 +225,28 @@ export class HubScene extends Phaser.Scene {
     const due = queue(s, day(), now()).filter(p => p.source === 'review' || p.source === 'longterm').length;
     const menu: [string, string, string, boolean?][] = [
       ['🧙', '英雄', 'Hero'], ['✨', '技能', 'Skills'], ['🎒', '背包', 'Bag'], ['🐾', '宠物', 'Pets'],
-      [forgeUnlocked(s) ? '🔨' : '🔒', forgeUnlocked(s) ? '锻造' : `${cfg().forgeUnlockLevel}级锻造`, 'Forge'], ['📋', '任务', 'Quests'], ['📚', due ? `学习·${due}待复习` : '学习', 'Learn', due > 0], ['🗺️', '世界', 'World'],
+      ['🔨', '锻造', 'Forge'], ['📋', '任务', 'Quests'], ['📚', due ? `学习·${due}待复习` : '学习', 'Learn', due > 0], ['🗺️', '世界', 'World'],
     ];
-    menu.forEach(([emoji, label, key, hot], i) => {
-      const b = new Button(this, 90 + i * 157, H - 50, { label, emoji, kind: hot || (key === 'Hero' && heroPointsFree(s) > 0) ? 'go' : 'alt', w: 148, h: 64, size: 18, onClick: () => go(this, key) });
+    const shown = menu.filter(([, , key]) => key !== 'Forge' || forgeUnlocked(s)); // 锻造 appears with its book (GDD §2.4)
+    shown.forEach(([emoji, label, key, hot], i) => {
+      const b = new Button(this, W / 2 + (i - (shown.length - 1) / 2) * 157, H - 50, { label, emoji, kind: hot || (key === 'Hero' && heroPointsFree(s) > 0) ? 'go' : 'alt', w: 148, h: 64, size: 18, onClick: () => go(this, key) });
       if (key === 'Hero') this.heroBtn = b;
+      if (key === 'Forge') this.featureBtns.forge = this.featureBtns.socket = b;
       b.y = H + 60; this.tweens.add({ targets: b, y: H - 50, duration: 360, ease: 'Back.out', delay: 60 + i * 35 });
     });
     if (DEV) new Button(this, W - 40, 616, { label: '🛠', kind: 'ghost', w: 56, h: 40, onClick: () => this.debug() });
   }
 
+  /** 新功能开放 (GDD §2.4): each feature a finished book has opened gets one card pointing at its button (in opening
+      order; 地宫 and PK open together after 《三只小猪》, so that visit shows two) */
+  private async announceFeatures() {
+    for (const id of featuresToAnnounce(S(), guideSeen)) {
+      if (!this.sys.isActive()) return;
+      const f = FEATURE_INFO[id], b = this.featureBtns[id];
+      await coach(this, [{ spot: b ? spotOf(b, 8) : null, say: `✨ 新功能开放：${f.emoji} ${f.name}！
+${f.say}` }], 'feature:' + id);
+    }
+  }
   /** 加点引导 (GDD §6.1): after the first level-up the village points at 🧙 英雄 once; the hero page then shows the 加点 button */
   private async pointsGuide() {
     if (!this.heroBtn || !this.sys.isActive()) return;

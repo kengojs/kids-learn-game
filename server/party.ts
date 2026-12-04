@@ -14,6 +14,7 @@ import { makeRng } from '../src/core/rng';
 import {
   dungeonUnlocked, dungeonOf, topFloor, floorLevel, partyDungeonBattle, claimFloorReward,
 } from '../src/core/progress/dungeon';
+import { featureLockText } from '../src/core/progress/features';
 import type { ActResult, PartyBattle, PartyView, ServerEvent, SaveEnvelope } from '../src/core/api/api';
 import type { Store } from './store/types';
 import type { Hub } from './hub';
@@ -571,9 +572,8 @@ export class PartyService {
 
   private requireDungeon(save: SaveData) {
     if (dungeonUnlocked(save)) return;
-    const N = cfg().dungeon.unlockLevel;
     const who = save.profile?.heroName?.trim() || '你';
-    throw new PartyError('dungeon_locked', `${who}还没到 ${N} 级，不能进地宫`);
+    throw new PartyError('dungeon_locked', `${who}还没开放地宫：${featureLockText('dungeon')}`);
   }
 
   private isDropped(m: MemberState): boolean {

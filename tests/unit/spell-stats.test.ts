@@ -104,7 +104,7 @@ describe('physical and spell stats', () => {
       { uid: 'e2', base: ring.id, quality: 'blue', enhance: 0, affixes: [{ attr: 'crit_rate', value: 0.05, locked: false }] },
     ];
     const m = migrate(JSON.parse(JSON.stringify(s)));
-    expect(m.version).toBe(10);
+    expect(m.version).toBe(11);
     expect(m.inventory.equipment[0].affixes.map(a => a.attr)).toEqual(['spell_crit_rate', 'matk']); // 攻击 → 魔法攻击 (migration 8)
     expect(m.inventory.equipment[1].affixes[0].attr).toBe('crit_rate');
   });

@@ -1,6 +1,6 @@
 /* Every action in the table runs once the normal way (online-server-spec §2.7), straight through runAction. */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { loadTestContent, freshSave } from './helpers';
+import { loadTestContent, freshSave, openFeatures } from './helpers';
 import { runAction, tidySave, ActError, ACTIONS, type ActCtx } from '../../src/core/actions';
 import { makeRng } from '../../src/core/rng';
 import { G, cfg } from '../../src/core/data/content';
@@ -72,7 +72,7 @@ describe('battle actions', () => {
     expect(s2.regions.xinxin_meadow?.wins?.b_tut1 ?? 0).toBe(0);
   });
   it('the dungeon: the server rolls the line-up and keeps the run', () => {
-    const s0 = freshSave();
+    const s0 = openFeatures(freshSave());
     s0.adventure.level = cfg().dungeon.unlockLevel;
     const { s: s1, r: start } = run(s0, 'battle.start', { kind: 'dungeon', run: { mode: 'climb', floor: 1, wins: 0 } });
     expect(start.def.waves[0].length).toBeGreaterThan(0);
@@ -87,7 +87,7 @@ describe('battle actions', () => {
   });
   it('无尽: battle.next settles a wave and hands out the next, stronger wave in one request, HP left to the fight', () => {
     const s0 = freshSave();
-    s0.adventure.level = 20; s0.adventure.pool = 5000; s0.adventure.vit = { hp: 10, mp: 0 };
+    openFeatures(s0); s0.adventure.level = 20; s0.adventure.pool = 5000; s0.adventure.vit = { hp: 10, mp: 0 };
     const { s: s1, r: start } = run(s0, 'battle.start', { kind: 'dungeon', run: { mode: 'endless', floor: 1, wins: 0 } });
     expect(start.def.boost).toBe(0);
     s1.stats.answered += start.ticket.roster.length;
@@ -210,7 +210,7 @@ describe('bag, gear and pet actions', () => {
     expect(s4.inventory.equipment.length).toBe(0);
   });
   it('forge.enhance, forge.reroll, forge.lock, forge.salvage', () => {
-    const s = freshSave();
+    const s = openFeatures(freshSave());
     s.adventure.level = s.adventure.bestLevel = cfg().forgeUnlockLevel; s.currencies.gold = 1e6;
     s.inventory.items.forge_stone = 50; s.inventory.items.reroll_stone = 50;
     const e = newEquip(s, 'grass_wand', 'blue', makeRng(8)); s.inventory.equipment.push(e);
@@ -234,7 +234,7 @@ describe('bag, gear and pet actions', () => {
     expect(next.inventory.items.shard_white).toBeLessThan(99);
   });
   it('gem.socket, gem.remove, gem.merge', () => {
-    const s = freshSave(), gem = Object.keys(G().common.gems)[0];
+    const s = openFeatures(freshSave()), gem = Object.keys(G().common.gems)[0];
     const e = newEquip(s, 'grass_wand', 'blue', makeRng(2)); e.sockets = [null]; s.inventory.equipment.push(e);
     s.inventory.items[gem] = 4;
     const { s: s1 } = run(s, 'gem.socket', { uid: e.uid, socket: 0, gemId: gem });

@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http';
 import { SqliteStore } from '../../server/store/sqlite';
 import { createApp, type ServerConfig } from '../../server/app';
 import { mergeClientSave } from '../../server/merge';
-import { loadTestContent, freshSave } from './helpers';
+import { loadTestContent, freshSave, openFeatures } from './helpers';
 import { G, cfg } from '../../src/core/data/content';
 import { SAVE_VERSION, dayOf, newSave, type SaveData } from '../../src/core/progress/save';
 import { queue } from '../../src/core/learn/engine';
@@ -324,7 +324,7 @@ describe('review fixes (Claude)', () => {
 
 describe('PK over POST /api/act (GDD §12.3.3)', () => {
   it('fights another player\'s stored hero, never oneself, and the win lands on the PK board', async () => {
-    seed(s => { s.adventure.level = 8; });
+    seed(s => { s.adventure.level = 8; openFeatures(s); });
     const other = store.createUser('13900000001', now).id, o = newSave(now);
     o.version = SAVE_VERSION; o.profile = { heroName: '对手', avatar: 'boy1', createdAt: now, playerId: 'p_o' }; o.adventure.level = 9;
     store.putSave(other, { version: SAVE_VERSION, rev: 1, updatedAt: now, data: o });

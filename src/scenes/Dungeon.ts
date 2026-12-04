@@ -13,6 +13,7 @@ import { enter, go, topBar, toast, qualityLabel } from './common';
 import { cfg, G } from '../core/data/content';
 import { skillWords } from '../core/battle/battle';
 import { S } from '../core/progress/save';
+import { featureLockText } from '../core/progress/features';
 import { dungeonOf, dungeonUnlocked, topFloor, floorLevel, floorRoster, enemiesRange, floorMonster, floorReward, type DungeonMode } from '../core/progress/dungeon';
 
 export class DungeonScene extends Phaser.Scene {
@@ -37,7 +38,7 @@ export class DungeonScene extends Phaser.Scene {
   create(d: { floor?: number } = {}) {
     adoptDmonArt(this);
     this.floorObjs = [];
-    const s = S(), dc = cfg().dungeon;
+    const s = S();
     const floor = Math.max(1, Math.min(topFloor(s), d.floor ?? topFloor(s)));
     this.cave = PIXEL && dungeonArtReady(this);
     enter(this, this.cave ? { backdrop: false } : {});
@@ -47,8 +48,7 @@ export class DungeonScene extends Phaser.Scene {
     if (!dungeonUnlocked(s)) {
       if (this.cave) dungeonBackground(this, floor, { wallH: 330 });
       text(this, W / 2, 118, '🏰 语灵地宫', 40, { display: true }).setStroke(halo('#fff8e6'), 6);
-      text(this, W / 2, 330, `🔒 冒险等级达到 ${dc.unlockLevel} 级后，地宫的大门才会打开。`, 26, { wrap: 900 });
-      text(this, W / 2, 390, `你现在 ${s.adventure.level} 级。`, 22, { color: C.muted });
+      text(this, W / 2, 330, `🔒 ${featureLockText('dungeon')}。`, 26, { wrap: 900 });
       return;
     }
     this.wanted = floor;

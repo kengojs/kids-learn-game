@@ -2,7 +2,7 @@
    level milestones, attribute points and rebirth, weapon types gating skills, enhance without breaking,
    salvage / synthesis / reroll fixes, the slower pet curve and the guard-gem refund. */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { loadTestContent, freshSave } from './helpers';
+import { loadTestContent, freshSave, openFeatures } from './helpers';
 import { gainExp, expNeed, rebirth, petNeed, petGainExp, givePet, newEquip } from '../../src/core/progress/adventure';
 import { heroPointsFree, heroPointsTotal, allocHero, allocPet, petPointGain, petPointsFree, resetPoints } from '../../src/core/progress/points';
 import { enhance, failLevel, salvage, shardsFor, reroll, synthBases, synthLost } from '../../src/core/forge/forge';
@@ -119,7 +119,7 @@ describe('forge (§7.2–7.5)', () => {
     expect(failLevel(0)).toBe(0);
     expect(failLevel(safe - 1)).toBe(safe - 1);
     expect(failLevel(safe)).toBe(safe - cfg().enhanceFailDrop);
-    const s = freshSave(), rng = makeRng(3); s.adventure.bestLevel = 20; s.currencies.gold = 1e9; s.inventory.items.forge_stone = 9999;
+    const s = openFeatures(freshSave()), rng = makeRng(3); s.adventure.bestLevel = 20; s.currencies.gold = 1e9; s.inventory.items.forge_stone = 9999;
     const e = newEquip(s, 'wood_wand', 'white', rng); e.enhance = 20; s.inventory.equipment.push(e);
     for (let i = 0; i < 200; i++) { const r = enhance(s, e.uid, rng); expect(r.ok).toBe(true); }
     expect(s.inventory.equipment).toContain(e);
@@ -146,7 +146,7 @@ describe('forge (§7.2–7.5)', () => {
     expect(synthLost()).toBe(1);
   });
   it('reroll never gives two affixes of the same attribute', () => {
-    const s = freshSave(), rng = makeRng(11); s.adventure.bestLevel = 20; s.currencies.gold = 1e9; s.inventory.items.reroll_stone = 9999;
+    const s = openFeatures(freshSave()), rng = makeRng(11); s.adventure.bestLevel = 20; s.currencies.gold = 1e9; s.inventory.items.reroll_stone = 9999;
     const e = newEquip(s, 'fox_ring', 'red', rng); s.inventory.equipment.push(e);
     e.affixes[0].locked = true;
     for (let i = 0; i < 200; i++) { reroll(s, e.uid, rng); expect(new Set(e.affixes.map(a => a.attr)).size).toBe(e.affixes.length); }

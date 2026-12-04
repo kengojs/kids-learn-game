@@ -74,11 +74,11 @@ describe('dungeon floors', () => {
     }
     expect(sizes).toEqual(new Set([2, 3]));
   });
-  it('opens at the unlock level, and only up to one floor past the highest cleared', () => {
+  it('opens with its storybook (GDD §2.4), and only up to one floor past the highest cleared', () => {
     const s = freshSave();
-    s.adventure.level = cfg().dungeon.unlockLevel - 1;
-    expect(dungeonUnlocked(s)).toBe(false);
-    s.adventure.level = cfg().dungeon.unlockLevel;
+    s.adventure.level = 30;
+    expect(dungeonUnlocked(s)).toBe(false); // the level alone no longer opens it
+    s.regions.three_pigs = { ...s.regions.xinxin_meadow, cleared: true } as typeof s.regions.xinxin_meadow;
     expect(dungeonUnlocked(s)).toBe(true);
     expect(topFloor(s)).toBe(1);
     expect(floorOpen(s, 2)).toBe(false);
