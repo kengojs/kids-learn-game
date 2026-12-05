@@ -34,7 +34,17 @@ export const api: Api = useMock
     kv, now: () => nowMs(), trialDays: 7, getToken, devCheats: import.meta.env.DEV,
     takenNames: () => { try { return G().common.names?.taken ?? []; } catch { return []; } },
   })
-  : createHttpApi({ baseUrl: '/api', getToken, clientVersion: SAVE_VERSION });
+  : createHttpApi({ baseUrl: apiBase(import.meta.env.VITE_API_BASE), getToken, clientVersion: SAVE_VERSION });
+
+/** where the API lives: `api` next to the page (the web page: /api in development, where Vite proxies it to 8787;
+    /game/api when the game is served under https://example.com/game/), or the full server address baked in at build
+    time with VITE_API_BASE (the Android app, which has no proxy), e.g.
+    `VITE_API_BASE=https://example.com/game npm run cap:sync` → https://example.com/game/api */
+export function apiBase(configured?: string): string {
+  const b = (configured ?? '').trim().replace(/\/+$/, '');
+  if (!b) return 'api';
+  return b.endsWith('/api') ? b : b + '/api';
+}
 
 export const rng = liveRng();
 export const day = () => today();

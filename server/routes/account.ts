@@ -12,6 +12,8 @@ import { serverCtx, upkeep } from './act';
 const DAY = 86_400_000;
 const MAX_SAVE_BYTES = 1024 * 1024;
 export interface DataRouteDeps { store: Store; bodyMax: number; clock: () => number; trialDays?: number; manifestPath?: string; devCheats?: boolean;
+  /** POST /api/purchase may grant a plan without payment (ServerConfig.mockPurchase) */
+  mockPurchase?: boolean;
   /** take an account's first save whole (a device's old local progress, brought along once); off = a fresh save plus the whitelisted fields */
   legacyImport?: boolean }
 
@@ -71,6 +73,8 @@ export async function handleAccount(req: IncomingMessage, res: ServerResponse, u
   const time = user.time;
   if (req.method === 'GET' && url.pathname === '/api/subscription') { json(res, 200, currentSubscription(store, user.userId, time, deps.trialDays)); return true; }
   if (req.method === 'POST' && url.pathname === '/api/purchase') {
+    // no real payment yet: the free grant is only for development (MOCK_PURCHASE=1 / DEV_CHEATS=1)
+    if (!deps.mockPurchase) { fail(res, 403, 'purchase_disabled', '支付还没开通'); return true; }
     const body = await readBody(req, deps.bodyMax);
     if (typeof body.plan !== 'string' || !Number.isFinite(body.days) || body.days <= 0) { fail(res, 400, 'bad_purchase'); return true; }
     const subscription = currentSubscription(store, user.userId, time, deps.trialDays);

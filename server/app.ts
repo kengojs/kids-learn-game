@@ -1,7 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { SmsSender } from './sms/types';
 import type { Store } from './store/types';
-import { fail } from './http';
+import { applyCors, fail, json } from './http';
+import { SAVE_VERSION } from '../src/core/progress/save';
 import { authenticate, checkClientVersion, handlePassword, handlePublicAuth, handleSession } from './routes/auth';
 import { handleAccount, handleSave } from './routes/account';
 import { handleAct } from './routes/act';
@@ -19,6 +20,13 @@ export interface ServerConfig {
   minClientVersion?: number; trialDays?: number; tokenDays?: number; devSmsCode?: boolean; manifestPath?: string; maxBodyBytes?: number; devCheats?: boolean;
   /** ALLOW_LEGACY_IMPORT (default on while testing): an account's first PUT /api/save is taken whole (old local saves) */
   legacyImport?: boolean;
+  /** CORS_ORIGINS: web origins (besides the app's own, http.ts APP_ORIGINS) allowed to call the API from a browser */
+  corsOrigins?: string[];
+  /** TRUST_PROXY=1: behind one reverse proxy, rate limits use the X-Forwarded-For address it adds */
+  trustProxy?: boolean;
+  /** MOCK_PURCHASE=1 (or DEV_CHEATS=1): POST /api/purchase grants a plan without any payment. Off = 403
+      purchase_disabled, so nobody can give themselves VIP on a real server until real payment is wired in */
+  mockPurchase?: boolean;
   /** skip leaderboard backfill (tests that do not need it) */
   skipRankBackfill?: boolean;
 }
@@ -38,7 +46,7 @@ export function createApp(deps: AppDeps) {
   const authDeps = { store: deps.store, clock, rng, sms: deps.sms, config, bodyMax };
   const dataDeps = {
     store: deps.store, clock, bodyMax, trialDays: config.trialDays, manifestPath: config.manifestPath,
-    devCheats: config.devCheats, legacyImport: config.legacyImport ?? true,
+    devCheats: config.devCheats, legacyImport: config.legacyImport ?? true, mockPurchase: config.mockPurchase ?? false,
   };
   const actDeps = { store: deps.store, bodyMax, clock, trialDays: config.trialDays, devCheats: config.devCheats };
   const party = deps.party ?? new PartyService({ store: deps.store, hub, clock, rng, actDeps });
@@ -53,7 +61,10 @@ export function createApp(deps: AppDeps) {
   async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://[::1]');
     try {
+      if (applyCors(req, res, config.corsOrigins)) return;
       if (!url.pathname.startsWith('/api')) { fail(res, 404, 'not_found'); return; }
+      // health check for deploy scripts and monitors: no session, no client version
+      if (req.method === 'GET' && url.pathname === '/api/health') { json(res, 200, { ok: true, saveVersion: SAVE_VERSION, time: clock() }); return; }
       if (!checkClientVersion(req, res, config.minClientVersion)) return;
 
       // login kicks: detect user before public auth replaces the session

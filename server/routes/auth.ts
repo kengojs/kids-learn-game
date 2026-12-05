@@ -5,7 +5,7 @@ import { SAVE_VERSION } from '../../src/core/progress/save';
 import type { SmsSender } from '../sms/types';
 import type { Store, User } from '../store/types';
 import { passwordProblem, PASSWORD_LOCK_MS, PASSWORD_MAX_FAILS } from '../../src/core/api/password';
-import { fail, json, readBody } from '../http';
+import { clientIp, fail, json, readBody } from '../http';
 
 const DAY = 86_400_000;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -25,7 +25,7 @@ export async function checkPassword(pw: string, stored: string): Promise<boolean
   return got.length === want.length && timingSafeEqual(got, want);
 }
 
-export interface AuthConfig { tokenDays?: number; devSmsCode?: boolean; minClientVersion?: number; trialDays?: number }
+export interface AuthConfig { tokenDays?: number; devSmsCode?: boolean; minClientVersion?: number; trialDays?: number; trustProxy?: boolean }
 export interface AuthDeps {
   store: Store; clock: () => number; rng: () => number; sms: SmsSender; config: AuthConfig; bodyMax: number;
   /** fired when a new login replaces this account's session (kick the old push stream) */
@@ -48,7 +48,7 @@ export async function handlePublicAuth(req: IncomingMessage, res: ServerResponse
     if (store.countCodesSince(phone, time - DAY) >= 10) {
       fail(res, 429, 'rate_limited', 'rate limited', { retryAfterMs: Math.max(1, DAY - (time - (store.getCode(phone)?.sentAt ?? time))) }); return true;
     }
-    const ip = req.socket.remoteAddress ?? 'unknown';
+    const ip = clientIp(req, config.trustProxy);
     if (store.countIpCodesSince(ip, time - 3_600_000) >= 30) { fail(res, 429, 'rate_limited', 'rate limited', { retryAfterMs: 3_600_000 }); return true; }
     const code = String(100_000 + Math.floor(rng() * 900_000));
     await sms.send(phone, code);

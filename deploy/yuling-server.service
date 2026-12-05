@@ -1,0 +1,25 @@
+# 语灵勇者 game server (deploy/README.md). Installed by install.sh to /etc/systemd/system/.
+# Logs: journalctl -u yuling-server -f
+[Unit]
+Description=Yuling Hero game server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=yuling
+Group=yuling
+WorkingDirectory=/var/lib/yuling
+EnvironmentFile=/etc/yuling/server.env
+ExecStart=/usr/bin/env node /opt/yuling/current/server/main.js
+Restart=always
+RestartSec=3
+# hardening: the server only writes its database folder
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/yuling
+
+[Install]
+WantedBy=multi-user.target

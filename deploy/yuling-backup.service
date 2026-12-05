@@ -1,0 +1,14 @@
+# daily database backup (deploy/backup.mjs), started by yuling-backup.timer
+[Unit]
+Description=Yuling Hero database backup
+
+[Service]
+Type=oneshot
+User=yuling
+Group=yuling
+EnvironmentFile=/etc/yuling/server.env
+ExecStart=/usr/bin/env node /opt/yuling/current/deploy/backup.mjs
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/yuling

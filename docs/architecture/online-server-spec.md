@@ -119,6 +119,27 @@
 3. 本机同时开服务器（8787）和游戏（5181，`[::1]`），在浏览器里走一遍：登录、创建英雄、玩一场、刷新还在、另开一个标签登录同一手机号 → 第一个标签被顶下线、
    停掉服务器 → 断网遮罩、重开服务器 → 自动恢复、`server:restore` 回滚一份存档。每一步截图存 `production/qa/evidence/online-phase1/`。
 
+### 1.6 部署开关（2026-12-05，部署前的代码准备）
+
+服务器（`server/main.ts`）全部用环境变量配置；不设时都是本机开发的安全默认值：
+
+| 变量 | 默认 | 作用 |
+|---|---|---|
+| `PORT` / `HOST` | 8787 / `::1` | `::1` 只有本机能连；要让别的机器连，设 `HOST=::` 或 `0.0.0.0`，前面放反向代理 |
+| `CORS_ORIGINS` | 空 | 另外允许跨域调用的网页来源（逗号分隔）。App 自己的来源（`https://localhost`、`capacitor://localhost`，`server/http.ts` 的 `APP_ORIGINS`）总是允许；别的来源预检返回 403 |
+| `TRUST_PROXY` | 关 | `1` = 在一层反向代理后面：验证码的 IP 限流用代理加的 `X-Forwarded-For` 最后一项（前面的可能是客户端伪造的） |
+| `MOCK_PURCHASE` | 关（`DEV_CHEATS=1` 时开） | 开 = `POST /api/purchase` 不付钱就给会员；关 = 403 `purchase_disabled`，付费界面提示「支付还没开通」。接真实支付前正式服务器必须关 |
+| `ALLOW_LEGACY_IMPORT` | 关 | `1` = 账号的第一份存档整份采用客户端的（只给旧本地存档迁移用）；关 = 只取白名单字段 |
+| `SMS_PROVIDER=dev` | — | 验证码放进返回值（只限测试）；没开 `DEV_CHEATS` 时启动会打印警告 |
+
+客户端：网页版接口地址是页面旁边的 `api`（开发时 `/api`，放在 `https://域名/game/` 下时就是 `/game/api`）；安卓包没有代理，打包时用 `VITE_API_BASE=https://域名/game npm run cap:sync` 写入完整地址（`src/app.ts` 的 `apiBase`，会补上 `/api`）。
+健康检查 `GET /api/health`（不要登录、不要客户端版本）给部署脚本和监控用。服务器打包成只依赖 Node 的单个目录（SSR 构建把 ts-fsrs 打进去）。
+**部署流程、脚本和 Nginx 配置在 `deploy/`（`deploy/README.md`）**：`npm run deploy:pack` 打包，服务器上 `install.sh` 安装或更新（失败自动切回上一版）、`rollback.sh` 回退，systemd 服务 `yuling-server`，每日备份 `yuling-backup.timer`（`deploy/backup.mjs`，`VACUUM INTO`，保留 14 天）。
+安卓包的页面来源是 `https://localhost`，WebView 不允许它调用 `http://` 的地址（混合内容），所以**安卓包要连的服务器必须是 HTTPS**。
+
+部署结构（建议）：反向代理（Nginx / Caddy）负责 HTTPS 证书，把 `/api` 转给 `HOST=::1` 的 Node 服务器、加 `X-Forwarded-For`，并托管 `dist/` 里的网页；服务器设 `TRUST_PROXY=1`。
+还没做：真实短信、真实支付、PostgreSQL、数据库每日备份、进程守护和监控（见 §4）。测试 `tests/unit/server-deploy.test.ts`。
+
 ## 2. 第二期：服务器算结果（2026-11-25 派发；主力 Cursor，Codex 复查，Claude 验收）
 
 目标：**所有会产生或消耗东西的操作都由服务器用同一套规则算**。客户端改本地数据、伪造请求都拿不到东西。

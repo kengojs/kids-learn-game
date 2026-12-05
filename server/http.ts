@@ -7,6 +7,38 @@ export function json(res: ServerResponse, status: number, value: unknown): void 
   res.end(JSON.stringify(value));
 }
 
+/** the app's own origins inside the Android / iOS shell (Capacitor): always allowed to call the API */
+export const APP_ORIGINS = ['https://localhost', 'capacitor://localhost', 'http://localhost'];
+
+/** Cross-origin access for the packaged app (and any web origin listed in CORS_ORIGINS): echoes an allowed Origin
+    with the headers and methods the client uses. Returns true when the request was a preflight and is answered.
+    @example if (applyCors(req, res, ['https://game.example.com'])) return; */
+export function applyCors(req: IncomingMessage, res: ServerResponse, extraOrigins: readonly string[] = []): boolean {
+  const origin = String(req.headers.origin ?? '');
+  const allowed = !!origin && (APP_ORIGINS.includes(origin) || extraOrigins.includes(origin));
+  if (allowed) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type, x-client-version');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Max-Age', '600');
+  }
+  if (req.method !== 'OPTIONS') return false;
+  res.statusCode = allowed ? 204 : 403;
+  res.end();
+  return true;
+}
+
+/** the caller's address for rate limits. Behind one reverse proxy (TRUST_PROXY=1) that is the last X-Forwarded-For
+    entry (the one our proxy added; earlier ones can be forged by the client); otherwise the socket's own address. */
+export function clientIp(req: IncomingMessage, trustProxy = false): string {
+  if (trustProxy) {
+    const hops = String(req.headers['x-forwarded-for'] ?? '').split(',').map(x => x.trim()).filter(Boolean);
+    if (hops.length) return hops[hops.length - 1];
+  }
+  return req.socket.remoteAddress ?? 'unknown';
+}
+
 /** Send the common JSON error shape. */
 export function fail(res: ServerResponse, status: number, error: string, message = error, extra: Record<string, unknown> = {}): void {
   json(res, status, { error, message, ...extra });

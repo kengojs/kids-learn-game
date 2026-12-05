@@ -5,6 +5,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig(({ isSsrBuild }) => ({
   base: './',
   build: { chunkSizeWarningLimit: 2500, copyPublicDir: !isSsrBuild },
+  // the server bundle carries its packages (ts-fsrs and what it uses) inside, so a server needs only Node, no
+  // node_modules (deploy/)
+  ssr: isSsrBuild ? { noExternal: true } : undefined,
   server: {
     port: 5174,
     // real backend on 8787 (online-server-spec §1.2); VITE_API=mock skips it

@@ -195,3 +195,5 @@ tools/art-gen/logs/
 # Online server runtime/build data
 server/data/
 dist-server/
+# server release packages (npm run deploy:pack)
+release/

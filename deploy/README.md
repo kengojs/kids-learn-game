@@ -1,0 +1,166 @@
+# 语灵勇者 · 服务器部署流程
+
+适用：CentOS / Rocky / 阿里云 Linux（systemd），已经有 Nginx 和 HTTPS 证书，游戏放在已有域名下的子路径
+`https://你的域名/game/`。下面的 `你的域名` 都换成你自己的。
+
+部署后的样子：
+
+```
+浏览器 / 安卓 App ──HTTPS──▶ Nginx（证书）
+                               ├─ /game/       → /opt/yuling/current/web/   （网页游戏）
+                               └─ /game/api/   → http://127.0.0.1:8787/api/ （Node 服务器，只听本机）
+Node 服务器（systemd: yuling-server，用户 yuling）
+  数据库  /var/lib/yuling/server.sqlite
+  备份    /var/lib/yuling/backups/   （每天 03:30，保留 14 天）
+  设置    /etc/yuling/server.env
+  版本    /opt/yuling/releases/<版本名>/ ，/opt/yuling/current 指向正在用的那个
+```
+
+---
+
+## 0. 本机打包（Windows，在项目目录）
+
+```powershell
+npm run deploy:pack
+```
+
+得到两个文件（都在 `release/`，不进 git）：
+
+- `yuling-<版本>-<日期-时间>.tar.gz`：网页、服务器、部署脚本（约 340 MB，主要是美术和语音）
+- `install.sh`：安装脚本（包里也有一份，单独放一份方便第一次用）
+
+上传到服务器，例如：
+
+```powershell
+scp release\yuling-0.1.0-20261205-1750.tar.gz release\install.sh root@你的服务器:/root/
+```
+
+## 1. 服务器上第一次准备（只做一次）
+
+1. **装 Node 24**（服务器用 Node 自带的 SQLite，需要 22.13 以上）：
+
+   ```bash
+   curl -fsSL https://rpm.nodesource.com/setup_24.x | sudo bash -
+   sudo dnf install -y nodejs        # 老系统用 yum
+   node -v                           # 应该是 v24.x
+   ```
+
+2. **SELinux 工具**（有 SELinux 的系统，安装脚本会用到；没有也能跑，会退回 chcon）：
+
+   ```bash
+   sudo dnf install -y policycoreutils-python-utils
+   ```
+
+3. **运行安装脚本**（第一次只建用户、目录、服务和设置文件，然后停下）：
+
+   ```bash
+   cd /root
+   sudo bash install.sh yuling-0.1.0-20261205-1750.tar.gz
+   ```
+
+4. **检查设置** `/etc/yuling/server.env`。默认就是正式服务器该用的值；**不要**打开
+   `SMS_PROVIDER=dev`、`DEV_CHEATS`、`MOCK_PURCHASE`、`ALLOW_LEGACY_IMPORT`（原因写在文件里）。
+
+5. **配置 Nginx**：把 `/opt/yuling/current/deploy/nginx-game.conf` 里的几个 `location` 块，放进你域名
+   已有的那个 `server { listen 443 ssl; ... }` 里面（或者存成 `/etc/nginx/conf.d/yuling-game.locations`，
+   在那个 server 块里加一行 `include conf.d/yuling-game.locations;`）。子路径不是 `/game/` 的话，把文件里的
+   `/game/` 全部换掉。然后：
+
+   ```bash
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+
+6. **再运行一次安装脚本**，这次会启动服务器并做健康检查：
+
+   ```bash
+   sudo bash install.sh yuling-0.1.0-20261205-1750.tar.gz
+   ```
+
+7. **检查**：
+
+   ```bash
+   curl https://你的域名/game/api/health        # {"ok":true,...}
+   systemctl status yuling-server
+   ```
+
+   浏览器打开 `https://你的域名/game/`，应该看到登录页。
+
+## 2. 以后每次更新
+
+```powershell
+npm run deploy:pack
+scp release\yuling-<新版本>.tar.gz root@你的服务器:/root/
+```
+
+```bash
+sudo bash /opt/yuling/current/deploy/install.sh /root/yuling-<新版本>.tar.gz
+```
+
+脚本会：解包到新目录 → 切换 `current` → 重启服务器 → 健康检查。**新版本起不来会自动切回上一版**。
+保留最近 5 个版本。数据库不动，存档、账号都保留。
+
+## 3. 回退
+
+```bash
+sudo bash /opt/yuling/current/deploy/rollback.sh              # 回到上一个版本
+sudo bash /opt/yuling/current/deploy/rollback.sh <版本名>     # 回到指定版本（ls /opt/yuling/releases）
+```
+
+只回退程序和网页，数据库不变。
+
+## 4. 备份和恢复数据库
+
+- 每天 03:30 自动备份到 `/var/lib/yuling/backups/`，保留 14 天（`systemctl list-timers yuling-backup.timer` 查看）。
+- 手动备份：`sudo systemctl start yuling-backup.service`，结果看 `journalctl -u yuling-backup -n 5`
+- **建议再把备份目录同步到另一台机器或对象存储**（只放在同一台服务器上，服务器坏了会一起丢）。
+- 恢复：
+
+  ```bash
+  sudo systemctl stop yuling-server
+  sudo -u yuling cp /var/lib/yuling/backups/server-<日期>.sqlite /var/lib/yuling/server.sqlite
+  sudo rm -f /var/lib/yuling/server.sqlite-wal /var/lib/yuling/server.sqlite-shm
+  sudo systemctl start yuling-server
+  ```
+
+- 只回滚某个玩家的存档：服务器里还保留每个账号最近的存档历史，
+  `cd /var/lib/yuling && sudo -u yuling env SERVER_DB=/var/lib/yuling/server.sqlite node /opt/yuling/current/server/restore.js <手机号> <rev>`。
+
+## 5. 日志和排错
+
+```bash
+journalctl -u yuling-server -f              # 实时日志
+journalctl -u yuling-server -n 100          # 最近 100 行
+systemctl restart yuling-server
+```
+
+| 现象 | 看哪里 |
+|---|---|
+| 网页 404 | Nginx 的 location 有没有放进 443 的 server 块；`ls /opt/yuling/current/web/index.html` |
+| 网页打开但「网络断开」 | `curl http://127.0.0.1:8787/api/health`；`journalctl -u yuling-server` |
+| Nginx 日志里 `Permission denied` / 502 | SELinux：`sudo setsebool -P httpd_can_network_connect 1`，`sudo restorecon -R /opt/yuling` |
+| 好友、组队不及时 | `/game/api/events` 那段的 `proxy_buffering off` 是否生效 |
+
+## 6. 现在的登录（真实短信还没接）
+
+服务器现在只有开发短信通道：**验证码不会发到手机，只打印在服务器日志里**。正式服务器上这样反而是安全的，
+外人收不到验证码就登录不了。家庭测试期这样用：
+
+1. 孩子在登录页「验证码登录」输手机号，点「获取验证码」；
+2. 你在服务器上查验证码：`journalctl -u yuling-server -n 20 | grep DevSms`，告诉孩子；
+3. 登录后在勇者页「👤 账号」里**设置密码**，以后用「密码登录」，不再需要验证码。
+
+接真实短信服务商要你先开账号，到时候再接（`server/sms/`）。
+
+## 7. 安卓安装包连这台服务器
+
+```powershell
+$env:VITE_API_BASE = "https://你的域名/game"; npm run cap:sync; Remove-Item Env:VITE_API_BASE
+```
+
+然后在 Android Studio 里打包（或 `android\gradlew assembleDebug`）。App 会请求 `https://你的域名/game/api/...`；
+服务器总是允许 App 自己的来源（`https://localhost`），不用改 `CORS_ORIGINS`。服务器必须是 HTTPS。
+
+## 8. 还没做的
+
+真实短信、真实支付、PostgreSQL、异地备份、监控告警（可以先用外部服务定时访问 `/game/api/health`），以及
+未成年人相关的合规事项（实名、防沉迷、隐私政策、ICP 备案等，见 `docs/architecture/online-server-plan.md` §5）。

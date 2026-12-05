@@ -4,10 +4,32 @@ import { SqliteStore } from './store/sqlite';
 import { DevSms } from './sms/dev';
 import { prepareServerRules } from './content';
 
-const port=Number(process.env.PORT??8787),host='::1';
-const store=new SqliteStore(process.env.SERVER_DB??'server/data/server.sqlite');
-const app=createApp({store,sms:new DevSms(),config:{devSmsCode:process.env.SMS_PROVIDER==='dev',trialDays:Number(process.env.TRIAL_DAYS??7),minClientVersion:Number(process.env.MIN_CLIENT_VERSION??7),manifestPath:process.env.CONTENT_MANIFEST,devCheats:process.env.DEV_CHEATS==='1',legacyImport:process.env.ALLOW_LEGACY_IMPORT!=='0'}});
-const server=createServer(app);
+/* Environment (online-server-spec §1.6 部署):
+   PORT (8787), HOST (::1 = this machine only; '::' or 0.0.0.0 to listen on the network, normally behind a reverse proxy
+   that adds HTTPS), SERVER_DB, CONTENT_DIR, CONTENT_MANIFEST, TRIAL_DAYS, MIN_CLIENT_VERSION,
+   SMS_PROVIDER=dev (codes in the reply), DEV_CHEATS=1, CORS_ORIGINS (comma list of extra web origins),
+   TRUST_PROXY=1 (behind one reverse proxy), MOCK_PURCHASE=1 (free VIP without payment; on with DEV_CHEATS),
+   ALLOW_LEGACY_IMPORT=1 (an account's first save is taken whole; off unless set). */
+const env = process.env;
+const port = Number(env.PORT ?? 8787), host = env.HOST ?? '::1';
+const devCheats = env.DEV_CHEATS === '1';
+const store = new SqliteStore(env.SERVER_DB ?? 'server/data/server.sqlite');
+const app = createApp({
+  store, sms: new DevSms(),
+  config: {
+    devSmsCode: env.SMS_PROVIDER === 'dev', trialDays: Number(env.TRIAL_DAYS ?? 7), minClientVersion: Number(env.MIN_CLIENT_VERSION ?? 7),
+    manifestPath: env.CONTENT_MANIFEST, devCheats,
+    legacyImport: env.ALLOW_LEGACY_IMPORT === '1',
+    mockPurchase: env.MOCK_PURCHASE === '1' || devCheats,
+    trustProxy: env.TRUST_PROXY === '1',
+    corsOrigins: (env.CORS_ORIGINS ?? '').split(',').map(x => x.trim()).filter(Boolean),
+  },
+});
+const server = createServer(app);
 // the rules need the content and the review scheduler before the first request
-void prepareServerRules(process.env.CONTENT_DIR??'public/content').then(()=>server.listen(port,host,()=>console.log(`Server listening on http://[::1]:${port}`)));
-for(const sig of ['SIGINT','SIGTERM'] as const)process.on(sig,()=>server.close(()=>{store.close?.();process.exit(0);}));
+void prepareServerRules(env.CONTENT_DIR ?? 'public/content').then(() => server.listen(port, host, () => {
+  const shown = host.includes(':') ? `[${host}]` : host;
+  console.log(`Server listening on http://${shown}:${port}`);
+  if (!devCheats && env.SMS_PROVIDER === 'dev') console.warn('[server] SMS_PROVIDER=dev: login codes are sent back in the reply — testing only');
+}));
+for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => server.close(() => { store.close?.(); process.exit(0); }));

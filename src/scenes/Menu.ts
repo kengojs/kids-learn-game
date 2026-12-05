@@ -13,6 +13,7 @@ import { TALE_COMMISSION, taleCommissionReward } from '../core/progress/tales';
 import { summary, masteredCount, rankName, nextRank, ladderOf, stageName, queue, bandProgress, isAssumed } from '../core/learn/engine';
 import { daysLeft, purchase, locked } from '../core/progress/subscription';
 import { api, day, now } from '../app';
+import { ActionError } from '../core/api/api';
 import type { Kind } from '../core/data/types';
 
 const QS: Record<string, string> = { locked: '🔒', available: '❗ 去找 TA 接', active: '进行中', ready: '✅ 去交', done: '✔ 完成' };
@@ -209,7 +210,10 @@ export class PaywallScene extends Phaser.Scene {
       this.add.container(x, 420, [cardShape(this, 300, 280, 30, C.surface, C.line, { strokeW: 3 }), text(this, 0, -90, p.name, 34, { display: true }), text(this, 0, -40, `${p.days} 天`, 22, { color: C.muted }),
         text(this, 0, 10, `价格：${p.price}`, 22, { weight: 800 }),
         new Button(this, 0, 90, { label: '模拟购买', w: 200, h: 64, onClick: async () => {
-          await purchase(api, p.id, p.days); commit();
+          // a real server has no free grant until payment is wired in (403 purchase_disabled)
+          try { await purchase(api, p.id, p.days); }
+          catch (e) { toast(this, e instanceof ActionError && e.code === 'purchase_disabled' ? '支付还没开通，请联系家长或老师' : '没开通成功，稍后再试', 'bad'); return; }
+          commit();
           toast(this, `已开通${p.name}（模拟支付）`, 'ok');
           this.time.delayedCall(800, () => go(this, s.profile ? 'Hub' : 'CreateHero'));
         } })]);

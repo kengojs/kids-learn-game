@@ -1473,7 +1473,7 @@ assets/content-src/
 
 除登录外请求都需带 Bearer token 和 `X-Client-Version`；客户端低于服务端最低版本返回 426。登录验证码为五分钟有效，单手机号 60 秒冷却、每日最多 10 条、每 IP 每小时最多 30 条，每条最多试 5 次。验证码只存哈希。开发短信在日志打印验证码，`SMS_PROVIDER=dev` 时返回 `devCode`。账号唯一有效会话，新登录使旧 token 得到 401 `kicked`。Token 30 天未使用过期，访问时续期。
 
-服务端直接调用 `src/core/progress/save.ts` 的 `SAVE_VERSION` 和 `migrate`。存档最多 1 MiB，拒绝新版本存档、低于版本 6 的旧存档或非法存档；每次写入递增 `rev`，冲突回传当前服务端存档。SQLite 是本地 Store，保留最近 50 次历史，并额外保留最近 30 天每天最后一份；`npm run server:restore -- <手机号> <rev>` 将历史版本作为新版本写入。学习事件最多保留每账号最近 5000 条。订阅、模拟购买、学习报告和全局勇者名字唯一均由服务端保存。
+服务端直接调用 `src/core/progress/save.ts` 的 `SAVE_VERSION` 和 `migrate`。存档最多 1 MiB，拒绝新版本存档、低于版本 6 的旧存档或非法存档；每次写入递增 `rev`，冲突回传当前服务端存档。SQLite 是本地 Store，保留最近 50 次历史，并额外保留最近 30 天每天最后一份；`npm run server:restore -- <手机号> <rev>` 将历史版本作为新版本写入。学习事件最多保留每账号最近 5000 条。订阅、模拟购买、学习报告和全局勇者名字唯一均由服务端保存。**部署开关（2026-12-05）**：模拟购买只在 `MOCK_PURCHASE=1` 或 `DEV_CHEATS=1` 时可用，否则付费界面提示「支付还没开通，请联系家长或老师」；旧存档整份导入默认关闭（`ALLOW_LEGACY_IMPORT=1` 才开）；服务器监听地址、跨域来源、反向代理 IP 和安卓包的接口地址（`VITE_API_BASE`）都可配置，见 `online-server-spec.md` §1.6。**部署流程**（CentOS 类服务器 + Nginx，游戏在 `https://域名/game/`）：`npm run deploy:pack` 打包，服务器上运行 `install.sh`，详见 `deploy/README.md`；网页版的接口地址改成页面旁边的 `api`，所以放在子路径下也能用。
 
 开发服务端：`npm run server`，监听 `[::1]:8787`；数据库默认在 `server/data/server.sqlite`。服务端 SSR 构建输出到 `dist-server/`，均已加入 `.gitignore`。mock 实现仍用于客户端单元测试；正式客户端接口见 `src/core/api/api.ts`。
 
