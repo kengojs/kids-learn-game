@@ -1,0 +1,38 @@
+{
+  "id": "film_xinxin_meadow_clear",
+  "note": "过场动画（GDD §10.7.1）：小红帽第一次通关时，在 5 秒 The End! 动画之前播放。图由用户用 ChatGPT 按 images 里的提示词生成，放到 public/assets/cutscenes/film_xinxin_meadow_clear/<镜头 id>.webp（或 .png）；没画好的镜头用 fallback 里的高清背景顶替。",
+  "enabled": true,
+  "trigger": { "region": "xinxin_meadow", "on": "clear" },
+  "skippable": true,
+  "crossfadeMs": 300,
+  "sparkles": true,
+  "shots": [
+    {
+      "id": "s1", "ms": 1300, "fallback": "story_xinxin_meadow_ch5",
+      "from": { "zoom": 1.0, "x": 0, "y": 0 }, "to": { "zoom": 1.14, "x": 0, "y": -20 },
+      "en": "The book is bright again!", "zh": "书又亮起来了！"
+    },
+    {
+      "id": "s2", "ms": 1500, "fallback": "story_xinxin_meadow_ch5",
+      "from": { "zoom": 1.12, "x": -60, "y": 0 }, "to": { "zoom": 1.12, "x": 60, "y": 0 },
+      "en": "Grandma is safe!", "zh": "外婆安全了！"
+    },
+    {
+      "id": "s3", "ms": 1500, "fallback": "clear_xinxin_meadow",
+      "from": { "zoom": 1.14, "x": 0, "y": 0 }, "to": { "zoom": 1.0, "x": 0, "y": 0 },
+      "en": "Thank you, little hero!", "zh": "谢谢你，小勇者！",
+      "hero": { "x": 300, "y": 600, "size": 190, "delayMs": 250 }
+    }
+  ],
+  "style": "Draw ONE wide landscape picture (3:2) for a cosy, bright kids' fairy-tale storybook RPG, in DETAILED PIXEL ART: a fine grid about 640 pixels wide, crisp square pixels, clean dark brown-purple outlines, soft cel shading, warm friendly saturated colours, warm golden light. Match the style of the attached background picture exactly. Characters must look exactly like the attached character sprites (same hair, clothes and colours), drawn at the same pixel detail as the scene. No text, no letters, no UI, no frame, no watermark. Original design; do not copy any existing game. Keep important things away from the edges (the game crops a little and moves the camera).",
+  "references": {
+    "s1": ["public/assets/chars/red_hood.png", "public/assets/chars/grandma.png", "public/assets/chars/pipi.png", "public/assets/hd/bg/story_xinxin_meadow_ch5.png"],
+    "s2": ["public/assets/chars/red_hood.png", "public/assets/chars/grandma.png", "public/assets/chars/pipi.png", "public/assets/hd/bg/story_xinxin_meadow_ch5.png"],
+    "s3": ["public/assets/chars/red_hood.png", "public/assets/chars/grandma.png", "public/assets/chars/pipi.png", "public/assets/hd/bg/clear_xinxin_meadow.png"]
+  },
+  "images": {
+    "s1": "Inside grandma's cosy cottage (like the attached room), a close-up of a big old storybook lying open on the wooden table. Its pages glow; ribbons of colour (red, leaf green, sky blue) and tiny sparkles swirl up out of the pages and wash over the room: the left part of the picture is still a little grey and faded, the right part is already full of colour. No characters.",
+    "s2": "The same cottage room. Little Red Riding Hood (the attached girl: red hooded cape, orange-blonde hair, blue dress with a white apron) hugs Grandma (the attached old lady: white hair in a bun with a pink bow, round glasses, pink shawl, purple dress, wooden cane). A wicker basket with a strawberry cake and a bottle of milk stands on the table. The little round yellow chick Pipi (attached) flutters happily above them, with small hearts in the air. Warm, safe and happy. The two of them fill about half of the picture's height.",
+    "s3": "Outside grandma's thatched cottage at the edge of the forest at golden sunset, with flower garlands and a big soft rainbow. Little Red Riding Hood and Grandma stand by the cottage door in the right third of the picture and wave; the yellow chick Pipi sits on Red Riding Hood's shoulder. The lower-left third of the picture is open grass and a dirt path, with nobody in it (the game puts the player's hero there)."
+  }
+}

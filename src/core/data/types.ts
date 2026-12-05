@@ -233,6 +233,34 @@ export interface Common {
   dungeonMonsters: Record<string, DungeonMonsterDef>;
   /** 故事屋 picture books (GDD §10.17), from assets/content-src/books/*.json, in reading order */
   tales: TaleDef[];
+  /** 过场动画 (GDD §10.7.1), from assets/content-src/films/*.json */
+  films: FilmDef[];
+}
+
+/* ---- 过场动画 films (GDD §10.7.1) ---- */
+/** where the camera looks: zoom ≥ 1 (the picture always covers the screen), x / y = offset of the picture in game px */
+export interface FilmCam { zoom: number; x: number; y: number }
+/** one painted keyframe: shown for `ms`, the camera moving from `from` to `to` */
+export interface FilmShot {
+  id: string; ms: number; from: FilmCam; to: FilmCam;
+  /** the drawn picture (public/…, set by build-content when the file exists); without it the `fallback` hd background */
+  src?: string; fallback?: string;
+  /** caption, English read aloud by the narrator */
+  en?: string; zh?: string;
+  /** the player's own hero hops in on this shot (game px, sprite height) */
+  hero?: { x: number; y: number; size: number; delayMs: number };
+}
+export interface FilmDef {
+  id: string;
+  /** false = never played */
+  enabled: boolean;
+  /** when it plays: on = 'clear' → the first time the region's tale is finished, before the Clear animation */
+  trigger: { region: string; on: 'clear' };
+  /** a tap skips it */
+  skippable: boolean;
+  crossfadeMs: number;
+  sparkles: boolean;
+  shots: FilmShot[];
 }
 
 /* ---- 故事屋 picture books (GDD §10.17) ---- */

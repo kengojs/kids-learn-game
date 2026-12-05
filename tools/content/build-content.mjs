@@ -635,6 +635,39 @@ what where when who how very too all some any one two three then just as oh`.spl
   common.tales.sort((x, y) => x.order - y.order);
 }
 
+/* ================= 过场动画 films (GDD §10.7.1) ================= */
+// assets/content-src/films/<id>.json → common.films. A film is a few painted keyframes (drawn with ChatGPT by the user,
+// public/assets/cutscenes/<film id>/<shot id>.webp|png) that the Film scene pans, zooms and cross-fades. Checks: the
+// trigger names a region, the whole film runs 3–5 seconds, every shot has a picture or a fallback hd background.
+common.films = [];
+{
+  const dir = 'assets/content-src/films', MIN_MS = 3000, MAX_MS = 5000, ONS = new Set(['clear']);
+  for (const f of existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.json')).sort() : []) {
+    const m = JSON.parse(readFileSync(`${dir}/${f}`, 'utf8')), w = `films/${f}`;
+    if (m.id + '.json' !== f) fail(`${w}: id ${m.id} must match the file name`);
+    if (!regions.some(r => r.region.id === m.trigger?.region)) fail(`${w}: trigger.region ${m.trigger?.region} is not a region`);
+    if (!ONS.has(m.trigger?.on)) fail(`${w}: trigger.on must be one of ${[...ONS].join(', ')}`);
+    if (!m.shots?.length) fail(`${w}: needs at least one shot`);
+    const total = (m.shots ?? []).reduce((s, x) => s + (x.ms ?? 0), 0);
+    if (total < MIN_MS || total > MAX_MS) fail(`${w}: the shots add up to ${total} ms, a film runs ${MIN_MS}–${MAX_MS} ms`);
+    const ids = new Set();
+    for (const s of m.shots ?? []) {
+      if (ids.has(s.id)) fail(`${w}: shot ${s.id} twice`); ids.add(s.id);
+      if (!(s.ms > 0)) fail(`${w} shot ${s.id}: ms must be more than 0`);
+      if (!s.from || !s.to) fail(`${w} shot ${s.id}: needs from and to {zoom, x, y}`);
+      for (const k of [s.from, s.to]) if (k && !(k.zoom >= 1)) fail(`${w} shot ${s.id}: zoom must be 1 or more (the picture always covers the screen)`);
+      // the picture on disk, else the fallback hd background
+      const ext = ['webp', 'png', 'jpg'].find(e => existsSync(`public/assets/cutscenes/${m.id}/${s.id}.${e}`));
+      if (ext) s.src = `assets/cutscenes/${m.id}/${s.id}.${ext}`;
+      else if (!s.fallback || !existsSync(`public/assets/hd/bg/${s.fallback}.png`)) fail(`${w} shot ${s.id}: no picture yet and no fallback hd background`);
+      if (s.en && !s.zh) fail(`${w} shot ${s.id}: an English caption needs its Chinese`);
+    }
+    // the prompts stay in the source file
+    delete m.note; delete m.style; delete m.references; delete m.images;
+    common.films.push(m);
+  }
+}
+
 // every skill has an effect
 for (const s of Object.values(common.skills)) if (!s.fx) fail(`skill ${s.id}: no fx`);
 
@@ -670,6 +703,7 @@ for (const b of common.tales) {
   b.endings.forEach(e => book(e.en));
   b.quiz.forEach(q => { book(q.en); q.options.forEach(book); });
 }
+for (const m of common.films) m.shots.forEach(s => { if (s.en) say(s.en); }); // film captions, read by the narrator
 knowledge.grammar.forEach(g => { g.examples.forEach(say); g.make.forEach(m => say(m.chunks.join(' '))); });
 // voice: the Kokoro voice itself; tools/gen_audio.py keys a narrator clip by its text and any other by "voice:text"
 write('speech.json', { id: 'knowledge', narrator: NARRATOR, voices: speechVoices, speech: [...speech.values()] });

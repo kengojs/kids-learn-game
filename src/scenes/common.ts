@@ -11,7 +11,7 @@ import { vitLine } from '../core/progress/vitals';
 import { stopVoice, sfx, music } from '../core/audio';
 
 /** the background music for each screen; screens not listed play the village tune (Battle picks its own) */
-const MOOD: Record<string, string | null> = { Story: 'story', CreateHero: 'story', Explore: 'explore', Battle: null, BattleEnd: null, Clear: 'story' };
+const MOOD: Record<string, string | null> = { Story: 'story', CreateHero: 'story', Explore: 'explore', Battle: null, BattleEnd: null, Clear: 'story', Film: 'story' };
 import { G, region } from '../core/data/content';
 import { rankName } from '../core/learn/engine';
 import { expNeed } from '../core/progress/adventure';

@@ -12,7 +12,8 @@ import { C, W, H, Button, text, roundRect, cardShape, halo, UI } from '../ui/kit
 import { enter, go, toast, gainsText, paintedBackdrop, tryAct } from './common';
 import { StoryRun, speakerInfo, voiceOf, currentChapter, failOf, firstViewing, prepPhase, type Beat, type Tag } from '../story/story';
 import { S, commit, regionState } from '../core/progress/save';
-import { cfg, region, findBattle } from '../core/data/content';
+import { G, cfg, region, findBattle } from '../core/data/content';
+import { clearFilm } from '../story/film';
 import type { Gains } from '../core/progress/adventure';
 import { SAVE_TAGS } from '../core/actions/story';
 import { sfx, say, stopVoice, voiced } from '../core/audio';
@@ -294,6 +295,9 @@ export class StoryScene extends Phaser.Scene {
     if (!r) { go(this, 'Hub'); return; }
     if (this.choicesMade > 0 && this.fails === 0) toast(this, '一次都没走偏！⭐', 'ok');
     // the tale was just finished: its 5-second clear animation, then the village (GDD §10.7)
+    // (GDD §10.7.1) the first time only: the tale's painted 过场动画 (if it has one) plays first, then the Clear animation
+    const film = clearFilm(G().common.films, this.regionId, this.wasCleared, regionState(this.regionId).cleared);
+    if (film) { go(this, 'Film', { film: film.id, next: 'Clear', nextData: { region: this.regionId } }); return; }
     if (!this.wasCleared && regionState(this.regionId).cleared) { go(this, 'Clear', { region: this.regionId }); return; }
     if (ch?.battle && !prepPhase(S())) {
       // before the first pet (the first tale's chapter 1): the story comes first, the battle is fought straight away

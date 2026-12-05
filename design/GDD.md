@@ -1072,6 +1072,15 @@
 - **跳过**：点一下或按任意键马上回村子。
 - **以后可选**：Vivix（docs.vivix.ai）能把一张角色图 + 台词做成会说话的视频，但要开发者账号、API Key 和付费额度；需要时可以给小红帽做一段真人感的「谢谢你」短片放进这里，现在没有接入。
 
+#### 10.7.1 通关过场动画（ChatGPT 关键帧，2026-12-05，先只做小红帽）
+
+- **什么时候**：区域故事**第一次**讲完（`# clear`）时，在 10.7 的 5 秒过关动画**之前**播放；之后照常接 The End! 动画，再回村子。重读、已经通关的区域不再播放（`src/story/film.ts` 的 `clearFilm`：开始这一章时还没通关、读完后通关了、过场打开着、区域对得上）。
+- **做法**（用户选的方式 A）：用户在 ChatGPT 里用提示词出 3–5 张关键帧，游戏里给每张做推近、拉远或平移（`from` → `to` 的镜头），镜头之间交叉淡入淡出，再加闪光粒子；底部显示英文大字幕（旁白朗读）和中文小字幕。图里不画勇者，最后一个镜头由游戏把玩家自己的勇者形象叠上去（`hero`）。这次按用户要求用 ChatGPT 出图，是 CLAUDE.md「新美术用 PixelLab」规则的一次例外。
+- **数据**：`assets/content-src/films/<id>.json`（`enabled` 开关、`trigger {region, on: clear}`、`skippable`、`crossfadeMs`、`sparkles`、每个镜头的 `ms`、`from`/`to {zoom, x, y}`、字幕、`fallback` 高清背景，以及提示词 `style`/`references`/`images`，提示词只留在源文件里）→ `npm run content` → `common.films`。构建时检查：触发区域存在、总时长 3–5 秒、`zoom ≥ 1`、每个镜头都有图或 `fallback`。图放在 `public/assets/cutscenes/<id>/<镜头 id>.webp`（也可以是 png/jpg）；没画好的镜头先用 `fallback` 顶替。字幕的英文会加进 `speech.json`，由 `tools/gen_audio.py` 生成旁白。
+- **小红帽**（`film_xinxin_meadow_clear`，共 4.3 秒）：s1 1.3 秒，桌上的故事书发光、颜色涌出，镜头推近，字幕 The book is bright again!；s2 1.5 秒，小红帽抱住外婆、皮皮在头顶扑翅膀，镜头平移，字幕 Grandma is safe!；s3 1.5 秒，夕阳下的茅草屋、两人挥手，镜头拉远，勇者从左下跳进来，字幕 Thank you, little hero!。
+- **跳过**：点一下或按任意键直接进入 The End! 动画（`skippable`）。
+- **播放**：`src/scenes/Film.ts`；测试 `tests/unit/film.test.ts`。
+
 ### 10.8 过场动画（2026-11-23，像星露谷的剧情演出）
 
 - **是什么**：故事里的人物不再只是对话框旁边的大头像，而是一个个像素小人站在一张**宽舞台**上演：走进来、走过去、转身、蹦一下、头上冒表情气泡（！？♥💧💢♪💫），镜头跟着左右移动，说话的人头上有个小 ▼。舞台打开时对话框移到画面上方，不挡人物；不在舞台上的人说话（比如外婆在衣柜里），名字旁边放一张小头像。
