@@ -9,12 +9,13 @@
 import Phaser from 'phaser';
 import { G, cfg } from '../core/data/content';
 import type { SaveData, EquipInstance } from '../core/progress/save';
-import { heroStats, equipScore, wornSlotFor, enhanceMul, fmt, attr, setOf, setProgress, wornBases } from '../core/stats/stats';
+import { heroStats, equipScore, wornSlotFor, enhanceMul, fmt, attr, setOf, setProgress, wornBases, compareGear } from '../core/stats/stats';
 import { expectedDamage } from '../core/battle/battle';
 import { equipLevel } from '../core/progress/adventure';
 import { C, W, H, Button, text } from './kit';
 import { refMonster, monsterCombatant, rollGrade } from './info';
-import { qualityColor, qualityLabel } from '../scenes/common';
+import { qualityColor, qualityLabel, tryAct, toast } from '../scenes/common';
+import { equipCheck } from '../core/progress/shop';
 import { sfx } from '../core/audio';
 import { equipArt } from './actor';
 import { equipmentName } from '../core/forge/forge';
@@ -55,6 +56,25 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   else cmp = '这个位置还空着';
   box.add(text(scene, R, y + 46, cmp, 17, { color: cmpColor, weight: 800, align: 'right' }).setOrigin(1, 0.5));
   y += 74;
+
+  // 对比: what the hero's stats become with this piece on (compareGear), gains green, losses red
+  const cmpData = compareGear(save, e);
+  if (!cmpData.wearing) {
+    const head = cmpData.worn ? `换下：${equipmentName(cmpData.worn)}${cmpData.worn.enhance ? ` +${cmpData.worn.enhance}` : ''}（威力 ${cmpData.wornScore}）` : '穿上后的变化（这个位置还空着）';
+    box.add(text(scene, L, y + 10, head, 15, { color: C.muted, weight: 800, align: 'left', wrap: w - 44 }).setOrigin(0, 0.5));
+    y += 28;
+    // two columns on the wide pop-up, one in the narrow bag panel; the change sits right after the numbers
+    const rows = cmpData.rows.slice(0, 10), cols = w >= 500 ? 2 : 1, colW = (R - L) / cols;
+    if (!rows.length) { box.add(text(scene, L + 14, y + 8, '属性不变', 16, { color: C.muted, align: 'left' }).setOrigin(0, 0.5)); y += 26; }
+    rows.forEach((r, i) => {
+      const x = L + 14 + (i % cols) * colW, yy = y + Math.floor(i / cols) * 26 + 8, d = r.after - r.now;
+      const col = r.better > 0 ? C.leaf : C.coral;
+      const t = text(scene, x, yy, `${r.name}  ${fmt(r.id, r.now)} → ${fmt(r.id, r.after)}`, 16, { align: 'left' }).setOrigin(0, 0.5);
+      box.add(t);
+      box.add(text(scene, x + t.width + 10, yy, `${d > 0 ? '▲' : '▼'}${fmt(r.id, Math.abs(d))}`, 16, { color: col, weight: 800, align: 'left' }).setOrigin(0, 0.5));
+    });
+    y += Math.ceil(rows.length / cols) * 26 + 6;
+  }
 
   // weapons: what a plain hit does here, with this weapon in hand
   const m = refMonster(save);
@@ -125,9 +145,13 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   return { box, h: y };
 }
 
-/** the card as a pop-up with a 知道了 button */
-export function showEquipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance, note = '') {
-  return new Promise<void>(resolve => {
+/** the card as a pop-up. A piece in the bag that is not worn gets 穿上 (equip.wear; grey with the reason when the level
+    is too low) and 先放背包; anything else (worn, a shop preview without uid, or `opts.wear === false`) gets 知道了.
+    Resolves when it is closed, with whether the piece was put on; `quiet` leaves the 穿上了 toast to the caller (a scene
+    that restarts right after).
+ *  @example const worn = await showEquipCard(this, S(), loot, '装备已经放进背包。') */
+export function showEquipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance, note = '', opts: { wear?: boolean; quiet?: boolean } = {}) {
+  return new Promise<boolean>(resolve => {
     const w = 560;
     const shade = scene.add.rectangle(W / 2, H / 2, W, H, 0x17323a, 0).setInteractive().setDepth(1500);
     scene.tweens.add({ targets: shade, fillAlpha: 0.4, duration: 180 });
@@ -138,7 +162,24 @@ export function showEquipCard(scene: Phaser.Scene, save: SaveData, e: EquipInsta
     box.add(gearFrame(scene, e.quality, w, h, { k: 2, crest: true, fx: 'full' })); // 套装 / 橙 / 红 each have their own frame
     card.setY(-h / 2 + 30); box.add(card);
     if (noteT) { noteT.setPosition(0, -h / 2 + 30 + ch + 10 + noteT.height / 2); box.add(noteT); }
-    box.add(new Button(scene, 0, h / 2 - 50, { label: '知道了', kind: 'go', w: 200, h: 58, size: 22, onClick: () => { shade.destroy(); box.destroy(); resolve(); } }));
+    const close = (worn: boolean) => { shade.destroy(); box.destroy(); resolve(worn); };
+    const inBag = !!e.uid && save.inventory.equipment.some(x => x.uid === e.uid);
+    const canWear = opts.wear !== false && inBag && !Object.values(save.inventory.equipped).includes(e.uid);
+    if (!canWear) box.add(new Button(scene, 0, h / 2 - 50, { label: '知道了', kind: 'go', w: 200, h: 58, size: 22, onClick: () => close(false) }));
+    else {
+      const chk = equipCheck(save, e.uid);
+      let busy = false;
+      box.add(new Button(scene, -120, h / 2 - 50, { label: '穿上', kind: chk.ok ? 'go' : 'ghost', w: 210, h: 58, size: 22, onClick: async () => {
+        if (!chk.ok) { toast(scene, chk.why, 'bad'); return; }
+        if (busy) return; busy = true;
+        const ok = await tryAct(scene, 'equip.wear', { uid: e.uid });
+        busy = false;
+        if (!ok) return;
+        if (!opts.quiet) toast(scene, `穿上了 ${equipmentName(e)}`, 'ok');
+        close(true);
+      } }));
+      box.add(new Button(scene, 120, h / 2 - 50, { label: '先放背包', kind: 'alt', w: 210, h: 58, size: 22, onClick: () => close(false) }));
+    }
     const fit = Math.min(1, (H - 40) / h); // very long cards shrink to fit the screen
     box.setScale(0.8 * fit); scene.tweens.add({ targets: box, scale: fit, duration: 200, ease: 'Back.out' });
     sfx.open();

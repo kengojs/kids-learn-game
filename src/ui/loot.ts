@@ -108,7 +108,7 @@ export function chestOpenFx(scene: Phaser.Scene, c: Phaser.GameObjects.Container
 export async function revealEquip(scene: Phaser.Scene, save: SaveData, list: EquipInstance[], opts: { from?: { x: number; y: number }; note?: string } = {}) {
   for (let i = 0; i < list.length; i++) {
     await revealOne(scene, list[i], i === 0 ? opts.from : undefined, list.length > 1 ? `${i + 1}/${list.length}` : '');
-    await showEquipCard(scene, save, list[i], opts.note ?? '装备已经放进背包，去「勇者」页换上它吧！');
+    await showEquipCard(scene, save, list[i], opts.note ?? '装备已经放进背包：想换就点「穿上」，以后也能在「勇者」页换。');
   }
 }
 
@@ -297,7 +297,7 @@ const glowOf = (q: string) => (q === 'white' ? 0xfff3a0 : qualityColor(q));
  *  @example await gachaEquip(this, S(), r.equip, { from: { x: c.x, y: c.y } }) */
 export async function gachaEquip(scene: Phaser.Scene, save: SaveData, e: EquipInstance, opts: { from?: { x: number; y: number }; note?: string } = {}) {
   await gachaOne(scene, e, opts.from);
-  await showEquipCard(scene, save, e, opts.note ?? '装备已经放进背包，去「勇者」页换上它吧！');
+  await showEquipCard(scene, save, e, opts.note ?? '装备已经放进背包：想换就点「穿上」，以后也能在「勇者」页换。');
 }
 
 function gachaOne(scene: Phaser.Scene, e: EquipInstance, from?: { x: number; y: number }) {

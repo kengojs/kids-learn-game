@@ -53,6 +53,28 @@ export function wornSlotFor(save: SaveData, e: EquipInstance): EquipSlot {
   const slots = SLOTS.filter(x => baseSlot(x) === kind);
   return slots.find(x => save.inventory.equipped[x] === e.uid) ?? slots.find(x => !save.inventory.equipped[x]) ?? slots[0];
 }
+/** one line of a gear comparison: a hero stat now and after putting the piece on; `better` from the attribute's
+    score sign (+1 better, −1 worse) */
+export interface GearDiffRow { id: string; name: string; now: number; after: number; better: 1 | -1 }
+/** what putting `e` on would change (GDD §7.1 获得装备 → 对比 / 穿上): the slot it goes to, the piece it would take off,
+    the 威力 of both, and every hero stat that changes — 物攻 / 魔攻 first, then the attributes table in order, set
+    bonuses included. Stats whose shown value stays the same, and attributes with score 0, are left out.
+ *  @example const d = compareGear(S(), loot); d.rows.forEach(r => console.log(r.name, r.now, '→', r.after)) */
+export function compareGear(save: SaveData, e: EquipInstance) {
+  const slot = wornSlotFor(save, e), wornUid = save.inventory.equipped[slot];
+  const worn = wornUid && wornUid !== e.uid ? save.inventory.equipment.find(x => x.uid === wornUid) : undefined;
+  const now = heroStats(save), after = heroStats(save, e), rows: GearDiffRow[] = [];
+  const push = (id: string, name: string, a: number, b: number, score: number) => {
+    if (!score || fmt(id, a) === fmt(id, b)) return;
+    rows.push({ id, name, now: a, after: b, better: (b - a) * score > 0 ? 1 : -1 });
+  };
+  const atkScore = attr('atk')?.score ?? 1;
+  push('patk', '物攻', physAtk(now), physAtk(after), atkScore);
+  push('matk', '魔攻', magicAtk(now), magicAtk(after), atkScore);
+  for (const a of G().common.attributes)
+    if (a.id !== 'atk' && a.id !== 'patk' && a.id !== 'matk') push(a.id, a.name, now[a.id] ?? 0, after[a.id] ?? 0, a.score);
+  return { slot, worn, wearing: wornUid === e.uid, score: equipScore(e), wornScore: worn ? equipScore(worn) : 0, rows };
+}
 export const SLOTS: EquipSlot[] = ['weapon', 'head', 'body', 'hands', 'feet', 'acc1', 'acc2'];
 export const baseSlot = (s: EquipSlot) => (s === 'acc1' || s === 'acc2' ? 'acc' : s);
 

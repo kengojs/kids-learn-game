@@ -1,5 +1,6 @@
 /* One NPC: chat (an Ink knot), their quests (accept / turn in), their shop, and the bond with companions. */
 import { showEquipCard } from '../ui/equipcard';
+import { equipmentName } from '../core/forge/forge';
 import Phaser from 'phaser';
 import { C, Button, Bar, art, text, cardShape } from '../ui/kit';
 import { enter, go, topBar, toast, gainsText, scrollList, tryAct } from './common';
@@ -7,7 +8,7 @@ import type { QuestDef } from '../core/data/types';
 import { region, G, cfg } from '../core/data/content';
 import { classOf } from '../core/progress/classes';
 import { chooseClassDialog } from '../ui/classpick';
-import { S, itemCount } from '../core/progress/save';
+import { S, itemCount, type EquipInstance } from '../core/progress/save';
 import { questStatus, questProgress, bond, bondLevel } from '../core/progress/quests';
 import { priceOf, learnCheck } from '../core/progress/shop';
 import type { Gains } from '../core/progress/adventure';
@@ -20,8 +21,9 @@ const STATUS: Record<string, string> = { locked: '🔒 还不能接', available:
 
 export class NpcScene extends Phaser.Scene {
   constructor() { super('Npc'); }
-  create(d: { npc: string }) {
+  create(d: { npc: string; msg?: string }) {
     enter(this);
+    if (d.msg) { toast(this, d.msg, 'ok'); d.msg = undefined; }
     const s = S(), r = region(s.currentRegion), n = r.npcs[d.npc];
     topBar(this, { label: '← 村子', to: 'Hub' });
     const left = this.add.container(220, 330);
@@ -123,7 +125,16 @@ export class NpcScene extends Phaser.Scene {
     return c;
   }
   private async buy(entry: string, cur: 'gold' | 'points', d: { npc: string }, n = 1) {
-    if (!await tryAct(this, 'shop.buy', { entry, currency: cur, n })) return;
+    const r = await tryAct<{ equip: EquipInstance | null }>(this, 'shop.buy', { entry, currency: cur, n });
+    if (!r) return;
+    // bought equipment: its card with the comparison and 穿上 (GDD §7.1)
+    const bought = r.equip ? S().inventory.equipment.find(x => x.uid === r.equip!.uid) : undefined;
+    if (bought) {
+      sfx.coin();
+      const worn = await showEquipCard(this, S(), bought, '买到了！想换就点「穿上」，不穿也已经放进背包了。', { quiet: true });
+      this.scene.restart({ ...d, msg: worn ? `穿上了 ${equipmentName(bought)}` : '买到了！装备放进背包了' });
+      return;
+    }
     const learnt = entry.startsWith('skill:') ? G().common.skills[entry.slice(6)].name : '';
     sfx.coin(); toast(this, learnt ? `学会了「${learnt}」！去英雄页把它放进技能栏` : n > 1 ? `买到了 ${n} 个！` : '买到了！', 'ok'); this.scene.restart(d);
   }

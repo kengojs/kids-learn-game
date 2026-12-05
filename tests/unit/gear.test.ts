@@ -4,12 +4,13 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
 import { createBattle, beginRound, runRound, heroOf, partyOf, living, expectedDamage, streakMul } from '../../src/core/battle/battle';
 import { newEquip, battleRewards } from '../../src/core/progress/adventure';
-import { equipScore, heroStats, equipStats } from '../../src/core/stats/stats';
+import { equipScore, heroStats, equipStats, compareGear } from '../../src/core/stats/stats';
 import { makeRng } from '../../src/core/rng';
 import { G, cfg, region } from '../../src/core/data/content';
+import type { Quality } from '../../src/core/data/types';
 
 beforeAll(loadTestContent);
-const wear = (s: ReturnType<typeof freshSave>, base: string, q = 'white' as const) => {
+const wear = (s: ReturnType<typeof freshSave>, base: string, q: Quality = 'white') => {
   const e = newEquip(s, base, q, makeRng(5)); s.inventory.equipment.push(e);
   const slot = G().common.equipment[base].slot; s.inventory.equipped[slot === 'acc' ? 'acc1' : slot] = e.uid; return e;
 };
@@ -35,6 +36,41 @@ describe('equipment detail', () => {
     expect(st.patk).toBeGreaterThan(heroStats(s).patk ?? 0);
     const armed = expectedDamage({ stats: st, element: 'none' }, vs, 1, 'none');
     expect((armed.hi - armed.lo) / armed.hi).toBeGreaterThan((bare.hi - bare.lo) / bare.hi);
+  });
+});
+
+describe('gear comparison (compareGear)', () => {
+  it('an empty slot shows only gains and names no piece to take off', () => {
+    const s = freshSave(); s.adventure.level = 4;
+    const wand = newEquip(s, 'grass_wand', 'white', makeRng(3)); s.inventory.equipment.push(wand);
+    const d = compareGear(s, wand);
+    expect(d.slot).toBe('weapon');
+    expect(d.worn).toBeUndefined();
+    expect(d.rows.length).toBeGreaterThan(0);
+    expect(d.rows.every(r => r.better === 1 && r.after > r.now)).toBe(true);
+    expect(d.rows.map(r => r.id)).toContain('matk');
+  });
+  it('a better piece of the same kind shows the worn one and the 威力 gap', () => {
+    const s = freshSave(); s.adventure.level = 4;
+    const old = wear(s, 'grass_wand');
+    const loot = newEquip(s, 'grass_wand', 'purple', makeRng(3)); s.inventory.equipment.push(loot);
+    const d = compareGear(s, loot);
+    expect(d.worn?.uid).toBe(old.uid);
+    expect(d.score).toBeGreaterThan(d.wornScore);
+    expect(d.rows.find(r => r.id === 'matk')?.better).toBe(1);
+  });
+  it('a piece already worn reports wearing and no changes', () => {
+    const s = freshSave(); s.adventure.level = 4;
+    const w = wear(s, 'grass_wand');
+    const d = compareGear(s, w);
+    expect(d.wearing).toBe(true);
+    expect(d.rows).toEqual([]);
+  });
+  it('a worse piece marks the lost stats as worse', () => {
+    const s = freshSave(); s.adventure.level = 4;
+    wear(s, 'grass_wand', 'purple');
+    const loot = newEquip(s, 'grass_wand', 'white', makeRng(3)); s.inventory.equipment.push(loot);
+    expect(compareGear(s, loot).rows.find(r => r.id === 'matk')?.better).toBe(-1);
   });
 });
 

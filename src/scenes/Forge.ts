@@ -25,8 +25,9 @@ export class ForgeScene extends Phaser.Scene {
   constructor() { super('Forge'); }
   private sel: string | null = null;
   private picks: string[] = [];
-  create(d: { tab?: Tab; sel?: string | null; picks?: string[]; scroll?: number; qf?: Quality | ''; sf?: Slot | '' } = {}) {
+  create(d: { tab?: Tab; sel?: string | null; picks?: string[]; scroll?: number; qf?: Quality | ''; sf?: Slot | ''; msg?: string } = {}) {
     enter(this);
+    if (d.msg) { toast(this, d.msg, 'ok'); d.msg = undefined; }
     topBar(this, { label: '← 村子', to: 'Hub' });
     const s = S(), tab = d.tab === 'socket' && !featureOpen(s, 'socket') ? 'enhance' : d.tab ?? 'enhance';
     this.sel = d.sel ?? null; this.picks = d.picks ?? [];
@@ -106,9 +107,10 @@ export class ForgeScene extends Phaser.Scene {
         if (!chk.ok) { toast(this, this.picks.length === 3 ? chk.why! : '先选 3 件装备', 'bad'); return; }
         const r = await tryAct<{ success: boolean; item?: EquipInstance; lost?: number }>(this, 'forge.synthesize', { uids: this.picks });
         if (!r) return;
-        if (r.success) { confetti(this); await showEquipCard(this, s, r.item!, `⚗️ 合成成功！得到 ${equipName(r.item!)}（${qualityLabel(r.item!.quality)} · ${SLOT_ZH[G().common.equipment[r.item!.base].slot]}）`); }
+        let msg = '';
+        if (r.success) { confetti(this); if (await showEquipCard(this, s, r.item!, `⚗️ 合成成功！得到 ${equipName(r.item!)}（${qualityLabel(r.item!.quality)} · ${SLOT_ZH[G().common.equipment[r.item!.base].slot]}）`, { quiet: true })) msg = `穿上了 ${equipName(r.item!)}`; }
         else toast(this, `合成失败，失去了 ${r.lost} 件`, 'bad');
-        restart({ picks: [] });
+        restart({ picks: [], msg });
       } }));
       R.add(text(this, 0, -20, '碎片：' + QUALITIES.map(q => `${qualityName(q)} ${itemCount('shard_' + q)}`).join('　'), 17, { weight: 800, color: C.muted }));
       R.add(text(this, 0, 20, `要几个碎片看 3 件的平均等级：${[1, 8, 16].map(l => `${l} 级 ${synthShardsFor([l])} 个`).join('、')}……碎片来自「分解」，颜色越好、等级越高分得越多。`, 15, { color: C.muted, wrap: 600 }));
