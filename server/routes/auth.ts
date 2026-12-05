@@ -1,13 +1,29 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { SAVE_VERSION } from '../../src/core/progress/save';
 import type { SmsSender } from '../sms/types';
-import type { Store } from '../store/types';
+import type { Store, User } from '../store/types';
+import { passwordProblem, PASSWORD_LOCK_MS, PASSWORD_MAX_FAILS } from '../../src/core/api/password';
 import { fail, json, readBody } from '../http';
 
 const DAY = 86_400_000;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const maskPhone = (phone: string) => `${phone.slice(0, 3)}****${phone.slice(-4)}`;
+const scrypt = promisify(scryptCb) as (pw: string, salt: string, len: number) => Promise<Buffer>;
+
+/** a password's stored form: `scrypt$<16-byte salt hex>$<64-byte key hex>` (never the password itself) */
+export async function hashPassword(pw: string): Promise<string> {
+  const salt = randomBytes(16).toString('hex');
+  return `scrypt$${salt}$${(await scrypt(pw.normalize('NFC'), salt, 64)).toString('hex')}`;
+}
+/** does `pw` match a stored hash from hashPassword (constant-time compare) */
+export async function checkPassword(pw: string, stored: string): Promise<boolean> {
+  const [kind, salt, key] = stored.split('$');
+  if (kind !== 'scrypt' || !salt || !key) return false;
+  const want = Buffer.from(key, 'hex'), got = await scrypt(pw.normalize('NFC'), salt, want.length);
+  return got.length === want.length && timingSafeEqual(got, want);
+}
 
 export interface AuthConfig { tokenDays?: number; devSmsCode?: boolean; minClientVersion?: number; trialDays?: number }
 export interface AuthDeps {
@@ -60,16 +76,61 @@ export async function handlePublicAuth(req: IncomingMessage, res: ServerResponse
     }
     store.deleteCode(phone);
     const user = store.userByPhone(phone) ?? store.createUser(phone, time);
-    const token = randomBytes(32).toString('hex');
-    const tokenDays = config.tokenDays ?? 30;
-    store.replaceSession(user.id, hash(token), time + tokenDays * DAY, time);
-    deps.onSessionReplace?.(user.id);
-    const trialEndsAt = time + (config.trialDays ?? 7) * DAY;
-    store.initSubscription(user.id, { status: 'trial', trialEndsAt, expiresAt: null, plan: null });
-    json(res, 200, { userId: user.id, token, phone: maskPhone(phone) });
+    json(res, 200, startSession(user, time, deps));
+    return true;
+  }
+  // phone + password (optional; set on the hero page after a code login). Unknown phone and no password both answer
+  // no_password, so the reply never says whether a number has an account; 5 wrong in a row lock it for 15 minutes
+  if (req.method === 'POST' && path === '/api/auth/password-login') {
+    const body = await readBody(req, deps.bodyMax);
+    const phone = String(body.phone ?? '');
+    const password = String(body.password ?? '');
+    if (!/^1[3-9]\d{9}$/.test(phone)) { fail(res, 400, 'bad_phone'); return true; }
+    const time = clock();
+    const user = store.userByPhone(phone);
+    const record = user && store.getPassword(user.id);
+    if (!user || !record) { fail(res, 400, 'no_password'); return true; }
+    if (record.lockedUntil > time) { fail(res, 429, 'locked', 'locked', { retryAfterMs: record.lockedUntil - time }); return true; }
+    if (!password || !(await checkPassword(password, record.hash))) {
+      const fails = record.fails + 1;
+      if (fails >= PASSWORD_MAX_FAILS) {
+        store.putPasswordFails(user.id, 0, time + PASSWORD_LOCK_MS);
+        fail(res, 429, 'locked', 'locked', { retryAfterMs: PASSWORD_LOCK_MS });
+      } else {
+        store.putPasswordFails(user.id, fails, 0);
+        fail(res, 400, 'bad_password', 'bad password', { triesLeft: PASSWORD_MAX_FAILS - fails });
+      }
+      return true;
+    }
+    store.putPasswordFails(user.id, 0, 0);
+    json(res, 200, startSession(user, time, deps));
     return true;
   }
   return false;
+}
+
+/** a new session for a logged-in user (either way of logging in): the old session is kicked, the trial starts the
+    first time, and the reply is the client's Session */
+function startSession(user: User, time: number, deps: AuthDeps) {
+  const { store, config } = deps;
+  const token = randomBytes(32).toString('hex');
+  store.replaceSession(user.id, hash(token), time + (config.tokenDays ?? 30) * DAY, time);
+  deps.onSessionReplace?.(user.id);
+  store.initSubscription(user.id, { status: 'trial', trialEndsAt: time + (config.trialDays ?? 7) * DAY, expiresAt: null, plan: null });
+  return { userId: user.id, token, phone: maskPhone(user.phone), hasPassword: !!store.getPassword(user.id) };
+}
+
+/** set or change the logged-in account's password (POST /api/auth/password {password}). No old password is asked:
+    the session already proves the phone, and a forgotten password is replaced this way after a code login. */
+export async function handlePassword(req: IncomingMessage, res: ServerResponse, path: string, user: AuthenticatedUser, deps: { store: Store; bodyMax: number }): Promise<boolean> {
+  if (req.method !== 'POST' || path !== '/api/auth/password') return false;
+  const body = await readBody(req, deps.bodyMax);
+  const password = typeof body.password === 'string' ? body.password : '';
+  const problem = passwordProblem(password);
+  if (problem) { fail(res, 422, 'weak_password', problem); return true; }
+  deps.store.setPassword(user.userId, await hashPassword(password));
+  json(res, 200, { ok: true });
+  return true;
 }
 
 /** Validate a bearer token and refresh its sliding expiration. */
@@ -88,9 +149,9 @@ export function authenticate(req: IncomingMessage, res: ServerResponse, deps: Au
 }
 
 /** Handle authenticated resume, logout, and session ping endpoints. */
-export function handleSession(req: IncomingMessage, res: ServerResponse, path: string, user: AuthenticatedUser): boolean {
+export function handleSession(req: IncomingMessage, res: ServerResponse, path: string, user: AuthenticatedUser, store?: Store): boolean {
   if (req.method === 'POST' && path === '/api/auth/resume') {
-    json(res, 200, { userId: user.userId, token: user.token, phone: maskPhone(user.phone) }); return true;
+    json(res, 200, { userId: user.userId, token: user.token, phone: maskPhone(user.phone), hasPassword: !!store?.getPassword(user.userId) }); return true;
   }
   if (req.method === 'POST' && path === '/api/auth/logout') {
     // Session deletion is performed by the caller, which owns the Store dependency.

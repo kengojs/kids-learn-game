@@ -10,8 +10,8 @@ export interface SubscriptionInfo { status: SubStatus; trialEndsAt: number; expi
 export interface SaveEnvelope { version: number; rev: number; updatedAt: number; data: unknown }
 export interface LearnEvent { itemId: string; questionType: string; correct: boolean; ms: number; at: number }
 export interface Summary { minutes: number; mastered: { words: number; sentences: number; grammar: number }; accuracy: number }
-/** a logged-in session; `phone` is masked (138****5678) */
-export interface Session { userId: string; token: string; phone: string }
+/** a logged-in session; `phone` is masked (138****5678); `hasPassword` = a password is set (phone + password login works) */
+export interface Session { userId: string; token: string; phone: string; hasPassword?: boolean }
 
 /** claimName: somebody else already has this name (409 name_taken) */
 export class NameTakenError extends Error { constructor(public taken: string) { super('409 name taken: ' + taken); } }
@@ -30,6 +30,11 @@ export interface ActResult<R = unknown> { rev: number; updatedAt: number; save: 
 /** sendCode / login failures; retryAfterMs with rate_limited */
 export class SmsError extends Error {
   constructor(public code: 'bad_phone' | 'rate_limited' | 'bad_code' | 'expired_code' | 'too_many_attempts', public retryAfterMs?: number) { super(code); }
+}
+/** passwordLogin / setPassword failures: no_password = this phone has no password (or no account) yet; bad_password with
+    the tries left; locked = too many wrong tries, retryAfterMs until it opens; weak_password = breaks the rules (password.ts) */
+export class PasswordError extends Error {
+  constructor(public code: 'no_password' | 'bad_password' | 'locked' | 'weak_password', public retryAfterMs?: number, public triesLeft?: number) { super(code); }
 }
 
 /** online social: a player's public card (no phone / secrets) */
@@ -77,6 +82,10 @@ export interface Api {
   sendCode(phone: string): Promise<{ retryAfterMs: number; devCode?: string }>;
   /** log in (a new phone number is registered on the spot); any other session of this account is kicked */
   login(phone: string, code: string): Promise<Session>;
+  /** log in with phone + password (only for an account that set one); kicks other sessions like login */
+  passwordLogin(phone: string, password: string): Promise<Session>;
+  /** set or change the logged-in account's password (6–20 characters, password.ts); throws PasswordError('weak_password') */
+  setPassword(password: string): Promise<{ ok: true }>;
   /** check the stored token (throws AuthError) */
   resume(): Promise<Session>;
   logout(): Promise<{ ok: true }>;

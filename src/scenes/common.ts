@@ -204,7 +204,7 @@ export function dialog(scene: Phaser.Scene, msg: string, buttons: string[], opts
 
 /** a window with one text field (a real <input>, so tablets bring their own keyboard and Chinese input works);
    resolves the typed text, or null when cancelled */
-export function askText(scene: Phaser.Scene, title: string, initial: string, max: number, opts: { hint?: string; placeholder?: string } = {}): Promise<string | null> {
+export function askText(scene: Phaser.Scene, title: string, initial: string, max: number, opts: { hint?: string; placeholder?: string; password?: boolean; ok?: string; cancel?: string } = {}): Promise<string | null> {
   return new Promise(resolve => {
     const shade = scene.add.rectangle(W / 2, H / 2, W, H, PIXEL ? UI.K : 0x17323a, 0.4).setInteractive().setDepth(1500);
     const box = scene.add.container(W / 2, H / 2).setDepth(1501);
@@ -214,12 +214,13 @@ export function askText(scene: Phaser.Scene, title: string, initial: string, max
     box.add(cardShape(scene, 520, 76, 22, C.surface, C.line, { strokeW: 3 }).setPosition(0, -10));
     const input = document.createElement('input');
     input.maxLength = max; input.value = initial; input.placeholder = opts.placeholder ?? '';
+    if (opts.password) { input.type = 'password'; input.autocomplete = 'new-password'; }
     Object.assign(input.style, { width: '460px', height: '56px', font: '700 28px Nunito, "Microsoft YaHei", sans-serif', border: 'none', outline: 'none', textAlign: 'center', background: 'transparent', color: css(C.ink) });
     // under the RES camera zoom (main.ts) Phaser shifts a DOM element by (zoom - 1) × half its size; move it back
     const dom = scene.add.dom(W / 2 + ((RES - 1) * 230) / RES, H / 2 - 10 + ((RES - 1) * 28) / RES, input).setDepth(1502);
     const done = (v: string | null) => { dom.destroy(); shade.destroy(); box.destroy(); resolve(v); };
-    box.add(new Button(scene, -130, 110, { label: '好了', kind: 'go', w: 220, h: 60, size: 22, onClick: () => done(input.value) }));
-    box.add(new Button(scene, 130, 110, { label: '不改了', kind: 'alt', w: 220, h: 60, size: 22, onClick: () => done(null) }));
+    box.add(new Button(scene, -130, 110, { label: opts.ok ?? '好了', kind: 'go', w: 220, h: 60, size: 22, onClick: () => done(input.value) }));
+    box.add(new Button(scene, 130, 110, { label: opts.cancel ?? '不改了', kind: 'alt', w: 220, h: 60, size: 22, onClick: () => done(null) }));
     input.addEventListener('keydown', e => { if (e.key === 'Enter') done(input.value); });
     setTimeout(() => { input.focus(); input.select(); }, 50);
     sfx.open();

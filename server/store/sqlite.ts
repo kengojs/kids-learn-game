@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { SAVE_VERSION } from '../../src/core/progress/save';
 import type { LearnEvent, RankKey, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
-import type { CodeRecord, FriendRequestRow, FriendRow, RankEntry, Store, User } from './types';
+import type { CodeRecord, PasswordRecord, FriendRequestRow, FriendRow, RankEntry, Store, User } from './types';
 
 export class SqliteStore implements Store {
   private db: DatabaseSync;
@@ -30,12 +30,16 @@ export class SqliteStore implements Store {
       CREATE INDEX IF NOT EXISTS friend_requests_to ON friend_requests(to_id,at);
       CREATE INDEX IF NOT EXISTS friend_requests_from ON friend_requests(from_id,at);
       CREATE TABLE IF NOT EXISTS ranks(board TEXT NOT NULL, period_key TEXT NOT NULL, player_id TEXT NOT NULL, value INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(board,period_key,player_id));
-      CREATE INDEX IF NOT EXISTS ranks_board ON ranks(board,period_key,value DESC,at ASC);`);
+      CREATE INDEX IF NOT EXISTS ranks_board ON ranks(board,period_key,value DESC,at ASC);
+      CREATE TABLE IF NOT EXISTS passwords(user_id TEXT PRIMARY KEY REFERENCES users(id), hash TEXT NOT NULL, fails INTEGER NOT NULL, locked_until INTEGER NOT NULL);`);
     const historyColumns=this.db.prepare('PRAGMA table_info(save_history)').all() as {name:string}[];
     if(!historyColumns.some(c=>c.name==='version'))this.db.exec(`ALTER TABLE save_history ADD COLUMN version INTEGER NOT NULL DEFAULT ${SAVE_VERSION}`);
   }
   userByPhone(phone: string) { const r = this.db.prepare('SELECT * FROM users WHERE phone=?').get(phone) as any; return r && { id: r.id, phone: r.phone, createdAt: r.created_at } as User; }
   createUser(phone: string, now: number) { const id = `u_${randomUUID().replace(/-/g,'')}`; this.db.prepare('INSERT OR IGNORE INTO users VALUES(?,?,?)').run(id, phone, now); return this.userByPhone(phone)!; }
+  getPassword(userId: string) { const r=this.db.prepare('SELECT * FROM passwords WHERE user_id=?').get(userId) as any; return r&&{hash:r.hash,fails:r.fails,lockedUntil:r.locked_until} as PasswordRecord; }
+  setPassword(userId: string, hash: string) { this.db.prepare('INSERT OR REPLACE INTO passwords VALUES(?,?,0,0)').run(userId, hash); }
+  putPasswordFails(userId: string, fails: number, lockedUntil: number) { this.db.prepare('UPDATE passwords SET fails=?, locked_until=? WHERE user_id=?').run(fails, lockedUntil, userId); }
   putCode(c: CodeRecord) { this.db.prepare('INSERT OR REPLACE INTO codes VALUES(?,?,?,?,?)').run(c.phone,c.hash,c.expiresAt,c.attempts,c.sentAt); }
   getCode(phone: string) { const r=this.db.prepare('SELECT * FROM codes WHERE phone=?').get(phone) as any; return r&&{phone:r.phone,hash:r.hash,expiresAt:r.expires_at,attempts:r.attempts,sentAt:r.sent_at} as CodeRecord; }
   deleteCode(phone: string) { this.db.prepare('DELETE FROM codes WHERE phone=?').run(phone); }

@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { SmsSender } from './sms/types';
 import type { Store } from './store/types';
 import { fail } from './http';
-import { authenticate, checkClientVersion, handlePublicAuth, handleSession } from './routes/auth';
+import { authenticate, checkClientVersion, handlePassword, handlePublicAuth, handleSession } from './routes/auth';
 import { handleAccount, handleSave } from './routes/account';
 import { handleAct } from './routes/act';
 import { handleFriends } from './routes/friends';
@@ -77,7 +77,8 @@ export function createApp(deps: AppDeps) {
         handleSession(req, res, url.pathname, user);
         return;
       }
-      if (handleSession(req, res, url.pathname, user)) return;
+      if (handleSession(req, res, url.pathname, user, deps.store)) return;
+      if (await handlePassword(req, res, url.pathname, user, { store: deps.store, bodyMax })) return;
       if (handleEvents(req, res, url.pathname, user, { store: deps.store, hub, clock, party })) return;
       if (await handleSave(req, res, url.pathname, user, dataDeps)) return;
       if (await handleAct(req, res, url.pathname, user, actDeps)) return;

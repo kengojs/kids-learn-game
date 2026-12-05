@@ -1,7 +1,7 @@
 /* Mock backend over a key-value store (localStorage in the browser, a Map in tests), with 100–300 ms
    latency, a real 409 on stale save writes, and a trial clock that expires. */
 import {
-  ActionError, AuthError, ConflictError, NameTakenError, SmsError,
+  ActionError, AuthError, ConflictError, NameTakenError, PasswordError, SmsError,
   type Api, type FriendList, type LearnEvent, type RankPage, type SaveEnvelope, type Session, type SubscriptionInfo,
 } from './api';
 import { SAVE_VERSION, dayOf, migrate, newSave } from '../progress/save';
@@ -9,6 +9,7 @@ import type { Manifest } from '../data/types';
 import { nameKey } from '../progress/names';
 import { ActError, runAction, tidySave } from '../actions';
 import { makeRng } from '../rng';
+import { passwordProblem, PASSWORD_LOCK_MS, PASSWORD_MAX_FAILS } from './password';
 
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void }
 export function memoryKV(): KV { const m = new Map<string, string>(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); } }; }
@@ -39,6 +40,15 @@ export function createMockApi(o: MockOptions): Api {
     }
     return v();
   });
+
+  const passwords = () => read<Record<string, { pw: string; fails: number; lockedUntil: number }>>('passwords') ?? {};
+  /** log `phone` in (either way): one session per store, so a new login replaces the old one */
+  function startSession(phone: string): Session {
+    const userId = 'u_' + phone.slice(-8);
+    const s: Session = { userId, token: 'mock-' + Math.random().toString(36).slice(2), phone: phone.slice(0, 3) + '****' + phone.slice(-4), hasPassword: !!passwords()[userId] };
+    write('auth', s);
+    return s;
+  }
 
   function sub(): SubscriptionInfo {
     let s = read<SubscriptionInfo>('subscription');
@@ -81,9 +91,30 @@ export function createMockApi(o: MockOptions): Api {
     login: (phone, code) => wait(() => {
       const c = read<{ phone: string; code: string }>('code');
       if (!c || c.phone !== phone || c.code !== code) throw new SmsError('bad_code');
-      const s: Session = { userId: 'u_' + phone.slice(-8), token: 'mock-' + Math.random().toString(36).slice(2), phone: phone.slice(0, 3) + '****' + phone.slice(-4) };
-      write('auth', s);
-      return s;
+      return startSession(phone);
+    }),
+    // passwords (password.ts rules, same lock as the server); kept as typed in this dev-only store, by account id
+    passwordLogin: (phone, password) => wait(() => {
+      if (!/^1[3-9]\d{9}$/.test(phone)) throw new SmsError('bad_phone');
+      const all = passwords(), id = 'u_' + phone.slice(-8), p = all[id];
+      if (!p) throw new PasswordError('no_password');
+      if (p.lockedUntil > o.now()) throw new PasswordError('locked', p.lockedUntil - o.now());
+      if (p.pw !== password) {
+        p.fails++;
+        if (p.fails >= PASSWORD_MAX_FAILS) { p.fails = 0; p.lockedUntil = o.now() + PASSWORD_LOCK_MS; write('passwords', all); throw new PasswordError('locked', PASSWORD_LOCK_MS); }
+        write('passwords', all);
+        throw new PasswordError('bad_password', undefined, PASSWORD_MAX_FAILS - p.fails);
+      }
+      p.fails = 0; write('passwords', all);
+      return startSession(phone);
+    }),
+    setPassword: password => authed(() => {
+      const s = read<Session>('auth');
+      if (!s) throw new AuthError('invalid');
+      if (passwordProblem(password)) throw new PasswordError('weak_password');
+      write('passwords', { ...passwords(), [s.userId]: { pw: password, fails: 0, lockedUntil: 0 } });
+      write('auth', { ...s, hasPassword: true });
+      return { ok: true as const };
     }),
     resume: () => wait(() => {
       const s = read<Session>('auth');
@@ -93,7 +124,7 @@ export function createMockApi(o: MockOptions): Api {
         if (!t) throw new AuthError('invalid');
         if (t !== s.token) throw new AuthError('kicked');
       }
-      return s;
+      return { ...s, hasPassword: !!passwords()[s.userId] };
     }),
     logout: () => authed(() => { o.kv.setItem('api:auth', ''); return { ok: true as const }; }),
     ping: () => authed(() => {

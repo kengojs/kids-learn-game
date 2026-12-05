@@ -32,7 +32,9 @@
 |---|---|---|---|
 | `POST /api/auth/send-code` | `{ phone }` | `{ retryAfterMs, devCode? }` | 400 `bad_phone`；429 `rate_limited`（带 `retryAfterMs`） |
 | `POST /api/auth/login` | `{ phone, code }` | `{ userId, token, phone }`（phone 打码：`138****5678`） | 400 `bad_code` / `expired_code`；429 `too_many_attempts` |
-| `POST /api/auth/resume` | — | 同上 | 401 `kicked` / `expired` / `invalid` |
+| `POST /api/auth/password-login`（2026-12-05） | `{ phone, password }` | 同 login，多 `hasPassword` | 400 `bad_phone` / `no_password`（没账号或没设密码，回答一样）/ `bad_password`（带 `triesLeft`）；429 `locked`（带 `retryAfterMs`） |
+| `POST /api/auth/password`（2026-12-05，要登录） | `{ password }` | `{ ok: true }` | 422 `weak_password` |
+| `POST /api/auth/resume` | — | 同上（带 `hasPassword`） | 401 `kicked` / `expired` / `invalid` |
 | `POST /api/auth/logout` | — | `{ ok: true }` | |
 | `GET /api/session/ping` | — | `{ serverTime }` | 401（同上） |
 | `GET /api/save` | — | `{ version, rev, updatedAt, data }`；没有存档 **204** | |
@@ -51,6 +53,13 @@
 - 短信经 `SmsSender` 接口发送。现在只有 `DevSms`：把验证码打印在服务器日志里，并在 `SMS_PROVIDER=dev` 时放进返回的 `devCode`（方便本机测试）。
   **真实短信服务商以后接，需要用户开账号，不在本期做。**
 - 第一次用某手机号登录即自动注册账号。
+
+**密码登录（2026-12-05，用户要求）**
+- 密码是可选的：账号仍然只能用手机号 + 验证码创建；登录后在勇者页「账号」里设置或修改密码（`POST /api/auth/password`，要登录，不问旧密码）。忘了密码 = 用验证码登录后重设。
+- 规则 6–20 个字符（emoji、汉字各算一个），什么字符都可以，不能全是空格（`src/core/api/password.ts`，客户端和服务器共用）。
+- 库里只存 scrypt 加盐哈希（`passwords` 表：`scrypt$盐$哈希`），比对用恒定时间。
+- 同一账号连续输错 5 次，密码登录锁 15 分钟（验证码登录不受影响）；输对或重设密码清零。
+- 没有账号和没设密码都回答 `no_password`，不暴露号码是否注册过。登录成功和验证码登录一样：发新 token、顶掉旧会话。
 
 **会话和顶号**
 - 登录成功发一个随机 token（32 字节），库里存哈希，30 天不用失效（每次请求顺延）。

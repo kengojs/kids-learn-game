@@ -9,6 +9,8 @@ import { PIXEL } from '../ui/pixel';
 import { enter, go, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName, pointsDialog, askText, tryAct, WEAPON_ZH } from './common';
 import { api } from '../app';
 import { logoutToLogin } from './Boot';
+import { PasswordError } from '../core/api/api';
+import { passwordProblem, PASSWORD_MAX, PASSWORD_MIN } from '../core/api/password';
 import { aptStat, growthRate, petGrade, petName } from '../core/progress/pets';
 import { heroPointsFree, petPointsFree, resetCostText, petPointGain, pointStatIds, heroPointText } from '../core/progress/points';
 import { coach, spotOf } from '../ui/guide';
@@ -71,15 +73,9 @@ export class HeroScene extends Phaser.Scene {
       ...(s.tales?.title ? [new Button(this, 0, -122, { label: `🎖️ ${titleName(s.tales.title)} · 技能威力 +${Math.round(titleBonus(s) * 100)}%`, kind: 'alt', w: 300, h: 34, size: 15, onClick: () => go(this, 'Tales', { tab: 'titles' }) })] : []),
       // change the name / look for gold (GDD §5.0): the creation screen in edit mode
       new Button(this, 172, -80, { label: '✏️ 修改', kind: 'ghost', w: 96, h: 40, size: 15, onClick: () => go(this, 'CreateHero', { edit: true }) }),
-      // log out (online-server-spec §1.2), opposite the rename button so the top bar's gold stays visible
-      new Button(this, -172, -80, {
-        label: '退出', kind: 'ghost', w: 96, h: 40, size: 15,
-        onClick: async () => {
-          if ((await dialog(this, '退出后需要重新用手机号登录才能继续玩。', ['退出登录', '再想想'], { title: '退出登录' })) !== 0) return;
-          try { await api.logout(); } catch { /* already invalid */ }
-          logoutToLogin(this.game);
-        },
-      }),
+      // the account (online-server-spec §1.2): set / change the password, log out; opposite the rename button so the
+      // top bar's gold stays visible
+      new Button(this, -172, -80, { label: '👤 账号', kind: 'ghost', w: 96, h: 40, size: 15, onClick: () => void this.account() }),
       text(this, 0, -44, `冒险等级 ${a.level} / ${levelCap(a)}${a.rebirth ? `　${a.rebirth} 转` : ''}${a.awakened ? '　已觉醒' : ''}`, 18, { weight: 800 }),
       new Bar(this, 0, -18, 320, 16, C.exp).set(a.exp / expNeed(a.level, a.rebirth), false),
       text(this, 0, 6, `经验 ${a.exp} / ${expNeed(a.level, a.rebirth)}　·　魔法阶位 ${rankName(s.rank)}`, 15, { color: C.muted })]);
@@ -134,6 +130,33 @@ export class HeroScene extends Phaser.Scene {
       sc.add(text(this, -160, -6 + i * 34, `${p.set.emoji}${p.set.name} ${p.have}/${p.set.pieces.length}${on ? '　' + on : '　(再穿 ' + (p.tiers[0].n - p.have) + ' 件)'}`, 14, { weight: 800, color: on ? C.leaf : C.muted, align: 'left', wrap: 330 }).setOrigin(0, 0.5));
     });
   }
+  /** the 账号 window: the masked phone, whether a password is set, set / change it (typed twice), or log out */
+  private async account() {
+    let me;
+    try { me = await api.resume(); } catch { toast(this, '连不上服务器，稍后再试', 'bad'); return; }
+    const pick = await dialog(this, `手机号：${me.phone}\n${me.hasPassword ? '已经设置了密码，可以用「手机号 + 密码」登录。' : '还没有设置密码，现在只能用验证码登录。'}`,
+      [me.hasPassword ? '修改密码' : '设置密码', '退出登录', '关闭'], { title: '👤 账号' });
+    if (pick === 0) await this.setPassword();
+    if (pick === 1) {
+      if ((await dialog(this, '退出后需要重新用手机号登录才能继续玩。', ['退出登录', '再想想'], { title: '退出登录' })) !== 0) return;
+      try { await api.logout(); } catch { /* already invalid */ }
+      logoutToLogin(this.game);
+    }
+  }
+
+  /** ask for a new password twice and send it (rules in core/api/password.ts) */
+  private async setPassword() {
+    const pw = await askText(this, '设置密码', '', PASSWORD_MAX * 2, { hint: `${PASSWORD_MIN}–${PASSWORD_MAX} 位，什么字符都可以`, password: true, ok: '下一步', cancel: '取消' });
+    if (pw === null) return;
+    const problem = passwordProblem(pw);
+    if (problem) { toast(this, problem, 'bad'); return; }
+    const again = await askText(this, '再输一次密码', '', PASSWORD_MAX * 2, { hint: '和刚才的一样', password: true, ok: '确定', cancel: '取消' });
+    if (again === null) return;
+    if (again !== pw) { toast(this, '两次输的密码不一样，请重新设置', 'bad'); return; }
+    try { await api.setPassword(pw); toast(this, '密码设置好了，下次可以用手机号 + 密码登录', 'ok'); }
+    catch (e) { toast(this, e instanceof PasswordError ? '密码不符合要求' : '没设置成功，稍后再试', 'bad'); }
+  }
+
   private async rebirth() {
     const s = S(), chk = rebirthCheck(s);
     const ok = await dialog(this, `${chk.awakening ? '觉醒' : '转生'}后回到 1 级，等级上限变成 ${chk.nextCap}，获得永久属性（体力+${cfg().rebirthBonus.hp} 攻击+${cfg().rebirthBonus.atk} 防御+${cfg().rebirthBonus.def}）和一种元素抗性。

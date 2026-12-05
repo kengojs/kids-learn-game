@@ -41,7 +41,7 @@ export function logoutToLogin(game: Phaser.Game): void {
   for (const s of game.scene.scenes) {
     if (s.sys.settings.active && s.scene.key !== 'Login') s.scene.stop();
   }
-  game.scene.start('Login');
+  game.scene.start('Login', {});
 }
 
 /** after a successful login (or resume): load save, mount overlays, enter the game */
@@ -189,7 +189,7 @@ export class Boot extends Phaser.Scene {
       }
     }
     document.getElementById('boot')?.remove();
-    this.scene.start('Login');
+    this.scene.start('Login', {});
   }
 
   private async waitOnlineResume() {
@@ -202,8 +202,8 @@ export class Boot extends Phaser.Scene {
         return;
       } catch (e) {
         if (e instanceof ClientTooOldError) { showUpdate(this, e.minVersion); return; }
-        if (e instanceof AuthError) { setToken(null); document.getElementById('boot')?.remove(); this.scene.start('Login'); return; }
-        if (!(e instanceof OfflineError)) { setToken(null); document.getElementById('boot')?.remove(); this.scene.start('Login'); return; }
+        if (e instanceof AuthError) { setToken(null); document.getElementById('boot')?.remove(); this.scene.start('Login', {}); return; }
+        if (!(e instanceof OfflineError)) { setToken(null); document.getElementById('boot')?.remove(); this.scene.start('Login', {}); return; }
       }
     }
   }

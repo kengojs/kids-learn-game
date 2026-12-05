@@ -1,6 +1,8 @@
 import type { LearnEvent, RankKey, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
 
 export interface User { id: string; phone: string; createdAt: number }
+/** a password login: scrypt hash (`scrypt$<salt>$<hash>`), wrong tries in a row and the lock's end (0 = not locked) */
+export interface PasswordRecord { hash: string; fails: number; lockedUntil: number }
 export interface CodeRecord { phone: string; hash: string; expiresAt: number; attempts: number; sentAt: number }
 /** friends table: one row per pair with a < b */
 export interface FriendRow { a: string; b: string; since: number }
@@ -10,6 +12,11 @@ export interface RankEntry { board: RankKey; periodKey: string; playerId: string
 export interface Store {
   userByPhone(phone: string): User | undefined;
   createUser(phone: string, now: number): User;
+  /** the account's password, or undefined when it has none (password login is optional) */
+  getPassword(userId: string): PasswordRecord | undefined;
+  /** set or replace the password; clears wrong tries and the lock */
+  setPassword(userId: string, hash: string): void;
+  putPasswordFails(userId: string, fails: number, lockedUntil: number): void;
   putCode(record: CodeRecord): void;
   getCode(phone: string): CodeRecord | undefined;
   deleteCode(phone: string): void;

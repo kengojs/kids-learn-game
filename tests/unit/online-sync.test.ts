@@ -32,6 +32,8 @@ function fakeApi(opts: { save?: SaveEnvelope | null } = {}): Fake {
     sendCode: async () => ({ retryAfterMs: 60000, devCode: '123456' }),
     login: async () => ({ userId: 'u1', token: 't1', phone: '138****0000' }),
     resume: async () => ({ userId: 'u1', token: 't1', phone: '138****0000' }),
+    passwordLogin: async () => ({ userId: 'u1', token: 't1', phone: '138****0000', hasPassword: true }),
+    setPassword: async () => ({ ok: true as const }),
     logout: async () => ({ ok: true as const }),
     ping: async () => {
       if (api.tooOld) throw new ClientTooOldError(SAVE_VERSION + 1);

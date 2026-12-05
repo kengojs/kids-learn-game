@@ -1,6 +1,6 @@
 /* Real HTTP backend (online-server-spec §1.1 / §1.4 / §3). Maps status codes and network failures to the error classes in api.ts. */
 import {
-  ActionError, AuthError, ClientTooOldError, ConflictError, NameTakenError, OfflineError, SmsError,
+  ActionError, AuthError, ClientTooOldError, ConflictError, NameTakenError, OfflineError, PasswordError, SmsError,
   type ActResult, type Api, type FriendList, type LearnEvent, type PartyView, type RankBoard, type RankPage,
   type RankPeriod, type RankScope, type SaveEnvelope, type ServerEvent, type Session, type SubscriptionInfo,
 } from './api';
@@ -20,7 +20,7 @@ export interface HttpApiOptions {
   nowImpl?: () => number;
 }
 
-type ErrBody = { error?: string; message?: string; retryAfterMs?: number; minVersion?: number; minClientVersion?: number; server?: SaveEnvelope; taken?: string; code?: string; detail?: string };
+type ErrBody = { error?: string; message?: string; retryAfterMs?: number; triesLeft?: number; minVersion?: number; minClientVersion?: number; server?: SaveEnvelope; taken?: string; code?: string; detail?: string };
 
 /** parse SSE chunks into ServerEvents (exported for unit tests) */
 export function parseSseChunk(buffer: string, onEvent: (e: ServerEvent) => void): string {
@@ -94,6 +94,8 @@ export function createHttpApi(o: HttpApiOptions): Api {
       const a = code === 'kicked' || code === 'expired' || code === 'invalid' ? code : 'invalid';
       throw new AuthError(a);
     }
+    if (code === 'no_password' || code === 'bad_password' || code === 'locked' && res.status === 429 || code === 'weak_password')
+      throw new PasswordError(code as PasswordError['code'], err.retryAfterMs, err.triesLeft);
     if (res.status === 409 && code === 'name_taken') throw new NameTakenError(err.taken ?? '');
     if (res.status === 409 && err.server) throw new ConflictError(err.server);
     if (res.status === 402) throw new ActionError('locked');
@@ -113,6 +115,8 @@ export function createHttpApi(o: HttpApiOptions): Api {
   return {
     sendCode: phone => req('POST', '/auth/send-code', { phone }, false),
     login: (phone, code) => req<Session>('POST', '/auth/login', { phone, code }, false),
+    passwordLogin: (phone, password) => req<Session>('POST', '/auth/password-login', { phone, password }, false),
+    setPassword: password => req<{ ok: true }>('POST', '/auth/password', { password }),
     resume: () => req<Session>('POST', '/auth/resume'),
     logout: () => req<{ ok: true }>('POST', '/auth/logout'),
     ping: () => req<{ serverTime: number }>('GET', '/session/ping'),

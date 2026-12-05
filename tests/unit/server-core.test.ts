@@ -54,6 +54,69 @@ describe('server authentication', () => {
   it('resumes a valid token', async () => { const session = await login(); const response = await request('/api/auth/resume', { method: 'POST', headers: headers(session.token) }); expect((await response.json() as any).token).toBe(session.token); });
 });
 
+describe('server password login', () => {
+  const v = { 'x-client-version': '7' };
+  const setPw = (token: string, password: unknown) => request('/api/auth/password', { method: 'POST', headers: headers(token), body: JSON.stringify({ password }) });
+  const pwLogin = (password: string, targetPhone = phone) => post('/api/auth/password-login', { phone: targetPhone, password }, v);
+
+  it('answers no_password for an account without one and for an unknown phone alike', async () => {
+    await login();
+    expect((await (await pwLogin('secret12')).json() as any).error).toBe('no_password');
+    expect((await (await pwLogin('secret12', '13900000000')).json() as any).error).toBe('no_password');
+  });
+  it('sets a password after a code login and logs in with it, kicking the old session', async () => {
+    const first = await login();
+    expect(first.phone).toBe('138****5678');
+    expect((await setPw(first.token, 'secret12')).status).toBe(200);
+    const resumed = await (await request('/api/auth/resume', { method: 'POST', headers: headers(first.token) })).json() as any;
+    expect(resumed.hasPassword).toBe(true);
+    const response = await pwLogin('secret12');
+    expect(response.status).toBe(200);
+    const second = await response.json() as any;
+    expect(second.userId).toBe(first.userId);
+    expect(second.hasPassword).toBe(true);
+    expect((await (await request('/api/session/ping', { headers: headers(first.token) })).json() as any).error).toBe('kicked');
+  });
+  it('stores a salted hash, never the password', async () => {
+    const session = await login();
+    await setPw(session.token, 'secret12');
+    const stored = store.getPassword(session.userId)!.hash;
+    expect(stored).not.toContain('secret12');
+    expect(stored.startsWith('scrypt$')).toBe(true);
+  });
+  it('refuses a weak password and needs a session to set one', async () => {
+    const session = await login();
+    const weak = await setPw(session.token, '12345');
+    expect(weak.status).toBe(422);
+    expect((await weak.json() as any).error).toBe('weak_password');
+    expect((await setPw(session.token, 12345678)).status).toBe(422);
+    expect((await request('/api/auth/password', { method: 'POST', headers: { ...v, 'content-type': 'application/json' }, body: JSON.stringify({ password: 'secret12' }) })).status).toBe(401);
+  });
+  it('locks password login for 15 minutes after five wrong tries, then opens again', async () => {
+    const session = await login();
+    await setPw(session.token, 'secret12');
+    const first = await (await pwLogin('wrong-1')).json() as any;
+    expect(first).toMatchObject({ error: 'bad_password', triesLeft: 4 });
+    for (let attempt = 0; attempt < 3; attempt++) await pwLogin('wrong-1');
+    const locked = await pwLogin('wrong-1');
+    expect(locked.status).toBe(429);
+    expect(await locked.json()).toMatchObject({ error: 'locked', retryAfterMs: 15 * 60_000 });
+    expect((await (await pwLogin('secret12')).json() as any).error).toBe('locked');
+    now += 15 * 60_000;
+    expect((await pwLogin('secret12')).status).toBe(200);
+  });
+  it('a code login still works while the password is locked, and a new password clears the lock', async () => {
+    const session = await login();
+    await setPw(session.token, 'secret12');
+    for (let attempt = 0; attempt < 5; attempt++) await pwLogin('wrong-1');
+    now += 60_000;
+    const fresh = await login();
+    expect(fresh.token).toBeTruthy();
+    await setPw(fresh.token, 'newpass12');
+    expect((await pwLogin('newpass12')).status).toBe(200);
+  });
+});
+
 describe('server save routes', () => {
   it('returns no-content when a user has no save', async () => { const session = await login(); expect((await request('/api/save', { headers: headers(session.token) })).status).toBe(204); });
   it('stores and returns a save', async () => { const session = await login(); const data = { version: 11, profile: { heroName: '小明' } }; expect((await putSave(session.token, data)).status).toBe(200); expect((await (await request('/api/save', { headers: headers(session.token) })).json() as any).data.profile.heroName).toBe('小明'); });
