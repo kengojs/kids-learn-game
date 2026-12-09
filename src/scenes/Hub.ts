@@ -38,6 +38,7 @@ import { refreshSubscription, locked } from '../core/progress/subscription';
 import { charArt, setPose } from '../ui/actor';
 import { tileVillageTexture, TILE_K } from '../ui/tilemap';
 import { hdBg, bgScale } from '../ui/hdart';
+import { feedbackDialog } from '../ui/feedback';
 
 export class HubScene extends Phaser.Scene {
   constructor() { super('Hub'); }
@@ -209,6 +210,10 @@ export class HubScene extends Phaser.Scene {
 
     // sound switches: 🎵 background music, 🔊 every sound (effects, music and the English voice)
     this.soundButtons();
+
+    // 意见反馈 (GDD §12.3.4): bug reports and ideas with screenshots; on the second row left of the trial / VIP chip (the
+    // top row's free slot is 伙伴's, and the village's corners have walking NPCs over them)
+    new Button(this, 968, 112, { label: '反馈', emoji: '💬', kind: 'alt', w: 108, h: 44, size: 17, onClick: () => void feedbackDialog(this) });
 
     // daily sign-in: a calendar button (with a red dot while today's box is waiting), and the panel once a day
     const can = canCheckIn(s);
