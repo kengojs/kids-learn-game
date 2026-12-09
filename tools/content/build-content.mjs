@@ -117,6 +117,9 @@ const common = {
   names: Object.fromEntries(['adj', 'noun', 'banned', 'taken'].map(k => [k, (cb.names ?? []).filter(r => r.kind === k).map(r => String(r.text))])),
   plans: cb.plans,
   // 地宫 monsters (GDD §5.8): 3 of their own per floor; stats come from the floor's level in the game
+  // 实时 PK 竞技场 (GDD §12.3.5, tools/content/patch-pvp.mjs): the 荣誉商店's pieces and the 陪练勇者 move scripts
+  pvpShop: byId((cb.pvp_shop ?? []).map(r => ({ id: r.id, series: Number(r.series), slot: r.slot, price: Number(r.price), affixes: r.affixes ?? {}, redPrice: Number(r.redPrice || 0), redAffix: r.redAffix ?? {} })), 'pvp_shop'),
+  pvpBots: byId((cb.pvp_bots ?? []).map(r => ({ id: r.id, name: r.name, hero: r.hero ?? [], pet: r.pet ?? [], power: Number(r.power || 1.5), petPower: Number(r.petPower || 1) })), 'pvp_bots'),
   dungeonMonsters: byId((cb.dungeon_monsters ?? []).map(m => ({ id: m.id, floor: Number(m.floor), slot: Number(m.slot), name: m.name, emoji: m.emoji, element: m.element, creature: m.creature, shape: m.shape ?? {}, intents: m.intents ?? [], skill: m.skill ?? '', desc: m.desc ?? '' })), 'dungeon_monsters'),
 };
 { // every floor up to the last one in the table has exactly 3 monsters; only attacks and skill attacks (GDD §5.8)
@@ -126,6 +129,17 @@ const common = {
     if (!els.has(m.element)) fail(`dungeon_monsters ${m.id}: unknown element ${m.element}`);
     if (!m.intents.length || m.intents.some(i => !['attack', 'skill', 'sweep', 'drain'].includes(i.kind))) fail(`dungeon_monsters ${m.id}: moves must be attacks or skill attacks`);
   }
+}
+{ // 实时 PK (GDD §12.3.5): every shop row is a PvP piece of the equipment table, every bot move is known
+  for (const r of Object.values(common.pvpShop)) {
+    const e = common.equipment[r.id];
+    if (!e || !Number(e.pvp)) fail(`pvp_shop ${r.id}: not a PvP piece of the equipment table (column pvp)`);
+    else if (Number(e.pvp) !== r.series) fail(`pvp_shop ${r.id}: series ${r.series} but the equipment says ${e.pvp}`);
+    if (!(r.price > 0)) fail(`pvp_shop ${r.id}: price must be > 0`);
+  }
+  for (const b of Object.values(common.pvpBots)) for (const m of [...b.hero, ...b.pet]) if (!['attack', 'skill', 'defend'].includes(m)) fail(`pvp_bots ${b.id}: unknown move ${m}`);
+  const pv = config.pvp;
+  if (pv && (!Array.isArray(pv.tiers) || !Array.isArray(pv.series) || pv.series.some(s => !pv.tiers.some(t => t.id === s.tier)))) fail('config pvp: tiers / series missing or a series names an unknown tier');
 }
 for (const k of ['adj', 'noun']) if (!common.names[k].length) fail(`names: no ${k} rows (random names need both)`);
 for (const [part, list] of Object.entries(common.heroColors)) if (!list.length || list[0].color || list.slice(1).some(c => !/^#[0-9a-f]{6}$/i.test(c.color))) fail(`heroColors ${part}: slot 0 is the own colour (empty), the others #rrggbb`);

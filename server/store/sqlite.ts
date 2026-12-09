@@ -1,8 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { SAVE_VERSION } from '../../src/core/progress/save';
-import type { LearnEvent, RankKey, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
-import type { CodeRecord, PasswordRecord, FriendRequestRow, FriendRow, RankEntry, Store, User } from './types';
+import type { LearnEvent, PvpMode, RankKey, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
+import type { CodeRecord, FeedbackImageRow, FeedbackRow, PasswordRecord, FriendRequestRow, FriendRow, RankEntry, Store, User } from './types';
 
 export class SqliteStore implements Store {
   private db: DatabaseSync;
@@ -31,7 +31,17 @@ export class SqliteStore implements Store {
       CREATE INDEX IF NOT EXISTS friend_requests_from ON friend_requests(from_id,at);
       CREATE TABLE IF NOT EXISTS ranks(board TEXT NOT NULL, period_key TEXT NOT NULL, player_id TEXT NOT NULL, value INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(board,period_key,player_id));
       CREATE INDEX IF NOT EXISTS ranks_board ON ranks(board,period_key,value DESC,at ASC);
-      CREATE TABLE IF NOT EXISTS passwords(user_id TEXT PRIMARY KEY REFERENCES users(id), hash TEXT NOT NULL, fails INTEGER NOT NULL, locked_until INTEGER NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS passwords(user_id TEXT PRIMARY KEY REFERENCES users(id), hash TEXT NOT NULL, fails INTEGER NOT NULL, locked_until INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, context TEXT NOT NULL, images INTEGER NOT NULL, at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'new');
+      CREATE INDEX IF NOT EXISTS feedback_user_at ON feedback(user_id,at);
+      CREATE INDEX IF NOT EXISTS feedback_at ON feedback(at);
+      CREATE TABLE IF NOT EXISTS feedback_images(feedback_id TEXT NOT NULL, n INTEGER NOT NULL, type TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(feedback_id,n));
+      CREATE TABLE IF NOT EXISTS pvp_prefs(user_id TEXT PRIMARY KEY, mode TEXT NOT NULL, auto_off INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS pvp_blocks(user_id TEXT NOT NULL, target TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(user_id,target));
+      CREATE INDEX IF NOT EXISTS pvp_blocks_target ON pvp_blocks(target);
+      CREATE TABLE IF NOT EXISTS pvp_reports(reporter TEXT NOT NULL, target TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS pvp_reports_target ON pvp_reports(target);
+      CREATE INDEX IF NOT EXISTS pvp_reports_reporter ON pvp_reports(reporter,at);`);
     const historyColumns=this.db.prepare('PRAGMA table_info(save_history)').all() as {name:string}[];
     if(!historyColumns.some(c=>c.name==='version'))this.db.exec(`ALTER TABLE save_history ADD COLUMN version INTEGER NOT NULL DEFAULT ${SAVE_VERSION}`);
   }
@@ -171,6 +181,47 @@ export class SqliteStore implements Store {
       ).get(board, periodKey, mine.value, mine.value, mine.at) as any).n);
     }
     return ahead + 1;
+  }
+
+  /* ---- 实时 PK 竞技场 (GDD §12.3.5): the 接受 PK switch, blocks and reports ---- */
+  getPvpPrefs(userId: string) { const r = this.db.prepare('SELECT mode,auto_off FROM pvp_prefs WHERE user_id=?').get(userId) as any; return r ? { mode: r.mode as PvpMode, autoOff: !!r.auto_off } : undefined; }
+  putPvpPrefs(userId: string, mode: PvpMode, autoOff: boolean, at: number) { this.db.prepare('INSERT OR REPLACE INTO pvp_prefs VALUES(?,?,?,?)').run(userId, mode, autoOff ? 1 : 0, at); }
+  listPvpBlocks(userId: string) { return (this.db.prepare('SELECT target FROM pvp_blocks WHERE user_id=? ORDER BY at').all(userId) as any[]).map(r => String(r.target)); }
+  pvpBlocked(a: string, b: string) { return !!this.db.prepare('SELECT 1 FROM pvp_blocks WHERE (user_id=? AND target=?) OR (user_id=? AND target=?)').get(a, b, b, a); }
+  addPvpBlock(userId: string, target: string, at: number) { this.db.prepare('INSERT OR IGNORE INTO pvp_blocks VALUES(?,?,?)').run(userId, target, at); }
+  removePvpBlock(userId: string, target: string) { this.db.prepare('DELETE FROM pvp_blocks WHERE user_id=? AND target=?').run(userId, target); }
+  addPvpReport(reporter: string, target: string, reason: string, at: number) { this.db.prepare('INSERT INTO pvp_reports VALUES(?,?,?,?)').run(reporter, target, reason, at); }
+  pvpReporters(target: string) { return Number((this.db.prepare('SELECT count(DISTINCT reporter) n FROM pvp_reports WHERE target=?').get(target) as any).n); }
+  pvpReportsSince(reporter: string, since: number) { return Number((this.db.prepare('SELECT count(*) n FROM pvp_reports WHERE reporter=? AND at>=?').get(reporter, since) as any).n); }
+  hasPvpReport(reporter: string, target: string) { return !!this.db.prepare('SELECT 1 FROM pvp_reports WHERE reporter=? AND target=?').get(reporter, target); }
+
+  /* ---- feedback (GDD §12.3.4): text and the rebuilt pictures (server/feedback.ts), all through bound parameters ---- */
+  addFeedback(f: FeedbackRow, images: FeedbackImageRow[]) {
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare('INSERT INTO feedback(id,user_id,kind,text,context,images,at) VALUES(?,?,?,?,?,?,?)').run(f.id, f.userId, f.kind, f.text, JSON.stringify(f.context), images.length, f.at);
+      const ins = this.db.prepare('INSERT INTO feedback_images VALUES(?,?,?,?,?,?)');
+      images.forEach((im, n) => ins.run(f.id, n, im.type, im.width, im.height, im.bytes));
+      this.db.exec('COMMIT');
+    } catch (e) { this.db.exec('ROLLBACK'); throw e; }
+  }
+  countFeedbackSince(userId: string | null, since: number) {
+    const r = userId === null
+      ? this.db.prepare('SELECT count(*) n FROM feedback WHERE at>=?').get(since)
+      : this.db.prepare('SELECT count(*) n FROM feedback WHERE user_id=? AND at>=?').get(userId, since);
+    return Number((r as any).n);
+  }
+  lastFeedbackAt(userId: string) {
+    const r = this.db.prepare('SELECT max(at) at FROM feedback WHERE user_id=?').get(userId) as any;
+    return r?.at == null ? null : Number(r.at);
+  }
+  listFeedback(limit: number) {
+    return (this.db.prepare('SELECT id,user_id,kind,text,context,at FROM feedback ORDER BY at DESC LIMIT ?').all(limit) as any[])
+      .map(r => ({ id: r.id, userId: r.user_id, kind: r.kind, text: r.text, context: JSON.parse(r.context), at: r.at } as FeedbackRow));
+  }
+  feedbackImages(id: string) {
+    return (this.db.prepare('SELECT type,width,height,data FROM feedback_images WHERE feedback_id=? ORDER BY n').all(id) as any[])
+      .map(r => ({ type: r.type, width: r.width, height: r.height, bytes: Buffer.from(r.data) } as FeedbackImageRow));
   }
 
   close() { this.db.close(); }

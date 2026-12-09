@@ -10,6 +10,9 @@ import { handleFriends } from './routes/friends';
 import { handleRank } from './routes/rank';
 import { handleEvents } from './routes/events';
 import { handleParty } from './routes/party';
+import { handleFeedback, type FeedbackLimits } from './routes/feedback';
+import { handlePvp } from './routes/pvp';
+import { PvpService } from './pvp';
 import { Hub } from './hub';
 import { PartyService } from './party';
 import { backfillRanks } from './social/rank';
@@ -27,13 +30,18 @@ export interface ServerConfig {
   /** MOCK_PURCHASE=1 (or DEV_CHEATS=1): POST /api/purchase grants a plan without any payment. Off = 403
       purchase_disabled, so nobody can give themselves VIP on a real server until real payment is wired in */
   mockPurchase?: boolean;
+  /** feedback rate limits (routes/feedback.ts FEEDBACK_LIMITS): a player's per day and gap, the server's per day */
+  feedbackLimits?: Partial<FeedbackLimits>;
   /** skip leaderboard backfill (tests that do not need it) */
   skipRankBackfill?: boolean;
+  /** 实时 PK: run the arena's clock (PvpService.tick) every 500 ms; tests pass false and tick themselves */
+  pvpTick?: boolean;
 }
 export interface AppDeps {
   store: Store; clock?: () => number; rng?: () => number; sms: SmsSender; config?: ServerConfig;
   hub?: Hub;
   party?: PartyService;
+  pvp?: PvpService;
 }
 
 /** Build the request handler with injected persistence, time, randomness, SMS, and config. */
@@ -50,12 +58,15 @@ export function createApp(deps: AppDeps) {
   };
   const actDeps = { store: deps.store, bodyMax, clock, trialDays: config.trialDays, devCheats: config.devCheats };
   const party = deps.party ?? new PartyService({ store: deps.store, hub, clock, rng, actDeps });
+  // 实时 PK 竞技场 (GDD §12.3.5): busy in a party fight counts as busy
+  const pvp = deps.pvp ?? new PvpService({ store: deps.store, hub, clock, rng, actDeps, busyElsewhere: id => party.currentOf(id).party?.state === 'fighting' });
+  if (!deps.pvp && config.pvpTick !== false) setInterval(() => { try { pvp.tick(); } catch (e) { console.error('[pvp] tick failed', e); } }, 500).unref?.();
 
   if (!config.skipRankBackfill) backfillRanks(deps.store, clock());
 
   hub.on({
     onOnline: id => notifyFriendsPresence(deps.store, hub, id),
-    onOffline: id => notifyFriendsPresence(deps.store, hub, id),
+    onOffline: id => { notifyFriendsPresence(deps.store, hub, id); pvp.onDrop(id); },
   });
 
   async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -82,6 +93,7 @@ export function createApp(deps: AppDeps) {
       }
       const user = authenticate(req, res, authDeps);
       if (!user) return;
+      pvp.touch(user.userId);
       if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
         deps.store.deleteSession(user.userId);
         hub.kick(user.userId);
@@ -90,12 +102,14 @@ export function createApp(deps: AppDeps) {
       }
       if (handleSession(req, res, url.pathname, user, deps.store)) return;
       if (await handlePassword(req, res, url.pathname, user, { store: deps.store, bodyMax })) return;
-      if (handleEvents(req, res, url.pathname, user, { store: deps.store, hub, clock, party })) return;
+      if (handleEvents(req, res, url.pathname, user, { store: deps.store, hub, clock, party, pvp })) return;
       if (await handleSave(req, res, url.pathname, user, dataDeps)) return;
       if (await handleAct(req, res, url.pathname, user, actDeps)) return;
       if (await handleFriends(req, res, url.pathname, user, { store: deps.store, hub, clock, bodyMax })) return;
       if (await handleRank(req, res, url, user, { store: deps.store, hub, clock })) return;
       if (await handleParty(req, res, url.pathname, user, { party, bodyMax })) return;
+      if (await handlePvp(req, res, url.pathname, user, { pvp, bodyMax })) return;
+      if (await handleFeedback(req, res, url.pathname, user, { store: deps.store, clock, limits: config.feedbackLimits })) return;
       if (await handleAccount(req, res, url, user, dataDeps)) return;
       fail(res, 404, 'not_found');
     } catch (error: any) {
@@ -108,4 +122,4 @@ export function createApp(deps: AppDeps) {
   return (req: IncomingMessage, res: ServerResponse): void => { void dispatch(req, res); };
 }
 
-export type { Hub, PartyService };
+export type { Hub, PartyService, PvpService };

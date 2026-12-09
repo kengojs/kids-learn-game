@@ -16,6 +16,7 @@ import {
 import { argsOf, bool, int, isObj, need, num, oneOf, onlineOf, str, type ActCtx } from './core';
 import { pkFighter, pkGain, pkLeft, pkOf, pkOpen, pkCfg, type PkFighter } from '../battle/pk';
 import { featureLockText } from '../progress/features';
+import { aiPkHonor } from '../battle/pvp';
 
 export interface BattleStartResult { ticket: BattleTicket; def?: BattleDef; run?: DungeonRun; /** a PK fight: the opponent */ pk?: PkFighter }
 export interface BattleFinishResult {
@@ -24,7 +25,7 @@ export interface BattleFinishResult {
   run?: DungeonRun;
   dungeon?: { run: DungeonRun; cleared: boolean; firstClear: boolean; record: boolean; prize: ReturnType<typeof claimFloorReward> };
   /** PK: points won this fight (0 for a loss) and the points now */
-  pk?: { gain: number; score: number; opponent: string };
+  pk?: { gain: number; score: number; opponent: string; /** 实时 PK 竞技场 honor for this win (GDD §12.3.5) */ honor?: number };
 }
 
 /** may this region battle be fought now: the current chapter's battle, a field the story has opened, the boss rematch,
@@ -106,7 +107,8 @@ function settle(s: SaveData, raw: unknown, ctx: ActCtx, goesOn: boolean): Battle
     const rec = pkOf(s), gain = won ? pkGain(rec.score, t.pk!.score) : 0;
     on.pk = { ...rec, score: rec.score + gain, wins: rec.wins + (won ? 1 : 0), losses: rec.losses + (won ? 0 : 1) };
     delete on.ticket;
-    return { won, vit: { blessed: false, poolUsed: 0, poolLeft: s.adventure.pool, hero: heroNow(s), pets: [] }, gains: null, advanced: false, pk: { gain, score: on.pk.score, opponent: t.pk!.name } };
+    const honor = won ? aiPkHonor(s, ctx.day) : 0; // a little 荣誉 for beating a computer copy (own daily cap)
+    return { won, vit: { blessed: false, poolUsed: 0, poolLeft: s.adventure.pool, hero: heroNow(s), pets: [] }, gains: null, advanced: false, pk: { gain, score: on.pk.score, opponent: t.pk!.name, honor } };
   }
 
   const b: Battle = t.kind === 'dungeon'

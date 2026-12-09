@@ -1,4 +1,4 @@
-import type { LearnEvent, RankKey, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
+import type { LearnEvent, PvpMode, RankKey, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
 
 export interface User { id: string; phone: string; createdAt: number }
 /** a password login: scrypt hash (`scrypt$<salt>$<hash>`), wrong tries in a row and the lock's end (0 = not locked) */
@@ -9,6 +9,10 @@ export interface FriendRow { a: string; b: string; since: number }
 export interface FriendRequestRow { fromId: string; toId: string; at: number }
 /** periodKey = 'all' or the server day number as string */
 export interface RankEntry { board: RankKey; periodKey: string; playerId: string; value: number; at: number }
+/** one piece of player feedback (GDD §12.3.4); text already cleaned by server/feedback.ts */
+export interface FeedbackRow { id: string; userId: string; kind: 'bug' | 'idea'; text: string; context: Record<string, string | number>; at: number }
+/** a picture already checked and rebuilt (server/feedback.ts cleanImage) */
+export interface FeedbackImageRow { type: 'png' | 'jpeg'; width: number; height: number; bytes: Buffer }
 export interface Store {
   userByPhone(phone: string): User | undefined;
   createUser(phone: string, now: number): User;
@@ -71,6 +75,31 @@ export interface Store {
   rankPlace(board: RankKey, periodKey: string, playerId: string, onlyPlayerIds?: string[]): number | null;
   /** the boards of this period whose key starts with `prefix` (e.g. every `endless:<floor>`) */
   rankBoards(prefix: string, periodKey: string): RankKey[];
+
+  /* ---- 实时 PK 竞技场 (GDD §12.3.5) ---- */
+  /** the 接受 PK switch (undefined = never set: off); autoOff = the server lowered it after reports */
+  getPvpPrefs(userId: string): { mode: PvpMode; autoOff: boolean } | undefined;
+  putPvpPrefs(userId: string, mode: PvpMode, autoOff: boolean, at: number): void;
+  /** the players this one blocked */
+  listPvpBlocks(userId: string): string[];
+  /** has either of the two blocked the other */
+  pvpBlocked(a: string, b: string): boolean;
+  addPvpBlock(userId: string, target: string, at: number): void;
+  removePvpBlock(userId: string, target: string): void;
+  addPvpReport(reporter: string, target: string, reason: string, at: number): void;
+  /** how many different players reported this one */
+  pvpReporters(target: string): number;
+  pvpReportsSince(reporter: string, since: number): number;
+  hasPvpReport(reporter: string, target: string): boolean;
+
+  /* ---- feedback (GDD §12.3.4) ---- */
+  addFeedback(f: FeedbackRow, images: FeedbackImageRow[]): void;
+  /** feedback sent since `since` by one user, or by everybody (null) */
+  countFeedbackSince(userId: string | null, since: number): number;
+  lastFeedbackAt(userId: string): number | null;
+  /** newest first (the export tool) */
+  listFeedback(limit: number): FeedbackRow[];
+  feedbackImages(id: string): FeedbackImageRow[];
 
   close?(): void;
 }

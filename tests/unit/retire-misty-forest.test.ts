@@ -26,8 +26,8 @@ describe('retired misty forest', () => {
   });
   it('retired forest gear remains available as ordinary gear; new sets use their own pieces', () => {
     for (const id of FOREST_GEAR) expect(G().common.equipment[id], id).toBeDefined();
-    expect(Object.keys(G().common.sets)).toHaveLength(91); // 90 series sets + 草原新手套
-    expect(new Set(Object.values(G().common.sets).flatMap(x => x.pieces)).size).toBe(454);
+    expect(Object.keys(G().common.sets).filter(id => !id.startsWith('pvp_set_'))).toHaveLength(91); // 90 series sets + 草原新手套 (the 荣誉商店's PvP sets aside)
+    expect(new Set(Object.values(G().common.sets).filter(x => !x.id.startsWith('pvp_set_')).flatMap(x => x.pieces)).size).toBe(454);
   });
   it('the forest ranger\'s potions are sold by the farmer', () => {
     const farmer = region('three_pigs').npcs.farmer.shop;

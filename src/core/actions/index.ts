@@ -7,6 +7,7 @@ import { ActError, type Action, type ActCtx } from './core';
 import { battleStart, battleFinish, battleNext } from './battle';
 import { learnAnswer } from './learn';
 import { taleFinish, titleWear } from './tales';
+import { pvpBuyAction, pvpUpgradeAction } from './pvp';
 import {
   storyTags, storyFinish, villageRest, storyPetClaim, exploreChest, exploreFinish, questAccept, questTurnIn, commissionClaim, checkinClaim,
 } from './story';
@@ -65,6 +66,8 @@ export const ACTIONS: Record<string, Action> = {
   'profile.edit': profileEdit,
   'tale.finish': taleFinish,
   'title.wear': titleWear,
+  'pvp.buy': pvpBuyAction,
+  'pvp.upgrade': pvpUpgradeAction,
   'debug.grant': debugGrant,
 };
 

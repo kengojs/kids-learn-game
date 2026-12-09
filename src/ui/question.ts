@@ -23,7 +23,11 @@ import { burst } from './fx';
 import { letterLand, letterTap, slotPulse, spellWin, spellFail, choiceRight, choiceWrong, choiceReveal, wordLand } from './spellfx';
 
 /** unknown = the child tapped 不认识 (counts as a wrong answer, shown kindly) */
-export interface Answer { correct: boolean; ms: number; unknown?: boolean }
+export interface Answer { correct: boolean; ms: number; unknown?: boolean; /** the judge could not be reached (PK): nothing was judged */ failed?: boolean }
+/** the server's verdict on a picked answer (实时 PK: the phone is not told the answer before) */
+export interface Verdict { correct: boolean; answer: string; reveal: string; say?: string }
+/** askQuestion options: `judge` sends the pick away (a choice card, the tiles joined by q.joiner, '' for 不认识) */
+export interface AskOpts { judge?: (picked: string) => Promise<Verdict> }
 const SOURCE: Record<string, [string, number]> = {
   new: ['新咒语', C.sun], check: ['老朋友？', C.leaf], learning: ['学习中', C.blue], review: ['复习节点', C.dust], longterm: ['长期复习', C.dust], practice: ['练习', C.muted], extra: ['加练', C.muted],
 };
@@ -52,9 +56,15 @@ function flow(widths: number[], maxW: number, gap: number) {
   return { pos, rows: rows.length };
 }
 
-export function askQuestion(scene: Phaser.Scene, q: Question, area = { cx: W / 2, top: 345, w: 1200, h: 445 }): Promise<Answer> {
+export function askQuestion(scene: Phaser.Scene, q0: Question, area = { cx: W / 2, top: 345, w: 1200, h: 445 }, opts: AskOpts = {}): Promise<Answer> {
+  const q: Question = { ...q0 };
   // dev-only test hook: window.__auto = true / false answers every question right / wrong at once
   const auto = import.meta.env.DEV ? (window as unknown as { __auto?: boolean }).__auto : undefined;
+  if (auto !== undefined && opts.judge) {
+    // a judged question: send a pick anyway (the first card / the tiles as dealt) and take the verdict
+    const pick = q0.mode === 'choice' ? q0.options?.[0] ?? '' : (q0.tiles ?? []).slice(0, q0.need ?? q0.tiles?.length).join(q0.joiner ?? ' ');
+    return opts.judge(pick).then(v => ({ correct: v.correct, ms: 1000 }), () => ({ correct: false, ms: 1000, failed: true }));
+  }
   if (auto !== undefined) return new Promise(r => scene.time.delayedCall(150, () => r({ correct: auto, ms: 1000 })));
   return new Promise(resolve => {
     const t0 = Date.now();
@@ -141,13 +151,29 @@ export function askQuestion(scene: Phaser.Scene, q: Question, area = { cx: W / 2
     if (q.source !== 'new') {
     const idkX = side ? L.cx + L.w / 2 - (p.speak ? 130 : 70) : cx + w / 2 - (p.speak ? 180 : 90);
     layer.add(new Button(scene, idkX, top + 40, { label: '不认识', emoji: '🤔', kind: 'ghost', w: 120, h: 42, size: 16, onClick: () => {
-      if (done) return;
-      unknown = true; showAnswer(); finish(false);
+      if (done || judging) return;
+      unknown = true;
+      void judged_('', () => { showAnswer(); finish(false); });
     } }));
     }
 
     let done = false;
     let unknown = false;
+    /** a pick is on its way to the judge: no second pick meanwhile */
+    let judging = false;
+    /** with a judge, ask it first (the verdict fills in q.answer / reveal / say), then go on; without one, go on */
+    const judged_ = async (picked: string, then: () => void) => {
+      if (!opts.judge) { then(); return; }
+      judging = true;
+      try {
+        const v = await opts.judge(picked);
+        q.answer = v.answer; q.reveal = v.reveal; q.say = v.say;
+      } catch {
+        done = true; layer.destroy(); resolve({ correct: false, ms: Date.now() - t0, failed: true });
+        return;
+      } finally { judging = false; }
+      if (layer.active) then();
+    };
     let showAnswer = () => {};
     /** extra time a right answer's show needs before the question closes (the spelling wave) */
     let winMs = 0;
@@ -188,12 +214,14 @@ export function askQuestion(scene: Phaser.Scene, q: Question, area = { cx: W / 2
         const x = R.cx + (c - (n - 1) / 2) * (cw + gap);
         const size = emoji ? (side ? 72 : 80) : Math.max(15, Math.min(fs, Math.floor(fs * (cw - 36) / tws[i])));
         const card = new Card(scene, x, y0 + r * (ch + rgap), cw, ch, emoji ? { emoji: o, size } : { label: o, size }, k => {
-          if (done) return;
+          if (done || judging) return;
+          void judged_(o, () => {
           const ok = o === q.answer;
           k.setState(ok ? 'ok' : 'bad');
           if (ok) choiceRight(scene, k);
           else { k.shake(); choiceWrong(scene, k); const right = cards[opts.indexOf(q.answer)]; if (right) { right.setState('ok'); choiceReveal(scene, right); } }
           finish(ok, { x: k.x, y: k.y });
+          });
         });
         cards.push(card); layer.add(card);
       });
@@ -213,14 +241,17 @@ export function askQuestion(scene: Phaser.Scene, q: Question, area = { cx: W / 2
     let judged = (_ok: boolean) => {};
     let tapped = (_card: Card, _back: boolean) => {};
     const tap = (i: number, card: Card, back: () => void) => {
-      if (done) return;
+      if (done || judging) return;
       const at = placed.findIndex(pp => pp.i === i);
       if (at >= 0) { tapped(card, true); placed.splice(at, 1); back(); reflow(); sfx.tap(); return; }
       if (placed.length >= need) return;
       tapped(card, false); placed.push({ i, card }); sfx.tap(); reflow(); landed(placed.length - 1, card);
       if (placed.length === need) {
-        const ok = checkArrange(q, placed.map(pp => tiles[pp.i]));
-        scene.time.delayedCall(220, () => { placed.forEach(pp => pp.card.setState(ok ? 'ok' : 'bad')); judged(ok); finish(ok, check); });
+        const picked = placed.map(pp => tiles[pp.i]);
+        void judged_(picked.join(q.joiner ?? ' '), () => {
+          const ok = checkArrange(q, picked);
+          scene.time.delayedCall(220, () => { placed.forEach(pp => pp.card.setState(ok ? 'ok' : 'bad')); judged(ok); finish(ok, check); });
+        });
       }
     };
     const areaTop = (side ? top + 58 : answerTop + 22), areaH = bottom - areaTop;

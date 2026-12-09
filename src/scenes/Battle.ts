@@ -99,18 +99,28 @@ export class BattleScene extends Phaser.Scene {
   private partyDeadlineEvt?: Phaser.Time.TimerEvent;
   private partyTickEvt?: Phaser.Time.TimerEvent;
   private partyPlaying = false;
+  /** 实时 PK (GDD §12.3.5): the party machinery, fed by the pvp* pushes; the foe is a player (or a 陪练勇者) */
+  private pvpMode = false;
+  private matchId = '';
+  private pvpFoeDone = false;
+  /** a question is on screen: pushes wait until it closes */
+  private pvpAsking = false;
   /** a 地宫 fight: fetch the floor's monster pictures first (they are not loaded at start-up) */
   preload() {
     const run = (this.sys.settings.data as { run?: DungeonRun } | undefined)?.run;
     if (run) queueDmonArt(this, floorRoster(run.floor).monsters);
   }
-  create(d: { battle?: string; run?: DungeonRun; party?: boolean; partyId?: string; pk?: string }) {
+  create(d: { battle?: string; run?: DungeonRun; party?: boolean; partyId?: string; pk?: string; pvp?: string }) {
     adoptDmonArt(this);
     this.run = d.run;
     this.ticket = '';
     this.pk = null;
     this.ending = false;
-    this.partyMode = !!d.party;
+    this.pvpMode = !!d.pvp;
+    this.matchId = d.pvp ?? '';
+    this.pvpFoeDone = false;
+    this.pvpAsking = false;
+    this.partyMode = !!d.party || this.pvpMode;
     this.partyDeferred = [];
     this.partyBgDone = false;
     // the scene object is reused: HP left over from the last fight (same unit keys, e.g. the next party-dungeon fight) must go
@@ -119,6 +129,7 @@ export class BattleScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.shutdown());
     this.partyId = d.partyId ?? '';
     this.myOwner = getLiveSession()?.getUserId() ?? '';
+    if (this.pvpMode) { void this.startPvp(); return; }
     if (this.partyMode) { void this.startParty(); return; }
     void this.start(d);
   }
@@ -199,6 +210,10 @@ export class BattleScene extends Phaser.Scene {
 
   private partyWaitLabel(waiting: number, deadline = this.partyDeadline) {
     const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    if (this.pvpMode) {
+      if (this.partySubmitted) return this.pvpFoeDone ? '结算中…' : `等对手出招…（${left}s）`;
+      return `${this.pvpFoeDone ? '对手已出招 · ' : ''}请出招（${left}s）`;
+    }
     if (this.partySubmitted) {
       return waiting > 0 ? `等队友…（还剩 ${waiting} 人，倒计时 ${left}s）` : '结算中…';
     }
@@ -218,6 +233,7 @@ export class BattleScene extends Phaser.Scene {
         this.partyWaitTxt?.setText('回合截止，按防御处理…');
       }
     };
+    if (this.pvpMode) waiting = this.pvpFoeDone ? [] : ['foe'];
     tick();
     this.partyTickEvt = this.time.addEvent({ delay: 250, loop: true, callback: tick });
     const ms = Math.max(0, deadline - Date.now());
@@ -321,7 +337,7 @@ export class BattleScene extends Phaser.Scene {
       this.partyPlaying = false;
       this.busy = false;
       this.refresh();
-      for (const d of this.partyDeferred.splice(0)) this.onPartyEvent(d);
+      for (const d of this.partyDeferred.splice(0)) { if (this.pvpMode) this.onPvpEvent(d); else this.onPartyEvent(d); }
     }
   }
 
@@ -388,7 +404,8 @@ export class BattleScene extends Phaser.Scene {
   private drawAllies() {
     for (const k of Object.keys(this.views)) if (unit(this.b, k)?.side === 'ally' || !unit(this.b, k)) { this.views[k].c.destroy(); delete this.views[k]; }
     this.allyLayer.removeAll(true);
-    const parties = this.b.parties;
+    // a PK has the foe's party too: only the ones standing on my side are drawn here
+    const parties = this.b.parties.filter(p => this.b.allies.some(u => u.key === p.hero));
     const solo = parties.length <= 1;
     const compact = isCompact(parties.length);
     const slots = allySlots(parties.length);
@@ -467,7 +484,10 @@ export class BattleScene extends Phaser.Scene {
           ? (compact ? FORMATION.compactBoss : crowd ? 130 : 150)
           : (compact ? FORMATION.compactEnemy : crowd ? 88 : 104);
       const top = -size / 2;
-      const body = actorBody(this, e.id, e.emoji, size, { flip: true });
+      // a PK foe that is a player: their own hero look and weapon, like the heroes on my side
+      const foeParty = e.role === 'hero' ? this.b.parties.find(p => p.hero === e.key) : undefined;
+      const look = foeParty ? (e.avatar || 'boy1') + (foeParty.weapon === 'staff' ? '' : '@' + foeParty.weapon) : e.id;
+      const body = actorBody(this, look, e.emoji, size, { flip: true });
       if (e.monster?.tint !== undefined) tintBody(body, e.monster.tint); // a 地宫 monster in a later round (floor 101+) changes colour
       const bob = this.add.container(0, 0, [body]);
       const el = EL(e.element);
@@ -540,7 +560,15 @@ export class BattleScene extends Phaser.Scene {
       }
       if (u.side === 'enemy') {
         v.c.list.filter(o => o.name === 'intent').forEach(o => o.destroy());
-        if (u.alive) {
+        // a PK foe's next move is secret: a small status line instead of the intent bubble
+        if (this.pvpMode && u.alive) {
+          const st: string[] = [];
+          if (u.shield > 0) st.push(`🛡️${u.shield}`);
+          if (u.stun > 0) st.push('💫');
+          if (u.burnTurns > 0) st.push('🔥');
+          if (u.atkDown > 0) st.push('🌀攻↓');
+          if (st.length) v.c.add(text(this, 0, (v.top ?? -52) - 58, st.join(' '), 14, { color: C.blue, weight: 800 }).setStroke(halo('#ffffff'), 4).setName('intent'));
+        } else if (u.alive) {
           const aim = intentAims(u.intent) ? unit(b, u.aim) : undefined;
           const enemyN = living(b).length, tight = isTight(enemyN), TT = FORMATION.tight;
           const compact = tight || isCompact(Math.min(enemyN, FORMATION.oneColumnMax)) || isCompact(b.parties.length);
@@ -777,6 +805,7 @@ export class BattleScene extends Phaser.Scene {
   /** ③ question (for a hero skill) → ④ everyone acts (solo) or partyCommand (co-op) */
   private async go() {
     if (this.busy) return;
+    if (this.pvpMode) { await this.submitPvpCommands(); return; }
     if (this.partyMode) { await this.submitPartyCommands(); return; }
     this.busy = true; this.step = 'wait';
     this.panel.removeAll(true);
@@ -792,6 +821,130 @@ export class BattleScene extends Phaser.Scene {
     this.busy = false;
     if (this.b.result) return this.end();
     this.round();
+  }
+
+  /* ---- 实时 PK (GDD §12.3.5) ---- */
+  /** true while this scene shows the PK match `id` (the online overlay uses it) */
+  isPvpFight(id: string): boolean { return this.sys.isActive() && this.pvpMode && this.matchId === id; }
+
+  /** PK: wait for the round pushes (and pull the current one in case it came before we listened) */
+  private async startPvp() {
+    this.partyUnsub = getLiveSession()?.onEvent(e => this.onPvpEvent(e));
+    enter(this, { stage: true });
+    music.play('battle');
+    this.roundTxt = text(this, W / 2, 60, '', 17, { color: C.muted }).setStroke(halo('#ffffff'), 4);
+    this.partyWaitTxt = text(this, W / 2, 136, '对手进场中…', 18, { color: C.muted, weight: 800 }).setStroke(halo('#ffffff'), 4);
+    this.orderLayer = this.add.container(0, 0);
+    this.allyLayer = this.add.container(0, 0);
+    this.enemyLayer = this.add.container(0, 0);
+    this.panel = this.add.container(0, 0);
+    new Button(this, 90, 36, {
+      label: '认输', kind: 'ghost', w: 130, h: 46,
+      onClick: async () => {
+        const i = await dialog(this, '离开这场 PK 就算输了一场。真的要离开吗？', ['继续战斗', '离开'], { title: '要离开吗？' });
+        if (i !== 1 || this.ending) return;
+        try { await api.pvpLeave(this.matchId); } catch { go(this, 'Arena'); }
+      },
+    });
+    try {
+      const snap = await api.pvpCurrent();
+      if (snap.round && snap.round.matchId === this.matchId && !this.b) this.onPvpEvent(snap.round);
+      else if (!snap.match && !this.b) { toast(this, '这场 PK 已经结束了', 'info'); go(this, 'Arena'); }
+    } catch { /* offline: the push brings the round when the stream is back */ }
+  }
+
+  private onPvpEvent(e: ServerEvent) {
+    if (!this.sys.isActive() || !this.pvpMode) return;
+    if (!('matchId' in e) || e.matchId !== this.matchId) return;
+    // a question on screen, or the last round still playing: wait for it
+    if ((this.pvpAsking && e.type !== 'pvpSubmitted') || (this.partyPlaying && (e.type === 'pvpRound' || e.type === 'pvpEnd'))) { this.partyDeferred.push(e); return; }
+    if (e.type === 'pvpRound') {
+      this.b = e.battle as Battle;
+      this.partyRound = e.round;
+      this.partySubmitted = false;
+      this.pvpFoeDone = e.foeDone;
+      this.cmds = {};
+      this.busy = false;
+      this.step = 'wait';
+      this.views = {};
+      this.allyLayer?.removeAll(true);
+      this.enemyLayer?.removeAll(true);
+      this.drawAllies();
+      this.drawEnemies();
+      this.drawOrder();
+      this.refresh();
+      this.armPartyDeadline(e.deadline, []);
+      this.partyBackdrop();
+      if (e.afk > 0) toast(this, `已经 ${e.afk} 回合没出招了，连续 3 回合不出招就算输`, 'bad');
+      if (this.ending || Date.now() >= e.deadline) return;
+      // my side is down (only the pet / hero left counts): the server defends for me
+      const h = heroOf(this.b, this.own()), pet = petOf(this.b, this.own());
+      if (!h.alive && !pet?.alive) return;
+      this.openPartyCommands();
+    }
+    if (e.type === 'pvpSubmitted') {
+      this.pvpFoeDone = e.foeDone;
+      this.partyWaitTxt?.setText(this.partyWaitLabel(0));
+    }
+    if (e.type === 'pvpEvents') {
+      this.clearPartyTimers();
+      this.panel?.removeAll(true);
+      this.step = 'wait';
+      this.b = e.battle as Battle;
+      this.partyWaitTxt?.setText('');
+      void this.playPartyEvents(e.events as BEvent[]);
+    }
+    if (e.type === 'pvpEnd') void this.endPvp(e);
+  }
+
+  /** the PK is over: what it did to my record, then back to the arena */
+  private async endPvp(e: Extract<ServerEvent, { type: 'pvpEnd' }>) {
+    if (this.ending) return;
+    this.ending = true;
+    this.clearPartyTimers();
+    this.panel?.removeAll(true);
+    this.partyWaitTxt?.setText('');
+    if (e.result === 'win') sfx.good(); else sfx.bad();
+    go(this, 'Arena', { result: { result: e.result, why: e.why, settle: e.settle } });
+  }
+
+  /** PK: a hero skill asks the server for the question; the pick goes with the orders and the server judges it */
+  private async submitPvpCommands() {
+    if (this.partySubmitted || this.ending) return;
+    if (Date.now() >= this.partyDeadline) { this.panel.removeAll(true); this.step = 'wait'; this.partyWaitTxt?.setText('回合截止，按防御处理…'); return; }
+    this.busy = true; this.step = 'wait';
+    this.panel.removeAll(true);
+    const cmds = this.cmds as Record<string, unknown>, round = this.partyRound;
+    try {
+      let sent = false;
+      if (roundAsks(this.b, this.cmds, this.own())) {
+        const q = await api.pvpQuestion(this.matchId, round);
+        if (q && this.sys.isActive() && !this.ending) {
+          this.pvpAsking = true;
+          let failure: unknown = null;
+          const res = await askQuestion(this, q as unknown as Parameters<typeof askQuestion>[1], QUESTION, {
+            judge: async picked => {
+              try {
+                const r = await api.pvpCommand(this.matchId, round, cmds, picked);
+                this.partySubmitted = true; sent = true;
+                return r.judge ?? { correct: true, answer: picked, reveal: '' };
+              } catch (err) { failure = err; throw err; }
+            },
+          });
+          this.pvpAsking = false;
+          if (res.failed) throw failure ?? new Error('judge failed');
+        }
+      }
+      if (!sent) { await api.pvpCommand(this.matchId, round, cmds); this.partySubmitted = true; }
+      this.partyWaitTxt?.setText(this.partyWaitLabel(0));
+    } catch (err) {
+      this.pvpAsking = false;
+      toast(this, err instanceof ActionError ? (err.detail ?? err.code) : '出招没发出去', 'bad');
+      if (!this.ending && !this.partySubmitted && Date.now() < this.partyDeadline && round === this.partyRound) this.openPartyCommands();
+    } finally {
+      this.busy = false;
+      for (const d of this.partyDeferred.splice(0)) this.onPvpEvent(d);
+    }
   }
 
   /** party: ask locally if needed (no recordAnswer / act), then partyCommand and wait */

@@ -3,6 +3,7 @@ import {
   ActionError, AuthError, ClientTooOldError, ConflictError, NameTakenError, OfflineError, PasswordError, SmsError,
   type ActResult, type Api, type FriendList, type LearnEvent, type PartyView, type RankBoard, type RankPage,
   type RankPeriod, type RankScope, type SaveEnvelope, type ServerEvent, type Session, type SubscriptionInfo,
+  type PvpCard, type PvpInviteView, type PvpJudge, type PvpMatchView, type PvpQuestion, type PvpStatus,
 } from './api';
 import type { Manifest } from '../data/types';
 
@@ -132,6 +133,7 @@ export function createHttpApi(o: HttpApiOptions): Api {
     claimName: (playerId, name) => req<{ ok: true }>('POST', '/names/claim', { playerId, name }),
 
     getFriends: () => req<FriendList>('GET', '/friends'),
+    sendFeedback: f => req<{ ok: true; id: string }>('POST', '/feedback', f),
     requestFriend: name => req<{ ok: true }>('POST', '/friends/request', { name }),
     respondFriend: (playerId, accept) => req<{ ok: true }>('POST', '/friends/respond', { playerId, accept }),
     removeFriend: playerId => req<{ ok: true }>('DELETE', `/friends/${encodeURIComponent(playerId)}`),
@@ -148,6 +150,22 @@ export function createHttpApi(o: HttpApiOptions): Api {
     partyCommand: (partyId, round, cmds, answer) =>
       req<{ ok: true }>('POST', '/party/command', { partyId, round, cmds, answer }),
     getParty: () => req<{ party: PartyView | null; round: Extract<ServerEvent, { type: 'round' }> | null }>('GET', '/party/current'),
+
+    // 实时 PK 竞技场 (GDD §12.3.5)
+    pvpStatus: () => req<PvpStatus>('GET', '/pvp/status'),
+    pvpSetMode: mode => req<PvpStatus>('POST', '/pvp/mode', { mode }),
+    pvpLobby: async () => (await req<{ players: PvpCard[] }>('GET', '/pvp/lobby')).players,
+    pvpInvite: playerId => req<PvpInviteView>('POST', '/pvp/invite', { playerId }),
+    pvpCancelInvite: () => req<{ ok: true }>('POST', '/pvp/invite/cancel', {}),
+    pvpAnswerInvite: (inviteId, accept) => req<{ ok: true }>('POST', '/pvp/invite/answer', { inviteId, accept }),
+    pvpQueue: join => req<PvpStatus>('POST', '/pvp/queue', { join }),
+    pvpReady: matchId => req<{ ok: true }>('POST', '/pvp/ready', { matchId }),
+    pvpQuestion: async (matchId, round) => (await req<{ question: PvpQuestion | null }>('POST', '/pvp/question', { matchId, round })).question,
+    pvpCommand: (matchId, round, cmds, choice) => req<{ ok: true; judge: PvpJudge | null }>('POST', '/pvp/command', { matchId, round, cmds, choice }),
+    pvpLeave: matchId => req<{ ok: true }>('POST', '/pvp/leave', { matchId }),
+    pvpCurrent: () => req<{ match: PvpMatchView | null; round: Extract<ServerEvent, { type: 'pvpRound' }> | null }>('GET', '/pvp/current'),
+    pvpBlock: (playerId, on) => req<PvpStatus>('POST', '/pvp/block', { playerId, on }),
+    pvpReport: (playerId, reason) => req<{ ok: true }>('POST', '/pvp/report', { playerId, reason }),
 
     openEvents(onEvent, onClose) {
       const ctrl = new AbortController();

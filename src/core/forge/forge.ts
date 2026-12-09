@@ -184,6 +184,7 @@ export function reroll(save: SaveData, uid: string, rng: Rng) {
   const e = save.inventory.equipment.find(x => x.uid === uid);
   if (!e) return { ok: false as const, why: '找不到这件装备' };
   if (!forgeUnlocked(save)) return { ok: false as const, why: featureLockText('forge') };
+  if (G().common.equipment[e.base]?.pvp) return { ok: false as const, why: 'PvP 装备的词条是固定的，不能洗练' };
   if (!e.affixes.length) return { ok: false as const, why: '白色装备没有词条' };
   if (e.affixes.every(a => a.locked)) return { ok: false as const, why: '全部锁住了，没有可以洗的词条' };
   const cost = rerollCost(e);
@@ -229,6 +230,7 @@ export function synthCheck(save: SaveData, uids: string[]) {
   const slot = G().common.equipment[items[0].base].slot, q = items[0].quality;
   if (items.some(i => G().common.equipment[i.base].slot !== slot || i.quality !== q)) return { ok: false as const, why: '3 件要同部位、同品质' };
   if (items.some(i => Object.values(save.inventory.equipped).includes(i.uid))) return { ok: false as const, why: '穿在身上的不能合成' };
+  if (items.some(i => G().common.equipment[i.base]?.pvp)) return { ok: false as const, why: 'PvP 装备不能合成' };
   const rate = G().common.synthRates[q];
   if (rate === undefined) return { ok: false as const, why: '这个品质已经是最高了' };
   const shards = synthShardsFor(items.map(i => G().common.equipment[i.base].level));

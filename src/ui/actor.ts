@@ -141,7 +141,21 @@ function lookArt(scene: Phaser.Scene, x: number, y: number, e: { uid: string; ba
    pixel look, else its emoji
  *  @example c.add(equipArt(this, 0, 0, e, 56)) // the piece's random look; equipArt(this, 0, 0, 'straw_hat', 56) */
 export function equipArt(scene: Phaser.Scene, x: number, y: number, piece: string | { uid: string; base: string; quality: string; shop?: boolean }, size: number) {
-  return (typeof piece !== 'string' && lookArt(scene, x, y, piece, size)) || baseArt(scene, x, y, typeof piece === 'string' ? piece : piece.base, size);
+  const base = typeof piece === 'string' ? piece : piece.base;
+  if (G().common.equipment[base]?.pvp) return pvpArt(scene, x, y, base, size);
+  return (typeof piece !== 'string' && lookArt(scene, x, y, piece, size)) || baseArt(scene, x, y, base, size);
+}
+/** 实时 PK gear (GDD §12.3.5) has no pictures of its own: it borrows the icon of the ordinary piece of the same slot
+    (and weapon type) nearest its level, with a small ⚔️ in the corner so it is told apart at a glance */
+function pvpArt(scene: Phaser.Scene, x: number, y: number, base: string, size: number) {
+  const def = G().common.equipment[base];
+  const pick = Object.values(G().common.equipment)
+    .filter(e => !e.pvp && e.slot === def.slot && (e.wtype ?? '') === (def.wtype ?? '') && (!PIXEL || scene.textures.exists('eqhd:' + e.id)))
+    .sort((a, b) => Math.abs((a.level ?? 0) - (def.level ?? 0)) - Math.abs((b.level ?? 0) - (def.level ?? 0)))[0];
+  const c = baseArt(scene, x, y, pick?.id ?? base, size);
+  const badge = scene.add.text(-size / 2 + 2, -size / 2 + 2, '⚔️', { fontSize: `${Math.max(12, Math.round(size * 0.34))}px` }).setOrigin(0, 0);
+  c.add(badge);
+  return c;
 }
 /** the base's own picture (see equipArt) */
 function baseArt(scene: Phaser.Scene, x: number, y: number, base: string, size: number) {

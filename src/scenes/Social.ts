@@ -9,7 +9,7 @@ import { ActionError, type PartyView, type PlayerCard, type RankBoard, type Rank
 import { cfg } from '../core/data/content';
 import { S } from '../core/progress/save';
 import { dungeonUnlocked } from '../core/progress/dungeon';
-import { featureLockText } from '../core/progress/features';
+import { featureLockText, featureOpen } from '../core/progress/features';
 import { getLiveSession } from './Boot';
 
 type Tab = 'friends' | 'rank' | 'party';
@@ -36,6 +36,8 @@ export class SocialScene extends Phaser.Scene {
     if (this.board === 'pk' && !pkOpen(S())) this.board = 'dungeon';
     this.party = getLiveSession()?.getParty() ?? null;
     text(this, W / 2, 100, '👥 伙伴', 34, { display: true });
+    // 实时 PK (GDD §12.3.5) opens with the PK feature
+    if (featureOpen(S(), 'pk')) new Button(this, W / 2 + 420, 100, { label: '⚔️ 竞技场', kind: 'go', w: 180, h: 50, size: 20, onClick: () => go(this, 'Arena') });
     this.tabsLayer = this.add.container(0, 0);
     // a cream board behind the tab content (the lists and lobby sit on it, not straight on the picture)
     cardShape(this, 1040, 576, 24, C.surface, C.line, { shadow: 6 }).setPosition(W / 2, 494);
@@ -113,6 +115,11 @@ export class SocialScene extends Phaser.Scene {
           onClick: async () => { try { await api.respondFriend(row.card.playerId, false); this.paint(); } catch (e) { toast(this, failMsg(e), 'bad'); } },
         }));
       } else if (row.kind === 'friend') {
+        // an online friend can be asked to a real-time PK (both need 接受 PK switched on; the server says why not)
+        if (row.card.online && featureOpen(S(), 'pk')) layer.add(new Button(this, 700, 36, {
+          label: '⚔️ PK', kind: 'alt', w: 100, h: 40, size: 16,
+          onClick: async () => { try { await api.pvpInvite(row.card.playerId); toast(this, `已邀请 ${row.card.name}，等对方回应`, 'ok'); } catch (e) { toast(this, failMsg(e), 'bad'); } },
+        }));
         layer.add(new Button(this, 820, 36, {
           label: '删除', kind: 'ghost', w: 100, h: 40, size: 16,
           onClick: async () => {

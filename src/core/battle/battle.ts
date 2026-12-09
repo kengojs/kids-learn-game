@@ -42,6 +42,8 @@ export interface Unit {
   skill?: SkillDef; skills?: SkillDef[]; cd: number; uid?: string;
   /** hero look id from the owner's save (`profile.avatar`); used to draw teammates in co-op */
   avatar?: string;
+  /** a 陪练勇者 unit (battle/pvp.ts): its moves in a fixed order, repeated; `scriptAt` = the next one */
+  script?: Intent[]; scriptAt?: number;
 }
 /** kept for older imports */
 export type Fighter = Unit;
@@ -83,6 +85,11 @@ export interface Battle {
   allies: Unit[]; enemies: Unit[]; parties: Party[]; order: string[];
   result: null | 'win' | 'lose'; kills: Record<string, number>; seq: number;
   answered: number; correct: number;
+  /** a real-time PK fight (GDD §12.3.5, battle/pvp.ts): side A (allies) and side B (enemies) are players (B may be a
+      陪练勇者); 韧性 / PK 伤害 count, and the fight ends when one side has nobody standing */
+  pvp?: { a: string; b: string };
+  /** a PK fight where both sides fell at once (result is then 'lose' but nobody won) */
+  draw?: boolean;
 }
 export type Command =
   | { kind: 'skill'; skill: string; target?: string }
@@ -166,9 +173,9 @@ export const livingAllies = (b: Battle) => b.allies.filter(a => a.alive);
 export const unit = (b: Battle, key: string) => b.allies.find(u => u.key === key) ?? b.enemies.find(u => u.key === key);
 export const fighter = unit;
 export const partyOf = (b: Battle, owner = ME) => b.parties.find(p => p.owner === owner)!;
-export const heroOf = (b: Battle, owner = ME) => b.allies.find(u => u.key === partyOf(b, owner).hero)!;
+export const heroOf = (b: Battle, owner = ME) => unit(b, partyOf(b, owner).hero)!;
 /** the pet on the field (alive or just fainted), if any */
-export const petOf = (b: Battle, owner = ME) => { const p = partyOf(b, owner); return p.pet ? b.allies.find(u => u.key === p.pet) : undefined; };
+export const petOf = (b: Battle, owner = ME) => { const p = partyOf(b, owner); return p.pet ? unit(b, p.pet) : undefined; };
 /** pets that could be summoned now */
 export const bench = (b: Battle, owner = ME) => { const p = partyOf(b, owner); return p.bag.map(uid => p.pets[uid]).filter(u => u.alive && u.key !== p.pet); };
 /** this party's pets that fell this battle (the one on the field and any on the bench): what a 复苏铃 can wake */
@@ -193,12 +200,14 @@ export const potionsLeft = (b: Battle, cmds: Commands, id: string, owner = ME, e
 
 /* ---- intents ---- */
 function rollIntent(b: Battle, e: Unit, rng: Rng) {
-  const m = e.monster!;
+  const m = e.monster;
+  if (!m) return; // a player's unit on the other side of a PK fight: its owner gives its orders
+  if (e.script?.length) { e.intent = e.script[(e.scriptAt ?? 0) % e.script.length]; e.scriptAt = (e.scriptAt ?? 0) + 1; }
   if (e.charged) { e.intent = { kind: 'attack', power: e.charged, weight: 1, skill: 'heavy' }; return; } // a charged hit keeps its aim
   const phase2 = m.intents.some(i => i.phase === 2);
   let pool = m.intents.filter(i => (e.phase === 2 && phase2 ? i.phase === 2 : !i.phase || i.phase === 1));
   if (!pool.length) pool = m.intents;
-  e.intent = rng.weighted(pool);
+  if (!e.script?.length) e.intent = rng.weighted(pool);
   const allies = livingAllies(b), pets = allies.filter(a => a.role === 'pet'), heroes = allies.filter(a => a.role === 'hero');
   const pick = pets.length && (!heroes.length || rng.chance(C().petAimChance)) ? rng.pick(pets) : heroes.length ? rng.pick(heroes) : undefined;
   e.aim = pick?.key ?? '';
@@ -285,12 +294,15 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
   // 多段 skills split the damage into equal hits; a combo may add hits after them (each a comboHitMul share of one hit;
   // 2026-12-04 balance: a 多段 skill combos too, it used to lose the chance)
   const multi = Math.max(1, Math.round(opt.multi ?? 1));
+  // a real-time PK fight (GDD §12.3.5): PK 伤害 lifts the blow, 韧性 lowers it and cuts the crit's extra part again
+  const pv = b.pvp ? pvpMods(b, from, to) : null;
+  const pvMul = pv ? (1 + pv.dmg) * (1 - pv.resil) : 1, critDmg = pv ? 1 + (hs.critDmg - 1) * (1 - pv.resil) : hs.critDmg;
   const hits = multi + (rng.chance(Math.min(1, hs.comboRate + (opt.combo ?? 0))) ? Math.max(1, Math.round(hs.comboCount)) : 0);
   let dealt = 0;
   for (let h = 0; h < hits && to.alive; h++) {
     const crit = rng.chance(Math.min(1, hs.critRate + (opt.crit ?? 0)));
     const part = (h < multi ? 1 : cfg().comboHitMul) / multi;
-    let amount = Math.max(1, Math.round(base * elem * (crit ? hs.critDmg : 1) * (1 - w + rng() * 2 * w) * sm * part));
+    let amount = Math.max(1, Math.round(base * elem * (crit ? critDmg : 1) * (1 - w + rng() * 2 * w) * sm * part * pvMul));
     let absorbed = 0;
     if (to.shield > 0) { absorbed = Math.min(to.shield, amount); to.shield -= absorbed; amount -= absorbed; }
     to.hp = Math.max(0, to.hp - amount); dealt += amount;
@@ -328,6 +340,24 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
   }
   return out;
 }
+/** a PK unit's 韧性 / PK 伤害: its own, or for a pet its hero's (PvP gear is worn by the hero and guards the pet too) */
+export function pvpStat(b: Battle, u: Unit, k: 'resil' | 'pvp_dmg' | 'pvp_shield') {
+  if (u.role === 'monster') return u.stats[k] ?? 0;
+  const hero = u.role === 'hero' ? u : unit(b, partyOf(b, u.owner)?.hero ?? '');
+  return hero?.stats[k] ?? 0;
+}
+/** what PK changes about one blow from `from` to `to`: the attacker's PK 伤害 and the target's 韧性 (capped) */
+function pvpMods(b: Battle, from: Unit, to: Unit) {
+  return { dmg: pvpStat(b, from, 'pvp_dmg'), resil: Math.min(cfg().pvp?.resilCap ?? 0.4, pvpStat(b, to, 'resil')) };
+}
+/** side B of a PK fight takes its turn as if it were side A: the two sides change places (and back again) */
+export function swapSides(b: Battle) {
+  [b.allies, b.enemies] = [b.enemies, b.allies];
+  for (const u of [...b.allies, ...b.enemies]) u.side = u.side === 'ally' ? 'enemy' : 'ally';
+  for (const p of b.parties) for (const u of Object.values(p.pets)) if (!b.allies.includes(u) && !b.enemies.includes(u)) u.side = u.side === 'ally' ? 'enemy' : 'ally';
+}
+/** the player units on side B of a PK fight (its pets on the bench are not on the field) */
+const sideB = (b: Battle) => (b.pvp ? b.enemies.filter(u => u.role !== 'monster') : []);
 function kill(b: Battle, f: Unit): BEvent[] {
   f.alive = false; f.hp = 0; f.shield = 0; f.stun = 0; f.charged = 0;
   if (f.side === 'enemy') b.kills[f.id] = (b.kills[f.id] ?? 0) + 1;
@@ -366,7 +396,7 @@ export function beginRound(b: Battle, rng: Rng): BEvent[] {
     ev.push(...checkEnd(b, rng));
   }
   // 每回合护盾: a small shield at the start of every round (keeps a bigger one that is already there)
-  for (const a of livingAllies(b)) {
+  for (const a of [...livingAllies(b), ...sideB(b).filter(u => u.alive)]) {
     const ts = a.stats.turn_shield ?? 0;
     if (ts <= 0) continue;
     const amt = Math.round(a.maxHp * ts);
@@ -404,19 +434,21 @@ export function runRound(b: Battle, cmds: Commands, correct: Record<string, bool
     cmds[p.hero] = { kind: 'defend' };
     if (p.pet) cmds[p.pet] = { kind: 'defend' };
   }
-  // defend works from the start of the round
-  for (const a of livingAllies(b)) if (cmds[a.key]?.kind === 'defend' && a.stun <= 0) {
+  // defend works from the start of the round (both sides of a PK fight; a 陪练勇者 when its script says defend)
+  for (const a of [...livingAllies(b), ...sideB(b).filter(u => u.alive)]) if (cmds[a.key]?.kind === 'defend' && a.stun <= 0) {
     a.guard = true; a.defUp = 1; ev.push({ k: 'status', to: a.key, what: 'defend' });
   }
+  if (b.pvp) for (const e of living(b)) if (e.script && e.intent?.kind === 'defend' && e.stun <= 0) { e.guard = true; e.defUp = 1; ev.push({ k: 'status', to: e.key, what: 'defend' }); }
   for (const key of b.order) {
     if (b.result) break;
     const u = unit(b, key);
     if (!u || !u.alive) continue; // fainted, or a pet that left the field
-    if (u.side === 'enemy') ev.push(...enemyAct(b, u, rng));
+    if (u.side === 'enemy' && u.role !== 'monster') { swapSides(b); try { ev.push(...allyAct(b, u, cmds[key], correct[u.owner] ?? true, rng)); } finally { swapSides(b); } }
+    else if (u.side === 'enemy') ev.push(...enemyAct(b, u, rng));
     else ev.push(...allyAct(b, u, cmds[key], correct[u.owner] ?? true, rng));
     ev.push(...checkEnd(b, rng));
   }
-  for (const a of b.allies) if (a.guard) { a.guard = false; a.defUp = 0; }
+  for (const a of [...b.allies, ...(b.pvp ? b.enemies : [])]) if (a.guard) { a.guard = false; a.defUp = 0; }
   ev.push(...checkEnd(b, rng));
   return ev;
 }
@@ -509,7 +541,7 @@ function summon(b: Battle, p: Party, uid: string, by: string, rng: Rng): BEvent[
   if (!p.entered.includes(uid)) p.entered.push(uid);
   ev.push({ k: 'enter', who: next.key, by });
   // enemies that aimed at the pet that left look for a new target
-  for (const e of living(b)) if (cur && e.aim === cur.key && !e.charged) rollIntent(b, e, rng);
+  for (const e of living(b)) if (cur && e.aim === cur.key && !e.charged && !e.script) rollIntent(b, e, rng); // a 陪练勇者 finds a new aim when it acts (aimOf)
   return ev;
 }
 
@@ -572,7 +604,7 @@ function giveShield(u: Unit, ratio: number): BEvent[] {
 }
 /** 羽光轻靴 (combo_boost): the hero's combo rate = its own + ratio × the answer streak (up to streakMax) */
 function comboFromStreak(b: Battle, p: Party) {
-  const fx = legend(p, 'combo_boost'), hero = b.allies.find(u => u.key === p.hero);
+  const fx = legend(p, 'combo_boost'), hero = unit(b, p.hero);
   if (!fx || !hero) return;
   hero.stats.combo_rate = (p.comboBase ?? 0) + Number(fx.params.ratio ?? 0.04) * Math.min(p.streak, cfg().streakMax ?? 5);
 }
@@ -582,11 +614,11 @@ function streakLegends(b: Battle, p: Party): BEvent[] {
   const ev: BEvent[] = [];
   const every = (fx: { params: Record<string, number> }) => { const n = Number(fx.params.streak ?? 3); return n > 0 && p.streak % n === 0; };
   const heal = legend(p, 'answer_heal'), guard = legend(p, 'moon_guard'), free = legend(p, 'answer_skill');
-  if (heal && every(heal)) for (const u of livingAllies(b).filter(x => x.owner === p.owner)) {
+  if (heal && every(heal)) for (const u of [...b.allies, ...b.enemies].filter(x => x.alive && x.owner === p.owner)) {
     const amount = Math.max(1, Math.round(u.maxHp * Number(heal.params.heal ?? 0.05)));
     u.hp = Math.min(u.maxHp, u.hp + amount); ev.push({ k: 'heal', to: u.key, amount });
   }
-  const hero = b.allies.find(u => u.key === p.hero && u.alive);
+  const hero = [unit(b, p.hero)].find(u => u?.alive);
   if (guard && hero && every(guard)) ev.push(...giveShield(hero, Number(guard.params.shieldRatio ?? 0.08)));
   if (free && every(free)) p.freeSkill = true;
   comboFromStreak(b, p);
@@ -615,7 +647,7 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
   switch (i.kind) {
     case 'attack': ev.push(...hit(b, e, t, i.power, e.element, i.skill ?? 'attack', rng, { canCounter: true })); e.charged = 0; break;
     case 'charge': case 'howl': e.charged = i.power; ev.push({ k: 'status', to: e.key, what: i.kind }); break;
-    case 'defend': e.defUp = i.value ?? 1; ev.push({ k: 'status', to: e.key, what: 'defend' }); break;
+    case 'defend': e.defUp = i.value ?? 1; if (!e.script) ev.push({ k: 'status', to: e.key, what: 'defend' }); break;
     case 'status':
       ev.push(...hit(b, e, t, i.power, e.element, 'weaken', rng));
       if (t.alive) { t.atkDown = i.value ?? C().atkDownDefault; t.atkDownTurns = C().atkDownTurns; ev.push({ k: 'status', to: t.key, what: 'atkDown', turns: C().atkDownTurns }); }
@@ -683,6 +715,13 @@ export function nextEndlessWave(b: Battle, def: BattleDef, rng: Rng): BEvent[] {
 
 function checkEnd(b: Battle, rng: Rng): BEvent[] {
   if (b.result) return [];
+  if (b.pvp) { // a PK fight: a side is down when nobody of it stands on the field ('win' = side A won)
+    const aDown = !livingAllies(b).length, bDown = !living(b).length;
+    if (!aDown && !bDown) return [];
+    b.result = aDown ? 'lose' : 'win';
+    if (aDown && bDown) b.draw = true;
+    return [{ k: 'end', result: b.result }];
+  }
   // lost only when nobody of ours still stands on the field: a fallen hero's pet fights on (GDD §5.1)
   if (!b.parties.some(p => heroOf(b, p.owner).alive || !!(p.pet && unit(b, p.pet)?.alive))) { b.result = 'lose'; return [{ k: 'end', result: 'lose' }]; }
   if (living(b).length) return [];

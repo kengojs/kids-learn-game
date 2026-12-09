@@ -33,6 +33,10 @@ class OnlineOverlayScene extends Phaser.Scene {
   private unsubEv: (() => void) | null = null;
   private inviteQueue: Extract<ServerEvent, { type: 'invite' }>[] = [];
   private showingInvite = false;
+  /** 实时 PK: the invite card on show, and the match this overlay already took the player to */
+  private pvpInviteLayer: Phaser.GameObjects.Container | null = null;
+  private pvpInviteId = '';
+  private pvpTaken = '';
 
   constructor(private session: OnlineSession, private onRelogin: () => void) {
     super({ key: 'OnlineOverlay' });
@@ -54,6 +58,7 @@ class OnlineOverlayScene extends Phaser.Scene {
           if (active) go(active, 'Battle', { party: true, partyId: e.partyId });
         }
       }
+      if (e.type.startsWith('pvp')) this.onPvp(e);
       if (e.type === 'end') {
         // party fight settled: Battle scene listens too; if nobody is in Battle, go to BattleEnd
         const battle = this.game.scene.getScene('Battle');
@@ -87,6 +92,66 @@ class OnlineOverlayScene extends Phaser.Scene {
   shutdown() {
     this.unsub?.(); this.unsub = null;
     this.unsubEv?.(); this.unsubEv = null;
+  }
+
+  private activeScene() { return this.game.scene.getScenes(true).find(s => s.scene.key !== 'OnlineOverlay'); }
+
+  /** 实时 PK pushes (GDD §12.3.5): the invite card, 找到对手 → the arena's 开始 card, the first round → the fight,
+      and a result while not in the fight → the arena */
+  private onPvp(e: ServerEvent) {
+    if (e.type === 'pvpInvite') { this.showPvpInvite(e.invite); return; }
+    if (e.type === 'pvpInviteGone' && e.inviteId === this.pvpInviteId) {
+      this.pvpInviteLayer?.destroy(true); this.pvpInviteLayer = null; this.pvpInviteId = '';
+      return;
+    }
+    const active = this.activeScene();
+    if (!active) return;
+    if (e.type === 'pvpMatch' && e.match?.state === 'found' && active.scene.key !== 'Arena' && active.scene.key !== 'Battle') { go(active, 'Arena'); return; }
+    if (e.type === 'pvpRound') {
+      const battle = this.game.scene.getScene('Battle') as (Phaser.Scene & { isPvpFight?: (id: string) => boolean }) | null;
+      if (battle?.isPvpFight?.(e.matchId) || this.pvpTaken === e.matchId) return;
+      this.pvpTaken = e.matchId;
+      go(active, 'Battle', { pvp: e.matchId });
+      return;
+    }
+    if (e.type === 'pvpEnd') {
+      const battle = this.game.scene.getScene('Battle') as (Phaser.Scene & { isPvpFight?: (id: string) => boolean }) | null;
+      if (battle?.isPvpFight?.(e.matchId)) return; // the fight shows it
+      go(active, 'Arena', { result: { result: e.result, why: e.why, settle: e.settle } });
+    }
+  }
+
+  /** someone asks for a PK: their name, level and 段位, a countdown, 接受 / 不了. Only one at a time can come
+      (the server turns a second inviter away as 对方正忙) */
+  private showPvpInvite(inv: { inviteId: string; from: { name: string; level: number; tier: string }; expiresAt: number }) {
+    this.pvpInviteLayer?.destroy(true);
+    const layer = this.add.container(0, 0).setDepth(11000);
+    this.pvpInviteLayer = layer; this.pvpInviteId = inv.inviteId;
+    const close = () => { layer.destroy(true); if (this.pvpInviteLayer === layer) { this.pvpInviteLayer = null; this.pvpInviteId = ''; } };
+    layer.add(this.add.rectangle(W / 2, H / 2, W, H, 0x17323a, 0.55).setInteractive());
+    layer.add(cardShape(this, 720, 300, 28, C.surface, C.line, { shadow: 14, wood: true }).setPosition(W / 2, H / 2));
+    layer.add(text(this, W / 2, H / 2 - 90, '⚔️ PK 邀请', 30, { display: true }));
+    layer.add(text(this, W / 2, H / 2 - 40, `${inv.from.name}（Lv${inv.from.level}）想和你实时 PK`, 22, { weight: 800 }));
+    const left = text(this, W / 2, H / 2 + 4, '', 17, { color: C.muted });
+    layer.add(left);
+    const tick = () => {
+      const n = Math.max(0, Math.ceil((inv.expiresAt - Date.now()) / 1000));
+      if (left.active) left.setText(`${n} 秒内回答，不回答就算不去`);
+      if (n <= 0) close();
+    };
+    tick();
+    const timer = this.time.addEvent({ delay: 500, loop: true, callback: () => { if (!layer.active) { timer.remove(false); return; } tick(); } });
+    layer.add(new Button(this, W / 2 - 130, H / 2 + 90, {
+      label: '接受', kind: 'go', w: 220, h: 56, size: 22,
+      onClick: async () => {
+        close();
+        try { await api.pvpAnswerInvite(inv.inviteId, true); } catch (err) { toast(this, err instanceof ActionError ? (err.detail ?? err.code) : '没连上', 'bad'); }
+      },
+    }));
+    layer.add(new Button(this, W / 2 + 130, H / 2 + 90, {
+      label: '不了', kind: 'alt', w: 220, h: 56, size: 22,
+      onClick: async () => { close(); try { await api.pvpAnswerInvite(inv.inviteId, false); } catch { /* gone */ } },
+    }));
   }
 
   private async showNextInvite() {

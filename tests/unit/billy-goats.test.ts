@@ -53,7 +53,7 @@ describe('the region', () => {
     expect(Object.values(r.quests).length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeLessThanOrEqual(5);
-    expect(Object.values(G().common.sets)).toHaveLength(91); // 90 series sets + 草原新手套
+    expect(Object.values(G().common.sets).filter(s => !s.id.startsWith('pvp_set_'))).toHaveLength(91); // 90 series sets + 草原新手套 (the 荣誉商店's PvP sets aside)
   });
   it('gives Big Horn the goat, with a horn charge that pierces, when the tale is finished', () => {
     const r = region(R), pet = G().common.pets[r.storyPet];

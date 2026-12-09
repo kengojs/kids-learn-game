@@ -50,7 +50,27 @@ export interface EquipDef { id: string; name: string; emoji: string; slot: Slot;
   /** a legendary's own effect: fixed stats (not scaled by quality, roll or enhance) and its story text */
   special: Stats; lore: string;
   /** weapons only: 法杖 / 剑 / 短刀 / 锤 / 弓 ('' for other slots) */
-  wtype: WeaponType | ''; setId?: string; effectId?: string; effectParams?: Record<string, number> }
+  wtype: WeaponType | ''; setId?: string; effectId?: string; effectParams?: Record<string, number>;
+  /** a PvP piece of the 荣誉商店 (GDD §12.3.5): its series number (1–4); 0 / missing = ordinary gear */
+  pvp?: number }
+/** one piece the 荣誉商店 sells (common.xlsx › pvp_shop, GDD §12.3.5): fixed affixes, and the red upgrade (0 = none) */
+export interface PvpShopDef { id: string; series: number; slot: Slot; price: number; affixes: Record<string, number>; redPrice: number; redAffix: Record<string, number> }
+/** a PvP rank (段位): its id, name, emoji and the rating it starts at */
+export interface PvpTier { id: string; name: string; emoji: string; min: number }
+/** a 荣誉商店 series: its level, name, the tier and wins its pieces need, and the tier the red upgrade needs ('' = none) */
+export interface PvpSeries { n: number; level: number; name: string; tier: string; wins: number; redTier: string }
+/** the arena's numbers (common.xlsx › config › pvp, tools/content/patch-pvp.mjs); GDD §12.3.5 explains each */
+export interface PvpConfig {
+  roundSec: number; inviteSec: number; readySec: number; reconnectSec: number; afkRounds: number; maxRounds: number;
+  levelBand: number; levelBandWide: number; ratingBand: number; ratingBandWide: number; widenSec: number; lobbyMax: number; lobbyActiveMin: number;
+  refuseMax: number; refuseCoolMin: number; invitesPerDay: number; blockMax: number; reportAutoOff: number; reportsPerDay: number;
+  honorWin: number; honorLose: number; honorDraw: number; honorDayMax: number; sameFoeDaily: number; honorAiWin: number; honorAiDayMax: number;
+  ratingStart: number; ratingK: number; resilCap: number; tiers: PvpTier[]; series: PvpSeries[]; seriesPriceStep: number; redPrice: number;
+  botAfterSec: number; botLevelMin: number; botLevelMax: number; botRatingBelow: number; botPower: number; botThinkMin: number; botThinkMax: number;
+  botDaily: number; botMaxTier: string;
+}
+/** a 陪练勇者 move script (common.xlsx › pvp_bots): the hero's and the pet's moves, repeated in order */
+export interface PvpBotDef { id: string; name: string; hero: ('attack' | 'skill' | 'defend')[]; pet: ('attack' | 'skill' | 'defend')[]; power: number; petPower: number }
 export interface QualityDef { id: Quality; name: string; color: number; affixes: number; statMul: number; rank: string; shards: number }
 export interface AffixDef { id: string; attr: string; slots: (Slot | '*')[]; min: number; max: number; weight: number; tier?: number; levelMin?: number; prefix?: string; suffix?: string }
 export interface GemDef { id: string; name: string; level: number; stats: Stats; color: number }
@@ -131,6 +151,8 @@ export interface Config {
   dungeon: DungeonConfig;
   /** PK 挑战榜 (GDD §12.3.3, battle/pk.ts): opening level, fights a day, points for a win = winBase + winGap × (their − mine) in winMin..winMax */
   pk?: Partial<{ unlockLevel: number; dailyMax: number; winBase: number; winMin: number; winMax: number; winGap: number }>;
+  /** 实时 PK 竞技场 (GDD §12.3.5, battle/pvp.ts pvpCfg) */
+  pvp?: Partial<PvpConfig>;
   /** 功能按书开放 (GDD §2.4, progress/features.ts): feature id → the region whose story opens it */
   features?: Partial<Record<string, string>>;
   /** how many pets can be kept (the same species more than once is fine); a pet's own name: at most petNameMax characters */
@@ -231,6 +253,8 @@ export interface Common {
   plans: { id: string; name: string; days: number; price: string }[];
   /** 地宫 monsters, 3 per floor (GDD §5.8) */
   dungeonMonsters: Record<string, DungeonMonsterDef>;
+  /** 实时 PK 竞技场 (GDD §12.3.5): the 荣誉商店 and the 陪练勇者 scripts */
+  pvpShop: Record<string, PvpShopDef>; pvpBots: Record<string, PvpBotDef>;
   /** 故事屋 picture books (GDD §10.17), from assets/content-src/books/*.json, in reading order */
   tales: TaleDef[];
   /** 过场动画 (GDD §10.7.1), from assets/content-src/films/*.json */

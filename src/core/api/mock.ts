@@ -2,7 +2,7 @@
    latency, a real 409 on stale save writes, and a trial clock that expires. */
 import {
   ActionError, AuthError, ConflictError, NameTakenError, PasswordError, SmsError,
-  type Api, type FriendList, type LearnEvent, type RankPage, type SaveEnvelope, type Session, type SubscriptionInfo,
+  type Api, type FriendList, type LearnEvent, type PvpStatus, type RankPage, type SaveEnvelope, type Session, type SubscriptionInfo,
 } from './api';
 import { SAVE_VERSION, dayOf, migrate, newSave } from '../progress/save';
 import type { Manifest } from '../data/types';
@@ -180,6 +180,8 @@ export function createMockApi(o: MockOptions): Api {
     }),
     // offline / mock: empty social lists; party refused (online-server-spec §3.5)
     getFriends: () => authed((): FriendList => ({ friends: [], incoming: [], outgoing: [] })),
+    // the mock keeps nothing: a single-device game has nobody to read it, but the window still works for testing
+    sendFeedback: f => authed(() => ({ ok: true as const, id: `fb_mock_${f.text.length}_${f.images.length}` })),
     requestFriend: () => authed(() => offline('单机模式不能加好友')),
     respondFriend: () => authed(() => offline('单机模式不能加好友')),
     removeFriend: () => authed(() => offline('单机模式不能加好友')),
@@ -194,6 +196,21 @@ export function createMockApi(o: MockOptions): Api {
     setReady: () => authed(() => offline('单机模式不能组队')),
     partyCommand: () => authed(() => offline('单机模式不能组队')),
     getParty: () => authed(() => ({ party: null, round: null })),
+    // 实时 PK needs other players: the mock shows the arena with the switch off and refuses the rest
+    pvpStatus: () => authed((): PvpStatus => ({ mode: 'off', autoOff: false, queued: false, queuedAt: 0, inviteOut: null, inviteIn: null, match: null, invitesLeft: 0, blocked: [] })),
+    pvpSetMode: () => authed(() => offline('单机模式不能 PK')),
+    pvpLobby: () => authed(() => []),
+    pvpInvite: () => authed(() => offline('单机模式不能 PK')),
+    pvpCancelInvite: () => authed(() => ({ ok: true as const })),
+    pvpAnswerInvite: () => authed(() => offline('单机模式不能 PK')),
+    pvpQueue: () => authed(() => offline('单机模式不能 PK')),
+    pvpReady: () => authed(() => offline('单机模式不能 PK')),
+    pvpQuestion: () => authed(() => offline('单机模式不能 PK')),
+    pvpCommand: () => authed(() => offline('单机模式不能 PK')),
+    pvpLeave: () => authed(() => ({ ok: true as const })),
+    pvpCurrent: () => authed(() => ({ match: null, round: null })),
+    pvpBlock: () => authed(() => offline('单机模式不能 PK')),
+    pvpReport: () => authed(() => offline('单机模式不能 PK')),
     openEvents: (onEvent, onClose) => {
       let closed = false;
       Promise.resolve().then(() => {

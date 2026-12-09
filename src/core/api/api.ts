@@ -64,6 +64,34 @@ export interface PartyView {
   id: string; hostId: string; battle: PartyBattle;
   members: PartyMember[]; state: 'lobby' | 'fighting' | 'over';
 }
+/* ---- 实时 PK 竞技场 (GDD §12.3.5) ---- */
+/** the 接受 PK switch: off (default; nobody can find or invite me), only friends, or everybody (the lobby, quick match) */
+export type PvpMode = 'off' | 'friends' | 'all';
+/** a player as the arena shows them: the public card plus 段位分 and 段位 id */
+export interface PvpCard extends PlayerCard { rating: number; tier: string }
+export interface PvpInviteView { inviteId: string; from: PvpCard; to: PvpCard; expiresAt: number }
+/** a match: found (both must press 开始 before readyBy), fighting, or over */
+export interface PvpMatchView { matchId: string; state: 'found' | 'fighting' | 'over'; foe: PvpCard; readyBy: number; ready: boolean; foeReady: boolean }
+/** my arena state: the switch, queue, invites in and out, the match, invites left today, my blocks */
+export interface PvpStatus {
+  mode: PvpMode; autoOff: boolean; queued: boolean; queuedAt: number;
+  inviteOut: PvpInviteView | null; inviteIn: PvpInviteView | null; match: PvpMatchView | null;
+  invitesLeft: number; blocked: PvpCard[];
+}
+/** a question the server asks in a PK round: like learn/questions.ts Question, but without its answer */
+export interface PvpQuestion {
+  itemId: string; kind: string; stage: number; source: string; type: string; mode: 'choice' | 'arrange'; title: string;
+  prompt: Record<string, unknown>; options?: string[]; optionsAreEmoji?: boolean; tiles?: string[]; joiner?: '' | ' '; need?: number;
+}
+/** the server's verdict on an answer, with the answer to show */
+export interface PvpJudge { correct: boolean; answer: string; reveal: string; say?: string }
+/** how a PK fight ended: knocked out, the other did not play (afk), dropped and did not come back, left, the round limit,
+    or called off (nobody won, nothing counted) */
+export type PvpEndWhy = 'ko' | 'afk' | 'drop' | 'leave' | 'rounds' | 'void';
+export type PvpReportReason = 'name' | 'spam' | 'afk';
+/** what a fight did to my record (battle/pvp.ts PvpSettle) */
+export interface PvpSettleView { result: 'win' | 'lose' | 'draw'; honor: number; ratingBefore: number; rating: number; tierBefore: string; tier: string; scored: boolean; why: string; removed: string[] }
+
 /** one server push (SSE `event:` name = type); online-server-spec §3.1 */
 export type ServerEvent =
   | { type: 'hello'; serverTime: number }
@@ -75,7 +103,21 @@ export type ServerEvent =
   | { type: 'events'; partyId: string; events: unknown[]; battle: unknown }
   | { type: 'end'; partyId: string; result: 'win' | 'lose'; mine: ActResult }
   | { type: 'save'; rev: number; updatedAt: number; save: unknown }
-  | { type: 'kicked' };
+  | { type: 'kicked' }
+  /* 实时 PK (GDD §12.3.5) */
+  | { type: 'pvpInvite'; invite: PvpInviteView }
+  | { type: 'pvpInviteGone'; inviteId: string; why: 'declined' | 'expired' | 'cancelled' | 'accepted' | 'busy' }
+  | { type: 'pvpMatch'; match: PvpMatchView | null }
+  /** `battle` is the fight as I see it (my side = allies); `foeDone` = the other side has given its orders */
+  | { type: 'pvpRound'; matchId: string; round: number; battle: unknown; deadline: number; foeDone: boolean; afk: number }
+  | { type: 'pvpSubmitted'; matchId: string; foeDone: boolean }
+  | { type: 'pvpEvents'; matchId: string; events: unknown[]; battle: unknown }
+  | { type: 'pvpEnd'; matchId: string; result: 'win' | 'lose' | 'draw'; why: PvpEndWhy; settle: PvpSettleView | null; mine: ActResult | null };
+
+/** 意见反馈 (GDD §12.3.4): what the child sends. images = JPEG / PNG as base64 (data URL head allowed), at most FEEDBACK_LIMITS.maxImages; the
+    server checks and rebuilds them (server/feedback.ts). Refusals come back as ActionError with a child-friendly detail. */
+export const FEEDBACK_LIMITS = { textMin: 2, textMax: 500, maxImages: 3, imageMaxBytes: 800 * 1024 } as const;
+export interface FeedbackInput { kind: 'bug' | 'idea'; text: string; images: string[]; context?: { scene?: string; device?: string } }
 
 export interface Api {
   /** send a login code by SMS; devCode only from the development SMS sender */
@@ -110,6 +152,9 @@ export interface Api {
      Claiming the name the player already has is fine. */
   claimName(playerId: string, name: string): Promise<{ ok: true }>;
 
+  /** send a bug report or an idea (GDD §12.3.4); throws ActionError (too_fast, too_many, bad_text, bad_image …) */
+  sendFeedback(f: FeedbackInput): Promise<{ ok: true; id: string }>;
+
   /* ---- online social (online-server-spec §3) ---- */
   getFriends(): Promise<FriendList>;
   /** look up by hero name; throws ActionError with codes from §3.2 */
@@ -132,6 +177,28 @@ export interface Api {
   partyCommand(partyId: string, round: number, cmds: Record<string, unknown>, answer?: { itemId: string; source: string; questionType: string; correct: boolean; ms: number }): Promise<{ ok: true }>;
   /** current party + in-progress round (nulls when not in a party / not fighting) */
   getParty(): Promise<{ party: PartyView | null; round: Extract<ServerEvent, { type: 'round' }> | null }>;
+  /* ---- 实时 PK 竞技场 (GDD §12.3.5); refusals are ActionError with a child-friendly detail ---- */
+  pvpStatus(): Promise<PvpStatus>;
+  pvpSetMode(mode: PvpMode): Promise<PvpStatus>;
+  /** online players who accept everybody, near my level, nearest rating first */
+  pvpLobby(): Promise<PvpCard[]>;
+  pvpInvite(playerId: string): Promise<PvpInviteView>;
+  pvpCancelInvite(): Promise<{ ok: true }>;
+  pvpAnswerInvite(inviteId: string, accept: boolean): Promise<{ ok: true }>;
+  /** join (true) or leave (false) quick match */
+  pvpQueue(join: boolean): Promise<PvpStatus>;
+  /** press 开始 on a found match */
+  pvpReady(matchId: string): Promise<{ ok: true }>;
+  /** this round's question for me (the same one if asked again); null = nothing to ask */
+  pvpQuestion(matchId: string, round: number): Promise<PvpQuestion | null>;
+  /** my orders for this round; `choice` = my answer to the round's question when an order needs one (the server judges it) */
+  pvpCommand(matchId: string, round: number, cmds: Record<string, unknown>, choice?: string): Promise<{ ok: true; judge: PvpJudge | null }>;
+  pvpLeave(matchId: string): Promise<{ ok: true }>;
+  /** the match I am in and its current round (after a reload or a reconnect) */
+  pvpCurrent(): Promise<{ match: PvpMatchView | null; round: Extract<ServerEvent, { type: 'pvpRound' }> | null }>;
+  pvpBlock(playerId: string, on: boolean): Promise<PvpStatus>;
+  pvpReport(playerId: string, reason: PvpReportReason): Promise<{ ok: true }>;
+
   /** open the push stream; calls onEvent for each event until close() or the server ends it */
   openEvents(onEvent: (e: ServerEvent) => void, onClose: (why: 'closed' | 'kicked' | 'error') => void): { close(): void };
 }

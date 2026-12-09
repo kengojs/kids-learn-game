@@ -4,12 +4,15 @@ import type { Store } from '../store/types';
 import { Hub } from '../hub';
 import type { AuthenticatedUser } from './auth';
 import type { PartyService } from '../party';
+import type { PvpService } from '../pvp';
 
 export interface EventsDeps {
   store: Store;
   hub: Hub;
   clock: () => number;
   party: PartyService;
+  /** 实时 PK: a reconnect gets its fight's round again */
+  pvp?: PvpService;
   /** ping comment interval ms (default 15s) */
   pingMs?: number;
 }
@@ -23,6 +26,7 @@ export function handleEvents(req: IncomingMessage, res: ServerResponse, path: st
   sink.write({ type: 'hello', serverTime: clock() });
   // reconnect: re-send current party + in-progress round
   party.onReconnect(me);
+  deps.pvp?.onReconnect(me);
 
   const pingMs = deps.pingMs ?? 15_000;
   const ping = setInterval(() => {

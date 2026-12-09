@@ -3,6 +3,7 @@
 import type { BattleDef, EquipSlot, HeroClass, Quality, Stats } from '../data/types';
 import type { DungeonMode, DungeonRun, DungeonSave } from './dungeon';
 import type { PkFighter, PkRecord } from '../battle/pk';
+import type { PvpRecord } from '../battle/pvp';
 import { cfg, G } from '../data/content';
 import { newPlayerId } from './names';
 
@@ -107,6 +108,8 @@ export interface OnlineRecord {
   hatchUsedAt?: number;
   /** PK 挑战榜 record (battle/pk.ts): points, wins / losses, today's fights */
   pk?: PkRecord;
+  /** 实时 PK 竞技场 record (battle/pvp.ts, GDD §12.3.5): honor, rating, wins / losses, today's counts */
+  pvp?: PvpRecord;
 }
 
 /** the hero's character id for art: the one the child chose, or the first character before one is chosen (never the emoji fallback) */

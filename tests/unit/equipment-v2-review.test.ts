@@ -52,7 +52,7 @@ describe('set pieces and relics', () => {
   // a staff's small 物理攻击 (a third of its 魔法攻击, 2026-12-03) comes on top of its budget
   const score = (id: string) => { const e = G().common.equipment[id]; return Object.entries(e.stats).filter(([k]) => !(e.slot === 'weapon' && e.wtype === 'staff' && k === 'patk')).reduce((n, [k, v]) => n + v * (G().common.attributes.find(a => a.id === k)?.score ?? 0), 0); };
   it('carry the white-gear budget of their level, so a Lv91 set weapon keeps up with Lv91 gear', () => {
-    const ids = Object.values(G().common.equipment).filter(e => e.setId || e.effectId).map(e => e.id);
+    const ids = Object.values(G().common.equipment).filter(e => (e.setId || e.effectId) && !e.pvp).map(e => e.id); // PvP shop pieces: pvp-core.test.ts
     expect(ids.length).toBe(460);
     for (const id of ids) expect(score(id), id).toBe(budgetScore(id));
     expect(G().common.equipment.set_10_bow_weapon.stats.patk).toBeGreaterThan(100);

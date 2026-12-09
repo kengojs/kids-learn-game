@@ -10,6 +10,7 @@ import { battleOnly, drinkOutside } from './vitals';
 import { petsFull } from './pets';
 import { learnCheck, usableClass } from './classes';
 import type { Rng } from '../rng';
+import { pvpEquipProblem } from '../battle/pvp';
 
 export type Currency = 'gold' | 'points';
 export function priceOf(entry: string): { gold: number; points: number } {
@@ -97,6 +98,9 @@ export function equipCheck(save: SaveData, uid: string) {
   if (!e) return { ok: false, why: '找不到' };
   const need = equipLevel(e.base);
   if (save.adventure.level < need) return { ok: false, why: `要冒险等级 ${need} 级才能穿（你现在 ${save.adventure.level} 级）` };
+  // a PvP piece (GDD §12.3.5) also needs the current 段位
+  const pvp = pvpEquipProblem(save, e);
+  if (pvp) return { ok: false, why: pvp };
   return { ok: true, why: '' };
 }
 export function equip(save: SaveData, uid: string) {
