@@ -1168,5 +1168,617 @@
       ]
     },
     "src": "tools/art-gen/out/pixellab/sky_giant"
+  },
+  "grass_locust": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/grass_locust"
+  },
+  "river_crab": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/river_crab"
+  },
+  "pebble_imp": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/pebble_imp"
+  },
+  "ember_fly": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        8
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/ember_fly"
+  },
+  "spark_hog": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/spark_hog"
+  },
+  "mist_wisp": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/mist_wisp"
+  },
+  "bridge_bat": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/bridge_bat"
+  },
+  "river_pike": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        8
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/river_pike"
+  },
+  "stone_ram": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        8
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/stone_ram"
+  },
+  "bridge_troll": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        9
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ],
+      "cast": [
+        44,
+        13,
+        16,
+        7
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/bridge_troll"
+  },
+  "sack_mouse": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/sack_mouse"
+  },
+  "straw_scare": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/straw_scare"
+  },
+  "lantern_moth": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        5
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/lantern_moth"
+  },
+  "night_owl": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/night_owl"
+  },
+  "wild_boar": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/wild_boar"
+  },
+  "thunder_drum": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/thunder_drum"
+  },
+  "raccoon_thief": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/raccoon_thief"
+  },
+  "brass_horn": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/brass_horn"
+  },
+  "guard_bear": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        8
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/guard_bear"
+  },
+  "raccoon_chief": {
+    "rel": 1.0,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        9,
+        8
+      ],
+      "attack": [
+        9,
+        13,
+        16,
+        7
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        11,
+        12
+      ],
+      "cast": [
+        44,
+        13,
+        16,
+        8
+      ]
+    },
+    "src": "tools/art-gen/out/pixellab/raccoon_chief"
   }
 }

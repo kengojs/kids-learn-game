@@ -36,10 +36,10 @@ describe('PixelLab animated characters', () => {
     }
   });
 
-  it('every monster of the first three chapters has its battle poses, each boss also a cast (design/ASSETS.md)', () => {
-    // arrange: chapters 1-3 by region order (小红帽, 三只小猪, 杰克与魔豆)
-    const chapters = G().regions.slice(0, 3);
-    expect(chapters.map(r => r.id)).toEqual(['xinxin_meadow', 'three_pigs', 'jack_beanstalk']);
+  it('every monster of the first five chapters has its battle poses, each boss also a cast (design/ASSETS.md)', () => {
+    // arrange: chapters 1-5 by region order (小红帽, 三只小猪, 杰克与魔豆, 三只山羊过桥, 不来梅的城市乐队)
+    const chapters = G().regions.slice(0, 5);
+    expect(chapters.map(r => r.id)).toEqual(['xinxin_meadow', 'three_pigs', 'jack_beanstalk', 'billy_goats', 'bremen_band']);
     for (const r of chapters)
       for (const m of Object.values(r.monsters)) {
         // act
