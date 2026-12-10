@@ -31,6 +31,50 @@ SPEED_SENTENCE = 0.9
 # big, slow voices (giants, monsters) a little slower still
 VOICE_SPEED = {"am_onyx": 0.85, "am_fenrir": 0.88, "am_santa": 0.85}
 VOICE_NAME = re.compile(r"^[ab][fm]_[a-z]+$")
+# Kokoro phonemes that start a word with a voiceless consonant (no voice before them)
+VOICELESS_START = set("sfhktpθʃʧ")
+FRAME = 240  # 10 ms analysis frames
+
+
+def token_speed(rate, device):
+    """Speed for Kokoro: `rate` on every phoneme but 1.0 on the start and end pad tokens.
+
+    A plain speed below 1 also stretches the start pad, and on a lone word Kokoro fills that
+    stretched pad with a vowel, so "seven" came out as "a seven". Kokoro divides its per-token
+    durations by speed, so a [1, n+2] tensor slows only the phonemes."""
+    import torch
+
+    def speed(n):
+        t = torch.full((1, n + 2), rate, device=device)
+        t[0, 0] = t[0, -1] = 1.0
+        return t
+    return speed
+
+
+def trim_lead(audio, phonemes):
+    """Drop the leading silence and, for a word that starts with a voiceless consonant, any short
+    vowel-like sound the model put in front of it (the stray "a" in "a six")."""
+    frames = [audio[i:i + FRAME] for i in range(0, len(audio) - FRAME, FRAME)]
+    if not frames:
+        return audio
+    rms = np.array([np.sqrt((f ** 2).mean()) for f in frames])
+    start = int(np.argmax(rms > rms.max() * 0.03))
+    first = phonemes.lstrip("ˈˌ ")[:1]
+    if first in VOICELESS_START:
+        freqs = np.fft.rfftfreq(FRAME, 1 / SAMPLE_RATE)
+        window = np.hanning(FRAME)
+        for i in range(start, min(start + 16, len(frames))):  # look at most 160 ms in
+            spec = np.abs(np.fft.rfft(frames[i] * window))
+            centroid = (spec * freqs).sum() / (spec.sum() + 1e-9)
+            if centroid > 3000:  # the consonant's hiss or burst: begin the clip here
+                start = i
+                break
+        # no hiss within 160 ms (a breathy "h"): keep the clip from its first sound
+    cut = max(0, start * FRAME - FRAME // 2)
+    out = audio[cut:].copy()
+    fade = min(len(out), SAMPLE_RATE // 200)  # 5 ms fade-in, no click
+    out[:fade] *= np.linspace(0, 1, fade, dtype=out.dtype)
+    return out
 
 
 def collect_lines(unit):
@@ -89,6 +133,8 @@ def main():
     ap.add_argument("unit_json")
     ap.add_argument("--out", default="audio")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--redo-words", action="store_true",
+                    help="re-render the one- and two-word clips (e.g. after the stray-vowel fix of 2026-12-10)")
     ap.add_argument("--prune", action="store_true", help="delete .mp3 files in the folder that the list no longer uses")
     args = ap.parse_args()
 
@@ -119,14 +165,25 @@ def main():
     for text, voice in lines:
         key, name = (text, slug(text) + ".mp3") if voice == narrator else (f"{voice}:{text}", f"{voice}-{slug(text)}.mp3")
         target = out_dir / name
-        if target.exists() and not args.force:
+        is_word = len(text.split()) <= 2
+        if target.exists() and not args.force and not (args.redo_words and is_word):
             manifest[key] = f"{prefix}/{name}"
             skipped += 1
             continue
-        speed = SPEED_WORD if len(text.split()) <= 2 else SPEED_SENTENCE
+        speed = SPEED_WORD if is_word else SPEED_SENTENCE
         speed = min(speed, VOICE_SPEED.get(voice, speed))
-        chunks = [audio.numpy() if hasattr(audio, "numpy") else np.asarray(audio)
-                  for _, _, audio in pipeline_for(voice)(text, voice=voice, speed=speed)]
+        pipeline = pipeline_for(voice)
+
+        def render(rate):
+            out = []
+            for n, (_, phonemes, audio) in enumerate(pipeline(text, voice=voice, speed=rate)):
+                audio = audio.numpy() if hasattr(audio, "numpy") else np.asarray(audio)
+                out.append(trim_lead(audio, phonemes) if n == 0 else audio)
+            return out
+        try:
+            chunks = render(token_speed(speed, pipeline.model.device))
+        except RuntimeError:  # a phoneme Kokoro drops changed the token count: plain speed instead
+            chunks = render(speed)
         if not chunks:
             print(f"!! no audio for {text!r}", file=sys.stderr)
             continue
