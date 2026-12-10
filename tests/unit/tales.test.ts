@@ -36,7 +36,7 @@ function pathTo(id: string, ending: string) {
 
 describe('the books', () => {
   it('three books, levels 1–3, each with endings every path can reach and a title', () => {
-    expect(tales().map(t => [t.id, t.level])).toEqual([['bk_pipi_apple', 1], ['bk_lost_kite', 2], ['bk_library_mystery', 3]]);
+    expect(tales().map(t => [t.id, t.level])).toEqual([['bk_pipi_apple', 1], ['bk_bobo_hat', 1], ['bk_lost_kite', 2], ['bk_library_mystery', 3]]);
     for (const t of tales()) for (const e of t.endings) expect(pathTo(t.id, e.id).choices, `${t.id} ${e.id}`).toBeTruthy();
   });
   it('a path that stops early, goes on too long or picks a missing option is not a reading', () => {

@@ -1,0 +1,778 @@
+{
+  "id": "bk_bobo_hat",
+  "order": 2,
+  "level": 1,
+  "band": "p1",
+  "title": "Bobo's Big Purple Hat",
+  "titleZh": "波波的超级大紫帽",
+  "desc": "小狗波波的紫帽子比雨伞还大——大奶牛一个喷嚏，帽子飞进了森林！",
+  "cover": "bk_bobo_hat_cover",
+  "targetWords": [
+    "w:dog",
+    "w:duck",
+    "w:pig",
+    "w:cow",
+    "w:bee",
+    "w:purple",
+    "w:orange",
+    "w:brown",
+    "w:hat",
+    "w:milk",
+    "w:banana",
+    "w:grandma",
+    "w:forest",
+    "w:sun",
+    "w:five"
+  ],
+  "extraWords": [
+    "bobo",
+    "has",
+    "says",
+    "take",
+    "thing",
+    "look",
+    "nose",
+    "ah",
+    "achoo",
+    "flies",
+    "trees",
+    "comes",
+    "quack",
+    "boat",
+    "like",
+    "mother",
+    "puts",
+    "jump",
+    "gives",
+    "flowers",
+    "runs",
+    "what",
+    "drink",
+    "looks",
+    "new",
+    "mud",
+    "away",
+    "tummy",
+    "grrr",
+    "hungry",
+    "eats",
+    "slip",
+    "falls",
+    "next",
+    "time",
+    "listen",
+    "kind",
+    "colors",
+    "today",
+    "sees",
+    "splash",
+    "goes",
+    "into",
+    "now",
+    "too",
+    "your",
+    "his",
+    "small",
+    "now",
+    "tail",
+    "home",
+    "drinks",
+    "fall",
+    "where",
+    "who",
+    "give",
+    "yum",
+    "have",
+    "loud",
+    "eat",
+    "many"
+  ],
+  "gloss": {
+    "bobo": "波波（小狗的名字）",
+    "ah": "啊",
+    "achoo": "阿嚏（打喷嚏）",
+    "quack": "嘎嘎（鸭子叫）",
+    "grrr": "咕噜（肚子叫）",
+    "slip": "哧溜（滑倒）",
+    "splash": "扑通（溅水声）",
+    "oh": "哦",
+    "look": "看",
+    "looks": "看",
+    "nose": "鼻子",
+    "flies": "飞",
+    "trees": "树（很多棵）",
+    "comes": "来",
+    "boat": "船",
+    "like": "喜欢",
+    "mother": "妈妈",
+    "puts": "放",
+    "gives": "给",
+    "flowers": "花（很多朵）",
+    "runs": "跑",
+    "drink": "喝",
+    "drinks": "喝",
+    "new": "新的",
+    "mud": "泥巴",
+    "away": "离开；走开",
+    "tummy": "肚子",
+    "hungry": "饿的",
+    "eats": "吃",
+    "falls": "掉；摔倒",
+    "fall": "掉；摔倒",
+    "next": "下一个",
+    "time": "次；时间",
+    "listen": "听",
+    "kind": "友善的",
+    "colors": "颜色（复数）",
+    "today": "今天",
+    "sees": "看见",
+    "goes": "去",
+    "has": "有",
+    "says": "说",
+    "take": "带上",
+    "thing": "东西",
+    "so": "非常；这么",
+    "up": "向上",
+    "over": "在……上方",
+    "into": "进入",
+    "home": "家",
+    "tail": "尾巴",
+    "with": "带着；和……一起",
+    "one": "一（个）",
+    "here": "这里",
+    "what": "多么；什么",
+    "too": "也",
+    "now": "现在",
+    "yum": "好吃（象声词）",
+    "loud": "响亮的",
+    "give": "给",
+    "have": "有",
+    "eat": "吃"
+  },
+  "titleReward": {
+    "id": "t_hat_finder",
+    "name": "帽子小侦探"
+  },
+  "style": "exaggerated, funny cartoon picture-book illustration in a painterly style with visible soft brush texture and crayon-like outlines: bold chunky rounded shapes, extreme size contrasts, dynamic tilted camera angles, big comic expressions, motion lines and sound-effect burst shapes (no letters), bright saturated sunny colours, wide 2:1 landscape; no text, no human hero in the picture",
+  "characters": [
+    {
+      "id": "bobo",
+      "name": "Bobo",
+      "nameZh": "波波",
+      "look": "a tiny round chocolate-brown puppy with enormous floppy BROWN ears (always brown, never purple) that reach the ground, a shiny black button nose, huge sparkly eyes and a short wagging tail"
+    },
+    {
+      "id": "purplehat",
+      "name": "the purple hat",
+      "nameZh": "紫帽子",
+      "look": "Bobo's gigantic floppy bright purple hat with a wide round brim and a little yellow band, three times wider than Bobo"
+    },
+    {
+      "id": "mom",
+      "name": "Mom",
+      "nameZh": "波波妈妈",
+      "look": "a plump brown mother dog with a green apron and kind droopy eyes; she never wears a hat"
+    },
+    {
+      "id": "grandma",
+      "name": "Grandma",
+      "nameZh": "波波奶奶",
+      "look": "a little old grey-and-white dog with round glasses, a pink shawl and a cosy cottage with a red door; she wears no hat"
+    },
+    {
+      "id": "cow",
+      "name": "the cow",
+      "nameZh": "大奶牛",
+      "look": "a GIGANTIC black-and-white spotted cow as tall as a house, with a bright red twitchy nose and a tiny bell, sweet but very clumsy"
+    },
+    {
+      "id": "bee",
+      "name": "the bee",
+      "nameZh": "小蜜蜂",
+      "look": "a tiny round yellow-and-black striped bee with big round glasses and a cheerful smile, pointing with one little arm"
+    },
+    {
+      "id": "duck",
+      "name": "Mother Duck",
+      "nameZh": "鸭妈妈",
+      "look": "a big plump white mother duck with an orange beak and a flower behind one eye; with her five tiny fluffy yellow ducklings"
+    },
+    {
+      "id": "pig",
+      "name": "the pig",
+      "nameZh": "小猪",
+      "look": "a round pink pig with a curly tail, sitting in brown mud, wearing a small ORANGE hat (not purple)"
+    }
+  ],
+  "items": [
+    {
+      "id": "milk",
+      "emoji": "🥛",
+      "en": "milk",
+      "zh": "牛奶"
+    },
+    {
+      "id": "banana",
+      "emoji": "🍌",
+      "en": "banana",
+      "zh": "香蕉"
+    }
+  ],
+  "words": {
+    "pairs": [
+      [
+        "w:big",
+        "w:small"
+      ],
+      [
+        "w:happy",
+        "w:sad"
+      ],
+      [
+        "w:hello",
+        "w:goodbye"
+      ]
+    ],
+    "groups": [
+      {
+        "zh": "动物",
+        "words": [
+          "w:dog",
+          "w:duck",
+          "w:pig",
+          "w:cow",
+          "w:bee"
+        ]
+      },
+      {
+        "zh": "颜色",
+        "words": [
+          "w:purple",
+          "w:orange",
+          "w:brown",
+          "w:pink",
+          "w:yellow",
+          "w:white"
+        ]
+      },
+      {
+        "zh": "数字",
+        "words": [
+          "w:one",
+          "w:two",
+          "w:three",
+          "w:four",
+          "w:five"
+        ]
+      },
+      {
+        "zh": "吃的喝的",
+        "words": [
+          "w:milk",
+          "w:banana",
+          "w:water"
+        ]
+      }
+    ]
+  },
+  "images": {
+    "bk_bobo_hat_cover": "Bobo, the tiny round brown puppy, runs happily through a sunny green forest wearing his gigantic floppy purple hat that is three times wider than him; a gigantic spotted cow peeks from behind the trees, a tiny bee flies beside him, five yellow ducklings and a pink pig peek in from the edges; cover composition.",
+    "bk_bobo_hat_01": "Bobo, the tiny round brown puppy, proudly wears his gigantic floppy purple hat in front of his little house; the hat is so big it covers him like an umbrella, only his floppy ears and wagging tail stick out, a surprised butterfly sitting on the brim.",
+    "bk_bobo_hat_02": "inside a cosy kitchen, Bobo's plump mother dog in a green apron holds out a tall glass bottle of milk in one paw and a big yellow banana in the other; tiny Bobo under his gigantic purple hat looks from one to the other with huge eyes. Only Bobo wears the purple hat; Mom wears no hat.",
+    "bk_bobo_hat_03": "Bobo, the tiny brown puppy in his gigantic purple hat, marches happily into a bright green forest along a little path, a big smiling sun shining through the tall trees, birds and butterflies around.",
+    "bk_bobo_hat_04": "a GIGANTIC black-and-white spotted cow as tall as a house stands in tall grass at the edge of the forest; her bright red nose twitches and wrinkles, about to sneeze, eyes squeezed; tiny Bobo in his gigantic purple hat stands right under her nose looking up.",
+    "bk_bobo_hat_05": "the gigantic spotted cow does an ENORMOUS sneeze, a huge wind burst shape blasting out of her red nose; Bobo's gigantic purple hat shoots up, up, up into the sky over the treetops, Bobo below flipped upside down with his floppy ears flying, leaves and flowers blown everywhere.",
+    "bk_bobo_hat_06": "the gigantic spotted cow bends down looking very sorry, a big tear in her eye, holding her red nose; tiny Bobo sits alone on the grass with droopy ears and a very SAD, teary face (not smiling), a little rain cloud drawn over his head. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_07": "a tiny round striped bee with big glasses hovers in front of Bobo, pointing with one little arm toward two places: on one side a blue pond where a big white duck has a PURPLE hat, on the other side a brown mud puddle where a pink pig wears a small ORANGE hat; Bobo listens carefully with one floppy ear raised. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_08": "Bobo, the tiny brown puppy, runs at full speed toward a sparkling blue pond with reeds and water lilies, speed lines behind him, ears flying back. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_09": "on a sparkling blue pond, Bobo's gigantic purple hat floats upside down like a round boat; five tiny fluffy yellow ducklings sit inside it waving happily, and the big white mother duck swims beside it; tiny Bobo stands on the shore with his mouth wide open. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_10": "the five tiny yellow ducklings in the purple hat boat look very sad with big wobbly eyes, hugging the brim; the big white mother duck spreads her wings protectively; Bobo on the shore points at the hat, confused. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_11": "Bobo holds up a gigantic yellow banana over his head like a trophy with a bright idea sparkle, the banana as big as Bobo; the ducklings in the hat boat stare at it amazed. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_12": "a big yellow banana floats on the blue pond like a little canoe; five tiny yellow ducklings jump onto it one after another with a big splash shape, laughing; Bobo cheering on the shore. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_13": "the big white mother duck pushes the gigantic purple hat back to the shore with her beak; the hat is now full of colourful flowers, five ducklings waving from their banana boat behind; Bobo jumping with joy. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_14": "Bobo, in his gigantic purple hat full of colourful flowers, arrives at a cosy cottage with a red door; little old grey-and-white Grandma dog with round glasses and a pink shawl claps her paws with delight, hearts and sparkles around.",
+    "bk_bobo_hat_15": "by a sparkling blue pond: five tiny yellow ducklings sitting in Bobo's gigantic purple hat floating like a boat happily drink milk from a big glass bottle that Bobo holds out from the grassy shore, milk moustaches on their beaks, the mother duck smiling. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_16": "Bobo, without his hat, waves goodbye from the shore with a warm smile; on the pond the five ducklings and the mother duck sail away happily in the gigantic purple hat boat, waving back. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_17": "at a cosy cottage with a red door, little old grey-and-white Grandma dog with round glasses (bare head) puts a brand-new bright PINK hat on tiny Bobo's head; it is the only hat in the picture; Bobo's eyes sparkle, his tail wagging so fast it blurs.",
+    "bk_bobo_hat_18": "Bobo runs toward a big brown mud puddle; a round pink pig sits in the mud wallowing happily, splashing mud drops around. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_19": "close-up: the round pink pig in the mud wears a small ORANGE hat (clearly orange, not purple) and holds it tight with both trotters, frowning grumpily at tiny Bobo; Bobo looks puzzled with a question-mark shape over his head. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_20": "the round pink pig in the mud holds his tummy which rumbles with a big wobbly sound-shape, looking very hungry with droopy eyes; Bobo looks at him. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_21": "tiny Bobo kindly holds out a big yellow banana to the pink pig, who munches it happily with banana on his cheeks and sparkly eyes, crumbs flying. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_22": "the pink pig, now smiling, takes off his small orange hat and puts it on tiny Bobo's bare brown head; it is the only hat in the picture; the sun is setting orange behind the forest; the pig points far away toward a pond.",
+    "bk_bobo_hat_23": "tiny Bobo wearing one small ORANGE hat (the only hat in the picture) walks with the happy pink pig (bare head) to a cosy cottage with a red door at sunset; little old Grandma dog with round glasses laughs and waves at the door.",
+    "bk_bobo_hat_24": "tiny Bobo slips on the mud with a big swoosh, flying through the air holding a glass bottle of milk; white milk splashes everywhere in a giant arc onto the surprised pink pig in the orange hat. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible).",
+    "bk_bobo_hat_25": "only two characters in a brown mud puddle at the forest edge: the round pink pig in his small orange hat is now completely WHITE, covered in dripping milk, eyes wide with shock; next to him tiny Bobo sits in the mud completely brown from nose to tail, only his eyes showing, with a sheepish grin.",
+    "bk_bobo_hat_26": "Bobo's plump mother dog in a green apron (no hat) gives very muddy tiny Bobo a bubble bath in a wooden tub in the garden, a giant splash and soap bubbles everywhere, Bobo laughing. IMPORTANT: Bobo has NO hat on his head in this picture (bare brown head, floppy ears fully visible)."
+  },
+  "pages": [
+    {
+      "id": "s1",
+      "image": "bk_bobo_hat_01",
+      "en": "Bobo is a small brown dog.",
+      "zh": "波波是一只棕色的小狗。",
+      "next": "s2"
+    },
+    {
+      "id": "s2",
+      "image": "bk_bobo_hat_01",
+      "en": "Bobo has a purple hat. It is SO big!",
+      "zh": "波波有一顶紫色的帽子。它好大好大！",
+      "next": "s3"
+    },
+    {
+      "id": "s3",
+      "image": "bk_bobo_hat_02",
+      "en": "Mom says, \"Go and see Grandma, Bobo.\"",
+      "zh": "妈妈说：“去看看奶奶吧，波波。”",
+      "next": "c1"
+    },
+    {
+      "id": "c1",
+      "image": "bk_bobo_hat_02",
+      "en": "\"Take one thing to Grandma. The milk or the banana?\"",
+      "zh": "“给奶奶带一样东西吧。牛奶还是香蕉？”",
+      "choices": [
+        {
+          "en": "Take the milk.",
+          "zh": "带上牛奶。",
+          "next": "s4",
+          "gets": "milk"
+        },
+        {
+          "en": "Take the banana.",
+          "zh": "带上香蕉。",
+          "next": "s4",
+          "gets": "banana"
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "image": "bk_bobo_hat_03",
+      "en": "The sun is up. Bobo goes into the forest.",
+      "zh": "太阳出来了。波波走进了森林。",
+      "speak": true,
+      "next": "s5"
+    },
+    {
+      "id": "s5",
+      "image": "bk_bobo_hat_04",
+      "en": "Look! A cow! She is as big as a house!",
+      "zh": "看！一头奶牛！她跟房子一样大！",
+      "next": "s6"
+    },
+    {
+      "id": "s6",
+      "image": "bk_bobo_hat_04",
+      "en": "Her red nose goes up and down. \"Ah... ah...\"",
+      "zh": "她的红鼻子一抽一抽的。“啊……啊……”",
+      "next": "s7"
+    },
+    {
+      "id": "s7",
+      "image": "bk_bobo_hat_05",
+      "en": "ACHOO! The purple hat flies up, up, up!",
+      "zh": "阿嚏！紫帽子飞呀，飞呀，飞上了天！",
+      "speak": true,
+      "next": "s8"
+    },
+    {
+      "id": "s8",
+      "image": "bk_bobo_hat_05",
+      "en": "It flies over the trees. Oh no!",
+      "zh": "它飞过了树顶。糟糕！",
+      "next": "s9"
+    },
+    {
+      "id": "s9",
+      "image": "bk_bobo_hat_06",
+      "en": "\"Sorry, Bobo!\" says the cow. Bobo is sad.",
+      "zh": "“对不起，波波！”奶牛说。波波很难过。",
+      "next": "s10"
+    },
+    {
+      "id": "s10",
+      "image": "bk_bobo_hat_07",
+      "en": "A small yellow bee comes. \"I can see your hat!\"",
+      "zh": "一只黄色的小蜜蜂飞过来：“我看见你的帽子了！”",
+      "next": "c2"
+    },
+    {
+      "id": "c2",
+      "image": "bk_bobo_hat_07",
+      "en": "\"The duck has a purple hat. The pig has an orange hat.\"",
+      "zh": "“鸭子有一顶紫色的帽子。小猪有一顶橙色的帽子。”",
+      "choices": [
+        {
+          "en": "Go to the duck!",
+          "zh": "去找鸭子！",
+          "next": "d1"
+        },
+        {
+          "en": "Go to the pig!",
+          "zh": "去找小猪！",
+          "next": "p1"
+        }
+      ]
+    },
+    {
+      "id": "d1",
+      "image": "bk_bobo_hat_08",
+      "en": "Bobo runs to the water. Quack, quack!",
+      "zh": "波波跑到水边。嘎嘎，嘎嘎！",
+      "next": "d2"
+    },
+    {
+      "id": "d2",
+      "image": "bk_bobo_hat_09",
+      "en": "Look! The purple hat is on the water. It is a boat!",
+      "zh": "看！紫帽子漂在水上。它变成了一条船！",
+      "next": "d3"
+    },
+    {
+      "id": "d3",
+      "image": "bk_bobo_hat_09",
+      "en": "Small ducks are in the hat. One, two, three, four, five!",
+      "zh": "小鸭子们坐在帽子里。一、二、三、四、五！",
+      "speak": true,
+      "next": "d4"
+    },
+    {
+      "id": "d4",
+      "image": "bk_bobo_hat_10",
+      "en": "\"This is my hat,\" says Bobo. The small ducks are sad.",
+      "zh": "“这是我的帽子。”波波说。小鸭子们很难过。",
+      "next": "d5"
+    },
+    {
+      "id": "d5",
+      "image": "bk_bobo_hat_10",
+      "en": "\"We like this boat!\" says Mother Duck.",
+      "zh": "“我们喜欢这条船！”鸭妈妈说。",
+      "check": {
+        "item": "banana",
+        "yes": "db1",
+        "no": "dm1"
+      }
+    },
+    {
+      "id": "db1",
+      "image": "bk_bobo_hat_11",
+      "en": "Bobo has a big banana. A banana is a boat too!",
+      "zh": "波波带着一根大香蕉。香蕉也能当船！",
+      "next": "db2"
+    },
+    {
+      "id": "db2",
+      "image": "bk_bobo_hat_12",
+      "en": "Bobo puts the banana on the water. A yellow boat!",
+      "zh": "波波把香蕉放到水上。一条黄色的船！",
+      "next": "db3"
+    },
+    {
+      "id": "db3",
+      "image": "bk_bobo_hat_12",
+      "en": "Five small ducks jump on the banana boat. Splash!",
+      "zh": "五只小鸭子跳上香蕉船。扑通！",
+      "speak": true,
+      "next": "db4"
+    },
+    {
+      "id": "db4",
+      "image": "bk_bobo_hat_13",
+      "en": "The ducks are happy. They give the hat to Bobo.",
+      "zh": "鸭子们很开心。她们把帽子还给了波波。",
+      "next": "db5"
+    },
+    {
+      "id": "db5",
+      "image": "bk_bobo_hat_13",
+      "en": "Mother Duck puts flowers in the hat. \"Thank you, Bobo!\"",
+      "zh": "鸭妈妈在帽子里放上了花：“谢谢你，波波！”",
+      "next": "db6"
+    },
+    {
+      "id": "db6",
+      "image": "bk_bobo_hat_14",
+      "en": "Bobo runs to Grandma with his purple hat.",
+      "zh": "波波戴着紫帽子跑去找奶奶。",
+      "next": "db7"
+    },
+    {
+      "id": "db7",
+      "image": "bk_bobo_hat_14",
+      "en": "\"Hello, Grandma!\" \"Oh! What a hat!\" Grandma is so happy.",
+      "zh": "“你好，奶奶！”“哇！好漂亮的帽子！”奶奶开心极了。",
+      "ending": "e_flowers"
+    },
+    {
+      "id": "dm1",
+      "image": "bk_bobo_hat_15",
+      "en": "Bobo has milk. The small ducks see the milk.",
+      "zh": "波波带着牛奶。小鸭子们看见了牛奶。",
+      "next": "dm2"
+    },
+    {
+      "id": "dm2",
+      "image": "bk_bobo_hat_15",
+      "en": "\"Milk! Yum!\" Five small ducks drink the milk.",
+      "zh": "“牛奶！好喝！”五只小鸭子喝起了牛奶。",
+      "next": "dm3"
+    },
+    {
+      "id": "dm3",
+      "image": "bk_bobo_hat_16",
+      "en": "The ducks are happy. Bobo is happy too.",
+      "zh": "鸭子们很开心。波波也很开心。",
+      "next": "dm4"
+    },
+    {
+      "id": "dm4",
+      "image": "bk_bobo_hat_16",
+      "en": "\"You can have the hat boat. Goodbye, ducks!\"",
+      "zh": "“帽子船送给你们啦。再见，鸭子们！”",
+      "speak": true,
+      "next": "dm5"
+    },
+    {
+      "id": "dm5",
+      "image": "bk_bobo_hat_17",
+      "en": "Bobo goes to Grandma. No hat, no milk...",
+      "zh": "波波去找奶奶。没有帽子，也没有牛奶……",
+      "next": "dm6"
+    },
+    {
+      "id": "dm6",
+      "image": "bk_bobo_hat_17",
+      "en": "But Grandma has a new hat for Bobo. It is pink!",
+      "zh": "可是奶奶给波波准备了一顶新帽子。是粉色的！",
+      "ending": "e_boat"
+    },
+    {
+      "id": "p1",
+      "image": "bk_bobo_hat_18",
+      "en": "Bobo runs to the pig. The pig is in the mud.",
+      "zh": "波波跑去找小猪。小猪坐在泥巴里。",
+      "next": "p2"
+    },
+    {
+      "id": "p2",
+      "image": "bk_bobo_hat_19",
+      "en": "The pig has a hat. It is orange, not purple!",
+      "zh": "小猪有一顶帽子。它是橙色的，不是紫色的！",
+      "next": "p3"
+    },
+    {
+      "id": "p3",
+      "image": "bk_bobo_hat_19",
+      "en": "\"This is my hat!\" says the pig. \"Go away!\"",
+      "zh": "“这是我的帽子！”小猪说，“走开！”",
+      "next": "p4"
+    },
+    {
+      "id": "p4",
+      "image": "bk_bobo_hat_20",
+      "en": "GRRR! The pig's tummy is loud. He is hungry.",
+      "zh": "咕噜噜！小猪的肚子叫得好响。他饿了。",
+      "check": {
+        "item": "banana",
+        "yes": "pb1",
+        "no": "pm1"
+      }
+    },
+    {
+      "id": "pb1",
+      "image": "bk_bobo_hat_21",
+      "en": "Bobo has a banana. \"Here, pig. Eat this!\"",
+      "zh": "波波带着香蕉：“给你，小猪。吃吧！”",
+      "speak": true,
+      "next": "pb2"
+    },
+    {
+      "id": "pb2",
+      "image": "bk_bobo_hat_21",
+      "en": "The pig eats the banana. \"Yum! Thank you!\"",
+      "zh": "小猪吃了香蕉：“好吃！谢谢你！”",
+      "next": "pb3"
+    },
+    {
+      "id": "pb3",
+      "image": "bk_bobo_hat_22",
+      "en": "\"Your hat is on the water. The duck has it.\"",
+      "zh": "“你的帽子在水上。鸭子拿着呢。”",
+      "next": "pb4"
+    },
+    {
+      "id": "pb4",
+      "image": "bk_bobo_hat_22",
+      "en": "The sun goes down. The pig gives Bobo his orange hat.",
+      "zh": "太阳下山了。小猪把他的橙色帽子送给了波波。",
+      "next": "pb5"
+    },
+    {
+      "id": "pb5",
+      "image": "bk_bobo_hat_23",
+      "en": "Bobo and the pig go to Grandma. A new friend!",
+      "zh": "波波和小猪一起去找奶奶。交到了一个新朋友！",
+      "ending": "e_pig"
+    },
+    {
+      "id": "pm1",
+      "image": "bk_bobo_hat_24",
+      "en": "Bobo has milk. He runs to the pig... SLIP!",
+      "zh": "波波带着牛奶。他跑向小猪……哧溜！",
+      "next": "pm2"
+    },
+    {
+      "id": "pm2",
+      "image": "bk_bobo_hat_24",
+      "en": "Bobo falls in the mud. The milk goes on the pig!",
+      "zh": "波波摔进了泥巴里。牛奶全泼到了小猪身上！",
+      "next": "pm3"
+    },
+    {
+      "id": "pm3",
+      "image": "bk_bobo_hat_25",
+      "en": "The pig is white now. Bobo is brown, nose to tail!",
+      "zh": "小猪变成白色的了。波波从鼻子到尾巴都是泥巴！",
+      "next": "pm4"
+    },
+    {
+      "id": "pm4",
+      "image": "bk_bobo_hat_26",
+      "en": "Bobo runs home. Mom puts him in the water. Splash!",
+      "zh": "波波跑回家。妈妈把他放进水里。扑通！",
+      "ending": "e_mud"
+    }
+  ],
+  "endings": [
+    {
+      "id": "e_flowers",
+      "type": "perfect",
+      "title": "A Hat of Flowers",
+      "titleZh": "开满花的帽子",
+      "en": "Thank you, {hero}! Bobo has his purple hat!",
+      "zh": "谢谢你，{hero}！波波找回了紫帽子！"
+    },
+    {
+      "id": "e_boat",
+      "type": "warm",
+      "title": "The Hat Boat",
+      "titleZh": "帽子船",
+      "en": "The ducks have a boat. Bobo has a pink hat!",
+      "zh": "鸭子们有了船，波波有了粉帽子！"
+    },
+    {
+      "id": "e_pig",
+      "type": "lesson",
+      "title": "The Orange Hat",
+      "titleZh": "橙色的帽子",
+      "en": "Be kind. And look at the colors next time!",
+      "zh": "要友善。下次也要看清颜色哦！"
+    },
+    {
+      "id": "e_mud",
+      "type": "nearly",
+      "title": "Mud Dog",
+      "titleZh": "泥巴小狗",
+      "en": "No hat today. Listen to the bee next time!",
+      "zh": "今天没找回帽子。下次要听小蜜蜂的话哦！"
+    }
+  ],
+  "quiz": [
+    {
+      "en": "What color is Bobo's hat?",
+      "zh": "波波的帽子是什么颜色的？",
+      "options": [
+        "purple",
+        "orange",
+        "pink"
+      ],
+      "answer": 0
+    },
+    {
+      "en": "Who has the purple hat?",
+      "zh": "谁拿着紫帽子？",
+      "options": [
+        "the duck",
+        "the pig",
+        "the cow"
+      ],
+      "answer": 0
+    },
+    {
+      "when": "s7",
+      "en": "Who says ACHOO?",
+      "zh": "谁打了喷嚏？",
+      "options": [
+        "the cow",
+        "the bee",
+        "Bobo"
+      ],
+      "answer": 0
+    },
+    {
+      "when": "d3",
+      "en": "How many small ducks are in the hat?",
+      "zh": "帽子里有几只小鸭子？",
+      "options": [
+        "five",
+        "two",
+        "three"
+      ],
+      "answer": 0
+    },
+    {
+      "when": "db2",
+      "en": "What is the new boat?",
+      "zh": "新的船是什么？",
+      "options": [
+        "a banana",
+        "a cake",
+        "an apple"
+      ],
+      "answer": 0
+    },
+    {
+      "when": "dm2",
+      "en": "What do the ducks drink?",
+      "zh": "小鸭子们喝了什么？",
+      "options": [
+        "milk",
+        "water"
+      ],
+      "answer": 0
+    },
+    {
+      "when": "p2",
+      "en": "What color is the pig's hat?",
+      "zh": "小猪的帽子是什么颜色的？",
+      "options": [
+        "orange",
+        "purple"
+      ],
+      "answer": 0
+    },
+    {
+      "when": "pb2",
+      "en": "What does the pig eat?",
+      "zh": "小猪吃了什么？",
+      "options": [
+        "the banana",
+        "the hat",
+        "the milk"
+      ],
+      "answer": 0
+    },
+    {
+      "when": "pm2",
+      "en": "Where does Bobo fall?",
+      "zh": "波波摔到哪里了？",
+      "options": [
+        "in the mud",
+        "in the water"
+      ],
+      "answer": 0
+    }
+  ]
+}
