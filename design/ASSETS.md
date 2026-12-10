@@ -84,6 +84,12 @@
 - 段位图标是表情（🪵🥉🥈🥇⭐🌈，`config › pvp.tiers`），竞技场页、邀请框都只用现有的卡片 / 按钮 UI，没有新的背景图。PK 战斗背景用勇者所在区域的战斗背景。
 - 以后要给 PvP 装备画专属图，按 `tools/art-gen/pixellab-workflow.md` 走，先给用户看提示词和费用。
 
+## ComfyUI 试用（2026-12-10，未接入游戏）
+- 用户局域网里的 ComfyUI（`http://192.168.11.144:8188`，RTX 5070 Ti 16 GB；只装了 MiniMax H3 Image 一个文生图模型）。只是试用，**规则 1 不变**：正式的新角色、宠物、怪物和动作帧仍用 PixelLab。没有下载或安装任何模型。
+- 脚本 `tools/art-gen/comfyui_gen.py`：`stats` 查看服务器；`draft` 用 1024 尺寸文生图，一次抽多个种子；`edit` 把选中的草图当作 `<Picture 1>` 改姿势，做动作关键帧；`anim` 把所有帧对齐到同一个像素格和同一套调色板，输出 192 尺寸的帧、帧条和 GIF；`snap` 输出单张 128 尺寸透明静止图；`refine` 是图生图（会让像素边变糊，默认不用）。每张图旁边写一份同名 `.json` 记录。输出放 `tools/art-gen/out/comfyui/`（不进 git）。
+- 试做原创怪物「呼噜闹钟怪」（snore_clock）：提示词 `tools/art-gen/prompts/comfyui-snore_clock.txt`，动作改图提示词 `…-edits.json`，选帧 `…-picks.json`。审核图、提示词迭代和计时在 `production/qa/evidence/comfyui/`（`snore_clock_v5/README.md`）。静止图对齐像素格后，和现有 PixelLab 怪物放在一起不突兀；但每个动作只有 3–5 个关键帧，没有中间帧。**没有放进 `public/`**。
+- 生成图能否商用，以 MiniMax H3 Image 模型的许可为准，正式采用前要先由用户确认。
+
 ## 已下载的素材包
 
 ### Ninja Adventure（2026-11-17 下载，CC0）

@@ -1,0 +1,7 @@
+{"base": "draft_1024_305.webp", "grid": 7.75, "colors": 40,
+ "actions": {
+  "idle":   [["draft_1024_305.webp", 260], ["idle_squash_11.webp", 300], ["draft_1024_305.webp", 260], ["idle_stretch_12.webp", 300]],
+  "attack": [["draft_1024_305.webp", 120], ["attack_windup_11.webp", 260, -6, 0], ["attack_strike_11.webp", 300, 10, 0], ["attack_recover_11.webp", 220, 4, 0], ["draft_1024_305.webp", 160]],
+  "hit":    [["hit_recoil_11.webp", 160, -8, 0], ["hit_dizzy_11.webp", 320, -4, 0], ["draft_1024_305.webp", 200]],
+  "die":    [["die_wobble_11.webp", 260, -2, 0], ["die_fall_11.webp", 240, -6, 0], ["die_down_11.webp", 900, -8, 0]]
+ }}

@@ -1,0 +1,188 @@
+{
+ "1": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "minimax_h3_image_pruned_int8_convrot.safetensors",
+   "weight_dtype": "default"
+  }
+ },
+ "2": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+   "type": "minimax"
+  }
+ },
+ "3": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "minimax_h3_image_vae_fp16.safetensors"
+  }
+ },
+ "5": {
+  "class_type": "MiniMaxH3ImageConditioning",
+  "inputs": {
+   "clip": [
+    "2",
+    0
+   ],
+   "vae": [
+    "3",
+    0
+   ],
+   "width": 1024,
+   "height": 1024,
+   "prompt": "Pixel art game sprite of one enemy monster, 128x128 pixel sprite scaled up so every pixel is a crisp square block, no anti-aliasing, no blur. Cute original enemy monster for a kids English learning RPG, original design, a small chubby round alarm clock creature in three-quarter side view facing right: its body, face and eyes all point to the right side of the picture, the left bell is behind and the right bell is in front, its right foot steps forward. Polished brass round body, two little brass bells on top like ears with a tiny brass hammer between them, a small blue nightcap with a white pompom tilted on the back bell. Its face is on the upper brass part: droopy sleepy eyes with heavy eyelids glancing right, rosy cheeks, a sly smug grin with one little tooth showing. A cream white clock dial on its round tummy with two short teal hands and no numbers. Two short stubby brass legs with round feet, two tiny brass arms. Centred full body with wide empty margin around it. Chubby chibi proportions, warm storybook colours, thick dark coffee brown outline around the whole silhouette, light from top-left, soft shading with a few clear highlight pixels, clean readable silhouette, plain flat pure white background, no ground shadow, no text, no letters, no numbers."
+  }
+ },
+ "6": {
+  "class_type": "ConditioningZeroOut",
+  "inputs": {
+   "conditioning": [
+    "5",
+    0
+   ]
+  }
+ },
+ "7": {
+  "class_type": "KSampler",
+  "inputs": {
+   "model": [
+    "1",
+    0
+   ],
+   "positive": [
+    "5",
+    0
+   ],
+   "negative": [
+    "6",
+    0
+   ],
+   "latent_image": [
+    "5",
+    1
+   ],
+   "seed": 205,
+   "steps": 6,
+   "cfg": 1.0,
+   "sampler_name": "euler",
+   "scheduler": "simple",
+   "denoise": 1.0
+  }
+ },
+ "8": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "7",
+    0
+   ],
+   "vae": [
+    "3",
+    0
+   ]
+  }
+ },
+ "10": {
+  "class_type": "ImageScale",
+  "inputs": {
+   "image": [
+    "8",
+    0
+   ],
+   "upscale_method": "nearest-exact",
+   "width": 2048,
+   "height": 2048,
+   "crop": "disabled"
+  }
+ },
+ "11": {
+  "class_type": "VAEEncode",
+  "inputs": {
+   "pixels": [
+    "10",
+    0
+   ],
+   "vae": [
+    "3",
+    0
+   ]
+  }
+ },
+ "12": {
+  "class_type": "MiniMaxH3ImageConditioning",
+  "inputs": {
+   "clip": [
+    "2",
+    0
+   ],
+   "vae": [
+    "3",
+    0
+   ],
+   "width": 2048,
+   "height": 2048,
+   "prompt": "Pixel art game sprite of one enemy monster, 128x128 pixel sprite scaled up so every pixel is a crisp square block, no anti-aliasing, no blur. Cute original enemy monster for a kids English learning RPG, original design, a small chubby round alarm clock creature in three-quarter side view facing right: its body, face and eyes all point to the right side of the picture, the left bell is behind and the right bell is in front, its right foot steps forward. Polished brass round body, two little brass bells on top like ears with a tiny brass hammer between them, a small blue nightcap with a white pompom tilted on the back bell. Its face is on the upper brass part: droopy sleepy eyes with heavy eyelids glancing right, rosy cheeks, a sly smug grin with one little tooth showing. A cream white clock dial on its round tummy with two short teal hands and no numbers. Two short stubby brass legs with round feet, two tiny brass arms. Centred full body with wide empty margin around it. Chubby chibi proportions, warm storybook colours, thick dark coffee brown outline around the whole silhouette, light from top-left, soft shading with a few clear highlight pixels, clean readable silhouette, plain flat pure white background, no ground shadow, no text, no letters, no numbers."
+  }
+ },
+ "13": {
+  "class_type": "ConditioningZeroOut",
+  "inputs": {
+   "conditioning": [
+    "12",
+    0
+   ]
+  }
+ },
+ "14": {
+  "class_type": "KSampler",
+  "inputs": {
+   "model": [
+    "1",
+    0
+   ],
+   "positive": [
+    "12",
+    0
+   ],
+   "negative": [
+    "13",
+    0
+   ],
+   "latent_image": [
+    "11",
+    0
+   ],
+   "seed": 205,
+   "steps": 6,
+   "cfg": 1.0,
+   "sampler_name": "euler",
+   "scheduler": "simple",
+   "denoise": 0.35
+  }
+ },
+ "15": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "14",
+    0
+   ],
+   "vae": [
+    "3",
+    0
+   ]
+  }
+ },
+ "16": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "15",
+    0
+   ],
+   "filename_prefix": "yuling_refine_205_2048_d35"
+  }
+ }
+}
