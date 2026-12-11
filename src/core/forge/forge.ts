@@ -209,9 +209,14 @@ export function salvage(save: SaveData, uid: string) {
 }
 
 /* ---- reroll ---- */
-export function rerollCost(e: EquipInstance) {
-  const locks = e.affixes.filter(a => a.locked).length, mul = Math.pow(2, locks);
-  return { gold: cfg().rerollGold * mul, stones: mul };
+/** gold and reroll stones for one reroll (GDD §7.3): each locked affix doubles it, and it grows with the piece's level
+   and quality. A Lv 1 green piece with no lock costs 200 gold and 1 stone; a Lv 51 orange one costs
+   200 × 3 × 3 = 1800 gold and ⌈1.5 × 2⌉ = 3 stones. */
+export function rerollCost(e: Pick<EquipInstance, 'base' | 'quality' | 'affixes'>) {
+  const c = cfg(), mul = Math.pow(2, e.affixes.filter(a => a.locked).length), lv = Math.max(0, (G().common.equipment[e.base]?.level ?? 1) - 1);
+  const gold = c.rerollGold * mul * (1 + c.rerollGoldPerLevel * lv) * (c.rerollQualityMul[e.quality] ?? 1);
+  const stones = mul * (1 + c.rerollStonePerLevel * lv) * (c.rerollStoneQualityMul[e.quality] ?? 1);
+  return { gold: Math.round(gold), stones: Math.ceil(stones - 1e-9) };
 }
 export function reroll(save: SaveData, uid: string, rng: Rng) {
   const e = save.inventory.equipment.find(x => x.uid === uid);

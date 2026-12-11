@@ -126,6 +126,10 @@ export interface Config {
       stones = ⌈t / enhanceStoneEvery × (1 + enhanceStonePerLevel × (L − 1)) × enhanceStoneQualityMul[quality]⌉ */
   enhanceStoneEvery: number; enhanceGoldPerLevel: number; enhanceQualityMul: Record<string, number>;
   enhanceStonePerLevel: number; enhanceStoneQualityMul: Record<string, number>;
+  /** reroll cost (GDD §7.3), L = the piece's level, k = locked affixes:
+      gold = rerollGold × 2^k × (1 + rerollGoldPerLevel × (L − 1)) × rerollQualityMul[quality];
+      stones = ⌈2^k × (1 + rerollStonePerLevel × (L − 1)) × rerollStoneQualityMul[quality]⌉ */
+  rerollGoldPerLevel: number; rerollQualityMul: Record<string, number>; rerollStonePerLevel: number; rerollStoneQualityMul: Record<string, number>;
   /** a failed enhance to a target ≤ enhanceSafeLevel keeps the level; above it the piece drops enhanceFailDrop levels (it never breaks) */
   enhanceSafeLevel: number; enhanceFailDrop: number;
   /** affix value × (1 + affixQualityStep × quality index) */

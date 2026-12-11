@@ -5,7 +5,7 @@ import { expNeed, gainExp, levelCap, rebirth, rebirthCheck, newEquip, battleRewa
 import { findMonster, cfg, G } from '../../src/core/data/content';
 import { buy, equip, equipCheck } from '../../src/core/progress/shop';
 import { acceptQuest, turnIn, questStatus, recordBattle, rollCommissions } from '../../src/core/progress/quests';
-import { enhance, enhanceRate, reroll, synthesize } from '../../src/core/forge/forge';
+import { enhance, enhanceRate, reroll, rerollCost, synthesize } from '../../src/core/forge/forge';
 import { createBattle } from '../../src/core/battle/battle';
 import { heroStats, equipStats, petInstStats } from '../../src/core/stats/stats';
 import { makeRng } from '../../src/core/rng';
@@ -234,10 +234,13 @@ describe('forge probabilities', () => {
   it('reroll keeps locked affixes and doubles the cost per lock', () => {
     const s = openFeatures(freshSave()), rng = makeRng(8); s.adventure.bestLevel = 20; s.currencies.gold = 1e6; s.inventory.items.reroll_stone = 50;
     const e = newEquip(s, 'fox_ring', 'blue', rng); s.inventory.equipment.push(e);
-    e.affixes[0].locked = true; const kept = { ...e.affixes[0] };
+    const open = rerollCost(e);
+    e.affixes[0].locked = true; const kept = { ...e.affixes[0] }, cost = rerollCost(e);
+    expect(cost.gold).toBe(open.gold * 2);
     reroll(s, e.uid, rng);
     expect(e.affixes[0]).toEqual(kept);
-    expect(s.inventory.items.reroll_stone).toBe(48);
+    expect(s.inventory.items.reroll_stone).toBe(50 - cost.stones);
+    expect(s.currencies.gold).toBe(1e6 - cost.gold);
   });
   it('synthesis: measured rate ≈ table; failure loses synthLoss of the three', () => {
     const rng = makeRng(9); let ok = 0; const n = 3000;
