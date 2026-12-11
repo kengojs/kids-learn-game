@@ -147,12 +147,14 @@ describe('in battle', () => {
 });
 
 describe('pets: one more skill per evolution', () => {
-  it('a first form knows one skill, the second two (全体), the third three (单体高)', () => {
-    expect(petSkillIds('angry_bunny')).toHaveLength(1);
+  it('a first form knows one skill; each evolution adds the next tier of its own school', () => {
+    // 2026-12-11 宠物定位: a line's skills are its 流派's three tiers (暴躁兔 = 物理 · 破防), not an element 2/3 skill
+    expect(petSkillIds('angry_bunny')).toEqual(['pet_pierce_1']);
     const two = petSkillIds('angry_bunny_2'), three = petSkillIds('angry_bunny_3');
-    expect(two).toHaveLength(2); expect(three).toHaveLength(3);
-    expect(SK(two[1]).target).toBe('all'); expect(SK(two[1]).tier).toBe(2);
-    expect(SK(three[2]).target).toBe('single'); expect(SK(three[2]).tier).toBe(3);
+    expect(two).toEqual(['pet_pierce_1', 'pet_pierce_2']);
+    expect(three).toEqual(['pet_pierce_1', 'pet_pierce_2', 'pet_pierce_3']);
+    expect(SK(two[1]).tier).toBe(2); expect(SK(three[2]).tier).toBe(3);
+    expect(SK(three[2]).power).toBeGreaterThan(SK(two[1]).power);
     expect(three.slice(0, 2)).toEqual(two);
   });
   it('in battle the pet can use any skill it knows', () => {

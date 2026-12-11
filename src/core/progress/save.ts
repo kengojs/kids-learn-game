@@ -58,8 +58,9 @@ export interface SaveData {
   learn: { grade: string; band: string; placed: boolean; checkDay: number; checks: number };
   rank: number;
   inventory: { items: Record<string, number>; equipment: EquipInstance[]; equipped: Partial<Record<EquipSlot, string>> };
-  /** cls: the class picked at cfg.classLevel ('' = not yet; GDD §5 职业) */
-  skills: { owned: Record<string, number>; loadout: string[]; slots: number; cls: HeroClass };
+  /** cls: the class picked at cfg.classLevel ('' = not yet; GDD §5 职业);
+   *  schools: after a rebirth (adventure.rebirth > 0) the 3 schools the hero chose to learn (2026-12-12) */
+  skills: { owned: Record<string, number>; loadout: string[]; slots: number; cls: HeroClass; schools?: string[] };
   pets: PetInstance[];
   activePet: string | null;
   regions: Record<string, RegionState>;

@@ -7,6 +7,7 @@ import { G } from '../core/data/content';
 import { S, type PetInstance } from '../core/progress/save';
 import { tryAct } from '../scenes/common';
 import { petInstStats, atkLine } from '../core/stats/stats';
+import { petRoleTag } from '../core/progress/pets';
 import { statText } from '../scenes/Npc';
 import { sfx } from '../core/audio';
 import { charArt } from './actor';
@@ -39,9 +40,9 @@ export function showStoryPet(scene: Phaser.Scene, p: PetInstance, taleName: stri
   box.add(text(scene, -250, 148, '📖 童话伙伴 · 只有讲完故事才能得到', 15, { color: C.dust }));
 
   const lines = [
-    `${el.emoji} ${el.name}属性`,
+    `${el.emoji} ${el.name}属性 · ${petRoleTag(d)}`,
     `❤️ ${ps.hp}　${atkLine(ps)}　防 ${ps.def}　速 ${ps.spd}`,
-    `被动：${statText(d.passive)}`,
+    `特性：${statText(d.passive)}`,
     '',
     `技能「${sk.emoji} ${sk.name}」`,
   ];

@@ -8,6 +8,7 @@ import { acceptQuest, turnIn, questStatus, recordBattle, rollCommissions } from 
 import { enhance, enhanceRate, reroll, rerollCost, synthesize } from '../../src/core/forge/forge';
 import { createBattle } from '../../src/core/battle/battle';
 import { heroStats, equipStats, petInstStats } from '../../src/core/stats/stats';
+import { growthRate } from '../../src/core/progress/pets';
 import { makeRng } from '../../src/core/rng';
 import { regionState } from '../../src/core/progress/save';
 import { region } from '../../src/core/data/content';
@@ -107,11 +108,12 @@ describe('economy and quests', () => {
     expect(egg.apt!.rate).toBeGreaterThanOrEqual(glo); expect(egg.apt!.rate).toBeLessThanOrEqual(ghi); // one growth rate (pet-aptitude.test.ts)
     for (const v of Object.values(egg.apt!.stats)) { expect(v).toBeGreaterThanOrEqual(slo); expect(v).toBeLessThanOrEqual(shi); }
     const d = G().common.pets.sprout_bunny;
-    expect(petInstStats(egg).stats.hp).toBe(Math.round(d.stats.hp * egg.apt!.stats.hp + d.growth.hp * egg.apt!.rate! * 4 + (d.passive.hp ?? 0)));
+    // the final 成长率 = species rate × own aptitude (GDD §8, 2026-12-11)
+    expect(petInstStats(egg).stats.hp).toBe(Math.round(d.stats.hp * egg.apt!.stats.hp + d.growth.hp * growthRate(egg) * 4 + (d.passive.hp ?? 0)));
     const story = givePet(s, 'red_hood', 5)!;
     expect(story.apt).toBeUndefined();
     const r = G().common.pets.red_hood;
-    expect(petInstStats(story).stats.hp).toBe(Math.round(r.stats.hp + r.growth.hp * 4 + (r.passive.hp ?? 0)));
+    expect(petInstStats(story).stats.hp).toBe(Math.round(r.stats.hp + r.growth.hp * r.rate * 4 + (r.passive.hp ?? 0)));
   });
   it('a kill quest counts kills from won battles and pays out with bond', () => {
     const s = freshSave(), rng = makeRng(4), rid = 'xinxin_meadow';

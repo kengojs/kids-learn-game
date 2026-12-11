@@ -40,7 +40,7 @@ describe('level milestones (§2.2)', () => {
 });
 
 describe('attribute points (§6.1)', () => {
-  it('one point per level, each adds cfg.heroPointStats; old saves get theirs from the level', () => {
+  it('4 points per level (2026-12-12), each adds cfg.heroPointStats; old saves get theirs from the level', () => {
     const s = freshSave(); s.adventure.level = 12;
     expect(heroPointsFree(s)).toBe(11 * cfg().pointsPerLevel);
     const before = heroStats(s), hp = cfg().heroPointStats!;
@@ -52,7 +52,7 @@ describe('attribute points (§6.1)', () => {
     expect((after.patk ?? 0) - (before.patk ?? 0)).toBe(3 * hp.atk.patk);
     expect(after.mp - before.mp).toBe(hp.mp.mp);
     expect((after.matk ?? 0) - (before.matk ?? 0)).toBe(hp.mp.matk);
-    expect(heroPointsFree(s)).toBe(11 - 4);
+    expect(heroPointsFree(s)).toBe(11 * cfg().pointsPerLevel - 4);
     expect(allocHero(s, 'crit_rate')).toBe(false);   // not a point stat
     expect(allocHero(s, 'hp', 99)).toBe(false);      // not enough points
   });
@@ -68,7 +68,7 @@ describe('attribute points (§6.1)', () => {
     const s = freshSave(); s.adventure.level = 6; allocHero(s, 'def', 5);
     s.currencies.gold = 1e6; s.currencies.points = 1e6; s.inventory.items.forget_glass = 1;
     expect(resetPoints(s, null).ok).toBe(true);
-    expect(heroPointsFree(s)).toBe(5);
+    expect(heroPointsFree(s)).toBe(5 * cfg().pointsPerLevel);
   });
   it('rebirth clears the points and keeps 30% (rounded down) as extra points', () => {
     const s = freshSave(); s.adventure.level = 100; allocHero(s, 'hp', 50);
@@ -78,7 +78,7 @@ describe('attribute points (§6.1)', () => {
     expect(s.adventure.alloc).toEqual({});
     expect(heroPointsTotal(s)).toBe(keep);           // level 1 again, only the kept points
     s.adventure.level = 101 - 100 + 10;
-    expect(heroPointsFree(s)).toBe(keep + 10);
+    expect(heroPointsFree(s)).toBe(keep + 10 * cfg().pointsPerLevel);
   });
   it('pets get their own points', () => {
     const s = freshSave(); s.adventure.level = 10;
@@ -89,7 +89,7 @@ describe('attribute points (§6.1)', () => {
     expect(petInstStats(p).stats.patk - atk0).toBe(Math.round(2 * petPointGain(p).atk.patk));
     s.currencies.gold = 1e6; s.currencies.points = 1e6; s.inventory.items.forget_glass = 1;
     expect(resetPoints(s, p.uid).ok).toBe(true);
-    expect(petPointsFree(p)).toBe(5);
+    expect(petPointsFree(p)).toBe(5 * cfg().petPointsPerLevel);
   });
 });
 

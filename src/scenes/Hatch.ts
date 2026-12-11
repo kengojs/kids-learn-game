@@ -7,6 +7,7 @@ import { C, W, H, Button, art, text, cardShape, halo } from '../ui/kit';
 import { enter, go, backButton, tryAct } from './common';
 import { burst, confetti } from '../ui/fx';
 import { G, cfg } from '../core/data/content';
+import { petRoleTag } from '../core/progress/pets';
 import { S } from '../core/progress/save';
 import { nextQuestion } from '../core/learn/engine';
 import { askQuestion } from '../ui/question';
@@ -73,7 +74,8 @@ export class HatchScene extends Phaser.Scene {
     if (r.ok && r.pet) {
       const pet = G().common.pets[r.pet];
       L.add([charArt(this, 0, -90, pet.id, pet.emoji, 120),text(this, 0, 10, r.why ?? '', 32, { display: true, color: C.leaf }),
-        text(this, 0, 56, '去宠物页看看它，记得带它出战哦', 18, { color: C.muted })]);
+        text(this, 0, 46, `${petRoleTag(pet)}　技能「${G().common.skills[pet.skill]?.emoji ?? ''}${G().common.skills[pet.skill]?.name ?? ''}」`, 17, { weight: 800 }),
+        text(this, 0, 74, '去宠物页看看它，记得带它出战哦', 18, { color: C.muted })]);
       L.add(new Button(this, -130, 140, { label: '🐾 看宠物', kind: 'go', w: 220, h: 64, onClick: () => go(this, 'Pets') }));
       L.add(new Button(this, 130, 140, { label: '← 背包', kind: 'alt', w: 220, h: 64, onClick: () => go(this, 'Bag', { tab: 'items' }) }));
       confetti(this); burst(this, W / 2, H / 2 - 90, 18); sfx.levelUp();

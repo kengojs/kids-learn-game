@@ -9,8 +9,14 @@ import type { SaveData } from './save';
 
 export const classOf = (save: SaveData): HeroClass => save.skills.cls ?? '';
 export const classDef = (id: HeroClass) => cfg().classes.find(c => c.id === id);
-export const schoolsOf = (cls: HeroClass): SkillSchool[] => cfg().skillSchools.filter(s => s.cls === cls);
+/** 2026-12-12: after a rebirth the hero may learn any 3 schools (including the 辅助 ones), whatever the class */
+export const rebirthed = (save: SaveData) => (save.adventure.rebirth ?? 0) > 0;
+/** the 3 schools a reborn hero picked (empty until picked) */
+export const chosenSchools = (save: SaveData) => save.skills.schools ?? [];
+export const schoolsOf = (cls: HeroClass | 'support'): SkillSchool[] => cfg().skillSchools.filter(s => s.cls === cls);
+export const allSchools = (): SkillSchool[] => cfg().skillSchools;
 export const schoolOf = (sk: SkillDef) => cfg().skillSchools.find(s => s.id === sk.school);
+export const schoolName = (id: string) => cfg().skillSchools.find(s => s.id === id)?.name ?? id;
 /** the four skills of a school, tier 1 → 4 */
 export const schoolSkills = (school: string) => Object.values(G().common.skills).filter(k => k.school === school && k.cls !== 'pet').sort((a, b) => a.tier - b.tier);
 /** 通用 skills: the hero's own, whatever the class (武器敲击, 火球术, 岩石护盾, 圣光). The fairy-tale partners' skills
@@ -34,16 +40,23 @@ export function chooseClass(save: SaveData, cls: 'warrior' | 'mage') {
   return { ok: true, why: `成为了${classDef(cls)?.name}！`, cost };
 }
 
-/** this skill belongs to the hero's class (or to everyone) */
+/** this skill belongs to the hero's class (or to everyone). A reborn hero instead uses the 3 schools they picked;
+ *  the 辅助 schools are only open after a rebirth (2026-12-12). */
 export function usableClass(save: SaveData, sk?: SkillDef) {
   if (!sk || sk.cls === 'pet') return false;
-  return !sk.cls || sk.cls === classOf(save);
+  if (!sk.cls) return true;
+  if (rebirthed(save)) return !!sk.school && chosenSchools(save).includes(sk.school);
+  return sk.cls === classOf(save);
 }
 
 /** the gates of one skill, each with whether it is met (for the skills page) */
 export function skillNeeds(save: SaveData, sk: SkillDef) {
   const out: { what: string; ok: boolean }[] = [];
-  if (sk.cls === 'warrior' || sk.cls === 'mage') out.push({ what: `${classDef(sk.cls)?.name}`, ok: classOf(save) === sk.cls });
+  if (sk.cls && sk.cls !== 'pet') {
+    if (rebirthed(save)) out.push({ what: `转生后选的「${schoolName(sk.school)}」系（最多 3 个）`, ok: chosenSchools(save).includes(sk.school) });
+    else if (sk.cls === 'support') out.push({ what: '转生后才能学辅助系', ok: false });
+    else out.push({ what: `${classDef(sk.cls)?.name}`, ok: classOf(save) === sk.cls });
+  }
   if (sk.tier > 1) {
     const prev = schoolSkills(sk.school).find(k => k.tier === sk.tier - 1);
     if (prev) out.push({ what: `先学会「${prev.name}」`, ok: !!save.skills.owned[prev.id] });
@@ -69,6 +82,19 @@ export function learnSkill(save: SaveData, id: string) {
   if (save.currencies.points < cost) return { ok: false, why: `学识积分不够（要 ${cost}）` };
   save.currencies.points -= cost; save.skills.owned[id] = 1;
   return { ok: true, why: `学会了「${G().common.skills[id].name}」！` };
+}
+
+/** 转生后重选 3 个系（免费，随时可改）：必须是 3 个已知的系；换掉某个系时，它已经学会的技能留在记录里，
+ *  但只有选中的系能在战斗里用（loadout 会被重新过滤） */
+export function pickSchools(save: SaveData, ids: string[]) {
+  if (!rebirthed(save)) return { ok: false as const, why: '转生后才能自己选系' };
+  const all = new Set(cfg().skillSchools.map(s => s.id));
+  const list = [...new Set(ids)].filter(x => all.has(x));
+  if (list.length !== 3) return { ok: false as const, why: '要选 3 个系' };
+  save.skills.schools = list;
+  save.skills.loadout = save.skills.loadout.filter(id => usableClass(save, G().common.skills[id]));
+  if (!save.skills.loadout.length) save.skills.loadout = ['strike'];
+  return { ok: true as const, why: `已选：${list.map(schoolName).join('、')}` };
 }
 
 /** a pet's skills: the skill of every form from its first form to this one (one more per evolution) */

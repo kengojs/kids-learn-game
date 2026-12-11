@@ -18,7 +18,9 @@ export function supportAmount(fx: SkillEffect, from: Caster, targetMaxHp: number
   const raw = fx.stat
     ? (fx.flat ?? 0) + (fx.perLevel ?? 0) * (from.level ?? 1) + (fx.ratio ?? 0) * casterStat(from, fx.stat)
     : targetMaxHp * fx.value;
-  return Math.max(0, Math.round(raw * (fx.kind === 'heal' ? 1 + (from.stats.heal_bonus ?? 0) : 1)));
+  // 治疗加成 (heal_bonus) grows heals, 护盾增强 (shield_up) grows shields (GDD §8 辅助宠物)
+  const mul = fx.kind === 'heal' ? 1 + (from.stats.heal_bonus ?? 0) : fx.kind === 'shield' ? 1 + (from.stats.shield_up ?? 0) : 1;
+  return Math.max(0, Math.round(raw * mul));
 }
 
 /** "（基础 20 + 每级 3 + 魔力×1）" for a flat effect, '' for a share-of-HP one */

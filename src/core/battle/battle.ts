@@ -23,7 +23,7 @@
 import { cfg, G, findBattle, findMonster } from '../data/content';
 import type { BattleDef, Element, Intent, MonsterDef, SkillDef, Stats, WeaponType } from '../data/types';
 import { floorMonster } from '../progress/dungeon';
-import { counter, heroStats, petInstStats, setSkillBonus, wornBases, weaponType } from '../stats/stats';
+import { counter, heroStats, monsterStats, petInstStats, setSkillBonus, wornBases, weaponType } from '../stats/stats';
 import { heroAvatar, heroLook, type SaveData } from '../progress/save';
 import { heroNow, petMaxMp, petNow, potionOf } from '../progress/vitals';
 import type { Rng } from '../rng';
@@ -38,6 +38,14 @@ export interface Unit {
   maxHp: number; hp: number; maxMp: number; mp: number; stats: Stats;
   shield: number; shieldTurns: number; stun: number; defUp: number; guard: boolean;
   atkDown: number; atkDownTurns: number; burn: number; burnTurns: number;
+  /** 加速 (spdUp): a share added to the speed this unit acts with, for a few rounds */
+  spdUp: number; spdUpTurns: number;
+  /** 昏睡 / 迷惑（2026-12-12 辅助系）：sleep 的回合里不能行动，受到伤害就醒；
+   *  confuse 的回合里随机攻击场上的任何人（敌我都不分） */
+  sleep: number; confuse: number;
+  /** 加防 (defUp, a support pet's order) and 加抗性 (resUp): a raised defence / element resistance for a few rounds;
+   *  `defUp` is shared with the one-round 防御 command, `defUpTurns` keeps a skill's longer buff apart */
+  defUpTurns: number; resUp: number; resUpTurns: number;
   charged: number; intent: Intent | null; aim: string; monster?: MonsterDef; phase: number; alive: boolean;
   /** a pet's skills: one per form on its evolution path (GDD §8.1); `skill` = the first, kept for old callers */
   skill?: SkillDef; skills?: SkillDef[]; cd: number; uid?: string;
@@ -72,8 +80,9 @@ export type BEvent =
   | { k: 'fizzle'; who: string; skill: string; item?: string } | { k: 'shield'; to: string; amount: number } | { k: 'heal'; to: string; amount: number; why?: 'lifesteal' }
   | { k: 'mp'; to: string; amount: number }
   | { k: 'cure'; to: string } | { k: 'revive'; to: string; amount: number }
-  | { k: 'status'; to: string; what: 'stun' | 'burn' | 'atkDown' | 'atkUp' | 'defend' | 'charge' | 'howl'; turns?: number }
-  | { k: 'stunned'; who: string } | { k: 'burn'; to: string; amount: number } | { k: 'counter'; who: string }
+  | { k: 'status'; to: string; what: 'stun' | 'burn' | 'atkDown' | 'atkUp' | 'spdUp' | 'defUp' | 'resUp' | 'sleep' | 'confuse' | 'defend' | 'charge' | 'howl'; turns?: number }
+  | { k: 'stunned'; who: string } | { k: 'asleep'; who: string } | { k: 'confused'; who: string }
+  | { k: 'burn'; to: string; amount: number } | { k: 'counter'; who: string }
   | { k: 'die'; who: string } | { k: 'summon'; who: string; by: string } | { k: 'phase'; who: string } | { k: 'wave'; n: number }
   | { k: 'enter'; who: string; by: string } | { k: 'retreat'; who: string } | { k: 'turn'; who: string }
   | { k: 'item'; item: string; to: string } | { k: 'end'; result: 'win' | 'lose' }
@@ -106,15 +115,17 @@ export type Commands = Record<string, Command>;
 export const ME = 'me';
 const SK = (id: string) => G().common.skills[id];
 const C = cfg;
-const blank = () => ({ shield: 0, shieldTurns: 0, stun: 0, defUp: 0, guard: false, atkDown: 0, atkDownTurns: 0, burn: 0, burnTurns: 0, charged: 0, intent: null, aim: '', phase: 1, alive: true, cd: 0 });
+const blank = () => ({ shield: 0, shieldTurns: 0, stun: 0, defUp: 0, defUpTurns: 0, guard: false, atkDown: 0, atkDownTurns: 0, burn: 0, burnTurns: 0, spdUp: 0, spdUpTurns: 0, resUp: 0, resUpTurns: 0, sleep: 0, confuse: 0, charged: 0, intent: null, aim: '', phase: 1, alive: true, cd: 0 });
 
 /** the monster as it fights here: in the dungeon lifted to the floor's level (summoned helpers too) */
 export const battleMonster = (b: Pick<Battle, 'dungeon'>, id: string): MonsterDef => (b.dungeon ? floorMonster(id, b.dungeon.floor, b.dungeon.level, b.dungeon.boost ?? 0) : findMonster(id));
-function enemy(b: Battle, id: string): Unit {
+function enemy(b: Battle, id: string, rng: Rng): Unit {
   const m = battleMonster(b, id);
-  const stats: Stats = { ...C().monsterBaseStats, ...m.stats, ...m.res };
+  // monsterStats(m, rng): the table row + the shared base + this fight's random level points (GDD §5.8);
+  // the same monster can be attack-heavy one fight and HP-heavy the next, so pass the battle's rng
+  const stats = monsterStats(m, () => rng());
   return { ...blank(), key: `${id}#${b.seq++}`, id, side: 'enemy', role: 'monster', owner: 'enemy', name: m.name, emoji: m.emoji, element: m.element, level: m.level,
-    maxHp: m.stats.hp, hp: m.stats.hp, maxMp: 0, mp: 0, stats, monster: m };
+    maxHp: stats.hp, hp: stats.hp, maxMp: 0, mp: 0, stats, monster: m };
 }
 
 /** a player's party from their save; `owner` keys it (ME for this device, a friend's id later) */
@@ -130,7 +141,7 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
   for (const p of bag) {
     const ps = petInstStats(p), now = petNow(p);
     pets[p.uid] = { ...blank(), key: `${owner}:pet:${p.uid}`, id: p.base, uid: p.uid, side: 'ally', role: 'pet', owner, name: petName(p), emoji: ps.def.emoji,
-      element: ps.def.element, level: p.level, maxHp: ps.stats.hp, hp: now.hp, maxMp: petMaxMp(p.level), mp: now.mp, stats: ps.stats, skill: SK(ps.def.skill), skills: petSkillIds(p.base).map(SK) };
+      element: ps.def.element, level: p.level, maxHp: ps.stats.hp, hp: now.hp, maxMp: petMaxMp(p), mp: now.mp, stats: ps.stats, skill: SK(ps.def.skill), skills: petSkillIds(p.base).map(SK) };
   }
   const first = bag[0] ? pets[bag[0].uid] : null;
   const party: Party = {
@@ -164,7 +175,7 @@ export function createBattle(save: SaveData, battleId: string, rng: Rng, friends
     b.parties.push(party); b.allies.push(hero);
     if (pet) b.allies.push(pet);
   }
-  b.enemies = battle.waves[0].map(id => enemy(b, id));
+  b.enemies = battle.waves[0].map(id => enemy(b, id, rng));
   b.enemies.forEach(e => rollIntent(b, e, rng));
   return b;
 }
@@ -247,7 +258,7 @@ function aimOf(b: Battle, e: Unit, rng: Rng) {
 
 /* ---- damage ---- */
 /** anything that can hit or be hit: a battle unit, or plain stats for the menus' estimates */
-export interface Combatant { stats: Stats; element: Element; atkDown?: number; defUp?: number }
+export interface Combatant { stats: Stats; element: Element; atkDown?: number; defUp?: number; resUp?: number }
 /** damage before crit, combo and the ±5% wobble. `depth` = how much defence is ignored (0 = no pierce);
  *  `pen` = how much of the target's resistance to this element is ignored (a spell's 穿透; resistance below 0 is kept) */
 function damageCore(from: Combatant, to: Combatant, power: number, element: Element, depth: number, pen = 0, spell = false) {
@@ -257,7 +268,8 @@ function damageCore(from: Combatant, to: Combatant, power: number, element: Elem
   const def = (d.def ?? 0) * (1 + (to.defUp ?? 0));
   const base = power * atk * atk / (atk + def * (1 - depth));
   const ctr = counter(element, to.element);
-  const res = Math.min(cfg().resCap, (d['res_' + element] ?? 0) + (element === 'none' ? 0 : d.res_all ?? 0));
+  // 加抗性 (resUp, a support pet's order) adds to the target's resistance, capped like every resistance
+  const res = Math.min(cfg().resCap, (d['res_' + element] ?? 0) + (element === 'none' ? 0 : (d.res_all ?? 0) + (to.resUp ?? 0)));
   const elem = ctr * (1 + (s['dmg_' + element] ?? 0)) * (1 - (res > 0 ? res * (1 - Math.min(C().pierceCap, pen)) : res));
   return { base, ctr, elem };
 }
@@ -287,7 +299,7 @@ export function streakMul(b: Battle, u: Unit) {
 }
 /** opt: pierce = forced defence ignore; crit / combo = extra chance for this hit; multi = split into that many hits;
  *  spell = an element skill: it uses the spell crit / combo and its element's 穿透, never physical pierce or splash */
-function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, skill: string, rng: Rng, opt: { pierce?: number; canCounter?: boolean; crit?: number; combo?: number; multi?: number; spell?: boolean } = {}): BEvent[] {
+function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, skill: string, rng: Rng, opt: { pierce?: number; canCounter?: boolean; crit?: number; combo?: number; multi?: number; spell?: boolean; noChase?: boolean } = {}): BEvent[] {
   const s = from.stats, forcePierce = opt.pierce ?? 0, w = spreadOf(s), sm = streakMul(b, from), hs = hitStats(s, !!opt.spell, element);
   const depth = Math.min(C().pierceCap, Math.max(forcePierce, hs.pierceDepth));
   /** one attack's own rolls: 破防 (each attack, a combo attack too, rolls it again) and the damage it gives */
@@ -314,10 +326,23 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
     const crit = rng.chance(Math.min(1, hs.critRate + (opt.crit ?? 0)));
     const part = (combo ? cfg().comboHitMul : 1) / multi;
     let amount = Math.max(1, Math.round(base * elem * (crit ? critDmg : 1) * (1 - w + rng() * 2 * w) * sm * part * pvMul));
+    // 受伤减免 (GDD §8): a defensive pet takes a smaller share before the shield soaks it
+    const dr = Math.min(0.8, to.stats.dmg_reduce ?? 0);
+    if (dr > 0) amount = Math.max(1, Math.round(amount * (1 - dr)));
     let absorbed = 0;
     if (to.shield > 0) { absorbed = Math.min(to.shield, amount); to.shield -= absorbed; amount -= absorbed; }
     to.hp = Math.max(0, to.hp - amount); dealt += amount;
+    // 昏睡: a hit wakes the sleeper up
+    if (to.sleep > 0) to.sleep = 0;
     out.push({ k: 'hit', from: from.key, to: to.key, amount, crit, combo, counter: ctr, pierce, absorbed, element, skill });
+    // 反震: a thorny pet hurts whoever hit it, for a share of the damage that went through
+    const th = to.stats.thorns ?? 0;
+    if (th > 0 && amount > 0 && from.alive && from.key !== to.key) {
+      const back = Math.max(1, Math.round(amount * th));
+      from.hp = Math.max(0, from.hp - back);
+      out.push({ k: 'hit', from: to.key, to: from.key, amount: back, crit: false, combo: 0, counter: 1, pierce: false, absorbed: 0, element: 'none', skill: 'thorns' });
+      if (from.hp <= 0) out.push(...kill(b, from));
+    }
     if (to.hp <= 0) out.push(...kill(b, to));
     else if (to.monster?.boss && to.phase === 1 && to.monster.phase2At && to.hp <= to.maxHp * to.monster.phase2At) {
       to.phase = 2; out.push({ k: 'phase', who: to.key });
@@ -341,6 +366,15 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
       o.hp = Math.max(0, o.hp - amount);
       out.push({ k: 'hit', from: from.key, to: o.key, amount, crit: false, combo: 0, counter: 1, pierce: false, absorbed, element, skill: 'splash_hit' });
       if (o.hp <= 0) out.push(...kill(b, o));
+    }
+  }
+  // 击杀追击 (GDD §8): a chase pet that brings an enemy down runs on and hits another one once at 70%; a chase never
+  // starts another chase (noChase), so the chain stops after one extra blow
+  if (!opt.noChase && from.role === 'pet' && (s.kill_chase ?? 0) > 0 && to.hp <= 0 && from.alive && !b.result) {
+    const next = living(b).find(x => x.key !== to.key);
+    if (next) {
+      out.push({ k: 'cast', who: from.key, fx: 'pounce', element, targets: [next.key] });
+      out.push(...hit(b, from, next, power * 0.7, element, 'chase', rng, { canCounter: false, noChase: true }));
     }
   }
   // 反击: the target strikes back once (a counter never triggers another counter)
@@ -370,7 +404,7 @@ export function swapSides(b: Battle) {
 /** the player units on side B of a PK fight (its pets on the bench are not on the field) */
 const sideB = (b: Battle) => (b.pvp ? b.enemies.filter(u => u.role !== 'monster') : []);
 function kill(b: Battle, f: Unit): BEvent[] {
-  f.alive = false; f.hp = 0; f.shield = 0; f.stun = 0; f.charged = 0;
+  f.alive = false; f.hp = 0; f.shield = 0; f.stun = 0; f.sleep = 0; f.confuse = 0; f.charged = 0;
   if (f.side === 'enemy') b.kills[f.id] = (b.kills[f.id] ?? 0) + 1;
   return [{ k: 'die', who: f.key }];
 }
@@ -393,16 +427,29 @@ export function beginRound(b: Battle, rng: Rng): BEvent[] {
     for (const a of b.allies) {
       if (a.shieldTurns > 0 && --a.shieldTurns === 0) a.shield = 0;
       if (a.atkDownTurns > 0 && --a.atkDownTurns === 0) a.atkDown = 0;
+      if (a.spdUpTurns > 0 && --a.spdUpTurns === 0) a.spdUp = 0;
+      if (a.defUpTurns > 0 && --a.defUpTurns === 0 && !a.guard) a.defUp = 0; // 加防 order; a 防御 keeps its own
+      if (a.resUpTurns > 0 && --a.resUpTurns === 0) a.resUp = 0;
     }
     for (const e of b.enemies) {
       if (e.atkDownTurns > 0 && --e.atkDownTurns === 0) e.atkDown = 0; // 潮汐 skills' 降攻
       if (e.shieldTurns > 0 && --e.shieldTurns === 0) e.shield = 0; // a PK copy's 大地 shield
+      if (e.spdUpTurns > 0 && --e.spdUpTurns === 0) e.spdUp = 0; // 加速 from a PK copy's pet
+      if (e.defUpTurns > 0 && --e.defUpTurns === 0 && !e.guard) e.defUp = 0; // 加防 from a PK copy's pet
+      if (e.resUpTurns > 0 && --e.resUpTurns === 0) e.resUp = 0;
     }
     for (const u of [...living(b), ...livingAllies(b)]) if (u.burnTurns > 0) {
       const amount = Math.max(1, Math.round(u.maxHp * u.burn));
       u.hp = Math.max(0, u.hp - amount); u.burnTurns--;
       ev.push({ k: 'burn', to: u.key, amount });
       if (u.hp <= 0) ev.push(...kill(b, u));
+    }
+    // 再生 (GDD §8): a health-type pet gets a share of its max HP back every round
+    for (const u of [...livingAllies(b), ...sideB(b).filter(x => x.alive)]) {
+      const rg = u.stats.regen ?? 0;
+      if (rg <= 0 || u.hp >= u.maxHp) continue;
+      const amt = Math.min(u.maxHp - u.hp, Math.max(1, Math.round(u.maxHp * rg)));
+      u.hp += amt; ev.push({ k: 'heal', to: u.key, amount: amt });
     }
     ev.push(...checkEnd(b, rng));
   }
@@ -419,7 +466,7 @@ export function beginRound(b: Battle, rng: Rng): BEvent[] {
 function rollOrder(b: Battle, rng: Rng) {
   const w = C().spdWobble;
   b.order = [...livingAllies(b), ...living(b)]
-    .map((u, i) => ({ k: u.key, v: u.stats.spd * (1 + (rng() * 2 - 1) * w), i }))
+    .map((u, i) => ({ k: u.key, v: u.stats.spd * (1 + (u.spdUp ?? 0)) * (1 + (rng() * 2 - 1) * w), i }))
     .sort((x, y) => y.v - x.v || x.i - y.i).map(x => x.k);
 }
 
@@ -464,9 +511,23 @@ export function runRound(b: Battle, cmds: Commands, correct: Record<string, bool
   return ev;
 }
 
+/** 迷惑（2026-12-12 辅助系）：本回合随机攻击场上的任何一个人（敌我不分），目标不经过玩家选择 */
+function confusedAct(b: Battle, u: Unit, rng: Rng): BEvent[] {
+  const ev: BEvent[] = [{ k: 'confused', who: u.key }];
+  const pool = [...livingAllies(b), ...living(b)].filter(x => x.alive && x.key !== u.key);
+  const t = pool.length ? rng.pick(pool) : undefined;
+  if (t) {
+    ev.push({ k: 'cast', who: u.key, fx: 'claw', element: u.element, targets: [t.key] });
+    ev.push(...hit(b, u, t, 1, u.element, 'confused', rng));
+  }
+  return ev;
+}
+
 function allyAct(b: Battle, u: Unit, cmd: Command | undefined, correct: boolean, rng: Rng): BEvent[] {
   const ev: BEvent[] = [];
   if (u.stun > 0) { u.stun--; return [{ k: 'stunned', who: u.key }]; }
+  if (u.sleep > 0) { u.sleep--; return [{ k: 'asleep', who: u.key }]; }
+  if (u.confuse > 0) { u.confuse--; return confusedAct(b, u, rng); }
   const p = partyOf(b, u.owner);
   if (u.role === 'pet' && (!cmd || cmd.kind === 'skill')) cmd = { kind: 'attack' };
   if (!cmd || cmd.kind === 'defend') return ev;
@@ -560,7 +621,9 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
   const ev: BEvent[] = [];
   const eff = (k: string) => s.effects.find(e => e.kind === k)?.value ?? 0;
   const pierce = eff('pierce');
-  const attacks = (s.target === 'single' || s.target === 'all') && s.power > 0;
+  // 昏睡 / 迷惑（2026-12-12）: a control skill has power 0 but still picks enemies, so its sleep / confuse lands
+  const control = s.effects.some(e => e.kind === 'sleep' || e.kind === 'confuse');
+  const attacks = (s.target === 'single' || s.target === 'all') && (s.power > 0 || control);
   const one = enemyTarget(b, target);
   const targets = !attacks ? [] : s.target === 'all' ? living(b) : one ? [one] : [];
   const friend = s.target === 'ally' ? allyTarget(b, from, target) : from;
@@ -569,23 +632,28 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
   ev.push({ k: 'cast', who: from.key, fx: s.fx || 'slash', element: s.element, targets: (attacks ? targets : friends).map(t => t.key) });
   if (attacks) {
     for (const t of targets) {
-      // the school set's 5-piece echo, or 星花回响冠 (star_echo) while the answer streak is long enough: the skill hits twice
-      const schoolSet = party?.setEffects[s.school], star = party ? legend(party, 'star_echo') : undefined;
-      const echoed = (!!schoolSet && schoolSet.special === 'echo' && rng.chance(schoolSet.chance))
-        || (!!star && party!.streak >= Number(star.params.streak ?? 4) && rng.chance(Number(star.params.chance ?? 0.3)));
-      ev.push(...hit(b, from, t, s.power, s.element, s.id, rng, { pierce, canCounter: s.target === 'single', crit: eff('crit'), combo: eff('combo'), multi: echoed ? Math.max(2, eff('multi')) : eff('multi'), spell: isSpell(s) }));
-      // 晨风分光弓 (sun_split): bow-school skills; 灯火寻路帽 (fire_burst): fire skills — a part of the hit jumps to another enemy
-      const split = party ? (s.school === 'bow' ? legend(party, 'sun_split') : s.element === 'fire' ? legend(party, 'fire_burst') : undefined) : undefined;
-      if (split) {
-        const extra = living(b).find(x => x.key !== t.key);
-        if (extra) ev.push(...hit(b, from, extra, s.power * Number(split.params.ratio ?? 0.4), s.element, 'legendary_split', rng, { spell: isSpell(s) }));
+      if (s.power > 0) {
+        // the school set's 5-piece echo, or 星花回响冠 (star_echo) while the answer streak is long enough: the skill hits twice
+        const schoolSet = party?.setEffects[s.school], star = party ? legend(party, 'star_echo') : undefined;
+        const echoed = (!!schoolSet && schoolSet.special === 'echo' && rng.chance(schoolSet.chance))
+          || (!!star && party!.streak >= Number(star.params.streak ?? 4) && rng.chance(Number(star.params.chance ?? 0.3)));
+        ev.push(...hit(b, from, t, s.power, s.element, s.id, rng, { pierce, canCounter: s.target === 'single', crit: eff('crit'), combo: eff('combo'), multi: echoed ? Math.max(2, eff('multi')) : eff('multi'), spell: isSpell(s) }));
+        // 晨风分光弓 (sun_split): bow-school skills; 灯火寻路帽 (fire_burst): fire skills — a part of the hit jumps to another enemy
+        const split = party ? (s.school === 'bow' ? legend(party, 'sun_split') : s.element === 'fire' ? legend(party, 'fire_burst') : undefined) : undefined;
+        if (split) {
+          const extra = living(b).find(x => x.key !== t.key);
+          if (extra) ev.push(...hit(b, from, extra, s.power * Number(split.params.ratio ?? 0.4), s.element, 'legendary_split', rng, { spell: isSpell(s) }));
+        }
+        if (!t.alive) continue;
       }
-      if (!t.alive) continue;
       for (const fx of s.effects) {
         if (fx.chance !== undefined && !rng.chance(fx.chance)) continue;
         if (fx.kind === 'stun') { t.stun = fx.turns ?? 1; ev.push({ k: 'status', to: t.key, what: 'stun', turns: t.stun }); }
         if (fx.kind === 'burn') { t.burn = fx.value; t.burnTurns = fx.turns ?? 2; ev.push({ k: 'status', to: t.key, what: 'burn', turns: t.burnTurns }); }
         if (fx.kind === 'atkDown') { t.atkDown = fx.value; t.atkDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: t.key, what: 'atkDown', turns: fx.turns ?? 2 }); }
+        // 昏睡 / 迷惑: the target sleeps a few of its turns or attacks anyone on the field
+        if (fx.kind === 'sleep') { t.sleep = Math.max(t.sleep, fx.turns ?? 1); ev.push({ k: 'status', to: t.key, what: 'sleep', turns: t.sleep }); }
+        if (fx.kind === 'confuse') { t.confuse = Math.max(t.confuse, fx.turns ?? 1); ev.push({ k: 'status', to: t.key, what: 'confuse', turns: t.confuse }); }
       }
     }
   }
@@ -599,8 +667,13 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
     if (fx.kind === 'shield') { friend.shield = Math.max(friend.shield, supportAmount(fx, from, friend.maxHp)); friend.shieldTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'shield', to: friend.key, amount: friend.shield }); }
     if (fx.kind === 'heal') { const amt = Math.min(friend.maxHp - friend.hp, supportAmount(fx, from, friend.maxHp)); friend.hp += amt; ev.push({ k: 'heal', to: friend.key, amount: amt }); }
     // 良心提醒: clear the bad states (as a cure tea does), then a raised attack, kept as a negative atkDown so it ticks the same way
-    if (fx.kind === 'cleanse') { friend.stun = 0; friend.burn = 0; friend.burnTurns = 0; if (friend.atkDown > 0) { friend.atkDown = 0; friend.atkDownTurns = 0; } ev.push({ k: 'cure', to: friend.key }); }
+    if (fx.kind === 'cleanse') { friend.stun = 0; friend.sleep = 0; friend.confuse = 0; friend.burn = 0; friend.burnTurns = 0; if (friend.atkDown > 0) { friend.atkDown = 0; friend.atkDownTurns = 0; } ev.push({ k: 'cure', to: friend.key }); }
     if (fx.kind === 'atkUp') { friend.atkDown = -fx.value; friend.atkDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: friend.key, what: 'atkUp', turns: fx.turns ?? 2 }); }
+    // 加速 (GDD §8): a share added to the speed the teammate acts with, for a few rounds (the bigger one stays)
+    if (fx.kind === 'spdUp') { friend.spdUp = Math.max(friend.spdUp, fx.value); friend.spdUpTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: friend.key, what: 'spdUp', turns: fx.turns ?? 2 }); }
+    // 加防 / 加抗性 (GDD §8 辅助): a longer buff than the one-round 防御 command, kept in its own turn counter
+    if (fx.kind === 'defUp') { friend.defUp = Math.max(friend.defUp, fx.value); friend.defUpTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: friend.key, what: 'defUp', turns: fx.turns ?? 2 }); }
+    if (fx.kind === 'resUp') { friend.resUp = Math.max(friend.resUp, fx.value); friend.resUpTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: friend.key, what: 'resUp', turns: fx.turns ?? 2 }); }
   }
   return ev;
 }
@@ -649,6 +722,8 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
   const ev: BEvent[] = [];
   e.defUp = 0; // a defend lasts until the enemy's next action
   if (e.stun > 0) { e.stun--; ev.push({ k: 'stunned', who: e.key }); rollIntent(b, e, rng); return ev; }
+  if (e.sleep > 0) { e.sleep--; ev.push({ k: 'asleep', who: e.key }); rollIntent(b, e, rng); return ev; }
+  if (e.confuse > 0) { e.confuse--; ev.push(...confusedAct(b, e, rng)); if (e.alive) rollIntent(b, e, rng); return ev; }
   const i = e.intent ?? { kind: 'attack', power: 1, weight: 1 };
   const t = aimOf(b, e, rng);
   if (!t) return ev;
@@ -710,7 +785,7 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
 /** a monster calls a helper (its own `summon`, or the first move that names one: a boss's phase-2 helper) while fewer than cfg.enemyMax enemies stand */
 function callHelper(b: Battle, e: Unit, rng: Rng, id = e.monster?.intents.find(x => x.summon)?.summon): BEvent[] {
   if (!id || living(b).length >= C().enemyMax) return [];
-  const n = enemy(b, id); rollIntent(b, n, rng); b.enemies.push(n);
+  const n = enemy(b, id, rng); rollIntent(b, n, rng); b.enemies.push(n);
   return [{ k: 'summon', who: n.key, by: e.key }];
 }
 
@@ -720,7 +795,7 @@ export function nextEndlessWave(b: Battle, def: BattleDef, rng: Rng): BEvent[] {
   if (!b.dungeon) return [];
   b.def = def; b.result = null; b.wave = 0;
   b.dungeon = { ...b.dungeon, level: def.recLevel, boost: def.boost ?? 0 };
-  b.enemies = def.waves[0].map(id => enemy(b, id));
+  b.enemies = def.waves[0].map(id => enemy(b, id, rng));
   b.enemies.forEach(e => rollIntent(b, e, rng));
   return [{ k: 'wave', n: (def.boost ?? 0) + 1 }];
 }
@@ -739,7 +814,7 @@ function checkEnd(b: Battle, rng: Rng): BEvent[] {
   if (living(b).length) return [];
   if (b.wave + 1 < b.def.waves.length) {
     b.wave++;
-    b.enemies = b.def.waves[b.wave].map(id => enemy(b, id));
+    b.enemies = b.def.waves[b.wave].map(id => enemy(b, id, rng));
     b.enemies.forEach(e => rollIntent(b, e, rng));
     return [{ k: 'wave', n: b.wave + 1 }];
   }

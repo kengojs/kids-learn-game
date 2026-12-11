@@ -3,7 +3,7 @@
    Hero stacking: level base → rebirth bonus → attribute points → equipment (its own base (pieceBase) × quality × enhance, then affixes) → set bonuses.
    Pet: base + growth × (level − 1) + its own passive (反击 / 连击 / 吸血 …); the pet fights beside the hero. */
 import { G, cfg } from '../data/content';
-import type { Element, EquipSlot, Stats, WeaponType } from '../data/types';
+import type { Element, EquipSlot, MonsterDef, Stats, WeaponType } from '../data/types';
 import { pointBonus, petPointBonus } from '../progress/points';
 import type { EquipInstance, PetInstance, SaveData } from '../progress/save';
 import { aptStat, growthRate } from '../progress/pets';
@@ -21,6 +21,36 @@ export function clampStats(s: Stats): Stats {
 export function add(into: Stats, from: Stats, mul = 1) {
   for (const [k, v] of Object.entries(from)) into[k] = (into[k] ?? 0) + v * mul;
   return into;
+}
+
+/** 怪物每点的收益 = 玩家每点（体力 12 / 攻击 2 / 防御 1.5 / 速度 0.5），2026-12-12 起不打折
+ *  （cfg.monsterPointScale = 1；配置留着，以后要调平衡还能用） */
+const MONSTER_POINT = { hp: 12, atk: 2, def: 1.5, spd: 0.5 } as const;
+const HASH = (s: string) => { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h >>> 0; };
+const mulberry = (seed: number) => () => { let t = (seed += 0x6D2B79F5); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+/** 一只怪物把自己的点数怎么分：体力 / 攻击 / 防御 / 速度各占多少（合计 1）。
+ *  2026-12-12 用户要求「每项 0%–100%」：每场战斗独立抽四个 0–1 的权重再归一化，
+ *  所以有的怪几乎全加攻击、有的几乎全加体力、有的四项平均；
+ *  不传 `rng` 时用 id + 等级做种子，给界面上的伤害预估一个固定的参考样本（GDD §5.8）。 */
+export function monsterAlloc(m: MonsterDef, rng?: () => number): Record<'hp' | 'atk' | 'def' | 'spd', number> {
+  const r = rng ?? mulberry(HASH(`${m.id}:${m.level}`));
+  const w = { hp: r(), atk: r(), def: r(), spd: r() };
+  const total = w.hp + w.atk + w.def + w.spd;
+  if (!(total > 0)) return { hp: 0.25, atk: 0.25, def: 0.25, spd: 0.25 };
+  return { hp: w.hp / total, atk: w.atk / total, def: w.def / total, spd: w.spd / total };
+}
+/** 战斗怪物的属性：表里的那一行 + 共享的怪物基础，再按自己的等级随机加点（每级 cfg.pointsPerLevel 点，
+ *  每点收益 = 玩家的每点 × cfg.monsterPointScale）。1 级没有点，和表值一样；PvP 的对手是玩家存档，不走这里。
+ *  战斗里传 rng（每场重新随机），界面预估不传（固定样本）。 */
+export function monsterStats(m: MonsterDef, rng?: () => number): Stats {
+  const s: Stats = { ...cfg().monsterBaseStats, ...m.stats, ...m.res };
+  const points = Math.max(0, (m.level - 1) * (cfg().pointsPerLevel ?? 4));
+  if (!points) return s;
+  const share = monsterAlloc(m, rng), scale = cfg().monsterPointScale ?? 0.55;
+  for (const k of ['hp', 'atk', 'def', 'spd'] as const) {
+    if (typeof s[k] === 'number') s[k] = Math.round(s[k] + points * share[k] * MONSTER_POINT[k] * scale);
+  }
+  return s;
 }
 
 export function levelStats(level: number): Stats {
@@ -95,6 +125,7 @@ export function petInstStats(p: PetInstance) {
   add(s, petPointBonus(p));
   add(s, def.passive);
   s.hp = Math.round(s.hp ?? 1); s.atk = Math.round(s.atk ?? 1); s.def = Math.round(s.def ?? 0); s.spd = Math.round(s.spd ?? 1);
+  if (s.mp) s.mp = Math.round(s.mp);
   if (s.patk) s.patk = Math.round(s.patk);
   if (s.matk) s.matk = Math.round(s.matk);
   return { def, inst: p, stats: clampStats(s) };

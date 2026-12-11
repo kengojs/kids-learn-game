@@ -168,7 +168,8 @@ describe('a dungeon fight is a normal battle', () => {
     const floor = 25, def = dungeonBattle({ mode: 'climb', floor, wins: 0 }, rng);
     const b = createBattle(s, def.id, rng, [], { def, floor });
     expect(b.enemies.length).toBeGreaterThanOrEqual(2);
-    b.enemies.forEach(e => { expect(e.level).toBe(floorLevel(floor)); expect(e.maxHp).toBe(battleMonster(b, e.id).stats.hp); });
+    // the level and the fight's own random points are on the unit itself (2026-12-12: per-fight random)
+    b.enemies.forEach(e => { expect(e.level).toBe(floorLevel(floor)); expect(e.maxHp).toBe(e.stats.hp); });
     // pretend every monster fell
     for (const e of b.enemies) b.kills[e.id] = (b.kills[e.id] ?? 0) + 1;
     b.result = 'win';
@@ -196,7 +197,8 @@ describe('skill attacks', () => {
     const ev = runRound(b, {}, { me: true }, rng);
     expect(ev.filter(x => x.k === 'hit' && x.from === e.key && x.to === h.key).length).toBeGreaterThanOrEqual(3);
     expect(h.burn).toBeGreaterThan(0);
-    expect(h.stun).toBe(1);
+    // the stun is applied; whether the hero then spends it depends on the rolled order (a faster monster acts first)
+    expect(ev.some(x => x.k === 'status' && (x as { what: string }).what === 'stun' && (x as { to: string }).to === h.key)).toBe(true);
   });
   it('a skill on everyone hits each ally, and a draining skill heals the monster', () => {
     const { b, rng, e } = setup();

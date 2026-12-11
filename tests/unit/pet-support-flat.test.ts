@@ -54,7 +54,8 @@ describe('pet support skills give fixed amounts', () => {
     h.maxHp = 50000; h.hp = 50000;
     const ev = runRound(b, { [h.key]: { kind: 'attack', target: living(b)[0].key }, [pet.key]: { kind: 'petSkill', skill: 'white_feather' } }, { me: true }, rng);
     const fx = G().common.skills.white_feather.effects[0];
-    const want = Math.round(fx.flat! + fx.perLevel! * pet.level + fx.ratio! * pet.maxHp);
+    // 2026-12-11 辅助宠物: a shield-type pet's 护盾增强 makes its shields bigger (battle/support.ts)
+    const want = Math.round((fx.flat! + fx.perLevel! * pet.level + fx.ratio! * pet.maxHp) * (1 + (pet.stats.shield_up ?? 0)));
     const onHero = ev.filter(e => e.k === 'shield' && e.to === h.key).map(e => (e as { amount: number }).amount);
     expect(onHero[0]).toBe(want);
     expect(want).toBeLessThan(50000 * fx.value);

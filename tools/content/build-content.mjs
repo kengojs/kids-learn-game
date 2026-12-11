@@ -427,9 +427,17 @@ Object.values(common.items).forEach(i => {
 Object.values(common.equipment).forEach(e => { checkStats(e.stats, `equipment ${e.id}`); if (!(e.level >= 1)) fail(`equipment ${e.id}: level must be ≥ 1`); checkStats(e.special, `equipment ${e.id} special`); if (Object.keys(e.special).length && !e.lore) fail(`equipment ${e.id}: a special needs its lore text`); if (!qIds.includes(e.quality)) fail(`equipment ${e.id}: unknown quality`); });
 common.qualities.forEach(q => rankIds.has(q.rank) || fail(`quality ${q.id}: unknown rank`));
 common.affixes.forEach(a => attrIds.has(a.attr) || fail(`affix ${a.id}: unknown attribute ${a.attr}`));
+const PET_ROLES = new Set(['physical', 'magic', 'defense', 'hp', 'support']);
 Object.values(common.pets).forEach(p => {
   if (!skillIds.has(p.skill)) fail(`pet ${p.id}: unknown skill ${p.skill}`);
   checkStats(p.passive, `pet ${p.id} passive`);
+  // 2026-12-11 宠物定位（GDD §8）: every form names one of the five roles, a style and a species growth rate
+  if (!PET_ROLES.has(p.role)) fail(`pet ${p.id}: role must be physical / magic / defense / hp / support (got ${p.role})`);
+  if (!p.style) fail(`pet ${p.id}: no style`);
+  if (!(Number(p.rate) > 0)) fail(`pet ${p.id}: rate must be > 0`);
+  // 混合定位（GDD §8, design/pet-roles.md）: role2 and style2 go together or not at all
+  if (p.role2 && !PET_ROLES.has(p.role2)) fail(`pet ${p.id}: role2 must be one of the five roles (got ${p.role2})`);
+  if (!!p.role2 !== !!p.style2) fail(`pet ${p.id}: role2 and style2 must be set together`);
 });
 const evoIds = new Set();
 common.petEvolutions.forEach(e => {

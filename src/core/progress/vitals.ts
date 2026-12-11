@@ -11,9 +11,14 @@ import type { PetInstance, SaveData } from './save';
 import type { Battle } from '../battle/battle';
 
 export interface Vit { hp: number; mp: number }
-export const petMaxMp = (level: number) => Math.round(cfg().petMpBase + cfg().petMpPerLevel * (level - 1));
+/** a pet's max MP: its own 魔力 from the table (every pet now has one; 魔法 and 辅助 pets have more than the old
+ *  cfg.petMpBase + petMpPerLevel × (level − 1) formula, which is kept only as a floor for a table without 魔力) */
+export const petMaxMp = (p: PetInstance) => Math.max(
+  Math.round(cfg().petMpBase + cfg().petMpPerLevel * (p.level - 1)),
+  Math.round(petInstStats(p).stats.mp ?? 0),
+);
 export const heroMax = (save: SaveData): Vit => { const s = heroStats(save); return { hp: s.hp, mp: s.mp }; };
-export const petMax = (p: PetInstance): Vit => ({ hp: petInstStats(p).stats.hp, mp: petMaxMp(p.level) });
+export const petMax = (p: PetInstance): Vit => ({ hp: petInstStats(p).stats.hp, mp: petMaxMp(p) });
 
 const fit = (v: Vit | null | undefined, max: Vit): Vit =>
   v ? { hp: Math.max(1, Math.min(max.hp, Math.round(v.hp))), mp: Math.max(0, Math.min(max.mp, Math.round(v.mp))) } : { ...max };

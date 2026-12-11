@@ -146,13 +146,15 @@ describe('pet points follow the pet', () => {
     expect(f.mp.matk).toBeGreaterThan(p.mp.matk);
     expect(p.def.def).toBeGreaterThan(f.def.def);
   });
-  it('every gain stays inside the configured range', () => {
+  it('every gain stays inside the configured range, scaled by the species growth rate', () => {
     const s = freshSave(), [lo, hi] = cfg().petPointMul;
     for (const id of Object.keys(G().common.pets).slice(0, 8)) {
+      // a full-aptitude pet: growthRate = the species rate (GDD §8, 2026-12-11)
+      const rate = G().common.pets[id].rate ?? 1;
       const g = petPointGain({ uid: 'x', base: id, level: 5, exp: 0 });
       for (const k of Object.keys(cfg().pointStats)) for (const [a, v] of Object.entries(cfg().heroPointStats![k])) {
-        expect(g[k][a]).toBeGreaterThanOrEqual(Math.round(v * lo * 10) / 10 - 0.05);
-        expect(g[k][a]).toBeLessThanOrEqual(Math.round(v * hi * 10) / 10 + 0.05);
+        expect(g[k][a]).toBeGreaterThanOrEqual(Math.round(v * lo * rate * 10) / 10 - 0.05);
+        expect(g[k][a]).toBeLessThanOrEqual(Math.round(v * hi * rate * 10) / 10 + 0.05);
       }
     }
     void s;
@@ -164,7 +166,8 @@ describe('pet points follow the pet', () => {
     expect(allocPet(fox, 'mp', 1)).toBe(true);
     const after = petInstStats(fox).stats;
     expect(after.atk).toBe(before.atk); // the shared 攻击 stays
-    expect(after.patk).toBe(Math.round(3 * petPointGain(fox).atk.patk));
-    expect(after.matk).toBe(Math.round(petPointGain(fox).mp.matk));
+    // 火花狐 is a mixed 物理 · 暴击 / 魔法 · 法术暴击 pet (2026-12-12), so it already has some 魔法攻击
+    expect(after.patk).toBe((before.patk ?? 0) + Math.round(3 * petPointGain(fox).atk.patk));
+    expect(after.matk).toBe((before.matk ?? 0) + Math.round(petPointGain(fox).mp.matk));
   });
 });

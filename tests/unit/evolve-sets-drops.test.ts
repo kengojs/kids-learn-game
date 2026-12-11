@@ -31,7 +31,7 @@ describe('point reset costs gold, study points and a 忘却沙漏 (§6.1)', () =
     s.currencies.points = c.points;
     expect(resetPoints(s, null).ok).toBe(true);
     expect([s.currencies.gold, s.currencies.points, s.inventory.items.forget_glass ?? 0]).toEqual([0, 0, 0]);
-    expect(heroPointsFree(s)).toBe(11);
+    expect(heroPointsFree(s)).toBe(11 * cfg().pointsPerLevel);
   });
   it('a pet pays by its own level', () => {
     const s = freshSave(); s.adventure.level = 20; rich(s);

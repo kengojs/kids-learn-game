@@ -1,8 +1,11 @@
 /* Pet aptitude, names and releasing (GDD §8 资质). A pet the child hatches has its own aptitude: each starting stat is
    cfg.petStatRoll (0.5–1.0) of the species' table value (the table is the best possible), and one growth rate (成长率)
    in cfg.petGrowthRoll scales its per-level growth and what each attribute point gives. Pets without an aptitude
-   (fairy-tale friends, the starter) are full: 1.0 everywhere. */
+   (fairy-tale friends, the starter) get the species' own rate.
+   2026-12-11: the table now also carries a species growth rate (`rate`, 0.85–1.24): the final 成长率 = species rate ×
+   aptitude, so a 追击 wolf really grows faster than a 血盾 turtle instead of every pet showing 1.00. */
 import { cfg, G } from '../data/content';
+import type { PetDef, PetRole } from '../data/types';
 import type { Rng } from '../rng';
 import type { PetInstance, SaveData } from './save';
 
@@ -21,14 +24,35 @@ export function aptStat(p: PetInstance, k: string): number {
   const v = p.apt?.stats?.[k];
   return v === undefined ? 1 : within(v, cfg().petStatRoll);
 }
-/** this pet's growth rate (1 = full). Old saves kept one multiplier per stat: their mean, inside the range. */
+/** the species' own growth rate (1 = the old standard); 1 for a table row that has none yet */
+export const speciesRate = (base: string) => G().common.pets[base]?.rate ?? 1;
+/** this pet's final growth rate: the species' `rate` × its own aptitude (0.70–1.00). Old saves kept one multiplier per
+ *  stat: their mean, inside the range. */
 export function growthRate(p: PetInstance): number {
-  const a = p.apt;
-  if (!a) return 1;
-  if (typeof a.rate === 'number') return within(a.rate, cfg().petGrowthRoll);
+  const base = speciesRate(p.base), a = p.apt;
+  if (!a) return base;
+  if (typeof a.rate === 'number') return r2(base * within(a.rate, cfg().petGrowthRoll));
   const g = Object.values(a.growth ?? {});
-  return g.length ? within(r2(g.reduce((x, y) => x + y, 0) / g.length), cfg().petGrowthRoll) : 1;
+  return g.length ? r2(base * within(r2(g.reduce((x, y) => x + y, 0) / g.length), cfg().petGrowthRoll)) : base;
 }
+
+/** 五大定位的名字（GDD §8）与细分流派的名字 */
+export const ROLE_NAMES: Record<PetRole, string> = { physical: '物理攻击', magic: '魔法', defense: '防御', hp: '血量', support: '辅助' };
+export const STYLE_NAMES: Record<string, string> = {
+  combo: '连击', crit: '暴击', pierce: '破防', chase: '击杀追击',
+  spell_combo: '法术连击', spell_crit: '法术暴击', spell_pen: '法术穿透', spell_aoe: '法术群攻',
+  tank: '减伤', thorns: '反震', guard: '每回合护盾',
+  lifesteal: '吸血', regen: '再生', bulwark: '血盾',
+  heal: '治疗', shield: '护盾', atk_up: '加攻', spd_up: '加速', def_up: '加防', res_up: '加抗性',
+};
+/** "物理攻击 · 连击" — the main role only (for a short title) */
+export const petMainRoleTag = (d: Pick<PetDef, 'role' | 'style'>) => `${ROLE_NAMES[d.role] ?? '宠物'} · ${STYLE_NAMES[d.style] ?? d.style}`;
+/** "物理攻击 · 连击" for the pet card, the book and the evolution picker; a mixed pet reads
+ *  "物理攻击 · 连击 / 血量 · 再生" (GDD §8 混合定位) */
+export const petRoleTag = (d: Pick<PetDef, 'role' | 'style' | 'role2' | 'style2'>) => {
+  const sub = d.role2 && d.style2 ? ` / ${ROLE_NAMES[d.role2] ?? ''} · ${STYLE_NAMES[d.style2] ?? d.style2}` : '';
+  return petMainRoleTag(d) + sub;
+};
 /** a word for the whole roll: where its average sits between the lowest and the best possible (0..1) */
 export function petGrade(apt: { stats: Record<string, number>; rate?: number }): string {
   const [slo, shi] = cfg().petStatRoll, [glo, ghi] = cfg().petGrowthRoll;

@@ -644,6 +644,8 @@ export class BattleScene extends Phaser.Scene {
     if (he) return ` · 回血 ${supportAmount(he, from, from.maxHp)}`;
     const up = s.effects.find(f => f.kind === 'atkUp');
     if (up) return ` · 攻击 +${Math.round(up.value * 100)}%`;
+    const fast = s.effects.find(f => f.kind === 'spdUp');
+    if (fast) return ` · 速度 +${Math.round(fast.value * 100)}%`;
     return '';
   }
 
@@ -1092,12 +1094,14 @@ export class BattleScene extends Phaser.Scene {
         case 'counter': { const p = posOf(e.who); floatText(this, p.x, p.y - 60, '↩️ 反击！', C.dust); ms = 200; break; }
         case 'status': {
           const p = posOf(e.to);
-          const label = { stun: '💫 眩晕', burn: '🔥 点燃', atkDown: '🌀 攻击降低', atkUp: '⚔️ 攻击提升', defend: '🛡️ 防御', charge: '⏫ 蓄力！', howl: '📣 嚎叫！' }[e.what];
+          const label = { stun: '💫 眩晕', sleep: '😴 昏睡', confuse: '💫 迷惑', burn: '🔥 点燃', atkDown: '🌀 攻击降低', atkUp: '⚔️ 攻击提升', spdUp: '💨 速度提升', defUp: '🛡️ 防御提升', resUp: '🔮 抗性提升', defend: '🛡️ 防御', charge: '⏫ 蓄力！', howl: '📣 嚎叫！' }[e.what] ?? e.what;
           floatText(this, p.x, p.y - 40, label, C.dust);
           if (e.what === 'charge' || e.what === 'howl') sfx.charge(); else if (e.what === 'defend') sfx.shield(); else sfx.debuff();
           break;
         }
         case 'stunned': { const p = posOf(e.who); floatText(this, p.x, p.y - 40, '💫 动不了', C.dust); break; }
+        case 'asleep': { const p = posOf(e.who); floatText(this, p.x, p.y - 40, '😴 睡着了', C.dust); break; }
+        case 'confused': { const p = posOf(e.who); floatText(this, p.x, p.y - 40, '💫 分不清敌友！', C.coral); break; }
         case 'burn': { if (e.to in this.shown) this.shown[e.to] -= e.amount; const p = posOf(e.to); floatText(this, p.x, p.y, `🔥 -${e.amount}`, C.coral); break; }
         case 'die': {
           this.shown[e.who] = 0;

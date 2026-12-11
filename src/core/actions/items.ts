@@ -9,7 +9,7 @@ import { evolve } from '../progress/evolve';
 import { renamePet, releasePet } from '../progress/pets';
 import { allocHero, allocPet, resetPoints } from '../progress/points';
 import { rebirth, givePet, gainExp, expNeed, levelCap } from '../progress/adventure';
-import { chooseClass, learnSkill } from '../progress/classes';
+import { chooseClass, learnSkill, pickSchools } from '../progress/classes';
 import { battleOnly, blessed, drinkOutside, fillAll } from '../progress/vitals';
 import { cleanName, nameKey, nameProblem, profileChangeCost } from '../progress/names';
 import { regionOpen } from '../progress/quests';
@@ -139,6 +139,11 @@ export function classChoose(s: SaveData, raw: unknown) {
   return okOr(chooseClass(s, oneOf(argsOf(raw).cls, 'cls', ['warrior', 'mage'] as const)));
 }
 export function skillLearn(s: SaveData, raw: unknown) { return okOr(learnSkill(s, str(argsOf(raw).id, 'id'))); }
+/** 转生后重选 3 个系（2026-12-12）：`schools` = 3 个系 id，服务器校验转生和系名 */
+export function skillSchools(s: SaveData, raw: unknown) {
+  const list = argsOf(raw).schools;
+  return okOr(pickSchools(s, Array.isArray(list) ? list.map((x: unknown) => str(x, 'school')) : []));
+}
 export function skillUpgrade(s: SaveData, raw: unknown) {
   const id = str(argsOf(raw).id, 'id');
   need(G().common.skills[id], 'bad_args', 'id');

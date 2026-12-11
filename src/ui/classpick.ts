@@ -26,7 +26,7 @@ export function chooseClassDialog(scene: Phaser.Scene): Promise<boolean> {
       box.add(art(scene, x, -128, c.emoji, 56));
       box.add(text(scene, x, -78, c.name + (mine ? '（现在的职业）' : ''), 28, { display: true }));
       box.add(text(scene, x, -40, c.desc, 15, { color: C.muted, wrap: 440 }));
-      schoolsOf(c.id).forEach((sc, j) => box.add(text(scene, x - 210, 6 + j * 30, `${sc.emoji} ${sc.name}（${WEAPON_ZH[sc.weapon]}）：${sc.trait}`, 15, { align: 'left', wrap: 430 }).setOrigin(0, 0.5)));
+      schoolsOf(c.id).forEach((sc, j) => box.add(text(scene, x - 210, 6 + j * 30, `${sc.emoji} ${sc.name}（${sc.weapon ? WEAPON_ZH[sc.weapon] : '任意武器'}）：${sc.trait}`, 15, { align: 'left', wrap: 430 }).setOrigin(0, 0.5)));
       box.add(new Button(scene, x, 200, { label: mine ? '现在就是' : `选${c.name}${cost ? `（📖${cost}）` : ''}`, kind: mine ? 'ghost' : 'go', w: 260, h: 56, size: 22,
         onClick: async () => {
           if (mine) return;

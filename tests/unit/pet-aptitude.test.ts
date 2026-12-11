@@ -26,10 +26,13 @@ describe('starting stats roll 50%–100% of the table', () => {
   });
   it('every hatched pet\'s rolls stay inside the ranges, and they really vary', () => {
     const all: number[] = [], rates: number[] = [];
+    const species = G().common.pets.ember_kit.rate; // 2026-12-11: the final rate = species rate × own aptitude
     for (let seed = 1; seed <= 150; seed++) {
       const p = givePet(freshSave(), 'ember_kit', 5, makeRng(seed))!;
       for (const k of KEYS) { const v = aptStat(p, k); expect(v).toBeGreaterThanOrEqual(0.5); expect(v).toBeLessThanOrEqual(1); all.push(v); }
-      const r = growthRate(p); expect(r).toBeGreaterThanOrEqual(cfg().petGrowthRoll[0]); expect(r).toBeLessThanOrEqual(1); rates.push(r);
+      const r = growthRate(p);
+      expect(r).toBeGreaterThanOrEqual(cfg().petGrowthRoll[0] * species - 0.01); expect(r).toBeLessThanOrEqual(species + 0.01);
+      rates.push(r);
     }
     expect(Math.min(...all)).toBeLessThan(0.6); expect(Math.max(...all)).toBeGreaterThan(0.95);
     expect(Math.max(...rates) - Math.min(...rates)).toBeGreaterThan(0.2);
@@ -40,12 +43,12 @@ describe('starting stats roll 50%–100% of the table', () => {
     expect(petInstStats(p).stats.atk).toBe(Math.round(d.stats.atk + (d.passive.atk ?? 0)));
     const at1 = petInstStats(p).stats.hp;
     expect(at1).toBe(Math.round(d.stats.hp * 0.5));
-    const p11 = { ...p, level: 11 };
-    expect(petInstStats(p11).stats.hp).toBe(Math.round(d.stats.hp * 0.5 + d.growth.hp * 0.8 * 10));
+    const p11 = { ...p, level: 11 }, rate = growthRate(p);
+    expect(petInstStats(p11).stats.hp).toBe(Math.round(d.stats.hp * 0.5 + d.growth.hp * rate * 10));
   });
-  it('story friends and the starter keep full aptitude', () => {
+  it('story friends and the starter keep full aptitude: their aptitude is 1, the species rate still applies', () => {
     const s = freshSave(), p = givePet(s, 'red_hood', 5)!;
-    expect(aptStat(p, 'hp')).toBe(1); expect(growthRate(p)).toBe(1);
+    expect(aptStat(p, 'hp')).toBe(1); expect(growthRate(p)).toBe(G().common.pets.red_hood.rate);
   });
   it('the grade reads the whole roll: all full is the best grade, all lowest the worst', () => {
     expect(petGrade({ stats: { hp: 1, atk: 1, def: 1, spd: 1 }, rate: 1 })).not.toBe(petGrade({ stats: { hp: 0.5, atk: 0.5, def: 0.5, spd: 0.5 }, rate: cfg().petGrowthRoll[0] }));
@@ -66,7 +69,7 @@ describe('old saves', () => {
   it('a pet rolled under the old rules (multipliers 0.9–1.1 per stat and per growth) reads inside the new ranges', () => {
     const p = { uid: 'o', base: 'ember_kit', level: 5, exp: 0, apt: { stats: { hp: 1.08, atk: 0.92, def: 1, spd: 1 }, growth: { hp: 0.9, atk: 1.1, def: 1, spd: 1 } } } as unknown as PetInstance;
     expect(aptStat(p, 'hp')).toBe(1); expect(aptStat(p, 'atk')).toBe(0.92);
-    expect(growthRate(p)).toBe(1); // mean 1.0
+    expect(growthRate(p)).toBe(G().common.pets.ember_kit.rate); // mean 1.0 of the aptitude × the species rate
   });
 });
 

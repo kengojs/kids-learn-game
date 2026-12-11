@@ -8,7 +8,7 @@ import { sfx } from '../core/audio';
 import { PIXEL } from '../ui/pixel';
 import { enter, go, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName, pointsDialog, askText, tryAct, WEAPON_ZH } from './common';
 import { accountDialog } from '../ui/settings';
-import { aptStat, growthRate, petGrade, petName } from '../core/progress/pets';
+import { aptStat, growthRate, petGrade, petMainRoleTag, petName, petRoleTag } from '../core/progress/pets';
 import { heroPointsFree, petPointsFree, resetCostText, petPointGain, pointStatIds, heroPointText } from '../core/progress/points';
 import { coach, guideSeen, spotOf } from '../ui/guide';
 import { skillPageGuideDue, SKILL_GUIDE_SKILL } from '../core/progress/guides';
@@ -22,7 +22,7 @@ import { expNeed, levelCap, rebirthCheck, eggFor } from '../core/progress/advent
 import { blessed, heroNow, petNow, petMaxMp, vitLine } from '../core/progress/vitals';
 import { equipCheck, sellPrice, itemSellPrice, hatchCheck, toggleLoadout, loadoutMax, skillUpCost } from '../core/progress/shop';
 import { rankName, gateText } from '../core/learn/engine';
-import { classOf, classDef, commonSkills, learnCheck, schoolsOf, schoolSkills, skillNeeds, usableClass } from '../core/progress/classes';
+import { allSchools, chosenSchools, classOf, classDef, commonSkills, learnCheck, rebirthed, schoolsOf, schoolSkills, skillNeeds, usableClass } from '../core/progress/classes';
 import { chooseClassDialog } from '../ui/classpick';
 import { petSkillIds } from '../core/progress/classes';
 import { equipCard } from '../ui/equipcard';
@@ -159,10 +159,14 @@ export class SkillsScene extends Phaser.Scene {
     topBar(this, { label: '← 村子', to: 'Hub' });
     this.guided = {};
     const s = S(), cls = classOf(s), cd = classDef(cls);
-    this.guided.line = text(this, 40, 122, `${cd ? `${cd.emoji} ${cd.name}` : '🎓 还没选职业'}　·　出战技能 ${s.skills.loadout.length} / ${loadoutMax(s)}　·　📖 ${s.currencies.points}`, 19, { weight: 800, align: 'left' }).setOrigin(0, 0.5);
+    const reborn = rebirthed(s), chosen = chosenSchools(s);
+    this.guided.line = text(this, 40, 122, `${cd ? `${cd.emoji} ${cd.name}` : '🎓 还没选职业'}${reborn ? `　·　🌀 转生 ${s.adventure.rebirth} 次 · 已选 ${chosen.length}/3 系` : ''}　·　出战技能 ${s.skills.loadout.length} / ${loadoutMax(s)}　·　📖 ${s.currencies.points}`, 19, { weight: 800, align: 'left' }).setOrigin(0, 0.5);
     const canPick = s.adventure.level >= cfg().classLevel;
-    new Button(this, W - 120, 122, { label: cls ? '🎓 转职' : canPick ? '🎓 选职业' : `🔒 ${cfg().classLevel} 级选职业`, kind: !cls && canPick ? 'go' : 'alt', w: 200, h: 44, size: 18, pulse: !cls && canPick,
+    new Button(this, reborn ? W - 390 : W - 120, 122, { label: cls ? '🎓 转职' : canPick ? '🎓 选职业' : `🔒 ${cfg().classLevel} 级选职业`, kind: !cls && canPick ? 'go' : 'alt', w: 200, h: 44, size: 18, pulse: !cls && canPick,
       onClick: async () => { if (!canPick) { toast(this, `${cfg().classLevel} 级才能选职业，先去冒险升级吧`, 'info'); return; } if (await chooseClassDialog(this)) this.scene.restart(); } });
+    // 转生后：从全部系里选 3 个（含辅助系），随时可换
+    if (reborn) new Button(this, W - 120, 122, { label: chosen.length === 3 ? '🎯 换 3 个系' : '🎯 选 3 个系', kind: chosen.length === 3 ? 'alt' : 'go', w: 220, h: 44, size: 18, pulse: chosen.length < 3,
+      onClick: () => this.schoolPicker() });
     // the page as rows: section heads and cards (four a row)
     type Row = { kind: 'head'; label: string; sub: string; y: number } | { kind: 'card'; k: SkillDef; x: number; y: number };
     const rows: Row[] = [];
@@ -173,8 +177,17 @@ export class SkillsScene extends Phaser.Scene {
       y += Math.ceil(skills.length / 4) * 168 + 4;
     };
     section('通用技能', '谁都能用，拿什么武器都行（在故事里学会）', commonSkills());
-    for (const c of cls ? [cls] : (['warrior', 'mage'] as const)) for (const sc of schoolsOf(c))
-      section(`${sc.emoji} ${classDef(c)?.name} · ${sc.name}`, `要拿${WEAPON_ZH[sc.weapon]} · ${sc.trait}${cls ? '' : '（选了职业才能学）'}`, schoolSkills(sc.id));
+    if (reborn) {
+      // 转生后：战士 / 法师 / 辅助全列出来，选中的 3 个系才能学
+      for (const c of ['warrior', 'mage', 'support'] as const) {
+        const group = c === 'support' ? '辅助' : classDef(c)?.name ?? '';
+        for (const sc of schoolsOf(c)) section(`${sc.emoji} ${group} · ${sc.name}${chosen.includes(sc.id) ? ' ✓' : ''}`,
+          `${sc.weapon ? `要拿${WEAPON_ZH[sc.weapon]}` : '任意武器'} · ${sc.trait}${chosen.includes(sc.id) ? '' : '（没选这个系）'}`, schoolSkills(sc.id));
+      }
+    } else {
+      for (const c of cls ? [cls] : (['warrior', 'mage'] as const)) for (const sc of schoolsOf(c))
+        section(`${sc.emoji} ${classDef(c)?.name} · ${sc.name}`, `要拿${sc.weapon ? WEAPON_ZH[sc.weapon] : '任意武器'} · ${sc.trait}${cls ? '' : '（选了职业才能学）'}`, schoolSkills(sc.id));
+    }
     scrollList(this, rows, { x: 20, y: 148, w: 1250, h: 640 }, (r, _i, layer) => {
       if (r.kind === 'head') {
         const t = text(this, 40, r.y, r.label, 22, { display: true, align: 'left' }).setOrigin(0, 0.5);
@@ -185,6 +198,36 @@ export class SkillsScene extends Phaser.Scene {
     });
     if (skillPageGuideDue(s, guideSeen)) this.time.delayedCall(450, () => void this.skillGuides());
   }
+  /** 转生后选 3 个系（2026-12-12）：15 个系（战士 4 / 法师 5 / 辅助 6）里挑 3 个，选中的才能学、能用。
+      点一个系就重开这个弹窗，带着新的选择（简单、不会留下半截状态）。 */
+  private schoolPicker(picked: string[] = chosenSchools(S())) {
+    const cur = new Set(picked), all = allSchools();
+    const shade = this.add.rectangle(W / 2, H / 2, W, H, 0x17323a, 0).setInteractive().setDepth(1500);
+    this.tweens.add({ targets: shade, fillAlpha: 0.45, duration: 160 });
+    const box = this.add.container(W / 2, H / 2).setDepth(1501);
+    const close = () => { shade.destroy(); box.destroy(); };
+    box.add(cardShape(this, 1120, 780, 30, C.surface, C.line, { shadow: 14, wood: true }));
+    box.add(text(this, 0, -340, `🎯 选 3 个系（已选 ${cur.size}/3）`, 30, { display: true }));
+    box.add(text(this, 0, -300, '转生以后可以自己挑 3 个系学习：战士、法师、辅助都能混搭。选中的系才能在战斗里用，随时可以回来换。', 16, { color: C.muted, wrap: 1040 }));
+    all.forEach((sc, i) => {
+      const x = (i % 5 - 2) * 214, y = -230 + Math.floor(i / 5) * 74, on = cur.has(sc.id);
+      box.add(new Button(this, x, y, { label: `${sc.emoji} ${sc.name}`, kind: on ? 'go' : 'alt', w: 200, h: 58, size: 17, onClick: () => {
+        const next = new Set(cur);
+        if (next.has(sc.id)) next.delete(sc.id); else if (next.size < 3) next.add(sc.id);
+        close(); this.schoolPicker([...next]);
+      } }));
+    });
+    const ok = cur.size === 3;
+    box.add(new Button(this, -130, 300, { label: ok ? '确定' : `还差 ${3 - cur.size} 个`, kind: ok ? 'go' : 'ghost', w: 240, h: 60, size: 20, onClick: async () => {
+      if (!ok) return;
+      const r = await tryAct<{ why?: string }>(this, 'skill.schools', { schools: [...cur] });
+      if (r) { close(); toast(this, r.why ?? '选好了', 'ok'); this.scene.restart(); }
+    } }));
+    box.add(new Button(this, 130, 300, { label: '不改了', kind: 'alt', w: 200, h: 60, size: 20, onClick: close }));
+    box.setScale(0.85); this.tweens.add({ targets: box, scale: 1, duration: 180, ease: 'Back.out' });
+    sfx.open();
+  }
+
   /** 换技能 and 技能升级 guides (GDD §5), each once, after the story gives 圣光: the card (tap → 出战 / 拿下), the loadout's
       size, then the 升级 button and what a level gives. The skill is in the 通用技能 row at the top, so it is on screen. */
   private async skillGuides() {
@@ -458,12 +501,13 @@ export class PetsScene extends Phaser.Scene {
       const ps = petInstStats(p).stats;
       const c = this.add.container(x, y, [cardShape(this, 600, 210, 24, active ? C.goldSoft : C.surface, active ? C.sunShade : C.line, { strokeW: 3 }), charArt(this, -220, -10, p.base, d.emoji, 110),
         text(this, -140, -76, `${petName(p)}  Lv ${p.level}${p.name ? `（${d.name}）` : ''}`, 26, { display: true, align: 'left' }).setOrigin(0, 0.5),
-        text(this, -140, -46, `${EL(d.element).emoji}${EL(d.element).name} · ❤️${petNow(p).hp}/${ps.hp} 🔷${petNow(p).mp}/${petMaxMp(p.level)} ${atkLine(ps)} 防${ps.def} 速${ps.spd}`, 15, { align: 'left' }).setOrigin(0, 0.5),
+        text(this, 284, -98, petRoleTag(d), 14, { color: C.ink, weight: 900, align: 'right' }).setOrigin(1, 0.5),
+        text(this, -140, -46, `${EL(d.element).emoji}${EL(d.element).name} · ❤️${petNow(p).hp}/${ps.hp} 🔷${petNow(p).mp}/${petMaxMp(p)} ${atkLine(ps)} 防${ps.def} 速${ps.spd}`, 15, { align: 'left' }).setOrigin(0, 0.5),
         // one skill per form (GDD §8.1): the line grows with each evolution
         text(this, -140, -22, `技能：${petSkillIds(p.base).map(id => G().common.skills[id].name).join('、')}`, 15, { weight: 800, align: 'left' }).setOrigin(0, 0.5),
-        text(this, -140, 2, `宠物被动：${statText(d.passive)}`, 15, { color: C.dust, align: 'left' }).setOrigin(0, 0.5),
+        text(this, -140, 2, `宠物特性：${statText(d.passive)}`, 15, { color: C.dust, align: 'left' }).setOrigin(0, 0.5),
         // aptitude at a glance (GDD §8 资质): hatched pets show their grade and growth rate; story friends are full
-        text(this, -140, 26, p.apt ? `资质：${petGrade({ stats: p.apt.stats, rate: growthRate(p) })} · 成长率 ${growthRate(p).toFixed(2)}` : tale ? '资质：童话伙伴，满资质' : '资质：满资质', 15, { color: p.apt ? C.leaf : C.muted, weight: 800, align: 'left' }).setOrigin(0, 0.5)]);
+        text(this, -140, 26, p.apt ? `资质：${petGrade({ stats: p.apt.stats, rate: p.apt.rate ?? 1 })} · 成长率 ${growthRate(p).toFixed(2)}` : tale ? '资质：童话伙伴，满资质' : '资质：满资质', 15, { color: p.apt ? C.leaf : C.muted, weight: 800, align: 'left' }).setOrigin(0, 0.5)]);
       // 改名 and 放生: small buttons at the right end of the row. The row is laid out in slots that never touch:
       // 加点 -284..-156, 首发 -146..-26, 进化 -16..144, 改名 154..214, 放生 224..284 (the card's inside is ±284)
       c.add(new Button(this, 184, 70, { label: '改名', kind: 'alt', w: 60, h: 48, size: 17, onClick: async () => {
@@ -484,21 +528,21 @@ export class PetsScene extends Phaser.Scene {
       c.setSize(600, 210).setInteractive({ useHandCursor: true }).on('pointerup', (ptr: Phaser.Input.Pointer) => {
         if (ptr.worldY - (y + layer.y) > 40) return; // the button row
         const m = refMonster(s), vs = m ? { c: monsterCombatant(m), name: m.name, emoji: m.emoji, level: m.level } : undefined;
-        const me = { stats: ps, element: d.element, maxHp: ps.hp, level: p.level, maxMp: petMaxMp(p.level) };
-        const lines = [`❤️ 体力 ${ps.hp}　物理攻击 ${physAtk(ps)}　魔法攻击 ${magicAtk(ps)}　防御 ${ps.def}　速度 ${ps.spd}`,
-          `每升 1 级：${statText(Object.fromEntries(Object.entries(d.growth).map(([k, v]) => [k, Math.round(v * growthRate(p) * 10) / 10])))}`, `宠物被动：${statText(d.passive)}`];
+        const me = { stats: ps, element: d.element, maxHp: ps.hp, level: p.level, maxMp: petMaxMp(p) };
+        const lines = [`【定位】${petRoleTag(d)}`, `❤️ 体力 ${ps.hp}　物理攻击 ${physAtk(ps)}　魔法攻击 ${magicAtk(ps)}　防御 ${ps.def}　速度 ${ps.spd}　魔力 ${petMaxMp(p)}`,
+          `每升 1 级：${statText(Object.fromEntries(Object.entries(d.growth).map(([k, v]) => [k, Math.round(v * growthRate(p) * 10) / 10])))}`, `宠物特性：${statText(d.passive)}`];
         // pets from eggs (and later caught ones) have their own aptitude; story pets are the standard
         if (p.apt) {
           const pct = Object.keys(p.apt.stats).map(k => `${attr(k)?.name ?? k} ${Math.round(aptStat(p, k) * 100)}%`).join('　');
-          lines.push(`资质（${petGrade({ stats: p.apt.stats, rate: growthRate(p) })}）　初值：${pct}（满值的 ${cfg().petStatRoll.map(v => v * 100).join('–')}%）`,
-            `成长率 ${growthRate(p).toFixed(2)}（${cfg().petGrowthRoll.map(v => v.toFixed(2)).join('–')}）：越高，每升一级和每加一点长得越多`);
-        } else lines.push(tale ? '资质：童话伙伴，满资质（初值 100%，成长率 1.00）' : '资质：满资质（初值 100%，成长率 1.00）');
+          lines.push(`资质（${petGrade({ stats: p.apt.stats, rate: p.apt.rate ?? 1 })}）　初值：${pct}（满值的 ${cfg().petStatRoll.map(v => v * 100).join('–')}%）`,
+            `成长率 ${growthRate(p).toFixed(2)} = 物种基础 ${d.rate.toFixed(2)} × 自己的资质：越高，每升一级和每加一点长得越多`);
+        } else lines.push(tale ? `资质：童话伙伴，满资质（初值 100%，成长率 ${d.rate.toFixed(2)}）` : `资质：满资质（初值 100%，成长率 ${d.rate.toFixed(2)}）`);
         if (vs) { const a = expectedDamage(me, vs.c, cfg().petAttackPower, d.element); lines.push(`普通攻击打 ${vs.emoji}${vs.name}：约 ${a.lo}–${a.hi}`); }
         // one skill per form on its evolution path: the newest last (GDD §8.1)
         for (const sk of petSkillIds(p.base).map(id => G().common.skills[id])) lines.push('', `宠物技能「${sk.emoji}${sk.name}」${sk.tier > 1 ? `（${sk.tier} 级，进化学会）` : ''}：`, ...skillLines(sk, 1, me, vs));
         const nextEvo = evolutionsFrom(p.base).map(e => G().common.pets[e.to]).filter(Boolean);
         if (nextEvo.length) lines.push('', `再进化一次会多学一个技能：${nextEvo.map(n => `${n.name} →「${G().common.skills[n.skill]?.name}」`).join('、')}`);
-        void showInfo(this, `${d.emoji} ${petName(p)}  Lv ${p.level}`, lines.join('\n'));
+        void showInfo(this, `${d.emoji} ${petName(p)}  Lv ${p.level} · ${petMainRoleTag(d)}`, lines.join('\n'));
       });
       const pf = petPointsFree(p); // shown only while there are free points
       if (pf > 0) c.add(new Button(this, -220, 70, { label: `✨ 加点（${pf}）`, kind: 'go', w: 128, h: 48, size: 18, pulse: true, onClick: async () => { // the server's answer replaces the save's pets with new objects: look the pet up again on every read
@@ -545,7 +589,7 @@ export class PetsScene extends Phaser.Scene {
       row.add(this.add.rectangle(0, 0, 1010, rowH - 8, C.surface, 1).setStrokeStyle(2, C.line, 0.6));
       row.add(charArt(this, -455, 0, d.id, d.emoji, 58));
       row.add(text(this, -400, -14, `${d.name}`, 22, { weight: 900 }).setOrigin(0, 0.5));
-      row.add(text(this, -400, 16, `${EL(d.element).emoji}${EL(d.element).name}　技能 ${G().common.skills[d.skill]?.emoji ?? ''}${G().common.skills[d.skill]?.name ?? ''}`, 15, { color: C.muted, weight: 800 }).setOrigin(0, 0.5));
+      row.add(text(this, -400, 16, `${EL(d.element).emoji}${EL(d.element).name}　${petRoleTag(d)}　技能 ${G().common.skills[d.skill]?.emoji ?? ''}${G().common.skills[d.skill]?.name ?? ''}`, 15, { color: C.muted, weight: 800 }).setOrigin(0, 0.5));
       row.add(text(this, 490, 0, how(d), 18, { weight: 800, color: C.ink }).setOrigin(1, 0.5));
       layer.add(row);
     }, { key: 'petbook', depth: 1502 });
@@ -571,7 +615,7 @@ export class PetsScene extends Phaser.Scene {
       box.add([cardShape(this, cw, 440, 24, miss.length ? C.surface : C.goldSoft, miss.length ? C.line : C.sunShade, { strokeW: 3 }).setPosition(x, 4),
         charArt(this, x, -122, to.id, to.emoji, 150),
         text(this, x, -20, `${to.name}${e.line ? `（${e.line}）` : ''}`, 24, { display: true }),
-        text(this, x, 14, `${el.emoji}${el.name}　技能「${sk.emoji}${sk.name}」`, 16, { weight: 800 }),
+        text(this, x, 14, `${el.emoji}${el.name}　${petRoleTag(to)}　技能「${sk.emoji}${sk.name}」`, 16, { weight: 800 }),
         text(this, x, 44, to.desc, 13, { color: C.muted, wrap: cw - 40 }),
         text(this, x, 104, `要：${need}`, 14, { wrap: cw - 40 }),
         text(this, x, 148, miss.length ? `还差：${miss.join('、')}` : '都够了！', 13, { color: miss.length ? C.coral : C.leaf, weight: 800, wrap: cw - 40 }),

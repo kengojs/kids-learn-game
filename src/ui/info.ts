@@ -5,7 +5,7 @@ import Phaser from 'phaser';
 import { G, region } from '../core/data/content';
 import type { SkillDef, ItemDef, Stats, MonsterDef, Element } from '../core/data/types';
 import type { SaveData, EquipInstance } from '../core/progress/save';
-import { heroStats, equipStats, enhanceMul, pieceBase, fmt, attr, setOf, setProgress, wornBases } from '../core/stats/stats';
+import { heroStats, equipStats, enhanceMul, pieceBase, fmt, attr, setOf, setProgress, wornBases, monsterStats } from '../core/stats/stats';
 import { expectedDamage, isSpell, type Combatant } from '../core/battle/battle';
 import { skillPowerMul } from '../core/progress/shop';
 import { supportAmount, supportFormula, type Caster } from '../core/battle/support';
@@ -24,7 +24,7 @@ export function refMonster(save: SaveData): MonsterDef | undefined {
   const list = Object.values(region(save.currentRegion).monsters).filter(m => !m.boss);
   return list.sort((a, b) => Math.abs(a.level - lv) - Math.abs(b.level - lv) || b.level - a.level)[0];
 }
-export const monsterCombatant = (m: MonsterDef): Combatant => ({ stats: { ...m.stats, ...m.res }, element: m.element });
+export const monsterCombatant = (m: MonsterDef): Combatant => ({ stats: monsterStats(m), element: m.element });
 
 /** one line per fact: power, damage numbers, effects. `from` = the caster's stats, `vs` = who it is measured against */
 export function skillLines(s: SkillDef, level: number, from: Combatant & Caster, vs?: { c: Combatant; name: string; emoji: string; level?: number }): string[] {
@@ -54,6 +54,11 @@ export function skillLines(s: SkillDef, level: number, from: Combatant & Caster,
     if (f.kind === 'defUp') lines.push(`防御提高 ${pct(f.value)}，${f.turns ?? 1} 回合`);
     if (f.kind === 'cleanse') lines.push('解除眩晕、点燃和攻击降低');
     if (f.kind === 'atkUp') lines.push(`攻击提高 ${pct(f.value)}，${f.turns ?? 2} 回合`);
+    if (f.kind === 'spdUp') lines.push(`速度提高 ${pct(f.value)}，${f.turns ?? 2} 回合（更快出手）`);
+    if (f.kind === 'defUp') lines.push(`防御提高 ${pct(f.value)}，${f.turns ?? 2} 回合（受到的物理和法术伤害都会变少）`);
+    if (f.kind === 'resUp') lines.push(`元素抗性提高 ${pct(f.value)}，${f.turns ?? 2} 回合（克制属性的伤害也会变少）`);
+    if (f.kind === 'sleep') lines.push(`昏睡 ${f.turns ?? 1} 回合：不能行动，受到伤害会醒`);
+    if (f.kind === 'confuse') lines.push(`迷惑 ${f.turns ?? 1} 回合：分不清敌友，每回合随机攻击场上的任何人`);
     if (f.kind === 'mp') lines.push(`回复 ${f.value} 魔力`);
     if (f.kind === 'combo') lines.push(`连击：多砍一刀的几率 +${pct(f.value)}`);
     if (f.kind === 'multi') lines.push(`多段：分 ${f.value} 下打，每下都能暴击（总伤害不变）`);
@@ -147,6 +152,11 @@ export function skillSummary(save: SaveData, s: SkillDef) {
     if (f.kind === 'crit') bits.push(`暴击 +${pct(f.value)}`);
     if (f.kind === 'cleanse') bits.push('解除负面状态');
     if (f.kind === 'atkUp') bits.push(`攻击 +${pct(f.value)}`);
+    if (f.kind === 'spdUp') bits.push(`速度 +${pct(f.value)}`);
+    if (f.kind === 'defUp') bits.push(`防御 +${pct(f.value)}`);
+    if (f.kind === 'resUp') bits.push(`抗性 +${pct(f.value)}`);
+    if (f.kind === 'sleep') bits.push(`昏睡 ${f.turns ?? 1} 回合`);
+    if (f.kind === 'confuse') bits.push(`迷惑 ${f.turns ?? 1} 回合`);
   }
   return bits.length ? bits.join(' · ') : s.desc;
 }

@@ -22,12 +22,13 @@ export interface RankDef { id: string; name: string; words: number; sentences: n
 /** cleanse: clears stun, burn and lowered attack from the teammate; atkUp: raises its attack by `value` for `turns` (a negative atkDown) */
 /** shield / heal with `stat` (pet skills): a fixed amount, flat + perLevel × caster level + ratio × the caster's `stat`
    ('hp' 体力, 'mp' 魔力, 'def', 'atk', 'matk' …) instead of `value` × max HP (battle/support.ts) */
-export interface SkillEffect { kind: 'shield' | 'stun' | 'pierce' | 'heal' | 'defUp' | 'atkDown' | 'burn' | 'mp' | 'combo' | 'multi' | 'crit' | 'cleanse' | 'atkUp'; value: number; turns?: number; chance?: number;
+export interface SkillEffect { kind: 'shield' | 'stun' | 'pierce' | 'heal' | 'defUp' | 'atkDown' | 'burn' | 'mp' | 'combo' | 'multi' | 'crit' | 'cleanse' | 'atkUp' | 'spdUp' | 'resUp' | 'sleep' | 'confuse'; value: number; turns?: number; chance?: number;
   stat?: string; flat?: number; perLevel?: number; ratio?: number }
 /** the hero's class (GDD §5 职业), chosen at cfg.classLevel; '' = not chosen yet */
 export type HeroClass = '' | 'warrior' | 'mage';
-/** a school of class skills: four tiers (1 单体小, 2 全体小, 3 单体高, 4 全体高) */
-export interface SkillSchool { id: string; cls: 'warrior' | 'mage'; name: string; emoji: string; weapon: WeaponType; element: Element; trait: string }
+/** a school of class skills: four tiers (1 单体小, 2 全体小, 3 单体高, 4 全体高).
+ *  2026-12-12: support schools (昏睡 / 迷惑 / 加攻 / 加速 / 加防 / 加抗性) have no weapon — any weapon may cast them. */
+export interface SkillSchool { id: string; cls: 'warrior' | 'mage' | 'support'; name: string; emoji: string; weapon: WeaponType | ''; element: Element; trait: string }
 export interface SkillDef {
   /** weapon type the hero must hold to use it ('' = any weapon; magic skills) */
   weapon: WeaponType | '';
@@ -36,8 +37,9 @@ export interface SkillDef {
   unlockRank: string; unlockLevel: number; desc: string; pointsPerLevel: number; fx: string;
   /** study points to learn it at 书爷爷 (shop entry `skill:<id>`); 0 = not taught in a shop */
   learnPoints: number;
-  /** '' = 通用 (everyone), warrior / mage = that class's school skill, pet = a pet's skill (never taught to the hero) */
-  cls: '' | 'warrior' | 'mage' | 'pet';
+  /** '' = 通用 (everyone), warrior / mage = that class's school skill, support = a 辅助 school (after a rebirth the
+   *  hero picks 3 schools to learn), pet = a pet's skill (never taught to the hero) */
+  cls: '' | 'warrior' | 'mage' | 'support' | 'pet';
   /** the school (class skills) or element (pet tier skills); tier 1–4 inside it (0 = 通用) */
   school: string; tier: number;
   /** words learnt in the game (never placement-assumed ones, never particular words) needed to learn it */
@@ -81,10 +83,19 @@ export interface QualityDef { id: Quality; name: string; color: number; affixes:
 export interface AffixDef { id: string; attr: string; slots: (Slot | '*')[]; min: number; max: number; weight: number; tier?: number; levelMin?: number; prefix?: string; suffix?: string }
 export interface GemDef { id: string; name: string; level: number; stats: Stats; color: number }
 export interface EquipEffectDef { id: string; kind: string; value: number; params: Record<string, unknown> }
+/** 宠物的五大定位（GDD §8）：物理攻击 / 魔法 / 防御 / 血量 / 辅助 */
+export type PetRole = 'physical' | 'magic' | 'defense' | 'hp' | 'support';
 export interface PetDef {
   id: string; name: string; emoji: string; element: Element; stats: Stats; growth: Stats; passive: Stats;
   /** require: the knowledge an egg needs to hatch (evolution steps are in petEvolutions) */
   skill: string; require: KnowledgeGate | null; desc: string;
+  /** 定位与细分流派（连击 / 暴击 / 破防 / 击杀追击 / 治疗 / 护盾 …，见 GDD §8） */
+  role: PetRole; style: string;
+  /** 混合定位的副定位 / 副流派（2026-12-12：主流派占 70% 形状、副流派占 30%，被动叠加副流派的一半）；
+   *  单一流派的宠物这两项为空 */
+  role2?: PetRole; style2?: string;
+  /** 物种基础成长率：宠物的最终成长率 = rate × 自己的资质（0.70–1.00），所以不同种差得很明显 */
+  rate: number;
   /** art: whose picture this form borrows until it has its own (an evolved monster form), '' = its own */
   art?: string;
 }
@@ -210,6 +221,8 @@ export interface Config {
   storyMomentGold: number; storyReadGold: number; storyGoldGrowth: number;
   /** monsters' stats unless the monster row says otherwise (crit_rate, crit_dmg, combo_*, pierce_*) */
   monsterBaseStats: Stats;
+  /** 怪物每点属性点的收益 = 玩家每点的这个比例（2026-12-12：怪物也按等级随机加点） */
+  monsterPointScale: number;
   /** every hit swings at least ±spreadMin; defence ignore is capped at pierceCap; monsters summon while fewer than enemyMax stand */
   spreadMin: number; pierceCap: number; enemyMax: number;
   /** a monster's weakening move (attack down) and drain, when its row gives no value */

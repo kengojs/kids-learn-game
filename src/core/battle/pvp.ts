@@ -244,7 +244,7 @@ function botUnit(b: Battle, u: BotUnit, role: 'hero' | 'pet'): Unit {
     intents: u.script, drops: [], exp: 0, gold: 0, boss: false, phase2At: 0, desc: role };
   return { key: `bot:${role}`, id: u.id, side: 'enemy', role: 'monster', owner: 'bot', name: u.name, emoji: u.emoji, element: u.element, level: u.level,
     maxHp: u.maxHp, hp: u.maxHp, maxMp: 0, mp: 0, stats: { ...u.stats }, monster: m, script: u.script, scriptAt: 0,
-    shield: 0, shieldTurns: 0, stun: 0, defUp: 0, guard: false, atkDown: 0, atkDownTurns: 0, burn: 0, burnTurns: 0, charged: 0, intent: null, aim: '', phase: 1, alive: true, cd: 0 };
+    shield: 0, shieldTurns: 0, stun: 0, defUp: 0, defUpTurns: 0, guard: false, atkDown: 0, atkDownTurns: 0, burn: 0, burnTurns: 0, spdUp: 0, spdUpTurns: 0, resUp: 0, resUpTurns: 0, sleep: 0, confuse: 0, charged: 0, intent: null, aim: '', phase: 1, alive: true, cd: 0 };
 }
 /** a party at full HP and MP with no potions */
 function fresh(b: Battle, owner: string) {
