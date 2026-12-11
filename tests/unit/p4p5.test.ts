@@ -93,7 +93,7 @@ describe('economy and quests', () => {
     const s = freshSave(), rng = makeRng(11), [lo, hi] = cfg().equipRoll;
     const seen = new Set<number>();
     for (let i = 0; i < 60; i++) {
-      const e = newEquip(s, 'hay_vest', 'white', rng);
+      const e = newEquip(s, 'hay_vest', 'white', rng, { plain: true }); // no random shape or affix: the roll alone
       for (const k of ['def', 'hp', 'res_wind']) { const m = e.roll![k]; expect(m).toBeGreaterThanOrEqual(lo); expect(m).toBeLessThanOrEqual(hi); seen.add(m); }
       expect(equipStats(e).hp).toBeCloseTo(G().common.equipment.hay_vest.stats.hp * e.roll!.hp);
     }

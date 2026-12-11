@@ -46,7 +46,7 @@ describe('equipment v2 content and rolls', () => {
   it('keeps same-level white equipment within the configured score band', () => {
     const all = Object.values(G().common.equipment).filter(x => x.quality === 'white' && x.level <= 100);
     for (const base of all) {
-      const e = newEquip(freshSave(), base.id, 'white', makeRng(base.level));
+      const e = newEquip(freshSave(), base.id, 'white', makeRng(base.level), { plain: true }); // the base alone: no random affix
       const score = equipScore(e), budget = Object.entries(base.stats).reduce((n,[k,v]) => n + v * (G().common.attributes.find(a=>a.id===k)?.score ?? 0), 0);
       expect(score, base.id).toBeGreaterThanOrEqual(budget * cfg().equipPowerFloor - 1);
       expect(score, base.id).toBeLessThanOrEqual(budget * cfg().equipPowerCeiling + 1);

@@ -5,13 +5,12 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
 import { givePet, newEquip } from '../../src/core/progress/adventure';
 import { allocHero, allocPet, heroPointsFree, resetCost, resetPoints } from '../../src/core/progress/points';
-import { dropEquip, dropAffixCap, synthesize, synthBases, synthBasesFor, QUALITIES } from '../../src/core/forge/forge';
+import { dropEquip, affixCap, synthesize, synthBases, synthBasesFor, QUALITIES } from '../../src/core/forge/forge';
 import { heroStats, levelStats, setBonus, setProgress, equipStats } from '../../src/core/stats/stats';
 import { evolutionsFrom, evolveMissing, evolve, petRoot, petLine, hasPetLine } from '../../src/core/progress/evolve';
 import { useItem } from '../../src/core/progress/shop';
 import { cfg, G } from '../../src/core/data/content';
 import { makeRng } from '../../src/core/rng';
-import type { Quality } from '../../src/core/data/types';
 
 beforeAll(loadTestContent);
 const rich = (s: ReturnType<typeof freshSave>) => { s.currencies.gold = 1e7; s.currencies.points = 1e7; s.inventory.items.forget_glass = 99; s.inventory.items.evo_stone = 99; };
@@ -51,25 +50,20 @@ describe('monster-dropped equipment (§7.1)', () => {
     for (const [lv, weight] of Object.entries(w)) expect(Math.abs((seen[Number(lv)] ?? 0) / n - weight / total)).toBeLessThan(0.012);
     expect(Math.max(...Object.keys(seen).map(Number))).toBe(Math.max(...Object.keys(w).map(Number)));
   });
-  it('extra affixes: about dropAffixChance for one, capped by quality, never the same attribute twice', () => {
-    expect(QUALITIES.filter(q => q !== 'set').map(dropAffixCap)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(dropAffixCap('set')).toBe(0);
-    const s = freshSave(), rng = makeRng(8), n = 6000;
-    let one = 0;
-    for (let i = 0; i < n; i++) {
-      const e = dropEquip(s, 'fox_ring', 'white', rng);
-      expect(e.affixes.length).toBeLessThanOrEqual(1);   // a white piece has no affixes of its own and at most 1 extra
-      if (e.affixes.length) one++;
-    }
-    expect(Math.abs(one / n - cfg().dropAffixChance)).toBeLessThan(0.02);
-    for (const q of ['blue', 'red'] as Quality[]) {
-      const own = G().common.qualities.find(x => x.id === q)!.affixes;
-      for (let i = 0; i < 500; i++) {
+  it('affix count: a random number in the colour\'s range (qualities.affixes – affixMax), never the same attribute twice', () => {
+    expect(QUALITIES.filter(q => q !== 'set').map(affixCap)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(affixCap('set')).toBe(0);
+    const s = freshSave(), rng = makeRng(8);
+    for (const q of QUALITIES.filter(x => x !== 'set')) {
+      const own = G().common.qualities.find(x => x.id === q)!.affixes, seen = new Set<number>();
+      for (let i = 0; i < 400; i++) {
         const e = dropEquip(s, 'fox_ring', q, rng);
         expect(e.affixes.length).toBeGreaterThanOrEqual(own);
-        expect(e.affixes.length).toBeLessThanOrEqual(own + dropAffixCap(q));
+        expect(e.affixes.length).toBeLessThanOrEqual(affixCap(q));
         expect(new Set(e.affixes.map(a => a.attr)).size).toBe(e.affixes.length);
+        seen.add(e.affixes.length);
       }
+      expect([...seen].sort()).toEqual([own, affixCap(q)]);
     }
   });
 });

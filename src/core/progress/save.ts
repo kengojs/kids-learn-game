@@ -24,9 +24,13 @@ export interface ItemState {
   today: { day: number; correct: number; wrong: number; nodeDone: boolean; retry: boolean };
   fsrs: StoredCard | null; seen: number; right: number;
 }
-export interface EquipInstance { uid: string; base: string; quality: Quality; enhance: number; affixes: { attr: string; value: number; locked: boolean; tier?: number; prefix?: string; suffix?: string }[];
+/** elite = an affix rolled one tier above the level's best (GDD §7.1, shown in gold) */
+export interface EquipInstance { uid: string; base: string; quality: Quality; enhance: number; affixes: { attr: string; value: number; locked: boolean; tier?: number; prefix?: string; suffix?: string; elite?: boolean }[];
   /** this piece's own multiplier on each base stat (cfg.equipRoll), set when it is made; missing = ×1 (older saves) */
   roll?: Record<string, number>;
+  /** its random base-stat shape (GDD §7.1): cut = the share taken off the base's main stats, extra = the other base stats
+      it got instead (before quality and enhance); missing = the base's own shape (older saves, sets, legendaries, shop) */
+  cut?: number; extra?: Record<string, number>;
   /** bought in a shop: the standard piece, base stats exactly ×1 (never rolled) */
   shop?: boolean; sockets?: (string | null)[] }
 /** apt = this pet's own aptitude (pets.ts): stats = share of the species' starting stats (cfg.petStatRoll), rate = growth rate

@@ -1,6 +1,6 @@
 /* Attribute registry and stat totals. Code never hard-codes the list of attributes: it reads the
    `attributes` table, so adding one is a new row there plus a use in whichever formula needs it.
-   Hero stacking: level base → rebirth bonus → attribute points → equipment (base × quality × enhance, then affixes) → set bonuses.
+   Hero stacking: level base → rebirth bonus → attribute points → equipment (its own base (pieceBase) × quality × enhance, then affixes) → set bonuses.
    Pet: base + growth × (level − 1) + its own passive (反击 / 连击 / 吸血 …); the pet fights beside the hero. */
 import { G, cfg } from '../data/content';
 import type { Element, EquipSlot, Stats, WeaponType } from '../data/types';
@@ -31,11 +31,19 @@ export function levelStats(level: number): Stats {
 
 /** the base-stat multiplier of an enhanced piece: 1 + enhanceLinear·lv + enhanceSquare·lv² */
 export const enhanceMul = (lv: number) => 1 + cfg().enhanceLinear * lv + cfg().enhanceSquare * lv * lv;
+/** one piece's own base stats, before quality and enhance (GDD §7.1): the base's stats × its roll, the main ones
+ *  (cfg.equipShapeWeights) less its random cut, plus the random extra base stats it got */
+export function pieceBase(e: EquipInstance): Stats {
+  const base = G().common.equipment[e.base], W = cfg().equipShapeWeights ?? {}, keep = 1 - (e.cut ?? 0), s: Stats = {};
+  for (const [k, v] of Object.entries(base.stats)) s[k] = v * (e.roll?.[k] ?? 1) * (W[k] !== undefined ? keep : 1);
+  for (const [k, v] of Object.entries(e.extra ?? {})) s[k] = (s[k] ?? 0) + v;
+  return s;
+}
 export function equipStats(e: EquipInstance): Stats {
   const base = G().common.equipment[e.base], q = G().common.qualities.find(x => x.id === e.quality)!;
   const s: Stats = {};
   const m = q.statMul * enhanceMul(e.enhance);
-  for (const [k, v] of Object.entries(base.stats)) s[k] = (s[k] ?? 0) + v * (e.roll?.[k] ?? 1) * m;
+  for (const [k, v] of Object.entries(pieceBase(e))) s[k] = (s[k] ?? 0) + v * m;
   for (const a of e.affixes) s[a.attr] = (s[a.attr] ?? 0) + a.value;
   for (const gemId of e.sockets ?? []) if (gemId) add(s, G().common.gems[gemId]?.stats ?? {});
   for (const [k, v] of Object.entries(base.special ?? {})) s[k] = (s[k] ?? 0) + v; // a legendary's own effect, never scaled

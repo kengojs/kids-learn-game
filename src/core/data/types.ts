@@ -71,7 +71,8 @@ export interface PvpConfig {
 }
 /** a 陪练勇者 move script (common.xlsx › pvp_bots): the hero's and the pet's moves, repeated in order */
 export interface PvpBotDef { id: string; name: string; hero: ('attack' | 'skill' | 'defend')[]; pet: ('attack' | 'skill' | 'defend')[]; power: number; petPower: number }
-export interface QualityDef { id: Quality; name: string; color: number; affixes: number; statMul: number; rank: string; shards: number }
+/** affixes / affixMax = the fewest and the most random affixes a new piece of this colour gets */
+export interface QualityDef { id: Quality; name: string; color: number; affixes: number; affixMax: number; statMul: number; rank: string; shards: number }
 export interface AffixDef { id: string; attr: string; slots: (Slot | '*')[]; min: number; max: number; weight: number; tier?: number; levelMin?: number; prefix?: string; suffix?: string }
 export interface GemDef { id: string; name: string; level: number; stats: Stats; color: number }
 export interface EquipEffectDef { id: string; kind: string; value: number; params: Record<string, unknown> }
@@ -165,8 +166,13 @@ export interface Config {
   heroPointStats?: Record<string, Stats>;
   /** a point reset costs gold and study points × the character's level, plus these items */
   pointResetGold: number; pointResetPoints: number; pointResetItems: Record<string, number>;
-  /** a monster-dropped piece: weights of its +N, and extra affixes (each dropAffixChance, up to capBase + capStep × quality index) */
-  dropEnhance: Record<string, number>; dropAffixChance: number; dropAffixCapBase: number; dropAffixCapStep: number;
+  /** a monster-dropped piece: weights of its +N */
+  dropEnhance: Record<string, number>;
+  /** random gear (GDD §7.1): an affix of an attribute the slot is not known for weighs this much; from affixEliteFrom up
+      each affix may (affixEliteChance) be one tier above the level's best; a new piece moves equipShapeCut of its
+      main-stat budget (equipShapeWeights per point) into 1 random other base stat, or 2 with equipShapeSecondChance */
+  affixOffSlotWeight: number; affixEliteChance: number; affixEliteFrom: Quality;
+  equipShapeCut: [number, number]; equipShapeSecondChance: number; equipShapeWeights: Record<string, number>;
   /** white piece flat stat = share × hero base stat at its level; key = slot, or 'weapon:<type>' */
   equipBudget: Record<string, Stats>; equipBudgetTolerance: number;
   /** gold paid back for each retired guard gem in an old save */
@@ -240,6 +246,8 @@ export interface Common {
   equipment: Record<string, EquipDef>;
   qualities: QualityDef[];
   affixes: AffixDef[];
+  /** 10 prefixes and 10 suffixes per affix attribute (common.xlsx › affix_names) */
+  affixNames: Record<string, { prefixes: string[]; suffixes: string[] }>;
   gems: Record<string, GemDef>;
   equipEffects: Record<string, EquipEffectDef>;
   forgeRates: number[]; // index = target level (1-based), rate 0..1

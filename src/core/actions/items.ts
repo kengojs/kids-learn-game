@@ -194,8 +194,8 @@ export function profileCreate(s: SaveData, raw: unknown, ctx: ActCtx) {
   // so the hero on the map and in battle looks like the preview (GDD §5.0)
   const base = starterWeapon(weapon);
   if (base && !s.inventory.equipped.weapon) {
-    const e = newEquip(s, base, 'white', ctx.rng);
-    e.affixes = []; e.sockets = [];
+    const e = newEquip(s, base, 'white', ctx.rng, { plain: true });
+    e.sockets = [];
     s.inventory.equipment.push(e);
     s.inventory.equipped.weapon = e.uid;
   }

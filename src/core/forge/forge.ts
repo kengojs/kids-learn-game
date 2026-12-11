@@ -2,9 +2,9 @@
    is injected, so tests can check the rates. Enhance has no ceiling and no pity, and it never breaks a piece: a
    failed try up to +enhanceSafeLevel changes nothing, above that the piece drops enhanceFailDrop levels.
    Shards (for synthesis) come from salvaging pieces the child no longer wants. Monster drops come with a random +N
-   and extra affixes (dropEquip). */
+   (dropEquip); every new piece gets a random base-stat shape and a random number of affixes (newEquip). */
 import { cfg, G } from '../data/content';
-import type { Quality, Slot, Stats } from '../data/types';
+import type { AffixDef, Quality, Slot, Stats } from '../data/types';
 import { addItem, itemCount, nextUid, type EquipInstance, type SaveData } from '../progress/save';
 import type { Rng } from '../rng';
 import { featureOpen, featureLockText } from '../progress/features';
@@ -22,11 +22,15 @@ export const forgeUnlocked = (save: SaveData) => featureOpen(save, 'forge');
 export function rollStats(stats: Stats, [lo, hi]: [number, number], rng: Rng) {
   return Object.fromEntries(Object.keys(stats).map(k => [k, Math.round((lo + rng() * (hi - lo)) * 100) / 100]));
 }
-/** a new piece: its own base-stat roll (cfg.equipRoll) and the quality's number of random affixes */
-export function newEquip(save: SaveData, base: string, quality: Quality, rng: Rng): EquipInstance {
-  const def = G().common.equipment[base], fixed = quality === 'set' || !!def.effectId;
+/** a new piece (GDD §7.1): its own base-stat roll (cfg.equipRoll), a random base-stat shape (rollShape) and the colour's
+ *  random number of affixes (qualities.affixes – affixMax). Sets, legendaries and PvP pieces keep their base's shape
+ *  (sets and relics with a play effect get no affixes either);
+ *  `plain` (starter weapon, shop) = no shape and no affixes. */
+export function newEquip(save: SaveData, base: string, quality: Quality, rng: Rng, opts: { plain?: boolean } = {}): EquipInstance {
+  const def = G().common.equipment[base], noAffix = quality === 'set' || !!def.effectId;
   const e: EquipInstance = { uid: nextUid('e'), base, quality, enhance: 0, affixes: [], roll: rollStats(def.stats, cfg().equipRoll, rng) };
-  if (!fixed) e.affixes = rollAffixes(e, rng);
+  if (!opts.plain && quality !== 'set' && !isFixed(base)) rollShape(e, rng);
+  if (!opts.plain && !noAffix) e.affixes = rollAffixes(e, rng);
   if (!def.effectId) e.sockets = rollSockets(quality, rng);
   return e;
 }
@@ -35,19 +39,31 @@ export function rollSockets(quality: Quality, rng: Rng) {
   if (!rule || !rng.chance(rule.chance)) return [];
   return Array.from({ length: rng.int(rule.min, rule.max) }, () => null);
 }
-/** the most extra affixes a dropped piece of this quality can have: cfg.dropAffixCapBase + capStep × quality index */
-export const dropAffixCap = (q: Quality) => q === 'set' ? 0 : cfg().dropAffixCapBase + cfg().dropAffixCapStep * qIndex(q);
-/** a piece a monster drops (GDD §7.1): a new piece, then a random +N (cfg.dropEnhance weights) and extra affixes —
-   each one with cfg.dropAffixChance, rolling again after every hit, up to dropAffixCap; affix attributes never repeat */
+/** a base whose stats never change: a boss legendary (effect or special), or a PvP piece */
+const isFixed = (base: string) => { const d = G().common.equipment[base]; return !!d.effectId || !!d.pvp || Object.keys(d.special ?? {}).length > 0; };
+/** the random base-stat shape (GDD §7.1): equipShapeCut of the piece's main-stat budget (points × equipShapeWeights) goes
+ *  into 1 other base stat (2 with equipShapeSecondChance) the base does not have; never one its weapon type cannot use */
+export function rollShape(e: EquipInstance, rng: Rng) {
+  const c = cfg(), W = c.equipShapeWeights, def = G().common.equipment[e.base];
+  const main = Object.keys(def.stats).filter(k => W[k] !== undefined && def.stats[k] > 0);
+  if (!main.length) return;
+  const budget = main.reduce((sum, k) => sum + def.stats[k] * (e.roll?.[k] ?? 1) * W[k], 0);
+  const off = offUseAttrs(e.base), pool = Object.keys(W).filter(k => !main.includes(k) && !off.includes(k));
+  // never 物攻 and 魔攻 together: a piece's extra attack is one kind
+  const ATK = ['patk', 'matk'], order = rng.shuffle(pool), first = order[0];
+  const picks = first === undefined ? [] : [first, ...(rng.chance(c.equipShapeSecondChance) ? order.slice(1).filter(k => !(ATK.includes(k) && ATK.includes(first))).slice(0, 1) : [])];
+  if (!picks.length) return;
+  const [lo, hi] = c.equipShapeCut, cut = Math.round((lo + rng() * (hi - lo)) * 100) / 100;
+  const split = picks.length === 2 ? 0.3 + rng() * 0.4 : 1;
+  e.cut = cut;
+  e.extra = Object.fromEntries(picks.map((k, i) => [k, Math.max(1, Math.round(budget * cut * (i ? 1 - split : split) / W[k]))]));
+}
+/** the most affixes a new piece of this quality can have (qualities.affixMax) */
+export const affixCap = (q: Quality) => Number(qDef(q).affixMax ?? qDef(q).affixes);
+/** a piece a monster drops (GDD §7.1): a new piece with a random +N (cfg.dropEnhance weights) */
 export function dropEquip(save: SaveData, base: string, quality: Quality, rng: Rng): EquipInstance {
-  const e = newEquip(save, base, quality, rng), c = cfg();
-  e.enhance = Number(rng.weighted(Object.entries(c.dropEnhance).map(([lv, weight]) => ({ lv, weight }))).lv);
-  const slot = G().common.equipment[base].slot;
-  for (let i = 0; !G().common.equipment[base].effectId && i < dropAffixCap(quality) && rng.chance(c.dropAffixChance); i++) {
-    const a = rollAffix(slot, quality, rng, e.affixes.map(x => x.attr), G().common.equipment[base].level, base);
-    if (!a) break;
-    e.affixes.push(a);
-  }
+  const e = newEquip(save, base, quality, rng);
+  e.enhance = Number(rng.weighted(Object.entries(cfg().dropEnhance).map(([lv, weight]) => ({ lv, weight }))).lv);
   return e;
 }
 
@@ -60,22 +76,34 @@ export function offUseAttrs(base?: string): string[] {
   const skip = (d.wtype || 'staff') === 'staff' ? 'phys' : 'spell';
   return G().common.attributes.filter(a => a.use === skip).map(a => a.id);
 }
+/** one random affix (GDD §7.1): any attribute on any slot — the slot's own ones (affix slots) weigh 1, the rest
+ *  cfg.affixOffSlotWeight; only the top cfg.affixTierWindow tiers the level reaches, except an elite affix (from
+ *  cfg.affixEliteFrom, chance affixEliteChance) one tier above them (at the top tier already: its best number);
+ *  the name words are one random pick of the attribute's 10 prefixes and 10 suffixes (affix_names) */
 export function rollAffix(slot: Slot, quality: Quality, rng: Rng, exclude: string[] = [], level = 1, base?: string) {
+  const c = cfg();
   exclude = [...exclude, ...offUseAttrs(base)];
-  // only the top cfg.affixTierWindow tiers this level reaches: a Lv50 piece rolls T5–T6, never the Lv1 T1 numbers
-  const reached = cfg().affixTierLevels.filter(L => L <= level).length || 1, low = reached - (cfg().affixTierWindow ?? 2) + 1;
-  const pool = G().common.affixes.filter(a => (a.slots.includes('*') || a.slots.includes(slot)) && !exclude.includes(a.attr)
-    && Number(a.levelMin ?? 1) <= level && Number(a.tier ?? 1) >= low);
+  const top = c.affixTierLevels.length;
+  const reached = c.affixTierLevels.filter(L => L <= level).length || 1, low = reached - (c.affixTierWindow ?? 2) + 1;
+  const canElite = quality !== 'set' && qIndex(quality) >= qIndex(c.affixEliteFrom ?? 'purple');
+  const elite = canElite && rng.chance(c.affixEliteChance ?? 0), eliteTier = Math.min(top, reached + 1);
+  const tierOk = (a: AffixDef) => elite ? Number(a.tier ?? 1) === eliteTier : Number(a.levelMin ?? 1) <= level && Number(a.tier ?? 1) >= low;
+  const pool = G().common.affixes.filter(a => !exclude.includes(a.attr) && tierOk(a)).map(a => ({ a,
+    weight: a.weight * (a.slots.includes('*') || a.slots.includes(slot) ? 1 : c.affixOffSlotWeight ?? 0) })).filter(x => x.weight > 0);
   if (!pool.length) return null;
-  const a = rng.weighted(pool);
-  const raw = (a.min + rng() * (a.max - a.min)) * (1 + cfg().affixQualityStep * qIndex(quality));
+  const { a } = rng.weighted(pool);
+  const roll = elite && reached >= top ? a.max : a.min + rng() * (a.max - a.min);
+  const raw = roll * (1 + c.affixQualityStep * qIndex(quality));
   const pct = G().common.attributes.find(x => x.id === a.attr)?.kind === 'percent';
-  const tier = Number(a.tier ?? 1);
-  return { attr: a.attr, value: pct ? Math.round(raw * 1000) / 1000 : Math.max(1, Math.round(raw)), locked: false, tier, prefix: a.prefix ?? '', suffix: a.suffix ?? '' };
+  const tier = Number(a.tier ?? 1), names = G().common.affixNames?.[a.attr];
+  const prefix = names?.prefixes.length ? rng.pick(names.prefixes) : a.prefix ?? '';
+  const suffix = names?.suffixes.length ? rng.pick(names.suffixes) : a.suffix ?? '';
+  return { attr: a.attr, value: pct ? Math.round(raw * 1000) / 1000 : Math.max(1, Math.round(raw)), locked: false, tier, prefix, suffix, ...(elite ? { elite: true } : {}) };
 }
 export function rollAffixes(e: EquipInstance, rng: Rng) {
-  const slot = G().common.equipment[e.base].slot, out: EquipInstance['affixes'] = [];
-  for (let i = 0; i < qDef(e.quality).affixes; i++) { const a = rollAffix(slot, e.quality, rng, out.map(x => x.attr), G().common.equipment[e.base].level, e.base); if (a) out.push(a); }
+  const slot = G().common.equipment[e.base].slot, out: EquipInstance['affixes'] = [], q = qDef(e.quality);
+  const n = rng.int(Number(q.affixes), affixCap(e.quality));
+  for (let i = 0; i < n; i++) { const a = rollAffix(slot, e.quality, rng, out.map(x => x.attr), G().common.equipment[e.base].level, e.base); if (a) out.push(a); }
   return out;
 }
 /** a piece's shown name (GDD §7): set pieces and legendaries keep their own; other pieces are 前缀 + base + ·后缀, from

@@ -36,7 +36,7 @@ describe('gear frames', () => {
   });
   it('makes set pieces about as strong as orange gear', () => {
     const q = (id: string) => G().common.qualities.find(x => x.id === id)!.statMul;
-    expect(q('set')).toBe(2.5);
+    expect(q('set')).toBe(2.75); // between purple 2.5 and orange 3 (2026-12-11)
     expect(q('set')).toBeGreaterThan(q('purple'));
     expect(q('set')).toBeLessThanOrEqual(q('orange'));
   });

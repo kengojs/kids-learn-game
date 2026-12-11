@@ -96,6 +96,8 @@ const common = {
   equipment: byId(cb.equipment.map(e => equipRow(e, 1)), 'equipment'),
   qualities: cb.qualities.map(q => ({ ...q, color: hex(q.color) })),
   affixes: cb.affixes,
+  // 10 prefixes and 10 suffixes per affix attribute, one of each picked when an affix is rolled (GDD §7.1)
+  affixNames: Object.fromEntries((cb.affix_names ?? []).map(r => [r.attr, { prefixes: r.prefixes ?? [], suffixes: r.suffixes ?? [] }])),
   // socket gems and legendary/set combat effects are declarative rows in common.xlsx
   gems: Object.fromEntries((cb.items ?? []).filter(i => i.kind === 'gem').map(i => { const v = i.value ?? {}; return [i.id, { id: i.id, name: i.name, level: Number(v.level ?? 1), stats: v.stats ?? {}, color: typeof v.color === 'number' ? v.color : parseInt(String(v.color ?? (i.quality === 'green' ? '#54cf7a' : i.quality === 'blue' ? '#4ea8ff' : '#ffae43')).replace(/^#|^0x/, ''), 16) }]; })),
   equipEffects: Object.fromEntries((cb.equipment ?? []).filter(e => e.effectId).map(e => { let params = e.effectParams ?? {}; if (typeof params === 'string') try { params = JSON.parse(params); } catch { params = {}; } return [e.effectId, { id: e.effectId, kind: e.effectId, value: Number(params.strength ?? 1), params }]; })),
@@ -167,6 +169,11 @@ for (const k of ['setSeriesLevelSpan', 'setDropRate', 'setBossDropRate', 'gemDro
 if (!Array.isArray(config.affixTierLevels) || !config.affixTierLevels.length || !Array.isArray(config.affixTierScale) || config.affixTierScale.length !== config.affixTierLevels.length) fail('config: affixTierLevels and affixTierScale must be matching arrays');
 if (common.qualities.filter(q => q.id === 'set').length !== 1) fail('qualities: must define the set quality');
 if (Object.values(common.sets).filter(x => x.school).length !== 90) fail(`sets: expected 90 generated level/school sets, found ${Object.values(common.sets).filter(x => x.school).length}`);
+for (const a of common.affixes) { const nm = common.affixNames[a.attr]; if (!nm || nm.prefixes.length !== 10 || nm.suffixes.length !== 10 || new Set(nm.prefixes).size !== 10 || new Set(nm.suffixes).size !== 10) fail(`affix_names ${a.attr}: needs 10 different prefixes and 10 different suffixes`); }
+Object.keys(common.affixNames).forEach(k => common.attributes.some(a => a.id === k) || fail(`affix_names ${k}: unknown attribute`));
+common.qualities.forEach(q => { if (!(Number(q.affixMax) >= Number(q.affixes))) fail(`quality ${q.id}: affixMax must be ≥ affixes`); });
+for (const k of ['affixOffSlotWeight', 'affixEliteChance', 'equipShapeSecondChance']) if (!(config[k] >= 0 && config[k] <= 1)) fail(`config: ${k} must be 0–1`);
+if (!Array.isArray(config.equipShapeCut) || !(config.equipShapeCut[0] <= config.equipShapeCut[1]) || typeof config.equipShapeWeights !== 'object' || !common.qualities.some(q => q.id === config.affixEliteFrom)) fail('config: equipShapeCut / equipShapeWeights / affixEliteFrom missing');
 for (const a of common.affixes) if (!Number.isInteger(Number(a.tier)) || !Number.isInteger(Number(a.levelMin)) || !a.prefix || !a.suffix || !(a.max >= a.min)) fail(`affixes ${a.id}: tier, levelMin, range and naming are required`);
 // 地宫挑战 (GDD §5.8)
 for (const k of ['floors', 'unlockLevel', 'winsPerFloor', 'levelStart', 'levelPerFloor', 'enemiesMin', 'enemiesMax', 'bossEvery', 'ownRes', 'expK', 'goldK', 'equipRate', 'roundPower'])

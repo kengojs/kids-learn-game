@@ -33,8 +33,8 @@ export function buy(save: SaveData, entry: string, cur: Currency, rng: Rng, n = 
   save.currencies[cur] -= cost;
   if (entry.startsWith('skill:')) { save.skills.owned[entry.slice(6)] = 1; return { ok: true as const }; }
   if (entry.startsWith('equip:')) {
-    const e = newEquip(save, entry.slice(6), 'white', rng);
-    delete e.roll; e.affixes = []; e.shop = true;
+    const e = newEquip(save, entry.slice(6), 'white', rng, { plain: true });
+    delete e.roll; e.shop = true;
     save.inventory.equipment.push(e); return { ok: true as const, equip: e };
   }
   addItem(entry, n);

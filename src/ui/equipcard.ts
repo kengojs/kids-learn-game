@@ -9,7 +9,7 @@
 import Phaser from 'phaser';
 import { G, cfg } from '../core/data/content';
 import type { SaveData, EquipInstance } from '../core/progress/save';
-import { heroStats, equipScore, wornSlotFor, enhanceMul, fmt, attr, setOf, setProgress, wornBases, compareGear } from '../core/stats/stats';
+import { heroStats, equipScore, wornSlotFor, enhanceMul, pieceBase, fmt, attr, setOf, setProgress, wornBases, compareGear } from '../core/stats/stats';
 import { expectedDamage } from '../core/battle/battle';
 import { equipLevel } from '../core/progress/adventure';
 import { C, W, H, Button, text } from './kit';
@@ -98,14 +98,18 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
     }
     y += 6;
   };
-  // 主属性: base × quality × enhance × this piece's roll
-  const mul = q.statMul * enhanceMul(e.enhance);
-  section('主属性', C.ink, Object.entries(def.stats).map(([k, v]) => {
-    const r = e.roll?.[k] ?? 1, pct = Math.round((r - 1) * 100);
-    return { s: `${sign(k, v * r * mul)} ${attr(k)?.name ?? k}`, small: pct ? `品相 ${pct > 0 ? '+' : ''}${pct}%` : '' };
-  }));
+  // 主属性: this piece's own base (roll, random cut) × quality × enhance; its random extra base stats marked 随机 (GDD §7.1)
+  const mul = q.statMul * enhanceMul(e.enhance), own = pieceBase(e);
+  section('主属性', C.ink, [
+    ...Object.keys(def.stats).map(k => {
+      const r = e.roll?.[k] ?? 1, pct = Math.round((r - 1) * 100);
+      return { s: `${sign(k, own[k] * mul)} ${attr(k)?.name ?? k}`, small: pct ? `品相 ${pct > 0 ? '+' : ''}${pct}%` : '' };
+    }),
+    ...Object.keys(e.extra ?? {}).filter(k => !(k in def.stats)).map(k => ({ s: `${sign(k, own[k] * mul)} ${attr(k)?.name ?? k}`, color: C.leaf, small: '随机' })),
+  ]);
   const aff = (card: string) => e.affixes.filter(a => (attr(a.attr)?.card || 'bonus') === card)
-    .map(a => ({ s: `${a.tier ? '★'.repeat(Math.min(6, a.tier)) + ' ' : ''}${sign(a.attr, a.value)} ${attr(a.attr)?.name ?? a.attr}${a.locked ? ' 🔒' : ''}`, color: C.blue }));
+    .map(a => ({ s: `${a.tier ? '★'.repeat(Math.min(6, a.tier)) + ' ' : ''}${sign(a.attr, a.value)} ${attr(a.attr)?.name ?? a.attr}${a.locked ? ' 🔒' : ''}`,
+      color: a.elite ? qualityColor('orange') : C.blue, small: a.elite ? '极品' : '' }));
   section('附加属性', C.blue, [...aff('main'), ...aff('bonus')]);
   section('技能属性', C.dust, aff('skill'));
   const socketLines = (e.sockets ?? []).map((gemId, i) => {
@@ -131,7 +135,7 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
       ...(set.school ? [{ s: `${have >= 2 ? '已激活：' : '2 件激活：'}${set.direction}技能伤害 +${Math.round((set.skillDamage ?? 0)*100)}%${have >= 4 ? `，耗魔 −${Math.round((set.manaReduce ?? 0)*100)}%` : ''}${have >= 5 ? `，${Math.round((set.specialChance ?? 0)*100)}% 几率多打一下` : ''}`, color: have >= 2 ? C.leaf : C.muted }] : []),
     ]);
   }
-  if (!e.affixes.length && e.quality === 'white') { box.add(text(scene, L, y + 8, '白色装备没有附加属性；绿色以上才有', 13, { color: C.muted, align: 'left' }).setOrigin(0, 0.5)); y += 24; }
+  if (!e.affixes.length && e.quality === 'white') { box.add(text(scene, L, y + 8, '这件没有附加属性；白色最多 1 条，颜色越好越多', 13, { color: C.muted, align: 'left' }).setOrigin(0, 0.5)); y += 24; }
   rule();
 
   // footer
