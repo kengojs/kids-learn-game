@@ -61,7 +61,9 @@ export interface SaveData {
   regions: Record<string, RegionState>;
   currentRegion: string;
   daily: { day: number; commissions: { id: string; target: string; n: number; done: number; claimed: boolean }[] };
-  checkin: { lastDay: number; count: number }; // daily sign-in: the last day signed in, and how many sign-ins in all
+  /** daily sign-in (GDD §9): the last day signed in, sign-ins in all, and this month's calendar — the month (year × 12 +
+      month index, -1 = none yet), the dates signed, the chests opened (their `need`) and the 补签 used */
+  checkin: { lastDay: number; count: number; month: number; days: number[]; chests: number[]; makeups: number };
   subscription: { status: 'trial' | 'active' | 'expired'; trialEndsAt: number; expiresAt: number | null; plan: string | null };
   stats: { answered: number; correct: number; battlesWon: number; days: number[]; learnMs: number; events: { itemId: string; questionType: string; correct: boolean; ms: number; at: number }[] };
   settings: { muted: boolean; clockOffsetDays: number; storyZh?: boolean; music?: boolean; guides?: string[] }; // guides: the guide ids already shown (ui/guide.ts) // music: background music on (default on) // storyZh: show the Chinese half of bilingual story lines (default on)
@@ -145,7 +147,7 @@ export function newSave(now = Date.now()): SaveData {
     pets: [], activePet: null,
     regions: {}, currentRegion: 'xinxin_meadow',
     daily: { day: -1, commissions: [] },
-    checkin: { lastDay: -1, count: 0 },
+    checkin: { lastDay: -1, count: 0, month: -1, days: [], chests: [], makeups: 0 },
     subscription: { status: 'trial', trialEndsAt: 0, expiresAt: null, plan: null },
     stats: { answered: 0, correct: 0, battlesWon: 0, days: [], learnMs: 0, events: [] },
     settings: { muted: false, clockOffsetDays: 0 },

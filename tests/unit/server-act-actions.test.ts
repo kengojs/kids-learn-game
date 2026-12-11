@@ -40,7 +40,7 @@ describe('runAction', () => {
   });
   it('has every action of the spec', () => {
     for (const n of ['battle.start', 'battle.finish', 'learn.answer', 'explore.chest', 'explore.finish', 'story.tags', 'story.finish', 'village.rest', 'storyPet.claim',
-      'checkin.claim', 'quest.accept', 'quest.turnIn', 'commission.claim', 'shop.buy', 'shop.sell', 'item.sell', 'item.use', 'equip.wear', 'equip.remove',
+      'checkin.claim', 'checkin.makeup', 'checkin.chest', 'quest.accept', 'quest.turnIn', 'commission.claim', 'shop.buy', 'shop.sell', 'item.sell', 'item.use', 'equip.wear', 'equip.remove',
       'forge.enhance', 'forge.reroll', 'forge.salvage', 'forge.synthesize', 'gem.socket', 'gem.remove', 'gem.merge', 'egg.hatch', 'pet.evolve',
       'pet.rename', 'pet.release', 'pet.setActive', 'points.alloc', 'points.reset', 'hero.rebirth', 'class.choose', 'skill.learn', 'skill.upgrade',
       'vitals.drink', 'vitals.fillAll', 'profile.create', 'profile.edit', 'debug.grant'])
@@ -148,6 +148,24 @@ describe('learning, story and village actions', () => {
     rs(s).cleared = true;
     const { s: next } = run(s, 'storyPet.claim', { regionId: 'xinxin_meadow' });
     expect(next.pets.some(p => p.base === 'red_hood')).toBe(true);
+  });
+  it('checkin.makeup and checkin.chest: missed dates for gold, then the 7-day chest', () => {
+    const date = new Date(dayOf(T0) * 86400000).getUTCDate(); // T0 is the 25th
+    let s = freshSave();
+    s.currencies.gold = 10000;
+    for (const d of [1, 2, 3]) s = run(s, 'checkin.makeup', { date: d }).s;
+    const boxGold = G().common.checkinDays.slice(0, 3).reduce((a, r) => a + (r.gold ?? 0), 0); // the dates' own boxes
+    expect(s.currencies.gold).toBe(10000 - cfg().checkinMakeupGold.reduce((a, b) => a + b, 0) + boxGold);
+    expect(() => run(s, 'checkin.makeup', { date: 4 })).toThrow(ActError); // the month's 3 补签 are used
+    expect(() => run(s, 'checkin.makeup', { date })).toThrow(ActError);    // today is signed with checkin.claim
+    s = run(s, 'checkin.claim', {}).s;
+    expect(() => run(s, 'checkin.chest', { need: 7 })).toThrow(ActError);  // 4 days so far
+    s.checkin.days.push(5, 6, 7);                                          // three more days this month
+    const { s: s2, r } = run(s, 'checkin.chest', { need: 7 });
+    expect(r.need).toBe(7);
+    expect(s2.checkin.chests).toEqual([7]);
+    expect(() => run(s2, 'checkin.chest', { need: 7 })).toThrow(ActError); // once
+    expect(() => run(s2, 'checkin.chest', { need: 5 })).toThrow(ActError); // no such chest
   });
   it('checkin.claim signs in on the server\'s day', () => {
     const { s: next, r } = run(freshSave(), 'checkin.claim', {});

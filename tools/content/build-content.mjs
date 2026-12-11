@@ -111,8 +111,9 @@ const common = {
   // the hero's colour swatches per part (hair / clothes / cape), slot 0 = the picture's own colour ('' color); patch-hero-looks.mjs
   heroColors: Object.fromEntries(['hair', 'clothes', 'cape'].map(part => [part, (cb.heroColors ?? []).filter(r => r.part === part)
     .sort((x, y) => Number(x.slot) - Number(y.slot)).map(r => ({ name: String(r.name), color: r.color ? String(r.color) : '' }))])),
-  // the 7-box sign-in week (GDD §9), one row per day
-  checkinWeek: (cb.checkin ?? []).sort((a, b) => a.day - b.day).map(r => ({ ...(r.gold ? { gold: Number(r.gold) } : {}), ...(r.points ? { points: Number(r.points) } : {}), ...(r.items ? { items: r.items } : {}) })),
+  // the month's sign-in calendar (GDD §9, patch-checkin-month.mjs): one row per date 1–31, and the month's chests
+  checkinDays: (cb.checkin ?? []).sort((a, b) => a.day - b.day).map(r => ({ ...(r.gold ? { gold: Number(r.gold) } : {}), ...(r.points ? { points: Number(r.points) } : {}), ...(r.items ? { items: r.items } : {}) })),
+  checkinChests: (cb.checkin_chests ?? []).map(r => ({ need: Number(r.need || 0), ...(r.gold ? { gold: Number(r.gold) } : {}), ...(r.points ? { points: Number(r.points) } : {}), ...(r.items ? { items: r.items } : {}) })),
   // hero names (GDD §5.0): random-name parts, banned words, names the mock backend counts as taken
   names: Object.fromEntries(['adj', 'noun', 'banned', 'taken'].map(k => [k, (cb.names ?? []).filter(r => r.kind === k).map(r => String(r.text))])),
   plans: cb.plans,
@@ -143,7 +144,10 @@ const common = {
 }
 for (const k of ['adj', 'noun']) if (!common.names[k].length) fail(`names: no ${k} rows (random names need both)`);
 for (const [part, list] of Object.entries(common.heroColors)) if (!list.length || list[0].color || list.slice(1).some(c => !/^#[0-9a-f]{6}$/i.test(c.color))) fail(`heroColors ${part}: slot 0 is the own colour (empty), the others #rrggbb`);
-if (common.checkinWeek.length !== 7) fail(`checkin: needs 7 days, has ${common.checkinWeek.length}`);
+if (common.checkinDays.length !== 31) fail(`checkin: needs 31 days (one per date), has ${common.checkinDays.length}`);
+{ const needs = common.checkinChests.map(c => c.need); // ascending day counts, the full-month chest (0) last
+  if (!needs.length || needs.slice(0, -1).some((n, i) => !(n > 0) || (i && n <= needs[i - 1])) || needs.at(-1) !== 0) fail('checkin_chests: need must rise (days signed), with the full-month chest (need 0) last');
+  if (!Array.isArray(config.checkinMakeupGold) || config.checkinMakeupGold.some(g => !(Number(g) > 0))) fail('config checkinMakeupGold: a list of gold prices'); }
 for (const k of ['startGold', 'spreadMin', 'pierceCap', 'enemyMax', 'atkDownDefault', 'atkDownTurns', 'drainDefault', 'checkEvery', 'shortMasteredMul', 'placementPer', 'placementPass', 'fsrsRetention', 'fsrsMaxDays', 'sellRate', 'sellEnhanceStep', 'trialRounds', 'exploreHintAfter', 'speakPass', 'speakTries', 'dodgeMs', 'dodgeGreen',
   'actMinAnswerMs', 'actMaxAnswersPerMin', 'actMaxUnderLevel', 'ticketMaxMinutes', 'hatchQuestions'])
   if (typeof config[k] !== 'number') fail(`config: ${k} missing or not a number`);
@@ -416,7 +420,8 @@ Object.values(common.sets).forEach(s => {
   for (const [n, st] of Object.entries(s.bonus)) { if (!(Number(n) >= 2 && Number(n) <= s.pieces.length)) fail(`set ${s.id}: bonus at ${n} pieces is out of range`); checkStats(st, `set ${s.id} bonus ${n}`); }
 });
 for (const k of ['pointResetItems']) Object.keys(config[k] ?? {}).forEach(id => itemOk(id) || fail(`config ${k}: unknown item ${id}`));
-common.checkinWeek.forEach((r, i) => Object.keys(r.items ?? {}).forEach(id => itemOk(id) || fail(`checkin day ${i + 1}: unknown item ${id}`)));
+common.checkinDays.forEach((r, i) => Object.keys(r.items ?? {}).forEach(id => itemOk(id) || fail(`checkin day ${i + 1}: unknown item ${id}`)));
+common.checkinChests.forEach(r => Object.keys(r.items ?? {}).forEach(id => itemOk(id) || fail(`checkin chest ${r.need || 'full'}: unknown item ${id}`)));
 Object.values(common.levelStats).length || fail('level_stats is empty');
 
 const allMonsters = Object.assign({}, ...regions.map(r => r.region.monsters));

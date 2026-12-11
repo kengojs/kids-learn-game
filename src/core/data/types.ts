@@ -182,6 +182,8 @@ export interface Config {
   spdWobble: number; petAimChance: number; summonMax: number; counterPower: number; petAttackPower: number;
   /** a new save's gold */
   startGold: number;
+  /** 补签 (GDD §9): the gold each make-up sign-in costs this month, in order; its length is the month's limit */
+  checkinMakeupGold: number[];
   /** monsters' stats unless the monster row says otherwise (crit_rate, crit_dmg, combo_*, pierce_*) */
   monsterBaseStats: Stats;
   /** every hit swings at least ±spreadMin; defence ignore is capped at pierceCap; monsters summon while fewer than enemyMax stand */
@@ -246,8 +248,10 @@ export interface Common {
   avatars: { id: string; emoji: string; name: string; voice: string }[];
   /** the hero's colour swatches per part; slot 0 is the picture's own colour (color '') */
   heroColors: Record<'hair' | 'clothes' | 'cape', { name: string; color: string }[]>;
-  /** the 7-box sign-in week (common.xlsx › checkin) */
-  checkinWeek: Reward[];
+  /** the sign-in calendar (GDD §9, common.xlsx › checkin): the reward of each date 1–31 */
+  checkinDays: Reward[];
+  /** the month's sign-in chests (common.xlsx › checkin_chests): need = days signed this month, 0 = every day of it */
+  checkinChests: (Reward & { need: number })[];
   /** hero names: random names are adj + noun; banned = words a name may not contain; taken = names the mock backend treats as used */
   names: { adj: string[]; noun: string[]; banned: string[]; taken: string[] };
   plans: { id: string; name: string; days: number; price: string }[];

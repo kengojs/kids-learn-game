@@ -6,7 +6,7 @@ import { G, cfg } from '../../src/core/data/content';
 import { newSave } from '../../src/core/progress/save';
 import { bondLevel } from '../../src/core/progress/quests';
 import { sellPrice } from '../../src/core/progress/shop';
-import { checkinWeek } from '../../src/core/progress/checkin';
+import { checkinDays } from '../../src/core/progress/checkin';
 import { startPlacement, placementAnswer, placementPer } from '../../src/core/learn/placement';
 import { createBattle, spreadOf } from '../../src/core/battle/battle';
 import { speakVerdict } from '../../src/story/stage';
@@ -28,10 +28,11 @@ describe('config keeps the values the code had', () => {
     expect(c.bondLevels).toEqual([10, 30, 60, 100]);
     expect(c.monsterBaseStats).toEqual({ crit_rate: 0.05, crit_dmg: 1.5, combo_rate: 0, combo_count: 1, pierce_rate: 0, pierce_depth: 0 });
   });
-  it('keeps the old sign-in week', () => {
-    expect(checkinWeek()).toEqual([
-      { gold: 50 }, { items: { potion_s: 2 } }, { gold: 80, items: { ether: 2 } }, { items: { forge_stone: 2 } },
-      { points: 30, items: { potion_m: 1 } }, { gold: 150 }, { gold: 100, items: { forge_stone: 2, magic_seed: 1 } }]);
+  it('reads the sign-in calendar (2026-12-11 month table, patch-checkin-month.mjs)', () => {
+    expect(checkinDays().slice(0, 7)).toEqual([
+      { gold: 50 }, { items: { potion_s: 2 } }, { items: { ether: 2 } }, { points: 30 }, { items: { forge_stone: 1 } }, { gold: 80 },
+      { gold: 100, items: { forge_stone: 2 } }]);
+    expect(cfg().checkinMakeupGold).toEqual([100, 150, 200]);
   });
 });
 

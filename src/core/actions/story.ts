@@ -1,10 +1,10 @@
 /* Story, exploration, quests and village actions (online-server-spec §2.2): story.tags, story.finish, village.rest, storyPet.claim,
-   explore.chest, explore.finish, quest.accept, quest.turnIn, commission.claim, checkin.claim. */
+   explore.chest, explore.finish, quest.accept, quest.turnIn, commission.claim, checkin.claim / makeup / chest. */
 import { G } from '../data/content';
 import type { RegionDef } from '../data/types';
 import { regionState, type SaveData } from '../progress/save';
 import { acceptQuest, turnIn, claimCommission, regionOpen, bondSceneSeen, bondLevel, bond } from '../progress/quests';
-import { canCheckIn, checkIn } from '../progress/checkin';
+import { canCheckIn, checkIn, makeUp, makeupProblem, openChest as openCheckinChest, chestState, checkinChests } from '../progress/checkin';
 import { applyTags, currentChapter, finishReading, grantStoryPet, restOpen, type Tag } from '../../story/story';
 import { fillAll } from '../progress/vitals';
 import { finishExplore } from '../../story/explore';
@@ -141,4 +141,20 @@ export function commissionClaim(s: SaveData, raw: unknown, ctx: ActCtx) {
 export function checkinClaim(s: SaveData, _raw: unknown, ctx: ActCtx) {
   need(canCheckIn(s, ctx.day), 'already_claimed', '今天已经签到过了');
   return checkIn(s, ctx.rng, ctx.day)!;
+}
+/** 补签 (GDD §9): a missed earlier date of this month, for gold — args { date } */
+export function checkinMakeup(s: SaveData, raw: unknown, ctx: ActCtx) {
+  const date = int(argsOf(raw).date, 'date', 1, 31);
+  const why = makeupProblem(s, date, ctx.day);
+  need(!why, 'refused', why);
+  return makeUp(s, date, ctx.rng, ctx.day)!;
+}
+/** open one of the month's sign-in chests — args { need } (the chest's day count, 0 = the full month) */
+export function checkinChest(s: SaveData, raw: unknown, ctx: ActCtx) {
+  const n = int(argsOf(raw).need, 'need', 0, 31);
+  need(checkinChests().some(c => c.need === n), 'bad_args', 'need');
+  const st = chestState(s, n, ctx.day);
+  need(st !== 'open', 'already_claimed', '这个宝箱已经领过了');
+  need(st === 'ready', 'refused', '签到天数还不够');
+  return openCheckinChest(s, n, ctx.rng, ctx.day)!;
 }

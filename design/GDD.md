@@ -950,7 +950,24 @@
 | 材料 | 掉落、等级里程碑、分解装备、委托 | 强化、洗练（也用来重置属性点）、合成 |
 
 - 所有货币和物品**都不能用钱买**。
-- **强化石、洗练石商店不卖（2026-11-18）**：只能打怪掉落、首领、等级里程碑、签到（强化石）得到。物品表里它们的价格是 0，所以任何商店都不会出现购买按钮。
+- **强化石、洗练石商店不卖（2026-11-18）**：只能打怪掉落、首领、等级里程碑、签到得到。物品表里它们的价格是 0，所以任何商店都不会出现购买按钮。
+
+### 9.0 每日签到：月历（2026-12-11，用户选「方案 2」；取代七日循环）
+- **按自然月**：签到面板是本月日历（`ui/checkin.ts`），按日期排，一行 7 格，31 天 5 行。第 d 天领 `common.xlsx › checkin`
+  第 d 行；2 月只有 28 / 29 格。每月 1 号重新开始；「累计签到 N 天」一直保留。
+- **当天签到**：每天只能领今天那格（`checkin.claim`）。今天那格发光，每第 7 天（7 / 14 / 21 / 28）是金色的周末大奖。
+- **补签**：本月今天以前漏掉的格子写着「补签 🪙价钱」，点一下确认后花金币补领（`checkin.makeup { date }`）。价钱按本月第几次补签：
+  `config › checkinMakeupGold` = [100, 150, 200]，长度就是每月上限（3 次）。补签不占今天的签到。
+- **累计宝箱**（`checkin_chests` 表，`checkin.chest { need }`）：本月签满 7 / 14 / 21 天和全勤（need 0 = 本月天数）各一个，补签也算。
+  7 天 🪙200 + 强化石×3；14 天 洗练石×2 + 大回复药×2；21 天 🪙500 + 魔力种子×1；全勤 🪙800 + 进化石×1 + 彩虹药水×1。
+- **每天的奖励**（31 行，按周变大）：1 🪙50、2 小回复药×2、3 小魔力水×2、4 📖30、5 强化石×1、6 🪙80、**7 🪙100 + 强化石×2**；
+  8 🪙60、9 回复药×1、10 小魔力水×2 + 清心茶×1、11 📖40、12 强化石×2、13 🪙100、**14 🪙120 + 洗练石×1 + 回复药×1**；
+  15 🪙70、16 回复药×2、17 魔力水×1、18 📖50、19 强化石×2、20 🪙120、**21 🪙150 + 洗练石×2**；
+  22 🪙80、23 大回复药×1、24 魔力水×2、25 📖60、26 强化石×3、27 🪙150、**28 🪙200 + 进化石×1**；29 🪙100、30 📖80、31 强化石×2 + 魔力种子×1。
+  满月加四个宝箱约 🪙3200、📖260、强化石 18、洗练石 5、进化石 2（七日循环签满一个月约 🪙1600、强化石 8）。
+- **存档** `checkin`：`lastDay`、`count`，加上本月的 `month`（年 × 12 + 月序号）、`days`（签过的日期）、`chests`（领过的宝箱 need）、
+  `makeups`。老存档自动补这些字段，`count` 保留。表由 `tools/content/patch-checkin-month.mjs` 写入；规则 `core/progress/checkin.ts`，
+  测试 `tests/unit/checkin.test.ts`。
 
 ### 9.1 商店（2026-11-18）
 
@@ -1510,7 +1527,7 @@ assets/content-src/
 | | `story.finish` | `{ regionId, knot, vars }` | 只能按顺序读完当前章；羁绊剧情要羁绊等级够；`vars` 只留区域表里声明的 Ink 变量 |
 | | `storyPet.claim` | `{ regionId }` | 故事讲完才发伙伴 |
 | 探索 | `explore.chest` / `explore.finish` | `{ regionId, exploreId, index }` | 探索属于已到的章节；每个宝箱、每次探索奖励只发一次 |
-| 村子 | `checkin.claim`、`quest.accept`、`quest.turnIn`、`commission.claim` | 任务 / 委托 id | 今天还能签到；任务状态对；委托完成且没领过 |
+| 村子 | `checkin.claim`、`checkin.makeup`、`checkin.chest`、`quest.accept`、`quest.turnIn`、`commission.claim` | 任务 / 委托 id | 今天还能签到；任务状态对；委托完成且没领过 |
 | 商店 | `shop.buy` / `shop.sell` / `item.sell` / `item.use` | `{ entry, currency, n }` 等 | 这家店在卖、钱够；东西在背包里 |
 | 装备 | `equip.wear` / `equip.remove` | `{ uid }` / `{ slot }` | 装备是自己的；等级、职业等穿戴条件（同 `equipCheck`） |
 | 锻造 | `forge.enhance` / `forge.reroll` / `forge.salvage` / `forge.synthesize` / `forge.lock` | 装备 uid | 材料、金币、锁定数 |
@@ -1775,7 +1792,8 @@ pvp.resilCap = 40%
 | config › `exploreHintAfter` | 2 | 探索点错 2 次出提示 |
 | config › `speakPass` / `speakTries` | 0.5 / 2 | 朗读：读出一半的词算过；读 2 次还不行也放行 |
 | config › `dodgeMs` / `dodgeGreen` | 1700 / 0.72 | 过场「躲闪」：冲过来用 1.7 秒，最后 28% 是绿圈 |
-| checkin（新表） | 7 行 | 七日签到每天的奖励（金币 / 积分 / 道具） |
+| checkin | 31 行 | 签到月历每个日期的奖励（金币 / 积分 / 道具，§9.0） |
+| checkin_chests（新表） | 4 行 | 本月签满 7 / 14 / 21 天和全勤的宝箱（§9.0） |
 | config › `dungeon` | 999 层、5 级开放、3 连胜过关、第 N 层 Lv N、每层 3 种怪、每场 1–3 只（每 15 层 +1）、每 10 层首领 | 地宫挑战（§5.8，2026-11-24 新增） |
 
 | config › `chestMin` / `chestMax` / `chestAnswers` / `chestSlots` / `chestQuality` | 1 / 1 / 3 / 武器→身体→头→脚→手→饰品×2 / 白40 绿35 蓝20 紫5 | 宝箱关卡的魔法宝箱（§10.4.1，2026-11-25 新增 `patch-chests.mjs`；2026-11-26 改成 1 个、答对 3 道开，`patch-chest-stage.mjs`） |
