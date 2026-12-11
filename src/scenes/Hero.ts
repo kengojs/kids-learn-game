@@ -13,7 +13,8 @@ import { PasswordError } from '../core/api/api';
 import { passwordProblem, PASSWORD_MAX, PASSWORD_MIN } from '../core/api/password';
 import { aptStat, growthRate, petGrade, petName } from '../core/progress/pets';
 import { heroPointsFree, petPointsFree, resetCostText, petPointGain, pointStatIds, heroPointText } from '../core/progress/points';
-import { coach, spotOf } from '../ui/guide';
+import { coach, guideSeen, spotOf } from '../ui/guide';
+import { skillPageGuideDue, SKILL_GUIDE_SKILL } from '../core/progress/guides';
 import { evolutionsFrom, evolveMissing, canEvolveSome, petRoot } from '../core/progress/evolve';
 import { sortEquip, sortItems } from '../core/progress/bag';
 import { statText } from './Npc';
@@ -178,11 +179,14 @@ export class HeroScene extends Phaser.Scene {
    学习 button once every gate is met. */
 export class SkillsScene extends Phaser.Scene {
   constructor() { super('Skills'); }
+  /** the guided skill's card and its 升级 button, and the loadout line (for the 换技能 / 升级 guides) */
+  private guided: { card?: Phaser.GameObjects.Container; up?: Button; line?: Phaser.GameObjects.Text } = {};
   create() {
     enter(this);
     topBar(this, { label: '← 村子', to: 'Hub' });
+    this.guided = {};
     const s = S(), cls = classOf(s), cd = classDef(cls);
-    text(this, 40, 122, `${cd ? `${cd.emoji} ${cd.name}` : '🎓 还没选职业'}　·　出战技能 ${s.skills.loadout.length} / ${loadoutMax(s)}　·　📖 ${s.currencies.points}`, 19, { weight: 800, align: 'left' }).setOrigin(0, 0.5);
+    this.guided.line = text(this, 40, 122, `${cd ? `${cd.emoji} ${cd.name}` : '🎓 还没选职业'}　·　出战技能 ${s.skills.loadout.length} / ${loadoutMax(s)}　·　📖 ${s.currencies.points}`, 19, { weight: 800, align: 'left' }).setOrigin(0, 0.5);
     const canPick = s.adventure.level >= cfg().classLevel;
     new Button(this, W - 120, 122, { label: cls ? '🎓 转职' : canPick ? '🎓 选职业' : `🔒 ${cfg().classLevel} 级选职业`, kind: !cls && canPick ? 'go' : 'alt', w: 200, h: 44, size: 18, pulse: !cls && canPick,
       onClick: async () => { if (!canPick) { toast(this, `${cfg().classLevel} 级才能选职业，先去冒险升级吧`, 'info'); return; } if (await chooseClassDialog(this)) this.scene.restart(); } });
@@ -206,6 +210,23 @@ export class SkillsScene extends Phaser.Scene {
       }
       layer.add(this.card(r.k, r.x, r.y, layer));
     });
+    if (skillPageGuideDue(s, guideSeen)) this.time.delayedCall(450, () => void this.skillGuides());
+  }
+  /** 换技能 and 技能升级 guides (GDD §5), each once, after the story gives 圣光: the card (tap → 出战 / 拿下), the loadout's
+      size, then the 升级 button and what a level gives. The skill is in the 通用技能 row at the top, so it is on screen. */
+  private async skillGuides() {
+    const s = S(), k = G().common.skills[SKILL_GUIDE_SKILL], { card, up, line } = this.guided;
+    if (!k || !card || !this.sys.isActive()) return;
+    const inL = s.skills.loadout.includes(k.id), max = loadoutMax(s);
+    await coach(this, [
+      { spot: spotOf(card, 6), say: `这是新学会的${k.emoji}「${k.name}」。点一下技能卡，选「出战」就把它带进战斗，选「拿下」就换下来。${inL ? '它现在已经在出战了（卡片是金色的）。' : ''}` },
+      { spot: line ? spotOf(line, 8) : null, say: `战斗里只能用「出战」的技能，最多 ${max} 个（现在 ${s.skills.loadout.length} / ${max}）。满了就先「拿下」一个不常用的，再让新技能「出战」。打大灰狼（暗属性）记得带上光属性的「${k.name}」！` },
+    ], 'skills.swap');
+    if (!up || !this.sys.isActive()) return;
+    const lv = s.skills.owned[k.id] ?? 1;
+    await coach(this, [
+      { spot: spotOf(up, 8), say: `「升级」用 📖 学识积分：每升 1 级，技能威力多 ${Math.round(cfg().skillLevelPower * 100)}%。升到 Lv${lv + 1} 要 📖${skillUpCost(s, k.id)}，你现在有 📖${s.currencies.points}。答题、复习单词都能得到学识积分，常用的技能先升级！` },
+    ], 'skills.upgrade');
   }
   private card(k: SkillDef, x: number, y: number, layer: Phaser.GameObjects.Container) {
     const s = S(), own = s.skills.owned[k.id], inL = s.skills.loadout.includes(k.id), mine = usableClass(s, k);
@@ -225,11 +246,14 @@ export class SkillsScene extends Phaser.Scene {
       if (i !== 0) return;
       if (!toggleLoadout(s, k.id)) toast(this, '技能栏满了，先拿下一个', 'bad'); else { commit(); this.scene.restart(); }
     });
+    if (k.id === SKILL_GUIDE_SKILL) this.guided.card = c;
     if (own && mine) {
-      c.add(new Button(this, 70, 56, { label: `升级 📖${skillUpCost(s, k.id)}`, kind: 'ghost', w: 140, h: 36, size: 15, onClick: async () => {
+      const up = new Button(this, 70, 56, { label: `升级 📖${skillUpCost(s, k.id)}`, kind: 'ghost', w: 140, h: 36, size: 15, onClick: async () => {
         const r = await tryAct<{ level: number }>(this, 'skill.upgrade', { id: k.id });
         if (r) { toast(this, `${k.name} 升到 Lv${r.level}`, 'ok'); this.scene.restart(); }
-      } }));
+      } });
+      c.add(up);
+      if (k.id === SKILL_GUIDE_SKILL) this.guided.up = up;
       c.add(text(this, -70, 56, inL ? '✅ 出战中' : '点一下看详情', 15, { color: inL ? C.leaf : C.muted, weight: 800 }));
     } else if (own) {
       c.add(text(this, 0, 56, `转成${classDef(k.cls as 'warrior' | 'mage')?.name}才能用`, 15, { color: C.muted, weight: 800 }));

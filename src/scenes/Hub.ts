@@ -23,6 +23,7 @@ import { G, region, findBattle, cfg } from '../core/data/content';
 import { S, regionState, commit, nowMs, type PetInstance } from '../core/progress/save';
 import { currentChapter, chapterStep, chapterScene, reviewable, fieldOpen, fieldUnlockChapter, bossRematch, restOpen, prepPhase } from '../story/story';
 import { coach, spotOf, guideSeen, markGuide, type GuideStep } from '../ui/guide';
+import { skillGuideDue, SKILL_GUIDE_SKILL } from '../core/progress/guides';
 import { talesToAnnounce, tale } from '../core/progress/tales';
 import { talesWaiting } from './Tales';
 import { heroPointsFree } from '../core/progress/points';
@@ -45,6 +46,8 @@ export class HubScene extends Phaser.Scene {
   private restBtn?: Button;
   /** the 🧙 英雄 menu button: the first-level-up guide points at it */
   private heroBtn?: Button;
+  /** the ✨ 技能 menu button: the new-skill guide points at it */
+  private skillsBtn?: Button;
   private fightBtn?: Button;
   /** the 📚 故事屋 button: the new-book card points at it */
   private talesBtn?: Button;
@@ -222,7 +225,9 @@ export class HubScene extends Phaser.Scene {
     // a finished tale gives its own pet (also for saves that finished it earlier); the sign-in waits for the next visit
     const petDue = !!s.profile && !!r.storyPet && rs.cleared && !hasPetLine(s, r.storyPet);
     // back from a chapter's story with its battle next: the prep guide first (the other pop-ups wait for the next visit)
-    if (d.prep && step === 'battle' && prepPhase(s)) this.time.delayedCall(600, () => void this.prepGuide());
+    if (d.prep && step === 'battle' && prepPhase(s)) this.time.delayedCall(600, async () => { await this.prepGuide(); await this.skillsGuide(); });
+    // a new story skill (圣光, before the first boss): point at ✨ 技能, where it is put into battle and levelled up (once)
+    else if (s.profile && skillGuideDue(s, guideSeen)) this.time.delayedCall(700, () => void this.skillsGuide());
     else if (petDue) this.time.delayedCall(450, async () => {
       const p = await tryAct<PetInstance>(this, 'storyPet.claim', { regionId: r.id });
       if (p && this.sys.isActive()) showStoryPet(this, p, r.name, () => this.scene.restart({}));
@@ -247,6 +252,7 @@ export class HubScene extends Phaser.Scene {
     shown.forEach(([emoji, label, key, hot], i) => {
       const b = new Button(this, W / 2 + (i - (shown.length - 1) / 2) * 157, H - 50, { label, emoji, kind: hot || (key === 'Hero' && heroPointsFree(s) > 0) ? 'go' : 'alt', w: 148, h: 64, size: 18, onClick: () => go(this, key) });
       if (key === 'Hero') this.heroBtn = b;
+      if (key === 'Skills') this.skillsBtn = b;
       if (key === 'Forge') this.featureBtns.forge = this.featureBtns.socket = b;
       b.y = H + 60; this.tweens.add({ targets: b, y: H - 50, duration: 360, ease: 'Back.out', delay: 60 + i * 35 });
     });
@@ -277,6 +283,15 @@ ${f.say}` }], 'feature:' + id);
     if (!this.heroBtn || !this.sys.isActive()) return;
     const n = heroPointsFree(S());
     await coach(this, [{ spot: spotOf(this.heroBtn, 8), say: `升级啦！🎉 每升 1 级，勇者得 ${cfg().pointsPerLevel} 个属性点，现在有 ${n} 个没用。点「英雄」去加点，让勇者变强！` }], 'points');
+  }
+  /** 新技能引导 (GDD §5): once, after the story gives 圣光 — points at ✨ 技能, where the skills page shows how to put it
+      into battle (换技能) and level it up */
+  private async skillsGuide() {
+    const s = S(), k = G().common.skills[SKILL_GUIDE_SKILL];
+    if (!this.skillsBtn || !k || !this.sys.isActive() || !skillGuideDue(s, guideSeen)) return;
+    const inL = s.skills.loadout.includes(k.id);
+    await coach(this, [{ spot: spotOf(this.skillsBtn, 8), say: `学会新技能啦！${k.emoji}「${k.name}」：${k.desc}。
+${inL ? '它已经放进出战技能里了。' : '出战技能满了，它还没带上。'}点「技能」去看看怎么换技能、怎么升级！` }], 'skills.new');
   }
   /** 战前修整 guide (GDD §3.5): once, the first time (rest → train on the signs → challenge) */
   private async prepGuide() {

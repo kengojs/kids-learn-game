@@ -4,7 +4,8 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
 import { S } from '../../src/core/progress/save';
-import { guideSeen, markGuide } from '../../src/core/progress/guides';
+import { guideSeen, markGuide, skillGuideDue, skillPageGuideDue, SKILL_GUIDE_SKILL } from '../../src/core/progress/guides';
+import { G } from '../../src/core/data/content';
 
 beforeAll(loadTestContent);
 
@@ -33,5 +34,25 @@ describe('guides are shown once', () => {
     expect(S().settings.guides).toContain('prep');
     freshSave(); player('p2'); // another child on the same tablet still gets the guide
     expect(guideSeen('prep')).toBe(false);
+  });
+});
+
+describe('换技能 / 技能升级 guides (GDD §5)', () => {
+  it('the guided skill is a real 通用 skill', () => {
+    expect(G().common.skills[SKILL_GUIDE_SKILL]?.name).toBe('圣光');
+  });
+  it('wait until the story gives 圣光, then each shows once', () => {
+    const s = freshSave(), seen = new Set<string>(), has = (id: string) => seen.has(id);
+    expect(skillGuideDue(s, has)).toBe(false);
+    expect(skillPageGuideDue(s, has)).toBe(false);
+    s.skills.owned[SKILL_GUIDE_SKILL] = 1;
+    expect(skillGuideDue(s, has)).toBe(true);
+    expect(skillPageGuideDue(s, has)).toBe(true);
+    seen.add('skills.new');
+    expect(skillGuideDue(s, has)).toBe(false);
+    seen.add('skills.swap');
+    expect(skillPageGuideDue(s, has)).toBe(true); // the upgrade card still waits
+    seen.add('skills.upgrade');
+    expect(skillPageGuideDue(s, has)).toBe(false);
   });
 });
