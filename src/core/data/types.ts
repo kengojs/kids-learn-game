@@ -121,8 +121,11 @@ export interface Config {
   forgeFloor: number; forgeStep: number; rerollGold: number; enhanceGold: number; synthLoss: number;
   /** enhance stat multiplier 1 + enhanceLinear·lv + enhanceSquare·lv² */
   enhanceLinear: number; enhanceSquare: number;
-  /** forge stones = ceil(target / enhanceStoneEvery); gold × (1 + enhanceGoldQualityStep × quality index) */
-  enhanceStoneEvery: number; enhanceGoldQualityStep: number;
+  /** enhance cost (GDD §7.2), L = the piece's level, t = the target enhance:
+      gold = enhanceGold × t × (1 + enhanceGoldPerLevel × (L − 1)) × enhanceQualityMul[quality];
+      stones = ⌈t / enhanceStoneEvery × (1 + enhanceStonePerLevel × (L − 1)) × enhanceStoneQualityMul[quality]⌉ */
+  enhanceStoneEvery: number; enhanceGoldPerLevel: number; enhanceQualityMul: Record<string, number>;
+  enhanceStonePerLevel: number; enhanceStoneQualityMul: Record<string, number>;
   /** a failed enhance to a target ≤ enhanceSafeLevel keeps the level; above it the piece drops enhanceFailDrop levels (it never breaks) */
   enhanceSafeLevel: number; enhanceFailDrop: number;
   /** affix value × (1 + affixQualityStep × quality index) */

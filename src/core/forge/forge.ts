@@ -151,9 +151,14 @@ export function enhanceRate(target: number) {
   const last = t.length - 1;
   return Math.max(c.forgeFloor, t[last] - c.forgeStep * (target - last));
 }
-export function enhanceCost(e: EquipInstance) {
-  const target = e.enhance + 1, c = cfg();
-  return { gold: Math.round(c.enhanceGold * target * (1 + qIndex(e.quality) * c.enhanceGoldQualityStep)), stones: Math.ceil(target / c.enhanceStoneEvery) };
+/** gold and forge stones for the next enhance (GDD §7.2): more for a higher target, a higher-level piece and a better
+   quality. A Lv 1 white piece to +3 costs 60 × 3 = 180 gold and 1 stone; a Lv 51 orange one to +10 costs
+   60 × 10 × 3 × 3 = 5400 gold and ⌈10 / 3 × 1.5 × 2.5⌉ = 13 stones. */
+export function enhanceCost(e: Pick<EquipInstance, 'base' | 'quality' | 'enhance'>) {
+  const target = e.enhance + 1, c = cfg(), lv = Math.max(0, (G().common.equipment[e.base]?.level ?? 1) - 1);
+  const gold = c.enhanceGold * target * (1 + c.enhanceGoldPerLevel * lv) * (c.enhanceQualityMul[e.quality] ?? 1);
+  const stones = target / c.enhanceStoneEvery * (1 + c.enhanceStonePerLevel * lv) * (c.enhanceStoneQualityMul[e.quality] ?? 1);
+  return { gold: Math.round(gold), stones: Math.ceil(stones - 1e-9) };
 }
 /** the level a failed try leaves the piece at */
 export function failLevel(current: number) {

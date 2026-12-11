@@ -163,6 +163,8 @@ if (typeof config.chestMin !== 'number' || typeof config.chestMax !== 'number' |
 if (!Number.isInteger(config.chestAnswers) || config.chestAnswers < 1) fail('config: chestAnswers (right answers that open a story chest) missing or below 1');
 if (!Array.isArray(config.chestSlots) || !config.chestSlots.length || config.chestSlots.some(s => !['weapon', 'head', 'body', 'hands', 'feet', 'acc'].includes(s))) fail('config: chestSlots must list equipment slots');
 if (!config.chestQuality || typeof config.chestQuality !== 'object' || Object.keys(config.chestQuality).some(q => !common.qualities.some(x => x.id === q)) || !Object.values(config.chestQuality).some(v => v > 0)) fail('config: chestQuality must weigh known qualities');
+for (const k of ['enhanceGoldPerLevel', 'enhanceStonePerLevel']) if (!(config[k] >= 0)) fail(`config: ${k} missing or below 0`);
+for (const k of ['enhanceQualityMul', 'enhanceStoneQualityMul']) if (!config[k] || typeof config[k] !== 'object' || common.qualities.some(q => !(config[k][q.id] > 0))) fail(`config: ${k} must give every quality a multiplier > 0`);
 if (!config.sellQualityMul || typeof config.sellQualityMul !== 'object' || common.qualities.some(q => !(config.sellQualityMul[q.id] > 0))) fail('config: sellQualityMul must give every quality a multiplier > 0');
 if (!config.monsterBaseStats || typeof config.monsterBaseStats !== 'object') fail('config: monsterBaseStats missing');
 for (const k of ['setSeriesLevelSpan', 'setDropRate', 'setBossDropRate', 'gemDropRate', 'gemUpgradeCount', 'gemUnequipCost', 'equipLegendaryRate', 'equipPowerFloor', 'equipPowerCeiling'])

@@ -823,7 +823,10 @@
 ### 7.2 强化（后期开放）
 
 - 开放条件：~~冒险等级达到 `forgeUnlockLevel`（初值 10）或完成指定剧情~~ 2026-12-04 起读完第 3 本《杰克与魔豆》开放，宝石镶嵌读完第 4 本开放（§2.4）。
-- 每次强化提升基础属性（倍率 `1 + enhanceLinear·等级 + enhanceSquare·等级²` = `1 + 0.08·lv + 0.004·lv²`），消耗金币 `enhanceGold × 目标等级 × (1 + 0.5 × 品质序号)` + 强化石 `⌈目标等级 / 3⌉` 颗（系数都在配置表）。
+- 每次强化提升基础属性（倍率 `1 + enhanceLinear·等级 + enhanceSquare·等级²` = `1 + 0.08·lv + 0.004·lv²`），消耗随**强化目标、装备等级、品质**递增（2026-12-11，系数都在配置表，改表脚本 `tools/content/patch-enhance-cost.mjs`）：
+  - 金币 = `enhanceGold` 60 × 目标强化 × (1 + `enhanceGoldPerLevel` 0.04 × (装备等级 − 1)) × `enhanceQualityMul`（白 1、绿 1.5、蓝 2、紫 2.5、橙 3、红 4、套装 2.5）；
+  - 强化石 = ⌈目标强化 ÷ `enhanceStoneEvery` 3 × (1 + `enhanceStonePerLevel` 0.01 × (装备等级 − 1)) × `enhanceStoneQualityMul`（白 1、绿 1、蓝 1.5、紫 2、橙 2.5、红 3、套装 2）⌉ 颗；
+  - Lv 1 白装和以前一样（+3：🪙180、1 颗）；Lv 51 橙装 +10：🪙5400、13 颗；Lv 91 红装 +10：🪙11040、19 颗。规则 `enhanceCost`（`src/core/forge/forge.ts`），测试 `tests/unit/enhance-cost.test.ts`。
 - **显示成功率**。前面的等级成功率高，越往后越低（初值）：
 
 | 目标等级 | 成功率 |
