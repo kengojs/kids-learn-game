@@ -81,7 +81,7 @@ export interface PvpStatus {
 /** a question the server asks in a PK round: like learn/questions.ts Question, but without its answer */
 export interface PvpQuestion {
   itemId: string; kind: string; stage: number; source: string; type: string; mode: 'choice' | 'arrange'; title: string;
-  prompt: Record<string, unknown>; options?: string[]; optionsAreEmoji?: boolean; tiles?: string[]; joiner?: '' | ' '; need?: number;
+  prompt: Record<string, unknown>; options?: string[]; optionsAreEmoji?: boolean; optionsZh?: string[]; tiles?: string[]; joiner?: '' | ' '; need?: number;
 }
 /** the server's verdict on an answer, with the answer to show */
 export interface PvpJudge { correct: boolean; answer: string; reveal: string; say?: string }

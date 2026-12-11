@@ -101,7 +101,7 @@ export class TrialScene extends Phaser.Scene {
       const things = rng.shuffle([...q.options!, ...extra]);
       const cells = rng.shuffle([0, 1, 2, 3, 4, 5, 6, 7]).slice(0, things.length);
       let done = false;
-      const views: { c: Phaser.GameObjects.Container; e: string }[] = [];
+      const views: { c: Phaser.GameObjects.Container; e: string; sign?: Phaser.GameObjects.Text }[] = [];
       things.forEach((e, i) => {
         const cell = cells[i], x = 190 + (cell % 4) * 300 + rng.int(-40, 40), y = 440 + Math.floor(cell / 4) * 180 + rng.int(-20, 20);
         const c = this.add.container(x, y);
@@ -113,14 +113,17 @@ export class TrialScene extends Phaser.Scene {
           cover.fillStyle(0x5cb85f, 1).fillEllipse(-34, 32, 46, 30).fillEllipse(34, 32, 46, 30).fillEllipse(0, 22, 56, 34);
         }
         const thing = art(this, 0, 0, e, 84);
-        c.add([thing, cover]).setSize(130, 130).setInteractive({ useHandCursor: true });
+        // its Chinese meaning on a little sign in front of the hiding place (a picture alone can be unclear)
+        const zh = q.options!.includes(e) ? q.optionsZh?.[q.options!.indexOf(e)] : G().knowledge.words.find(w => w.emoji === e)?.zh.split('；')[0];
+        const sign = zh ? text(this, 0, 74, zh, 20, { weight: 800, color: C.ink }).setStroke(halo('#fff8e6'), 6) : undefined;
+        c.add([thing, cover, ...(sign ? [sign] : [])]).setSize(130, 150).setInteractive({ useHandCursor: true });
         // peek-a-boo: each thing bobs up from its hiding place on its own beat
         this.tweens.add({ targets: thing, y: -16, duration: 700 + rng.int(0, 500), yoyo: true, repeat: -1, ease: 'Sine.inOut', delay: rng.int(0, 600) });
         c.setScale(0); this.tweens.add({ targets: c, scale: 1, duration: 300, ease: 'Back.out', delay: 100 + i * 80 });
-        L.add(c); views.push({ c, e });
+        L.add(c); views.push({ c, e, sign });
         c.on('pointerup', () => {
           if (done) return; done = true;
-          const good = e === q.answer, target = views.find(v => v.e === q.answer)!.c;
+          const good = e === q.answer, tv = views.find(v => v.e === q.answer)!, target = tv.c;
           if (good) { sfx.good(); burst(this, x, y, 16); }
           else {
             sfx.bad(); this.tweens.add({ targets: c, x: x + 10, duration: 50, yoyo: true, repeat: 4 }); c.setAlpha(0.45);
@@ -129,6 +132,7 @@ export class TrialScene extends Phaser.Scene {
           }
           // the right thing comes forward with its name
           this.time.delayedCall(good ? 150 : 900, () => {
+            tv.sign?.setVisible(false); // the full answer line comes up under it instead
             this.tweens.add({ targets: target, x: W / 2, y: 400, scale: 1.7, duration: 450, ease: 'Back.out' });
             const label = text(this, W / 2, 520, q.reveal, 30, { display: true, color: good ? C.leaf : C.ink }).setStroke(halo('#fff8e6'), 6).setDepth(12);
             L.add(label); if (q.say) say(q.say);

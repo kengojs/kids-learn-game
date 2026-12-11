@@ -15,6 +15,8 @@ export interface Question {
     /** a word to underline in the English line */
     focus?: string };
   options?: string[]; optionsAreEmoji?: boolean;
+  /** picture options: each picture's Chinese meaning, shown under it (a picture alone can be unclear) */
+  optionsZh?: string[];
   tiles?: string[]; joiner?: '' | ' ';
   /** how many tiles the answer uses (the rest are decoys) */
   need?: number;
@@ -123,10 +125,13 @@ function word(w: WordDef, stage: number, rng: Rng, b: Base): Question {
         options: choice(firstSense(w.zh), distinct(firstSense(w.zh), others.map(o => firstSense(o.zh)), 2, rng), rng), answer: firstSense(w.zh), reveal: `${w.en} · ${w.zh}`, say: w.en };
       if (sub === 0) return { ...b, type: 'word.pick_meaning', mode: 'choice', title: '它是什么意思？', prompt: { en: w.en, speak: w.en },
         options: choice(firstSense(w.zh), distinct(firstSense(w.zh), others.map(o => firstSense(o.zh)), 2, rng), rng), answer: firstSense(w.zh), reveal: `${w.en} · ${w.zh}`, say: w.en };
-      if (sub === 1) return { ...b, type: 'word.pick_word', mode: 'choice', title: '这是哪个单词？', prompt: em ? { emoji: em } : { zh: w.zh },
+      // a picture never stands alone: its Chinese meaning goes with it
+      if (sub === 1) return { ...b, type: 'word.pick_word', mode: 'choice', title: '这是哪个单词？', prompt: em ? { emoji: em, zh: firstSense(w.zh) } : { zh: w.zh },
         options: choice(w.en, distinct(w.en, others.map(o => o.en), 2, rng), rng), answer: w.en, reveal: `${w.en} · ${w.zh}`, say: w.en };
+      const pics = choice(w.emoji, distinct(w.emoji, withPic.map(o => o.emoji), 2, rng), rng);
+      const zhOf = (e: string) => firstSense((e === w.emoji ? w : withPic.find(o => o.emoji === e))?.zh ?? '');
       return { ...b, type: 'word.listen', mode: 'choice', title: '听一听，选出图片', prompt: { speak: w.en, listen: true },
-        options: choice(w.emoji, distinct(w.emoji, withPic.map(o => o.emoji), 2, rng), rng), optionsAreEmoji: true, answer: w.emoji, reveal: `${w.emoji} ${w.en} · ${w.zh}`, say: w.en };
+        options: pics, optionsAreEmoji: true, optionsZh: pics.map(zhOf), answer: w.emoji, reveal: `${w.emoji} ${w.en} · ${w.zh}`, say: w.en };
     }
     case 'spell': {
       // half the time: hear a sentence, spell the word that is missing from it (in the form it is said there)

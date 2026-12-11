@@ -219,14 +219,14 @@ export function askQuestion(scene: Phaser.Scene, q0: Question, area = { cx: W / 
       const perRow = Math.max(1, Math.min(opts.length, Math.floor((R.w - 40 + gap) / (cw + gap))));
       const rows = Math.ceil(opts.length / perRow);
       const room = bottom - answerTop - 10;
-      const ch = emoji ? (side ? 124 : 140) : Math.max(52, Math.min(side ? 80 : 90, room / rows - rgap));
+      const ch = emoji ? (side ? 140 : 156) :Math.max(52, Math.min(side ? 80 : 90, room / rows - rgap));
       const y0 = (answerTop + bottom) / 2 + 4 - ((rows - 1) * (ch + rgap)) / 2;
       const cards: Card[] = [];
       opts.forEach((o, i) => {
         const r = Math.floor(i / perRow), c = i % perRow, n = Math.min(perRow, opts.length - r * perRow);
         const x = R.cx + (c - (n - 1) / 2) * (cw + gap);
         const size = emoji ? (side ? 72 : 80) : Math.max(15, Math.min(fs, Math.floor(fs * (cw - 36) / tws[i])));
-        const card = new Card(scene, x, y0 + r * (ch + rgap), cw, ch, emoji ? { emoji: o, size } : { label: o, size }, k => {
+        const card = new Card(scene, x, y0 + r * (ch + rgap), cw, ch, emoji ? { emoji: o, size, caption: q.optionsZh?.[i] } : { label: o, size }, k => {
           if (done || judging) return;
           void judged_(o, () => {
           const ok = o === q.answer;

@@ -570,13 +570,23 @@ export class Card extends Phaser.GameObjects.Container {
   state_: CardState = 'idle';
   private hover = false;
   constructor(scene: Phaser.Scene, x: number, y: number, public cw: number, public ch: number,
-    content: { emoji?: string; label?: string; size?: number; display?: boolean }, onTap: (c: Card) => void) {
+    content: { emoji?: string; label?: string; size?: number; display?: boolean;
+      /** a Chinese caption under the picture (a picture alone can be unclear) */
+      caption?: string }, onTap: (c: Card) => void) {
     super(scene, x, y);
     if (PIXEL) { this.cw = snap2(cw); this.ch = snap2(ch); }
     this.shadeG = scene.add.graphics();
     this.bg = scene.add.graphics();
     this.add([this.shadeG, this.bg]);
-    if (content.emoji) this.add(art(scene, 0, 0, content.emoji, content.size ?? ch * 0.62));
+    const capSize = Math.max(15, Math.min(22, Math.round(this.ch * 0.15)));
+    if (content.emoji && content.caption) {
+      // the picture moves up, the caption sits along the bottom of the card
+      const pic = Math.min(content.size ?? this.ch * 0.62, this.ch - capSize - 34);
+      this.add(art(scene, 0, -capSize / 2 - 4, content.emoji, pic));
+      const cap = text(scene, 0, this.ch / 2 - capSize / 2 - 12, content.caption, capSize, { weight: 800, color: C.ink });
+      if (cap.width > this.cw - 16) cap.setScale((this.cw - 16) / cap.width);
+      this.add(cap);
+    } else if (content.emoji) this.add(art(scene, 0, 0, content.emoji, content.size ?? ch * 0.62));
     if (content.label) this.add(text(scene, 0, 0, content.label, content.size ?? 34, { display: content.display ?? true }));
     this.draw();
     this.setSize(this.cw, this.ch + 5);

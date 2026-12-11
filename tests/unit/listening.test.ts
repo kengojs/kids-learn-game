@@ -43,6 +43,20 @@ describe('listening questions', () => {
     }
   }, 30000);
 
+  it('a picture always comes with its Chinese meaning (hear → pick the picture, picture → which word)', () => {
+    const rng = makeRng(11), qs: Question[] = [];
+    for (const w of G().knowledge.words.filter(x => x.core && x.emoji)) for (let n = 0; n < 6; n++) qs.push(buildQuestion(w, 2, 'learning', rng));
+    const pics = qs.filter(q => q.type === 'word.listen');
+    expect(pics.length).toBeGreaterThan(0);
+    for (const q of pics) {
+      expect(q.optionsZh).toHaveLength(q.options!.length);
+      for (const zh of q.optionsZh!) expect(zh).toBeTruthy();
+      const w = G().knowledge.words.find(x => x.id === q.itemId)!;
+      expect(q.optionsZh![q.options!.indexOf(q.answer)]).toBe(w.zh.split('；')[0]);
+    }
+    for (const q of qs.filter(x => x.type === 'word.pick_word' && x.prompt.emoji)) expect(q.prompt.zh).toBeTruthy();
+  }, 30000);
+
   it('is never asked when nothing can be heard', () => {
     setHearable(() => false);
     expect(sample().some(q => LISTEN.includes(q.type) || q.type === 'word.listen')).toBe(false);
