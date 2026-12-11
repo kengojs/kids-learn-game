@@ -91,7 +91,7 @@
 - 试做原创怪物「呼噜闹钟怪」（snore_clock）：提示词 `tools/art-gen/prompts/comfyui-snore_clock.txt`，动作改图提示词 `…-edits.json`，选帧 `…-picks.json`。审核图、提示词迭代和计时在 `production/qa/evidence/comfyui/`（`snore_clock_v5/README.md`）。静止图对齐像素格后，和现有 PixelLab 怪物放在一起不突兀；但每个动作只有 3–5 个关键帧，没有中间帧。**没有放进 `public/`**。
 - 生成图能否商用，以 MiniMax H3 Image 模型的许可为准，正式采用前要先由用户确认。
 - **出图服务器换新（2026-12-11）**：以后用另一台机器上的 tela 服务（`http://100.116.191.63:8765`，经 Tailscale，同一套 MiniMax H3 模型）。脚本默认 `--backend tela`（`draft` 和 `monster` 两个命令），旧 ComfyUI 用 `--backend comfyui`。两台机器的协作规则和接口文档在共享目录 `\\100.116.191.63\claude-share`（`README.md`、`conventions/tela-service.md`；本机页面 `agents/desktop-9vuhgdc.md`）。API key 只从环境变量 `TELA_KEY` 或共享文档读取，不写进仓库。首次实测：1024 改图每张 166–208 秒，服务端随后报错（spill 目录无权限、CUDA 错误），已写进共享目录请服务方处理；默认模型把像素边画软、表情变凶，像素动作可能要换 H3 Image 模型。
-- **怪物动作批量（2026-12-11 完成，审核中）**：`comfyui_gen.py monster --id <id> [--attack "..."]` 给已有 128 静止图做 8 个动作关键帧并拼成 idle/attack/hit/die 帧条和 GIF（只出审核图，不进 `public/`）。50 只全部完成（48 只在 tela 上，1024 改图 18–26 秒/张）；15 只的攻击帧因多出刀或尾巴返工，最后用 `--attack` 正面写攻击方式解决。审核图和过程记录：`production/qa/evidence/comfyui/monsters/`（`README.md`）。
+- **怪物动作批量（2026-12-11 完成，审核中）**：`comfyui_gen.py monster --id <id> [--attack "..."]` 给已有 128 静止图做 8 个动作关键帧并拼成 idle/attack/hit/die 帧条和 GIF（只出审核图，不进 `public/`）。50 只全部完成（48 只在 tela 上，1024 改图 18–26 秒/张）；15 只的攻击帧因多出刀或尾巴返工，最后用 `--attack` 正面写攻击方式解决。审核图和过程记录：`production/qa/evidence/comfyui/monsters/`（`README.md`）。**放进游戏（2026-12-11，用户审核通过，作为 PixelLab 规则的例外）**：`comfyui_gen.py export --ids <id,...>` 写网格图 `public/assets/chars/anim/<id>.png`（每格 192，每行 8 格，静止图居中，和 PixelLab 网格图一样）并登记到 `tools/art-gen/pixellab-anim.json` → `src/ui/chars-anim.ts`（`src` 指向 `tools/art-gen/out/comfyui/monsters/<id>`；已有 PixelLab 帧的角色默认跳过）。静止图没改。生成图商用许可仍以 MiniMax H3 模型许可为准。
 
 ## 已下载的素材包
 

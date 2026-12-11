@@ -51,6 +51,20 @@ describe('PixelLab animated characters', () => {
       }
   });
 
+  it('every monster of the later chapters has idle, attack, hit and die frames (H3 keyframes, design/ASSETS.md)', () => {
+    // arrange: the chapters after the first five, whose frames came from comfyui_gen.py export (no cast frames)
+    const later = G().regions.slice(5);
+    expect(later.length).toBeGreaterThan(0);
+    for (const r of later)
+      for (const m of Object.values(r.monsters)) {
+        // act
+        const a = CHARS_ANIM[m.id];
+        // assert
+        expect(Object.keys(a?.poses ?? {}), `${r.id} ${m.id}`).toEqual(expect.arrayContaining(['idle', 'attack', 'hit', 'die']));
+        expect(a.poses.attack?.[3], `${m.id} attack impact frame`).toBeDefined();
+      }
+  });
+
   it('an impact frame (the battle waits for it, ui/actor.ts act) lies inside its pose', () => {
     for (const [id, a] of Object.entries(CHARS_ANIM))
       for (const [pose, [, n, , impact]] of Object.entries(a.poses))
