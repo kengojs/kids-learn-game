@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, statSy
 import { Compiler } from 'inkjs/compiler/Compiler';
 import { Story } from 'inkjs';
 import { parseDirection, namesIn } from '../../src/story/stage.ts'; // cutscene stage directions (GDD §10.8)
+import { parseWord, wordProblems, fillBlank, BLANK } from '../../src/story/reading.ts'; // # word blanks (GDD §10.5)
 
 const errors = [];
 const fail = m => errors.push(m);
@@ -320,7 +321,11 @@ for (const dir of readdirSync('assets/content-src/regions')) {
     const line = raw.trim().replace(/^[-*]\s*\[?/, '').replace(/\]\s*$/, '');
     const m = line.match(/^(?:@(\w+)\s+)?(.+?)\s*｜/);
     if (!m || line.startsWith('//') || m[2].includes('{')) continue; // lines with the hero's name are spoken by the device voice
-    const en = m[2].replace(/^.*[\u4e00-\u9fff：]\s*/, '').trim(); // a Chinese lead-in before the English is not spoken
+    let en = m[2].replace(/^.*[\u4e00-\u9fff：]\s*/, '').trim(); // a Chinese lead-in before the English is not spoken
+    if (en.includes(BLANK)) { // a # word line is read out once its blank is filled
+      const wt = raw.match(/#\s*word\s*:?\s*([^\n#]*)/);
+      try { en = wt ? fillBlank(en, parseWord(wt[1].trim()).answer) : ''; } catch { en = ''; /* reported by the checks below */ }
+    }
     if (en) for (const v of lineVoices(m[1])) storySpeech.push([en, v]);
   }
 
@@ -521,6 +526,17 @@ for (const { region: r, knots, tagsOf } of regions) {
       if (d.op === 'tap' && !isWho(d.target) && !props.has(d.target)) fail(`${w} ink ${k}: # tap ${d.target} is neither a character nor a prop`);
       if (d.op === 'drag' && !isWho(d.target)) fail(`${w} ink ${k}: # drag target ${d.target} is not a character`);
       if (d.op === 'stage' && !existsSync(`public/assets/hd/bg/stage_${r.id}_${d.name}.png`)) fail(`${w} ink ${k}: # stage ${d.name} has no picture public/assets/hd/bg/stage_${r.id}_${d.name}.png`);
+    }
+  }
+  // # word blanks (GDD §10.5, 2026-12-11): three words with ｜ 中文, a ___ in the line, the answer read somewhere in the chapter
+  for (const k of Object.keys(knots)) {
+    const lines = knots[k].split(/\r?\n/);
+    const english = lines.map(l => l.replace(/#.*$/, '').match(/^\s*[-*+]?\s*\[?\s*(?:@\w+\s+)?([^｜]*)｜/)?.[1]?.trim() ?? '').filter(Boolean);
+    for (const l of lines) {
+      const wt = l.match(/#\s*word\s*:?\s*([^\n#]*)/);
+      if (!wt) continue;
+      const own = l.replace(/#.*$/, '').match(/^\s*[-*+]?\s*\[?\s*(?:@\w+\s+)?([^｜]*)｜/)?.[1]?.trim() ?? '';
+      for (const p of wordProblems(wt[1].trim(), own, english.filter(e => e !== own))) fail(`${w} ink ${k}: ${p}`);
     }
   }
   // every chapter is a cutscene (GDD §10.2, from 2026-11-24): it opens a # stage and the child does something in it

@@ -6,7 +6,8 @@
 VAR hero = "勇者"
 
 === ch1 ===
-放学路上，一本发光的故事书掉在了你脚边。封面上写着：Little Red Riding Hood（小红帽）。
+放学路上，一本发光的故事书掉在了你脚边。
+封面上写着：Little Red Riding Hood（小红帽）。
 书页一翻开，一阵风把你卷了进去……
 # stage: home_lane
 # enter: hero 900 right
@@ -26,7 +27,8 @@ Everything is grey. ｜ 四周的一切都是灰色的。
 # enter: chief 1100 right
 # face: chief left
 @chief I am Grandpa Book. I live in this story. ｜ 我是书爷爷，住在这个故事里。
-@chief The Big Bad Wolf took the words. Now the story is grey. ｜ 大灰狼偷走了故事里的古语，故事就褪色了。
+@chief The Big Bad Wolf took the words. ｜ 大灰狼偷走了故事里的古语。
+@chief Now the story is grey. ｜ 所以故事就褪色了。
 @chief Learn the words, and the colors come back! ｜ 学会古语，颜色就会回来！
 # place: mom 380 right
 # face: lulu left
@@ -61,7 +63,8 @@ Everything is grey. ｜ 四周的一切都是灰色的。
 @lulu You did it! ｜ 你做到了！
 # emote: angry_bunny ♥
 # exit: angry_bunny right
-The rabbit is calm now. Its ears are brown again. ｜ 兔子安静下来，耳朵又变回了棕色。
+The rabbit is calm now. ｜ 兔子安静下来了。
+Its ears are brown again. ｜ 它的耳朵又变回了棕色。
 # prop: grass 🌿 1000
 # tap: grass Look in the grass! ｜ 看看草丛里！
 # unprop: grass
@@ -78,8 +81,8 @@ A small rabbit hops out of the grass. ｜ 一只小兔子从草丛里跳了出�
 @lulu Pipi, come with us to Grandma's house! ｜ 皮皮，跟我们一起去外婆家吧！
 @chief Here is a fire word for you. ｜ 我再教你一句火之古语。
 # skill: fireball
-@chief Fire beats wind. Wind beats earth. Earth beats thunder. ｜ 火克风，风克土，土克雷。
-@chief Thunder beats water. Water beats fire. Light and dark beat each other. ｜ 雷克水，水克火。光和暗互相克制。
+@chief Fire beats wind. ｜ 火克风。
+@chief Each kind of magic beats another kind. ｜ 每种属性都能克制另一种：风克土，土克雷，雷克水，水克火，光和暗互相克制。
 # enter: dizzy_sheep 1750 right
 # emote: dizzy_sheep ?
 # emote: lulu !
@@ -93,7 +96,8 @@ A small rabbit hops out of the grass. ｜ 一只小兔子从草丛里跳了出�
 # enter: hero 260
 # enter: lulu 410
 # enter: pipi 540
-The path goes into the forest. The trees are tall and dark. ｜ 小路通进了森林，树又高又暗。
+The path goes into the forest. ｜ 小路通进了森林。
+The trees are tall and dark. ｜ 树又高又暗。
 # walk: pipi 700
 # emote: pipi ?
 Someone is hiding behind a tree… ｜ 有个家伙躲在树后面……
@@ -132,7 +136,8 @@ The wolf runs away very fast. ｜ 大灰狼一溜烟跑掉了。
 @chief When the bull uses its skill, it hits very hard. ｜ 雷角牛放技能「蓄力猛击」的时候，会狠狠撞过来。
 @chief Here is an earth word: Stone Wall. ｜ 这是土之古语——岩石护盾。
 # skill: stone_wall
-@chief Look at the icon over its head. When it aims a skill at you, put up your shield! ｜ 看敌人头上的图标，看到它要用技能打你，就举起护盾！
+@chief Look at the icon over its head. ｜ 看敌人头上的图标。
+@chief Is it aiming at you? Put up your shield! ｜ 看到它要用技能打你，就举起护盾！
 # battle: b_tut3 # explore: crossroads
 -> DONE
 
@@ -142,7 +147,8 @@ The wolf runs away very fast. ｜ 大灰狼一溜烟跑掉了。
 # enter: hero 330
 # enter: lulu 480
 # place: wolf 1080 left
-You go inside. The room is dark… ｜ 你们走进屋子，里面黑黑的……
+You go inside. ｜ 你们走进了屋子。
+The room is dark… ｜ 里面黑黑的……
 # walk: lulu 820
 # emote: lulu ?
 @lulu Grandma? ｜ 外婆？
@@ -163,21 +169,25 @@ Someone is in Grandma's bed, with a big nightcap on. ｜ 外婆的床上躺着�
 @wolf All the better to… ｜ 这样才能……
 # emote: hero !
 # emote: pipi !
-@hero That is not Grandma! It is the Big Bad Wolf! ｜ 那不是外婆！是大灰狼！
+@hero That is not Grandma! ｜ 那不是外婆！
+@hero It is the Big Bad Wolf! ｜ 是大灰狼！
 @lulu Where is Grandma? ｜ 外婆在哪儿？
 # walk: wolf 1330
 # face: wolf left
 # emote: wolf ♪
 @wolf Ha ha! I locked her in the closet! ｜ 哈哈！我把她锁在衣柜里了！
+@lulu Oh no! Grandma is in the ___! ｜ 糟糕！外婆被关在___里！ # word: closet, kitchen, garden ｜ 衣柜
 # prop: lock 🔒 1710
 # tap: lock Knock on the closet! ｜ 敲敲衣柜！
 @grandma I am here! Help me, please! ｜ 我在这儿！请帮帮我！
 # walk: wolf 1500
 # face: wolf left
 # emote: wolf 💢
-@chief The wolf is dark. Light beats dark. Take this light word! ｜ 大灰狼是暗属性的，光克暗。接住这句光之古语！
+@chief The wolf is dark. Light beats dark. ｜ 大灰狼是暗属性的，光克暗。
+@chief Take this light word! ｜ 接住这句光之古语！
 # skill: light_beam
-@chief When he howls, a very big hit comes next. He may call little wolves, too. ｜ 他嚎叫以后，下一回合会是很重的一击。他还会叫小狼来帮忙。
+@chief When he howls, a very big hit comes next. ｜ 他嚎叫以后，下一回合会是很重的一击。
+@chief He may call little wolves, too. ｜ 他还会叫小狼来帮忙。
 @chief If he is too strong, go back and practice first. ｜ 要是打不过，就先回去多练练。
 * [Let Grandma go! ｜ 放了外婆！]
   @hero Let Grandma go! ｜ 放了外婆！ # speak
@@ -201,14 +211,17 @@ Someone is in Grandma's bed, with a big nightcap on. ｜ 外婆的床上躺着�
 # walk: lulu 900
 # prop: basket 🧺 760
 # drag: basket grandma Give the basket to Grandma. ｜ 把篮子交给外婆。
-@lulu Grandma! Here is your basket. There is cake and milk in it! ｜ 外婆！这是给你的篮子，里面有蛋糕和牛奶！
+@lulu Grandma! Here is your basket. ｜ 外婆！这是给你的篮子。
+@lulu There is cake and milk in it! ｜ 里面有蛋糕和牛奶！
 # unprop: basket
 # jump: grandma
 @grandma Yummy! I feel better already. ｜ 真好吃！我已经感觉好多了。
 # jump: lulu
 # emote: smith ♪
-The pages light up: a red hood, green grass and a blue sky. ｜ 书页一点一点亮了起来：红色的帽子，绿色的草，蓝色的天空。
-@chief The story is whole again. The End! ｜ 故事又完整了。全书完！
+The pages light up. ｜ 书页一点一点亮了起来。
+A red hood, green grass and a blue sky! ｜ 红色的帽子，绿色的草，蓝色的天空！
+@chief The story is whole again. ｜ 故事又完整了。
+@chief The End! ｜ 全书完！
 # timing: flap pipi Flap! Help Pipi fly! ｜ 拍翅膀！帮皮皮飞起来！
 # emote: pipi ♥
 @pipi Tweet tweet! I think I flew a little! ｜ 啾啾！我刚才好像飞起来了一点点！

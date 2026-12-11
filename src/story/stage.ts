@@ -37,7 +37,9 @@ export type Direction =
   | { op: 'tap'; target: string; prompt: string }
   | { op: 'drag'; prop: string; target: string; prompt: string }
   | { op: 'timing'; kind: 'dodge'; mover: string; who: string; prompt: string }
-  | { op: 'timing'; kind: 'flap'; who: string; prompt: string };
+  | { op: 'timing'; kind: 'flap'; who: string; prompt: string }
+  /** only made by settle() for 快进演出: the character is gone at once (the end of an # exit) */
+  | { op: 'leave'; who: string };
 
 /** the tags that are stage directions (the rest are rewards, battles, checkpoints …) */
 export const STAGE_TAGS = new Set(['stage', 'unstage', 'enter', 'place', 'walk', 'run', 'face', 'exit', 'emote', 'jump', 'shake', 'cam', 'wait', 'prop', 'unprop', 'tap', 'drag', 'timing']);
@@ -91,6 +93,25 @@ export function parseDirection(t: Tag): Direction | null {
 
 /** a beat's stage directions, in order */
 export const directionsOf = (tags: Tag[]) => tags.map(parseDirection).filter((d): d is Direction => d !== null);
+
+/** 快进演出 (GDD §10.8): a beat's directions reduced to where they end, with nothing played — walks, entrances and
+   exits jump to their end, and bubbles, hops, shakes, waits and the child's tap / drag / timing moments are left out
+   (a dragged prop is simply gone). Only stage / unstage / place / face / cam / prop / unprop / leave remain.
+   Example: settle([enter lulu 400, emote lulu !, exit wolf right]) → [place lulu 400, leave wolf] */
+export function settle(ds: Direction[]): Direction[] {
+  const out: Direction[] = [];
+  for (const d of ds) {
+    switch (d.op) {
+      case 'stage': case 'unstage': case 'place': case 'face': case 'cam': case 'prop': case 'unprop': case 'leave': out.push(d); break;
+      case 'enter': out.push({ op: 'place', who: d.who, x: d.x, faceLeft: d.from === 'right' }); break;
+      case 'walk': out.push({ op: 'place', who: d.who, x: d.x }); break;
+      case 'exit': out.push({ op: 'leave', who: d.who }); break;
+      case 'drag': out.push({ op: 'unprop', id: d.prop }); break;
+      default: break; // emote, jump, shake, wait, tap, timing: a performance, skipped
+    }
+  }
+  return out;
+}
 
 /** the characters and props a direction refers to (for the content build's checks) */
 export function namesIn(d: Direction): { who: string[]; props: string[] } {

@@ -11,7 +11,7 @@ import { PIXEL } from './pixel';
 import { sfx, say, stopVoice } from '../core/audio';
 import { speakerInfo } from '../story/story';
 import { cfg, region } from '../core/data/content';
-import { STAGE_W, GROUND_Y, camFor, type Direction } from '../story/stage';
+import { STAGE_W, GROUND_Y, camFor, settle, type Direction } from '../story/stage';
 import type { SaveData } from '../core/progress/save';
 
 /** how tall a character stands on the stage */
@@ -35,6 +35,10 @@ export class Stage {
   open = false;
   /** set when the scene is leaving: every running direction stops waiting */
   private dead = false;
+  /** 快进演出 (GDD §10.8): directions jump to where they end, nothing is played and nothing waits for the child */
+  private fast = false;
+  /** stopped or fast-forwarding: an interaction or animation in progress gives up and leaves the end state */
+  private get stopped() { return this.dead || this.fast; }
 
   constructor(private scene: Phaser.Scene, private regionId: string, private save: () => SaveData, private onOpen: (open: boolean) => void) {
     this.root = scene.add.container(0, 0).setDepth(-5).setVisible(false);
@@ -54,12 +58,69 @@ export class Stage {
     for (const f of fs) f();
   }
 
-  /** play directions one after another; resolves when the last has finished (interactive ones wait for the child) */
+  /** switch to 快进演出: a tap / drag / timing moment waiting on the child is torn down, and every direction from
+     here on (the rest of a beat now playing too) jumps to its end */
+  fastForward() {
+    if (this.fast) return;
+    this.fast = true; this.clearPrompt();
+    const fs = [...this.onKill]; this.onKill.clear();
+    for (const f of fs) f();
+  }
+
+  /** play directions one after another; resolves when the last has finished (interactive ones wait for the child).
+     In 快进演出 the rest are settled at once (story/stage.ts settle). */
   async run(ds: Direction[]) {
+    for (let i = 0; i < ds.length; i++) {
+      if (this.dead) return;
+      if (this.fast) { this.instant(settle(ds.slice(i))); return; }
+      await this.one(ds[i]);
+    }
+  }
+
+  /** settled directions (stage / unstage / place / face / cam / prop / unprop / leave), applied with no animation */
+  private instant(ds: Direction[]) {
+    const s = this.scene;
     for (const d of ds) {
       if (this.dead) return;
-      await this.one(d);
+      switch (d.op) {
+        case 'stage': this.openStage(d.name, d.ground); this.root.setAlpha(1); break;
+        case 'unstage': this.root.setVisible(false); this.open = false; this.onOpen(false); break;
+        case 'place': {
+          const isNew = !this.actors.has(d.who), a = this.actor(d.who);
+          s.tweens.killTweensOf(a.c); a.c.y = this.ground - SIZE / 2; a.c.x = d.x;
+          this.turn(a, d.faceLeft ?? (isNew ? d.x > STAGE_W / 2 : a.left));
+          break;
+        }
+        case 'face': this.turn(this.actor(d.who), d.left); break;
+        case 'cam': s.tweens.killTweensOf(this.root); this.root.x = -camFor(d.x, W); break;
+        case 'prop': {
+          this.props.get(d.id)?.destroy();
+          const p = art(s, d.x, this.ground - 34, d.emoji, 76);
+          this.root.add(p); this.props.set(d.id, p);
+          break;
+        }
+        case 'unprop': this.props.get(d.id)?.destroy(); this.props.delete(d.id); break;
+        case 'leave': this.actors.get(d.who)?.c.destroy(); this.actors.delete(d.who); break;
+        default: break;
+      }
     }
+  }
+
+  /** a new stage picture (# stage): clears the characters and props; the caller fades it in */
+  private openStage(name0: string, ground?: number) {
+    const s = this.scene;
+    this.ground = ground ?? GROUND_Y;
+    this.root.removeAll(true); this.actors.clear(); this.props.clear();
+    const name = `stage_${this.regionId}_${name0}`, key = PIXEL ? hdBg(s, name) : '';
+    if (key) this.root.add(s.add.image(0, 0, key).setOrigin(0, 0).setScale(bgScale(name)));
+    else { // no picture: a plain sky and meadow, so the stage still works
+      const g = s.add.graphics();
+      g.fillGradientStyle(C.skyTop, C.skyTop, 0xcdeccf, 0xcdeccf, 1).fillRect(0, 0, STAGE_W, H);
+      g.fillStyle(0x8fcf72, 1).fillRect(0, this.ground - 30, STAGE_W, H - this.ground + 30);
+      this.root.add(g);
+    }
+    this.root.setPosition(0, 0).setVisible(true).setAlpha(0);
+    this.open = true; this.onOpen(true);
   }
 
   /** the character standing on the stage, if any */
@@ -127,22 +188,10 @@ export class Stage {
   private async one(d: Direction) {
     const s = this.scene;
     switch (d.op) {
-      case 'stage': {
-        this.ground = d.ground ?? GROUND_Y;
-        this.root.removeAll(true); this.actors.clear(); this.props.clear();
-        const name = `stage_${this.regionId}_${d.name}`, key = PIXEL ? hdBg(s, name) : '';
-        if (key) this.root.add(s.add.image(0, 0, key).setOrigin(0, 0).setScale(bgScale(name)));
-        else { // no picture: a plain sky and meadow, so the stage still works
-          const g = s.add.graphics();
-          g.fillGradientStyle(C.skyTop, C.skyTop, 0xcdeccf, 0xcdeccf, 1).fillRect(0, 0, STAGE_W, H);
-          g.fillStyle(0x8fcf72, 1).fillRect(0, this.ground - 30, STAGE_W, H - this.ground + 30);
-          this.root.add(g);
-        }
-        this.root.setPosition(0, 0).setVisible(true).setAlpha(0);
-        this.open = true; this.onOpen(true);
+      case 'stage':
+        this.openStage(d.name, d.ground);
         await this.tween({ targets: this.root, alpha: 1, duration: 350 });
         return;
-      }
       case 'unstage':
         await this.tween({ targets: this.root, alpha: 0, duration: 300 });
         this.root.setVisible(false); this.open = false; this.onOpen(false);
@@ -192,6 +241,7 @@ export class Stage {
       case 'tap': return this.tap(d.target, d.prompt);
       case 'drag': return this.drag(d.prop, d.target, d.prompt);
       case 'timing': return d.kind === 'dodge' ? this.dodge(d.mover, d.who, d.prompt) : this.flap(d.who, d.prompt);
+      case 'leave': this.actors.get(d.who)?.c.destroy(); this.actors.delete(d.who); return;
     }
   }
 
@@ -257,7 +307,7 @@ export class Stage {
       off = this.untilKill(() => { zone.destroy(); hand.destroy(); glow.destroy(); res(); });
     });
     off();
-    if (this.dead) return;
+    if (this.stopped) return;
     sfx.good();
     zone.destroy(); hand.destroy(); glow.destroy(); this.clearPrompt();
     await this.tween({ targets: t, y: t.y - 30, duration: 140, yoyo: true, ease: 'Quad.out' });
@@ -308,7 +358,7 @@ export class Stage {
     });
     off();
     catcher.destroy();
-    if (this.dead) return;
+    if (this.stopped) { if (!this.dead) { this.props.delete(propId); p.destroy(); } return; } // fast: the prop was handed over
     sfx.good();
     hand.destroy(); ring.destroy(); this.clearPrompt();
     this.props.delete(propId);
@@ -332,7 +382,7 @@ export class Stage {
     await this.pan(w.c.x + dir * -300);
     this.showPrompt(prompt, '圈圈变绿的时候点一下！');
     for (let tries = 0; ; tries++) {
-      if (this.dead) return;
+      if (this.stopped) return;
       const RUN = cfg().dodgeMs, GREEN = cfg().dodgeGreen; // the charge time (ms); the green window is the part after GREEN
       const ring = s.add.graphics(); this.root.add(ring);
       let t0 = s.time.now, done: 'ok' | 'miss' | null = null, lockUntil = 0;
@@ -351,11 +401,11 @@ export class Stage {
           const r = 190 - 130 * k, green = k >= GREEN;
           ring.clear().lineStyle(8, green ? C.leaf : 0xffffff, 0.95).strokeCircle(w.c.x, w.c.y, r)
             .lineStyle(4, C.leaf, 0.6).strokeCircle(w.c.x, w.c.y, 60);
-          if (done || k >= 1 || this.dead) { ev.remove(); if (!done) done = 'miss'; res(); }
+          if (done || k >= 1 || this.stopped) { ev.remove(); if (!done) done = 'miss'; res(); }
         } });
       });
       zone.destroy(); ring.destroy();
-      if (this.dead) { charge.stop(); return; }
+      if (this.stopped) { charge.stop(); if (!this.dead) { m.c.x = start; setPose(m.face, 'idle', dir < 0); } return; }
       if (done === 'ok') {
         charge.stop();
         sfx.good();
@@ -401,7 +451,7 @@ export class Stage {
       const ev = s.time.addEvent({ delay: 30, loop: true, callback: () => { if (!star.active) { ev.remove(); return; } star.setAlpha((y0 - a.c.y) / 110 >= 0.7 ? 1 : 0.35); } });
     });
     hop.stop(); star.destroy();
-    if (this.dead) return;
+    if (this.stopped) { if (!this.dead) a.c.y = y0; return; }
     sfx.good();
     this.clearPrompt();
     // up, a little flutter, and back down
