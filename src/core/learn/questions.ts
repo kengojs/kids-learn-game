@@ -21,6 +21,12 @@ export interface Question {
   answer: string;
   /** what to show (and say) after a wrong answer */
   reveal: string; say?: string;
+  /** why the answer is so, shown after a wrong answer (grammar) */
+  why?: string;
+  /** a wrong option → why it is wrong (pick the right sentence) */
+  whyOf?: Record<string, string>;
+  /** the 📖 讲解 card behind the question */
+  lesson?: { title: string; lines: string[] };
 }
 
 const PUNCT = /[.,?!]+$/;
@@ -193,23 +199,25 @@ function sentence(s: SentenceDef, stage: number, rng: Rng, b: Base): Question {
 }
 
 function grammar(g: GrammarDef, stage: number, rng: Rng, b: Base): Question {
+  const tip = `💡 ${g.tip}`, lesson = { title: g.title, lines: g.lesson };
   switch (stage) {
     case 1: {
-      const right = rng.pick(g.examples);
-      return { ...b, type: 'gram.pick_right', mode: 'choice', title: `古语法则：${g.title}　选出正确的句子`, prompt: { explain: g.explain },
-        options: choice(right, distinct(right, g.wrongs, 2, rng), rng), answer: right, reveal: right, say: right };
+      const right = rng.pick(g.examples), wrongs = distinct(right, g.wrongs, 2, rng);
+      const whyOf = Object.fromEntries(wrongs.map(w => [w, g.wrongWhy[g.wrongs.indexOf(w)] ?? ''] as const).filter(([, y]) => y));
+      return { ...b, type: 'gram.pick_right', mode: 'choice', title: `古语法则：${g.title}　选出正确的句子`, prompt: { explain: tip },
+        options: choice(right, wrongs, rng), answer: right, reveal: right, say: right, whyOf, why: g.tip, lesson };
     }
     case 2: {
       const c = rng.pick(g.choices), full = c.q.replace('___', c.answer);
       // the voice reads only the English (a question may carry a Chinese hint: 「鱼在水里：…」「(近处几个)」)
       const spoken = full.replace(/[（(][^)）]*[)）]/g, '').replace(/^[^A-Za-z—]*：/, '').trim();
-      return { ...b, type: 'gram.choice', mode: 'choice', title: `古语法则：${g.title}　选出正确的形式`, prompt: { en: c.q },
-        options: shuffled(c.options, rng, false), answer: c.answer, reveal: full, say: spoken };
+      return { ...b, type: 'gram.choice', mode: 'choice', title: `古语法则：${g.title}　选出正确的形式`, prompt: { en: c.q, explain: tip },
+        options: shuffled(c.options, rng, false), answer: c.answer, reveal: full, say: spoken, why: c.why || g.tip, lesson };
     }
     default: {
       const m = rng.pick(g.make);
-      return { ...b, type: 'gram.make', mode: 'arrange', title: `古语法则：${g.title}　用它造句`, prompt: { zh: m.zh, explain: g.explain },
-        tiles: shuffled([...m.chunks, ...m.extra], rng), joiner: ' ', answer: m.chunks.join(' '), reveal: m.chunks.join(' '), say: m.chunks.join(' ') };
+      return { ...b, type: 'gram.make', mode: 'arrange', title: `古语法则：${g.title}　用它造句`, prompt: { zh: m.zh, explain: tip },
+        tiles: shuffled([...m.chunks, ...m.extra], rng), joiner: ' ', answer: m.chunks.join(' '), reveal: m.chunks.join(' '), say: m.chunks.join(' '), why: m.why || g.tip, lesson };
     }
   }
 }

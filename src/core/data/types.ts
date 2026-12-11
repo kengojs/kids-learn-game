@@ -348,9 +348,16 @@ export interface WordDef {
 export interface Gloss { en: string; zh: string; word: string }
 export interface SentenceDef { id: string; kind: 'sentence'; en: string; zh: string; chunks: string[]; blank: number; requires: string[]; order: number; band: string; core: boolean; gloss: Gloss[] }
 export interface GrammarDef {
-  id: string; kind: 'grammar'; title: string; explain: string; examples: string[]; wrongs: string[];
-  choices: { q: string; options: string[]; answer: string }[];
-  make: { zh: string; chunks: string[]; extra: string[] }[];
+  id: string; kind: 'grammar'; title: string; explain: string;
+  /** one-line rule shown on every question of the point (grammar-help.xlsx) */
+  tip: string;
+  /** the 📖 讲解 card: 口诀, how to decide, a right / wrong pair */
+  lesson: string[];
+  examples: string[]; wrongs: string[];
+  /** why each wrong sentence is wrong (same order as wrongs) */
+  wrongWhy: string[];
+  choices: { q: string; options: string[]; answer: string; why: string }[];
+  make: { zh: string; chunks: string[]; extra: string[]; why: string }[];
   requires: string[]; order: number; band: string; core: boolean;
 }
 export type KnowledgeDef = WordDef | SentenceDef | GrammarDef;

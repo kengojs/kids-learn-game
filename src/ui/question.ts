@@ -14,7 +14,7 @@
    - a focus word is drawn in colour with a line under it, so "what does X mean here" points at X. */
 import Phaser from 'phaser';
 import { PIXEL } from './pixel';
-import { C, W, Card, Button, art, text, txt, roundRect, cardShape, inset, PU } from './kit';
+import { C, W, H, Card, Button, art, text, txt, roundRect, cardShape, inset, PU } from './kit';
 import { say, sfx } from '../core/audio';
 import { checkArrange, type Question } from '../core/learn/questions';
 import { stageName as stageNameOf } from '../core/learn/engine';
@@ -133,7 +133,8 @@ export function askQuestion(scene: Phaser.Scene, q0: Question, area = { cx: W / 
       y = side ? top + 62 : top + 60;
       const put = (o: Phaser.GameObjects.Text, gap: number) => { o.setOrigin(0.5, 0).setY(y); promptObjs.push(o); y += o.height + gap; };
       put(text(scene, L.cx - (side && p.speak ? 24 : 0), 0, q.title, lv.title, { display: true, wrap: side ? pw - (p.speak ? 60 : 0) : w - 200 }), 8);
-      if (p.explain) put(text(scene, L.cx, 0, p.explain, lv.ex, { color: C.muted, wrap: pw }), 8);
+      // a grammar tip (💡) reads as a hint, not small print
+      if (p.explain) put(text(scene, L.cx, 0, p.explain, p.explain.startsWith('💡') ? lv.ex + 2 : lv.ex, p.explain.startsWith('💡') ? { color: C.blue, weight: 800, wrap: pw } : { color: C.muted, wrap: pw }), 8);
       if (p.emoji || (p.listen && !p.emoji)) {
         const sz = Math.round((side && !p.en ? 84 : q.mode === 'choice' ? 64 : 48) * lv.pic);
         promptObjs.push(art(scene, L.cx, y + sz / 2, p.emoji ?? '👂', sz)); y += sz + 8;
@@ -148,8 +149,10 @@ export function askQuestion(scene: Phaser.Scene, q0: Question, area = { cx: W / 
     glossFx.forEach((objs, i) => objs.forEach(o => { (o as unknown as Phaser.GameObjects.Components.Alpha).setAlpha(0); scene.tweens.add({ targets: o, alpha: 1, duration: 200, delay: 120 + i * 90 }); }));
     const answerTop = side ? top + 26 : Math.min(y + 10, promptBottom);
     // 不认识: next to the 🔊 in the header row (not on a brand-new word: its meaning is already on screen)
-    if (q.source !== 'new') {
     const idkX = side ? L.cx + L.w / 2 - (p.speak ? 130 : 70) : cx + w / 2 - (p.speak ? 180 : 90);
+    // 📖 讲解: the grammar point's lesson card, any time during the question
+    if (q.lesson) layer.add(new Button(scene, q.source !== 'new' ? idkX - 130 : idkX, top + 40, { label: '讲解', emoji: '📖', kind: 'ghost', w: 120, h: 42, size: 16, onClick: () => { if (!done) lessonCard(scene, q.lesson!); } }));
+    if (q.source !== 'new') {
     layer.add(new Button(scene, idkX, top + 40, { label: '不认识', emoji: '🤔', kind: 'ghost', w: 120, h: 42, size: 16, onClick: () => {
       if (done || judging) return;
       unknown = true;
@@ -177,7 +180,7 @@ export function askQuestion(scene: Phaser.Scene, q0: Question, area = { cx: W / 
     let showAnswer = () => {};
     /** extra time a right answer's show needs before the question closes (the spelling wave) */
     let winMs = 0;
-    const finish = (correct: boolean, at?: { x: number; y: number }) => {
+    const finish = (correct: boolean, at?: { x: number; y: number }, picked?: string) => {
       if (done) return; done = true;
       const ms = Date.now() - t0;
       if (correct) {
@@ -186,11 +189,21 @@ export function askQuestion(scene: Phaser.Scene, q0: Question, area = { cx: W / 
         scene.time.delayedCall(700 + winMs, () => { layer.destroy(); resolve({ correct, ms }); });
       } else {
         if (unknown) sfx.tap(); else sfx.bad();
-        const box = scene.add.container(cx, top + h - 52).setDepth(501);
-        const msg = text(scene, -w / 2 + 50, 0, `${unknown ? '没关系，记住它：' : '正确答案：'}${q.reveal}`, 22, { weight: 800, wrap: w - 330, color: C.ink, align: 'left' }).setOrigin(0, 0.5);
+        // the right answer, and (grammar) why: what was wrong with the picked sentence, or the reason for the answer
+        const wrongWhy = picked !== undefined ? q.whyOf?.[picked] : undefined;
+        const why = wrongWhy ? `❌ 你选的句子：${wrongWhy}` : q.why ? `💡 为什么：${q.why}` : '';
+        const btnW = q.lesson ? 300 : 160, textW = w - 100 - btnW - 30;
+        const msg = text(scene, 0, 0, `${unknown ? '没关系，记住它：' : '正确答案：'}${q.reveal}`, 22, { weight: 800, wrap: textW, color: C.ink, align: 'left' }).setOrigin(0, 0);
         if (msg.height > 64) msg.setFontSize(18);
-        box.add([roundRect(scene, w - 50, 80, 20, C.coralSoft, C.coral, 3), msg]);
+        const whyT = why ? text(scene, 0, 0, why, 19, { weight: 800, wrap: textW, color: C.blue, align: 'left' }).setOrigin(0, 0) : undefined;
+        if (whyT && whyT.height > 56) whyT.setFontSize(16);
+        const boxH = Math.max(80, msg.height + (whyT ? whyT.height + 8 : 0) + 26);
+        const box = scene.add.container(cx, top + h - 12 - boxH / 2).setDepth(501);
+        msg.setPosition(-w / 2 + 50, -boxH / 2 + 13);
+        whyT?.setPosition(-w / 2 + 50, -boxH / 2 + 13 + msg.height + 8);
+        box.add([roundRect(scene, w - 50, boxH, 20, C.coralSoft, C.coral, 3), msg, ...(whyT ? [whyT] : [])]);
         box.add(new Button(scene, w / 2 - 125, 0, { label: '知道了', w: 160, h: 56, size: 24, onClick: () => { box.destroy(); layer.destroy(); resolve({ correct, ms, unknown }); } }));
+        if (q.lesson) box.add(new Button(scene, w / 2 - 270, 0, { label: '讲解', emoji: '📖', kind: 'alt', w: 130, h: 56, size: 20, onClick: () => lessonCard(scene, q.lesson!) }));
         layer.add(box);
         if (q.say) say(q.say);
       }
@@ -220,7 +233,7 @@ export function askQuestion(scene: Phaser.Scene, q0: Question, area = { cx: W / 
           k.setState(ok ? 'ok' : 'bad');
           if (ok) choiceRight(scene, k);
           else { k.shake(); choiceWrong(scene, k); const right = cards[opts.indexOf(q.answer)]; if (right) { right.setState('ok'); choiceReveal(scene, right); } }
-          finish(ok, { x: k.x, y: k.y });
+          finish(ok, { x: k.x, y: k.y }, o);
           });
         });
         cards.push(card); layer.add(card);
@@ -326,4 +339,34 @@ export function askQuestion(scene: Phaser.Scene, q0: Question, area = { cx: W / 
       layer.add(card);
     });
   });
+}
+
+/** the 📖 讲解 card of a grammar point: the lines step their size down until they fit the card. The 口诀 line is
+    highlighted, ✔ / ✘ lines are green. Closes on its button or a tap outside. */
+function lessonCard(scene: Phaser.Scene, lesson: { title: string; lines: string[] }) {
+  sfx.tap();
+  const shade = scene.add.rectangle(W / 2, H / 2, W, H, C.ink, 0.45).setInteractive().setDepth(1600);
+  const cw = Math.min(980, W - 120), maxH = Math.min(640, H - 60), inner = cw - 110, head = 92, foot = 100;
+  // lay the lines out from y = 0, stepping the size down until they fit; then size the card to them
+  let objs: Phaser.GameObjects.Text[] = [], used = 0;
+  for (let size = 22; size >= 14; size -= 1) {
+    objs.forEach(o => o.destroy()); objs = []; used = 0;
+    for (const line of lesson.lines) {
+      const key = line.startsWith('口诀'), ex = /^[✔✘]/.test(line);
+      const t = text(scene, -inner / 2, used, (key || ex ? '' : '• ') + line, key ? size + 1 : size,
+        { wrap: inner, align: 'left', weight: key ? 900 : 700, color: key ? C.coral : ex ? C.leaf : C.ink }).setOrigin(0, 0);
+      objs.push(t); used += t.height + Math.round(size * 0.55);
+    }
+    if (used <= maxH - head - foot) break;
+  }
+  const ch = Math.max(380, Math.min(maxH, used + head + foot));
+  const box = scene.add.container(W / 2, H / 2).setDepth(1601);
+  box.add(cardShape(scene, cw, ch, 30, C.surface, C.line, { shadow: 14, wood: true }));
+  box.add(text(scene, 0, -ch / 2 + 46, `📖 ${lesson.title}`, 30, { display: true, wrap: inner }));
+  objs.forEach(o => o.setY(o.y - ch / 2 + head));
+  box.add(objs);
+  const close = () => { shade.destroy(); box.destroy(); };
+  box.add(new Button(scene, 0, ch / 2 - 52, { label: '知道了', kind: 'go', w: 200, h: 60, size: 24, onClick: close }));
+  shade.on('pointerdown', close);
+  box.setScale(0.85); scene.tweens.add({ targets: box, scale: 1, duration: 180, ease: 'Back.out' });
 }

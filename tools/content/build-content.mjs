@@ -200,11 +200,12 @@ const kb = await readBook('assets/content-src/knowledge.xlsx');
 // extra banks (bulk imports per band, grammar.xlsx) live in assets/content-src/knowledge/*.xlsx with the same words / sentences / gloss / grammar sheets
 if (existsSync('assets/content-src/knowledge')) for (const f of readdirSync('assets/content-src/knowledge').filter(f => f.endsWith('.xlsx')).sort()) {
   const extra = await readBook('assets/content-src/knowledge/' + f);
-  for (const k of ['words', 'sentences', 'gloss', 'forms', 'grammar']) if (extra[k]) kb[k] = [...(kb[k] ?? []), ...extra[k]];
+  for (const k of ['words', 'sentences', 'gloss', 'forms', 'grammar', 'grammar_help']) if (extra[k]) kb[k] = [...(kb[k] ?? []), ...extra[k]];
 }
 const bands = (kb.bands ?? []).sort((x, y) => x.order - y.order).map(b => ({ id: b.id, name: b.name, grades: b.grades, desc: b.desc }));
 const bandIdx = new Map(bands.map((b, i) => [b.id, i]));
 const POS = new Set(['n', 'v', 'adj', 'adv', 'num', 'int', 'prep', 'pron', 'func']);
+const help = new Map((kb.grammar_help ?? []).map(h => [h.id, h]));
 const knowledge = {
   bands,
   words: kb.words.map(w => ({ id: w.id, kind: 'word', en: String(w.en), zh: w.zh, emoji: w.emoji ?? '', tags: w.tags, order: w.order,
@@ -214,7 +215,14 @@ const knowledge = {
     example: { en: w.exEn, zh: w.exZh, chunks: String(w.exEn).split(/\s+/).filter(Boolean) }, ctx: [] })),
   sentences: kb.sentences.map(s => ({ id: s.id, kind: 'sentence', en: s.en, zh: s.zh, chunks: String(s.en).split(/\s+/).filter(Boolean), blank: s.blank,
     requires: s.requires ?? [], order: s.order, band: s.band || 'p1', core: true, gloss: [] })),
-  grammar: kb.grammar.map(g => ({ id: g.id, kind: 'grammar', title: g.title, explain: g.explain, examples: g.examples, wrongs: g.wrongs, choices: g.choices ?? [], make: g.make ?? [], requires: g.requires, order: g.order, band: g.band || 'p1', core: true })),
+  // the teaching side (grammar-help.xlsx › grammar_help): tip, lesson card, and a 「为什么」 per wrong sentence / choice / make row
+  grammar: kb.grammar.map(g => {
+    const h = help.get(g.id) ?? {}, choices = g.choices ?? [], make = g.make ?? [];
+    return { id: g.id, kind: 'grammar', title: g.title, explain: g.explain, tip: h.tip || g.explain, lesson: h.lesson?.length ? h.lesson : [g.explain],
+      examples: g.examples, wrongs: g.wrongs, wrongWhy: h.wrongWhy ?? [],
+      choices: choices.map((c, i) => ({ ...c, why: h.choiceWhy?.[i] ?? '' })), make: make.map((m, i) => ({ ...m, why: h.makeWhy?.[i] ?? '' })),
+      requires: g.requires, order: g.order, band: g.band || 'p1', core: true };
+  }),
 };
 const kIds = new Set();
 for (const k of [...knowledge.words, ...knowledge.sentences, ...knowledge.grammar]) { if (kIds.has(k.id)) fail(`knowledge: duplicate id ${k.id}`); kIds.add(k.id); }
@@ -269,7 +277,12 @@ for (const g of knowledge.grammar) {
   if (g.examples.length < 1 || g.wrongs.length < 2) fail(`grammar ${g.id}: needs ≥1 example and ≥2 wrong sentences`);
   g.choices.forEach((c, i) => c.options.includes(c.answer) || fail(`grammar ${g.id}: choice ${i + 1} answer is not an option`));
   if (!g.make.length) fail(`grammar ${g.id}: needs at least one make (造句) row`);
+  const h = help.get(g.id);
+  if (!h) { fail(`grammar ${g.id}: no row in grammar_help (tools/content/seed-grammar-help.mjs)`); continue; }
+  for (const [what, n, list] of [['wrongWhy', g.wrongs.length, h.wrongWhy], ['choiceWhy', g.choices.length, h.choiceWhy], ['makeWhy', g.make.length, h.makeWhy]])
+    if ((list ?? []).length !== n) fail(`grammar_help ${g.id}: ${what} has ${(list ?? []).length} lines, the point has ${n}`);
 }
+for (const id of help.keys()) if (!knowledge.grammar.some(g => g.id === id)) fail(`grammar_help: unknown grammar point ${id}`);
 
 /* ================= regions ================= */
 const regions = [];

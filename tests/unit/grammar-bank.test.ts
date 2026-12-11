@@ -22,6 +22,31 @@ describe('grammar points', () => {
   });
 });
 
+describe('grammar help (tip, lesson card, why)', () => {
+  it('every point has a tip, a lesson with a 口诀 line, and a why for each wrong sentence, choice and make row', () => {
+    for (const g of G().knowledge.grammar) {
+      expect(g.tip.length, g.id).toBeGreaterThan(5);
+      expect(g.lesson.length, g.id).toBeGreaterThanOrEqual(4);
+      expect(g.lesson[0], g.id).toMatch(/^口诀/);
+      expect(g.wrongWhy.length, g.id).toBe(g.wrongs.length);
+      for (const c of g.choices) expect(c.why, `${g.id}: ${c.q}`).not.toBe('');
+      for (const m of g.make) expect(m.why, `${g.id}: ${m.zh}`).not.toBe('');
+    }
+  });
+
+  it('each grammar question shows the tip, carries the lesson, and explains the answer', () => {
+    const rng = makeRng(5);
+    for (const g of G().knowledge.grammar) for (const stage of [1, 2, 3]) {
+      const q = buildQuestion(g, stage, 'learning', rng);
+      expect(q.prompt.explain, `${g.id} ${stage}`).toBe(`💡 ${g.tip}`);
+      expect(q.lesson?.lines, `${g.id} ${stage}`).toEqual(g.lesson);
+      expect(q.why, `${g.id} ${stage}`).toBeTruthy();
+      // pick the right sentence: each wrong option says what is wrong with it
+      if (stage === 1) for (const o of q.options!.filter(o => o !== q.answer)) expect(q.whyOf?.[o], `${g.id}: ${o}`).toBeTruthy();
+    }
+  });
+});
+
 describe('hand-written exam words', () => {
   const written = () => G().knowledge.words.filter(w => w.tags.includes('written'));
 
