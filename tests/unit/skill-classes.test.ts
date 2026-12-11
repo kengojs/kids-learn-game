@@ -133,7 +133,7 @@ describe('in battle', () => {
     expect(cast('w_bow1', 'reed_bow', 'warrior').hits).toHaveLength(3);
     const h = cast('w_bow3', 'reed_bow', 'warrior').hits;
     expect(h).toHaveLength(4);
-    expect(h.map(x => x.combo)).toEqual([0, 1, 2, 3]);
+    expect(h.map(x => x.combo)).toEqual([0, 0, 0, 1]); // three arrows of the skill, then combo attack no. 1
     // the combo hit is a comboHitMul share of one arrow (give or take the weapon's ±15% wobble on each)
     const r = h[3].amount / h[0].amount;
     expect(r).toBeGreaterThan(cfg().comboHitMul * 0.85 / 1.15);

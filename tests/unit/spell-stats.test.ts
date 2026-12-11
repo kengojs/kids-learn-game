@@ -64,6 +64,30 @@ describe('physical and spell stats', () => {
     expect(mine.every(e => e.crit && !e.pierce)).toBe(true);
     expect(mine.some(e => e.skill === 'splash_hit')).toBe(false);
   });
+  it('chains combo attacks one by one, numbered, and stops at 连击次数', () => {
+    const { mine } = round('attack', { ...PHYS, ...NO_SPELL, combo_count: 4, splash_rate: 0 }, 2);
+    expect(mine.filter(e => e.skill === 'attack').map(e => e.combo)).toEqual([0, 1, 2, 3, 4]); // sure combo: capped at 4
+  });
+  it('rolls the combo again after every combo attack, so a lower rate stops the chain early', () => {
+    const lens = new Set<number>();
+    for (let seed = 1; seed <= 60; seed++) {
+      const { mine } = round('attack', { ...PHYS, ...NO_SPELL, combo_rate: 0.5, combo_count: 5, splash_rate: 0 }, seed);
+      const n = mine.filter(e => e.skill === 'attack').length;
+      expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(6);
+      lens.add(n);
+    }
+    expect(lens.size).toBeGreaterThan(3); // 1, 2, 3 … attacks, not all-or-nothing
+  });
+  it('lets each combo attack roll its own crit and 破防', () => {
+    let mixedCrit = false, mixedPierce = false;
+    for (let seed = 1; seed <= 40; seed++) {
+      const { mine } = round('attack', { ...PHYS, ...NO_SPELL, crit_rate: 0.5, pierce_rate: 0.5, combo_count: 5, splash_rate: 0 }, seed);
+      const m = mine.filter(e => e.skill === 'attack');
+      if (new Set(m.map(e => e.crit)).size > 1) mixedCrit = true;
+      if (new Set(m.map(e => e.pierce)).size > 1) mixedPierce = true;
+    }
+    expect(mixedCrit && mixedPierce).toBe(true);
+  });
   it('splashes for 溅射伤害 of the damage dealt', () => {
     const { mine, others } = round('attack', { ...PHYS, combo_rate: 0, crit_rate: 0, splash_dmg: 0.5 }, 4);
     expect(others).toBeGreaterThan(0);

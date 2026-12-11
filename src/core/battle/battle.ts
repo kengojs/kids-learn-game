@@ -66,6 +66,7 @@ export interface Party {
   comboBase?: number;
 }
 export type BEvent =
+  /** combo: 0 = the attack itself (every 多段 hit too), 1, 2 … = which combo attack this blow is */
   | { k: 'hit'; from: string; to: string; amount: number; crit: boolean; combo: number; counter: number; pierce: boolean; absorbed: number; element: Element; skill: string }
   | { k: 'fizzle'; who: string; skill: string; item?: string } | { k: 'shield'; to: string; amount: number } | { k: 'heal'; to: string; amount: number; why?: 'lifesteal' }
   | { k: 'mp'; to: string; amount: number }
@@ -287,26 +288,35 @@ export function streakMul(b: Battle, u: Unit) {
  *  spell = an element skill: it uses the spell crit / combo and its element's 穿透, never physical pierce or splash */
 function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, skill: string, rng: Rng, opt: { pierce?: number; canCounter?: boolean; crit?: number; combo?: number; multi?: number; spell?: boolean } = {}): BEvent[] {
   const s = from.stats, forcePierce = opt.pierce ?? 0, w = spreadOf(s), sm = streakMul(b, from), hs = hitStats(s, !!opt.spell, element);
-  const pierce = forcePierce > 0 || rng.chance(hs.pierceRate);
   const depth = Math.min(C().pierceCap, Math.max(forcePierce, hs.pierceDepth));
-  const { base, ctr, elem } = damageCore(from, to, power, element, pierce ? depth : 0, hs.pen, !!opt.spell);
+  /** one attack's own rolls: 破防 (each attack, a combo attack too, rolls it again) and the damage it gives */
+  const swing = () => {
+    const pierce = forcePierce > 0 || rng.chance(hs.pierceRate);
+    return { pierce, ...damageCore(from, to, power, element, pierce ? depth : 0, hs.pen, !!opt.spell) };
+  };
   const out: BEvent[] = [];
-  // 多段 skills split the damage into equal hits; a combo may add hits after them (each a comboHitMul share of one hit;
-  // 2026-12-04 balance: a 多段 skill combos too, it used to lose the chance)
+  // 多段 skills split the damage into equal hits. After them a combo may follow: one more attack (a comboHitMul share
+  // of one hit), and after each combo attack the combo is rolled again, up to 连击次数 (comboCount) extra attacks
+  // (2026-12-11: chained one by one, each attack rolling its own crit / 破防; 2026-12-04: a 多段 skill combos too)
   const multi = Math.max(1, Math.round(opt.multi ?? 1));
+  const comboChance = Math.min(1, hs.comboRate + (opt.combo ?? 0)), maxCombo = Math.max(1, Math.round(hs.comboCount));
   // a real-time PK fight (GDD §12.3.5): PK 伤害 lifts the blow, 韧性 lowers it and cuts the crit's extra part again
   const pv = b.pvp ? pvpMods(b, from, to) : null;
   const pvMul = pv ? (1 + pv.dmg) * (1 - pv.resil) : 1, critDmg = pv ? 1 + (hs.critDmg - 1) * (1 - pv.resil) : hs.critDmg;
-  const hits = multi + (rng.chance(Math.min(1, hs.comboRate + (opt.combo ?? 0))) ? Math.max(1, Math.round(hs.comboCount)) : 0);
-  let dealt = 0;
-  for (let h = 0; h < hits && to.alive; h++) {
+  let dealt = 0, combo = 0, atk = swing();
+  for (let h = 0; to.alive; h++) {
+    if (h >= multi) { // the skill's own hits are done: chain a combo attack, or stop
+      if (combo >= maxCombo || !rng.chance(comboChance)) break;
+      combo++; atk = swing();
+    }
+    const { pierce, base, ctr, elem } = atk;
     const crit = rng.chance(Math.min(1, hs.critRate + (opt.crit ?? 0)));
-    const part = (h < multi ? 1 : cfg().comboHitMul) / multi;
+    const part = (combo ? cfg().comboHitMul : 1) / multi;
     let amount = Math.max(1, Math.round(base * elem * (crit ? critDmg : 1) * (1 - w + rng() * 2 * w) * sm * part * pvMul));
     let absorbed = 0;
     if (to.shield > 0) { absorbed = Math.min(to.shield, amount); to.shield -= absorbed; amount -= absorbed; }
     to.hp = Math.max(0, to.hp - amount); dealt += amount;
-    out.push({ k: 'hit', from: from.key, to: to.key, amount, crit, combo: h, counter: ctr, pierce, absorbed, element, skill });
+    out.push({ k: 'hit', from: from.key, to: to.key, amount, crit, combo, counter: ctr, pierce, absorbed, element, skill });
     if (to.hp <= 0) out.push(...kill(b, to));
     else if (to.monster?.boss && to.phase === 1 && to.monster.phase2At && to.hp <= to.maxHp * to.monster.phase2At) {
       to.phase = 2; out.push({ k: 'phase', who: to.key });

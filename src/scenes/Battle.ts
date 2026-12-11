@@ -1026,8 +1026,19 @@ export class BattleScene extends Phaser.Scene {
       await new Promise<void>(r => this.tweens.add({ targets: v.c, x, y, duration: MELEE_RUN_MS, ease: 'Sine.inOut', onComplete: () => r() }));
       v.c.setData('kx0', x); // a counter-blow knocks it back to where it stands now, not all the way home
     };
+    /** the last attack shown: a combo attack plays it again (pose, swing and effect) before its blow lands */
+    let lastCast: Extract<BEvent, { k: 'cast' }> | undefined;
+    const swingAgain = async (c: Extract<BEvent, { k: 'cast' }>, target: string) => {
+      const melee = MELEE_FX.includes(c.fx), from = posOf(c.who), to = posOf(target);
+      const lag = act(this, bodyOf(c.who), melee ? 'attack' : 'cast', to.x >= from.x ? 1 : -1);
+      if (melee) { sfx.swing(); await wait(lag || 110); } else { sfx.cast(c.element); if (lag) await wait(lag); }
+      await playFx(this, c.fx, from, [to], c.element, { heavy: c.heavy, shine: unit(this.b, c.who)?.side === 'ally' });
+    };
     for (const e of ev) {
       let ms = 380;
+      if (e.k === 'cast') lastCast = e;
+      // 连击: every combo attack is a whole new attack on screen, not just one more number
+      if (e.k === 'hit' && e.combo > 0 && lastCast?.who === e.from) await swingAgain(lastCast, e.to);
       // back home before anyone else acts or the field is redrawn
       if (away && (e.k === 'turn' || e.k === 'retreat' || e.k === 'enter' || e.k === 'summon' || e.k === 'wave' || e.k === 'phase' || e.k === 'end' || (e.k === 'cast' && e.who !== away.key))) await goHome();
       switch (e.k) {
