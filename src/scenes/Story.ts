@@ -78,8 +78,9 @@ export class StoryScene extends Phaser.Scene {
     if (this.isChapter && ch) this.titleText = text(this, W / 2, 60, `${region(this.regionId).name} · ${ch.title}`, 30, { display: true }).setStroke(halo('#fff1d2'), 8);
     this.stage = new Stage(this, this.regionId, S, open => this.titleText?.setVisible(!open));
     this.events.once('shutdown', () => stopListening());
-    // 跳过 is always there, also the first time and before the story has played to the end (user request 2026-12-03)
-    new Button(this, W - 100, 50, { label: '跳过 ⏭', kind: 'ghost', w: 140, h: 48, onClick: () => void this.skip() }).setDepth(100); // above the tap-to-continue area
+    // 跳过 (GDD §10.8): never in the main story itself — the chapter read from the village's 看故事 (user request
+    // 2026-12-11; replaces 2026-12-03's "always there"). Replays (再看一遍, 故事回顾) and other scenes keep it.
+    if (!this.isChapter) new Button(this, W - 100, 50, { label: '跳过 ⏭', kind: 'ghost', w: 140, h: 48, onClick: () => void this.skip() }).setDepth(100); // above the tap-to-continue area
     this.zhButton();
     this.layer = this.add.container(0, 0);
     this.run = new StoryRun(this.regionId, knot, S().profile?.heroName ?? '勇者');
@@ -88,7 +89,7 @@ export class StoryScene extends Phaser.Scene {
 
   /** the 中文 on/off switch; flipping it redraws the beat on screen */
   private zhButton() {
-    const btn = new Button(this, W - 260, 50, { label: showZh() ? '中文 ✓' : '中文 ✗', kind: 'ghost', w: 140, h: 48, onClick: () => {
+    const btn = new Button(this, this.isChapter ? W - 100 : W - 260, 50, { label: showZh() ? '中文 ✓' : '中文 ✗', kind: 'ghost', w: 140, h: 48, onClick: () => {
       S().settings.storyZh = !showZh(); commit();
       btn.destroy(); this.zhButton();
       if (this.cur && !this.ended) { this.layer.removeAll(true); this.show(this.cur, false); }
