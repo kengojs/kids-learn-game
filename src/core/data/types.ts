@@ -20,7 +20,10 @@ export interface RankDef { id: string; name: string; words: number; sentences: n
 /** what a skill does besides its damage. combo: extra chance of a second hit; multi: the damage split into `value`
    hits (each can crit); crit: extra crit chance for this skill; atkDown: lowers the target's attack for `turns` */
 /** cleanse: clears stun, burn and lowered attack from the teammate; atkUp: raises its attack by `value` for `turns` (a negative atkDown) */
-export interface SkillEffect { kind: 'shield' | 'stun' | 'pierce' | 'heal' | 'defUp' | 'atkDown' | 'burn' | 'mp' | 'combo' | 'multi' | 'crit' | 'cleanse' | 'atkUp'; value: number; turns?: number; chance?: number }
+/** shield / heal with `stat` (pet skills): a fixed amount, flat + perLevel × caster level + ratio × the caster's `stat`
+   ('hp' 体力, 'mp' 魔力, 'def', 'atk', 'matk' …) instead of `value` × max HP (battle/support.ts) */
+export interface SkillEffect { kind: 'shield' | 'stun' | 'pierce' | 'heal' | 'defUp' | 'atkDown' | 'burn' | 'mp' | 'combo' | 'multi' | 'crit' | 'cleanse' | 'atkUp'; value: number; turns?: number; chance?: number;
+  stat?: string; flat?: number; perLevel?: number; ratio?: number }
 /** the hero's class (GDD §5 职业), chosen at cfg.classLevel; '' = not chosen yet */
 export type HeroClass = '' | 'warrior' | 'mage';
 /** a school of class skills: four tiers (1 单体小, 2 全体小, 3 单体高, 4 全体高) */

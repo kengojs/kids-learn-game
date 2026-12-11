@@ -8,6 +8,7 @@ import type { SaveData, EquipInstance } from '../core/progress/save';
 import { heroStats, equipStats, enhanceMul, pieceBase, fmt, attr, setOf, setProgress, wornBases } from '../core/stats/stats';
 import { expectedDamage, isSpell, type Combatant } from '../core/battle/battle';
 import { skillPowerMul } from '../core/progress/shop';
+import { supportAmount, supportFormula, type Caster } from '../core/battle/support';
 import { featureOpen, featureLockText } from '../core/progress/features';
 import { dialog } from '../scenes/common';
 
@@ -26,7 +27,7 @@ export function refMonster(save: SaveData): MonsterDef | undefined {
 export const monsterCombatant = (m: MonsterDef): Combatant => ({ stats: { ...m.stats, ...m.res }, element: m.element });
 
 /** one line per fact: power, damage numbers, effects. `from` = the caster's stats, `vs` = who it is measured against */
-export function skillLines(s: SkillDef, level: number, from: Combatant & { maxHp: number }, vs?: { c: Combatant; name: string; emoji: string; level?: number }): string[] {
+export function skillLines(s: SkillDef, level: number, from: Combatant & Caster, vs?: { c: Combatant; name: string; emoji: string; level?: number }): string[] {
   const el = EL(s.element), power = s.power * skillPowerMul(level);
   const lines = [`${el?.emoji ?? ''}${el?.name ?? ''}属性 · ${s.target === 'all' ? (s.power > 0 ? '打全体敌人' : '给全队每个人') : s.target === 'single' ? '打一个敌人' : s.target === 'ally' ? '给一个队友' : '给自己'} · ${s.mpCost ? `耗 ${s.mpCost} 魔力` : '不耗魔力'}${s.cooldown ? ` · 冷却 ${s.cooldown} 回合` : ''}`];
   const pierce = s.effects.find(f => f.kind === 'pierce')?.value ?? 0;
@@ -45,8 +46,10 @@ export function skillLines(s: SkillDef, level: number, from: Combatant & { maxHp
     if (f.kind === 'pierce') lines.push(`穿透：无视 ${pct(f.value)} 防御`);
     if (f.kind === 'stun') lines.push(`${chance}晕住敌人 ${f.turns ?? 1} 回合`);
     if (f.kind === 'burn') lines.push(`${chance}点燃 ${f.turns ?? 2} 回合，每回合掉 ${pct(f.value)} 最大体力${vs ? `（${vs.name}约 ${Math.max(1, Math.round((vs.c.stats.hp ?? 0) * f.value))}）` : ''}`);
-    if (f.kind === 'shield') lines.push(`护盾：最大体力的 ${pct(f.value)} ≈ ${Math.round(from.maxHp * f.value)} 点，挡 ${f.turns ?? 2} 回合`);
-    if (f.kind === 'heal') lines.push(`回复最大体力的 ${pct(f.value)} ≈ ${Math.round(from.maxHp * f.value * (1 + (from.stats.heal_bonus ?? 0)))} 点`);
+    // pet skills: a fixed amount from the pet's level and one of its stats; hero skills: a share of max HP
+    const how = supportFormula(f, k => attr(k)?.name ?? k);
+    if (f.kind === 'shield') lines.push(f.stat ? `护盾 ${supportAmount(f, from, from.maxHp)} 点${how}，挡 ${f.turns ?? 2} 回合` : `护盾：最大体力的 ${pct(f.value)} ≈ ${supportAmount(f, from, from.maxHp)} 点，挡 ${f.turns ?? 2} 回合`);
+    if (f.kind === 'heal') lines.push(f.stat ? `回复 ${supportAmount(f, from, from.maxHp)} 点体力${how}` : `回复最大体力的 ${pct(f.value)} ≈ ${supportAmount(f, from, from.maxHp)} 点`);
     if (f.kind === 'atkDown') lines.push(`${chance}降低敌人攻击 ${pct(f.value)}，${f.turns ?? 2} 回合`);
     if (f.kind === 'defUp') lines.push(`防御提高 ${pct(f.value)}，${f.turns ?? 1} 回合`);
     if (f.kind === 'cleanse') lines.push('解除眩晕、点燃和攻击降低');
@@ -133,8 +136,8 @@ export function skillSummary(save: SaveData, s: SkillDef) {
     bits.push(`打${m.name}约 ${d.lo}–${d.hi}${s.target === 'all' ? '（全体）' : ''}`);
   }
   for (const f of s.effects) {
-    if (f.kind === 'shield') bits.push(`护盾约 ${Math.round(st.hp * f.value)}`);
-    if (f.kind === 'heal') bits.push(`回血约 ${Math.round(st.hp * f.value * (1 + (st.heal_bonus ?? 0)))}`);
+    if (f.kind === 'shield') bits.push(`护盾约 ${supportAmount(f, { level: save.adventure.level, maxHp: st.hp, maxMp: st.mp, stats: st }, st.hp)}`);
+    if (f.kind === 'heal') bits.push(`回血约 ${supportAmount(f, { level: save.adventure.level, maxHp: st.hp, maxMp: st.mp, stats: st }, st.hp)}`);
     if (f.kind === 'stun') bits.push(`${f.chance !== undefined && f.chance < 1 ? Math.round(f.chance * 100) + '% ' : ''}晕 ${f.turns ?? 1} 回合`);
     if (f.kind === 'burn') bits.push(`点燃 ${f.turns ?? 2} 回合`);
     if (f.kind === 'pierce') bits.push(`无视 ${pct(f.value)} 防御`);

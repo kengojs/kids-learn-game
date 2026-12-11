@@ -27,6 +27,7 @@ import { recordAnswer } from './learning';
 import { floorRoster, type DungeonRun } from '../core/progress/dungeon';
 import type { BattleStartResult, BattleFinishResult } from '../core/actions/battle';
 import { pkBattle, type PkFighter } from '../core/battle/pk';
+import { supportAmount } from '../core/battle/support';
 import type { Gains } from '../core/progress/adventure';
 import { api, day, now, rng } from '../app';
 import { music, sfx } from '../core/audio';
@@ -638,8 +639,9 @@ export class BattleScene extends Phaser.Scene {
       return ` · 约 ${d.lo}–${d.hi}`;
     }
     const sh = s.effects.find(f => f.kind === 'shield'), he = s.effects.find(f => f.kind === 'heal');
-    if (sh) return ` · 护盾 ${Math.round(from.maxHp * sh.value)}`;
-    if (he) return ` · 回血 ${Math.round(from.maxHp * he.value * (1 + (from.stats.heal_bonus ?? 0)))}`;
+    // the caster's own max HP stands in for the receiver's (hero skills); pet skills are a fixed amount anyway
+    if (sh) return ` · 护盾 ${supportAmount(sh, from, from.maxHp)}`;
+    if (he) return ` · 回血 ${supportAmount(he, from, from.maxHp)}`;
     const up = s.effects.find(f => f.kind === 'atkUp');
     if (up) return ` · 攻击 +${Math.round(up.value * 100)}%`;
     return '';

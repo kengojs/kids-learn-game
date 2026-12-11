@@ -511,7 +511,7 @@ export class PetsScene extends Phaser.Scene {
       c.setSize(600, 210).setInteractive({ useHandCursor: true }).on('pointerup', (ptr: Phaser.Input.Pointer) => {
         if (ptr.worldY - (y + layer.y) > 40) return; // the button row
         const m = refMonster(s), vs = m ? { c: monsterCombatant(m), name: m.name, emoji: m.emoji, level: m.level } : undefined;
-        const me = { stats: ps, element: d.element, maxHp: ps.hp };
+        const me = { stats: ps, element: d.element, maxHp: ps.hp, level: p.level, maxMp: petMaxMp(p.level) };
         const lines = [`❤️ 体力 ${ps.hp}　物理攻击 ${physAtk(ps)}　魔法攻击 ${magicAtk(ps)}　防御 ${ps.def}　速度 ${ps.spd}`,
           `每升 1 级：${statText(Object.fromEntries(Object.entries(d.growth).map(([k, v]) => [k, Math.round(v * growthRate(p) * 10) / 10])))}`, `宠物被动：${statText(d.passive)}`];
         // pets from eggs (and later caught ones) have their own aptitude; story pets are the standard

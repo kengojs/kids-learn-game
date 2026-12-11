@@ -30,6 +30,7 @@ import type { Rng } from '../rng';
 import { petName } from '../progress/pets';
 import { petSkillIds, usableClass } from '../progress/classes';
 import { titleBonus } from '../progress/titles';
+import { supportAmount } from './support';
 
 export interface Unit {
   key: string; id: string; side: 'ally' | 'enemy'; role: 'hero' | 'pet' | 'monster'; owner: string;
@@ -594,8 +595,9 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
   // support effects land on the caster, on the chosen teammate for 'ally' skills, or on the whole team (see `friends`)
   for (const fx of s.effects) for (const friend of friends) {
     // a new shield never stacks: the bigger of it and the one still up stays (2026-12-04 balance)
-    if (fx.kind === 'shield') { friend.shield = Math.max(friend.shield, Math.round(friend.maxHp * fx.value)); friend.shieldTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'shield', to: friend.key, amount: friend.shield }); }
-    if (fx.kind === 'heal') { const amt = Math.min(friend.maxHp - friend.hp, Math.round(friend.maxHp * fx.value * (1 + (from.stats.heal_bonus ?? 0)))); friend.hp += amt; ev.push({ k: 'heal', to: friend.key, amount: amt }); }
+    // pet skills (fx.stat): a fixed amount from the caster's level and stat; hero skills: a share of the receiver's max HP
+    if (fx.kind === 'shield') { friend.shield = Math.max(friend.shield, supportAmount(fx, from, friend.maxHp)); friend.shieldTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'shield', to: friend.key, amount: friend.shield }); }
+    if (fx.kind === 'heal') { const amt = Math.min(friend.maxHp - friend.hp, supportAmount(fx, from, friend.maxHp)); friend.hp += amt; ev.push({ k: 'heal', to: friend.key, amount: amt }); }
     // 良心提醒: clear the bad states (as a cure tea does), then a raised attack, kept as a negative atkDown so it ticks the same way
     if (fx.kind === 'cleanse') { friend.stun = 0; friend.burn = 0; friend.burnTurns = 0; if (friend.atkDown > 0) { friend.atkDown = 0; friend.atkDownTurns = 0; } ev.push({ k: 'cure', to: friend.key }); }
     if (fx.kind === 'atkUp') { friend.atkDown = -fx.value; friend.atkDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: friend.key, what: 'atkUp', turns: fx.turns ?? 2 }); }
