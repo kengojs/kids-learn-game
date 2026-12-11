@@ -13,7 +13,7 @@ import { ActionError, type PvpCard, type PvpMode, type PvpSettleView, type PvpSt
 import { G } from '../core/data/content';
 import { S, type EquipInstance } from '../core/progress/save';
 import { featureOpen, featureLockText } from '../core/progress/features';
-import { pvpBuyProblem, pvpCfg, pvpOf, pvpToday, pvpUpgradeProblem, seriesOf, tierById, tierLabel, tierOf } from '../core/battle/pvp';
+import { botWaitSec, pvpBuyProblem, pvpCfg, pvpOf, pvpToday, pvpUpgradeProblem, seriesOf, tierById, tierLabel, tierOf } from '../core/battle/pvp';
 import { weaponType } from '../core/stats/stats';
 import { equipArt } from '../ui/actor';
 import { showEquipCard } from '../ui/equipcard';
@@ -124,8 +124,11 @@ export class ArenaScene extends Phaser.Scene {
     const qx = W / 2;
     if (st.queued) {
       const t = text(this, qx, 350, '', 20, { weight: 800, color: C.sunInk });
+      const botSec = botWaitSec(pvpOf(S()).rating);
       this.labels.push({ t, f: () => `正在找对手… ${Math.max(0, Math.round((Date.now() - st.queuedAt) / 1000))} 秒` });
       this.body.add(t);
+      // never says a 陪练 may come (GDD §12.3.5 7.5: the child is not told); botWaitSec is the longest wait
+      this.body.add(text(this, qx, 448, `一般 ${botSec} 秒左右就能找到对手`, 15, { color: C.muted }));
       this.body.add(new Button(this, qx, 400, { label: '取消匹配', kind: 'alt', w: 200, h: 46, size: 18, onClick: () => void this.queue(false) }));
     } else {
       this.body.add(new Button(this, qx, 360, {

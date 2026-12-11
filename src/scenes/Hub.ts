@@ -12,7 +12,7 @@ import { showCheckin } from '../ui/checkin';
 import { chooseClassDialog } from '../ui/classpick';
 import { classDue } from '../core/progress/classes';
 import { showReview } from '../ui/review';
-import { music } from '../core/audio';
+import { showSettings } from '../ui/settings';
 import { canCheckIn } from '../core/progress/checkin';
 import { dungeonUnlocked, topFloor } from '../core/progress/dungeon';
 import { today } from '../core/progress/save';
@@ -62,7 +62,7 @@ export class HubScene extends Phaser.Scene {
     const s = S(), r = region(s.currentRegion), rs = regionState(r.id);
     rollCommissions(s);
     topBar(this);
-    // online social (friends / rank / party): in the top row, between the sound switches and 签到
+    // online social (friends / rank / party): in the top row, between 设置 and 签到
     // shown once the first book is finished (GDD §2.4)
     if (featureOpen(s, 'social')) this.featureBtns.social = this.featureBtns.pk = new Button(this, 738, 38, { label: '伙伴', emoji: '👥', kind: 'alt', w: 96, h: 52, size: 18, onClick: () => go(this, 'Social') });
     // saves from before the graded word bank: ask once where learning should start
@@ -211,8 +211,8 @@ export class HubScene extends Phaser.Scene {
     chip(this, W - 140, 112, sub.status === 'trial' ? `免费体验还剩 ${left} 天` : sub.status === 'active' ? `VIP 还剩 ${left} 天` : '已到期', sub.status === 'trial' ? 'gold' : 'full')
       .setInteractive({ useHandCursor: true }).on('pointerup', () => go(this, 'Paywall', { back: true }));
 
-    // sound switches: 🎵 background music, 🔊 every sound (effects, music and the English voice)
-    this.soundButtons();
+    // ⚙️ 设置 (GDD §12.2.1): music, sound, story Chinese and the account (password, 退出登录) in one panel
+    new Button(this, 620, 38, { label: '设置', emoji: '⚙️', kind: 'alt', w: 120, h: 52, size: 18, onClick: () => showSettings(this) });
 
     // 意见反馈 (GDD §12.3.4): bug reports and ideas with screenshots; on the second row left of the trial / VIP chip (the
     // top row's free slot is 伙伴's, and the village's corners have walking NPCs over them)
@@ -355,28 +355,6 @@ ${inL ? '它已经放进出战技能里了。' : '出战技能满了，它还没
     };
     this.time.delayedCall(1200 + i * 900 + Phaser.Math.Between(0, 1500), next);
   }
-  private soundButtons() {
-    const st = S().settings;
-    // off = the same picture, greyed, with one red slash across it (the 🔇 glyph already has its own slash, so it
-    // is not used: that drew two)
-    const mk = (x: number, on: boolean, emoji: string, flip: () => void) => {
-      const b = new Button(this, x, 38, { emoji, kind: on ? 'alt' : 'ghost', w: 58, h: 52, size: 28, onClick: () => { flip(); commit(); this.sound.mute = S().settings.muted; music.level(); b.destroy(); this.soundButtons(); } });
-      if (!on) {
-        const face = b.list[1] as Phaser.GameObjects.Container;
-        face.setAlpha(0.55);
-        const g = this.add.graphics();
-        for (let i = -4; i <= 4; i++) { // a stepped diagonal, outlined, centred on the button
-          g.fillStyle(0x3e1f0e, 1).fillRect(i * 4 - 4, -i * 4 - 4, 8, 8);
-        }
-        for (let i = -4; i <= 4; i++) g.fillStyle(C.coral, 1).fillRect(i * 4 - 2, -i * 4 - 2, 4, 4);
-        b.add(g);
-      }
-      return b;
-    };
-    mk(585, st.music !== false && !st.muted, '🎵', () => { st.music = st.music === false; if (st.music) st.muted = false; });
-    mk(655, !st.muted, '🔊', () => { st.muted = !st.muted; });
-  }
-
   /** developer panel: move the clock (reviews, trial), add currencies, reset */
   private async debug() {
     const i = await dialog(this, '开发者工具：时间快进用来测试复习节点和试用期。', ['+1 天', '+7 天', '+10万金币积分', '+1 级', '+10 级', '清空存档', '+动画宠物'], { title: '🛠 调试', w: 1180 });

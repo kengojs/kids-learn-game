@@ -1,6 +1,6 @@
 /* 实时 PK on the server (GDD §12.3.5): the 接受 PK switch, invite limits against pestering, block and report, the
    real-time round (both orders → resolved at once; the clock → defend), 挂机 and 掉线 losses, answers judged here,
-   quick match with a 陪练 after 20 s (never at 金剑 and above), and the HTTP refusal shape. The service runs on a fake
+   quick match with a 陪练 after 8 s (25 s at 金剑 and above) , and the HTTP refusal shape. The service runs on a fake
    clock: tick() is called by hand. */
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import { createServer, type Server } from 'node:http';
@@ -214,14 +214,14 @@ describe('quick match', () => {
     pvp.ready(b, matchOf(b).matchId);
     expect(matchOf(a).state).toBe('fighting');
   });
-  it('brings in a 陪练 after 20 s that looks like any player and plays by itself', () => {
+  it('brings in a 陪练 after 8 s that looks like any player and plays by itself', () => {
     const a = player('a', { mode: 'all' });
     pvp.setQueue(a, true);
-    now += 19_000; pvp.tick();
+    now += 7_000; pvp.tick();
     expect(pvp.status(a).match).toBeNull();
     now += 2_000; pvp.tick();
     const m = matchOf(a);
-    expect(m.state).toBe('found');
+    expect(m).toMatchObject({ state: 'found', foeReady: true }); // a 开始 step like any match; the 陪练 is ready at once
     expect(m.foe.playerId.startsWith('bot')).toBe(false);
     pvp.ready(a, m.matchId);
     const fight = live(m.matchId);
@@ -231,11 +231,32 @@ describe('quick match', () => {
     const seen = last(a, 'pvpRound')!.battle as Battle;
     expect(seen.enemies.every(u => !u.script && !u.intent)).toBe(true); // its next move is hidden
   });
-  it('never brings a 陪练 to 金剑 and above', () => {
+  it('at 金剑 and above waits 25 s for a real player before a 陪练 comes', () => {
     const a = player('a', { mode: 'all', rating: 1400 });
     pvp.setQueue(a, true);
-    now += 60_000; pvp.tick();
+    now += 24_000; pvp.tick();
     expect(pvp.status(a)).toMatchObject({ match: null, queued: true });
+    now += 2_000; pvp.tick();
+    expect(matchOf(a).state).toBe('found');
+  });
+  it('widens the rating band after 10 s', () => {
+    const a = player('a', { mode: 'all', rating: 1000 }), b = player('b', { mode: 'all', rating: 1200 });
+    pvp.setQueue(a, true); pvp.setQueue(b, true);
+    expect(pvp.status(a).match).toBeNull(); // 200 apart: more than the first band
+    now += 5_000; pvp.tick();
+    expect(pvp.status(a).match).toBeNull();
+    now += 5_000; pvp.tick();
+    expect(matchOf(a)).toMatchObject({ state: 'found', foe: { playerId: b } });
+  });
+  it('a player put back after the other did not press 开始 keeps their place in the queue', () => {
+    const a = player('a', { mode: 'all' }), b = player('b', { mode: 'all' });
+    pvp.setQueue(a, true); now += 3_000; pvp.setQueue(b, true);
+    const m = matchOf(a);
+    pvp.ready(a, m.matchId);
+    now += 11_000; pvp.tick(); // b never pressed 开始
+    // a has waited 14 s in all, past the 陪练's 8 s: one comes at once (a fresh place would wait 8 s more)
+    expect(matchOf(a)).toMatchObject({ state: 'found', foeReady: true });
+    expect(matchOf(a).foe.playerId).not.toBe(b);
   });
   it('needs the switch at 所有人', () => {
     const a = player('a', { mode: 'friends' });

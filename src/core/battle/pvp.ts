@@ -19,15 +19,23 @@ import { createBattle, makeParty, unit, type Battle, type Unit } from './battle'
 export function pvpCfg(): PvpConfig {
   const d: PvpConfig = {
     roundSec: 60, inviteSec: 30, readySec: 10, reconnectSec: 60, afkRounds: 3, maxRounds: 30,
-    levelBand: 5, levelBandWide: 10, ratingBand: 100, ratingBandWide: 250, widenSec: 30, lobbyMax: 30, lobbyActiveMin: 10,
+    levelBand: 5, levelBandWide: 10, ratingBand: 100, ratingBandWide: 250, widenSec: 10, lobbyMax: 30, lobbyActiveMin: 10,
     refuseMax: 2, refuseCoolMin: 30, invitesPerDay: 30, blockMax: 100, reportAutoOff: 3, reportsPerDay: 5,
     honorWin: 30, honorLose: 5, honorDraw: 10, honorDayMax: 300, sameFoeDaily: 3, honorAiWin: 5, honorAiDayMax: 30,
     ratingStart: 1000, ratingK: 32, resilCap: 0.4,
     tiers: [{ id: 'wood', name: '木剑', emoji: '🪵', min: 0 }], series: [], seriesPriceStep: 1.5, redPrice: 5000,
-    botAfterSec: 20, botLevelMin: -2, botLevelMax: 1, botRatingBelow: 80, botPower: 0.85, botThinkMin: 3, botThinkMax: 15,
-    botDaily: 5, botMaxTier: 'gold',
+    botAfterSec: 8, botLevelMin: -2, botLevelMax: 1, botRatingBelow: 80, botPower: 0.85, botThinkMin: 3, botThinkMax: 15,
+    botDaily: 5, botMaxTier: 'gold', botAfterSecHigh: 25,
   };
   return { ...d, ...(cfg().pvp ?? {}) };
+}
+
+/** how long quick match waits for a real player before a 陪练勇者 steps in, for a player with this rating:
+ *  botAfterSec below botMaxTier, botAfterSecHigh from botMaxTier up (2026-12-11: no tier waits forever)
+ *  @example botWaitSec(1000) // 8 with the default table */
+export function botWaitSec(rating: number): number {
+  const c = pvpCfg();
+  return tierIndex(tierOf(rating).id) < tierIndex(c.botMaxTier) ? c.botAfterSec : c.botAfterSecHigh;
 }
 
 /* ---------------- record, tiers, rating ---------------- */

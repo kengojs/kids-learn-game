@@ -121,7 +121,7 @@ export class ForgeScene extends Phaser.Scene {
       const worn = Object.values(s.inventory.equipped).includes(e.uid), n = shardsFor(e);
       R.add([gearFrame(this, e.quality, 104, 104, { k: 1, fx: 'full' }).setPosition(0, -170), equipArt(this, 0, -170, e, 80), text(this, 0, -100, `${equipName(e)}（${qualityName(e.quality)}）`, 28, { display: true, color: qualityColor(e.quality) }),
         text(this, 0, -40, `分解后得到 ${qualityLabel(e.quality)}碎片 ×${n}`, 24, { weight: 800 }),
-        text(this, 0, 0, `${qualityLabel(e.quality)}本身 ${G().common.qualities.find(q => q.id === e.quality)?.shards ?? 1} 个，再加等级每 ${cfg().salvageLevelStep} 级多 1 个。合成同色装备时要用。分解后装备就没有了。`, 15, { color: C.muted, wrap: 560 })]);
+        text(this, 0, 0, `等级每 ${cfg().salvageLevelStep} 级多 1 个，颜色越好翻得越多（${qualityLabel(e.quality)} ×${cfg().salvageQualityMul[e.quality] ?? 1}）。合成同色装备时要用。分解后装备就没有了。`, 15, { color: C.muted, wrap: 560 })]);
       R.add(new Button(this, 0, 120, { label: worn ? '穿着的不能分解' : '🧩 分解', kind: worn ? 'ghost' : 'go', w: 280, h: 72, onClick: async () => {
         if ((await dialog(this, `把「${equipName(e)}」分解成 ${n} 个碎片吗？`, ['分解', '算了'])) !== 0) return;
         const r = await tryAct<{ quality: Quality; shards: number }>(this, 'forge.salvage', { uid: e.uid });

@@ -17,8 +17,12 @@ describe('selling bag items', () => {
     expect(itemSellPrice('potion_m')).toBe(Math.round(G().common.items.potion_m.price * cfg().itemSellRate));
   });
   it('an item with no gold price sells by its quality', () => {
-    const it = G().common.items.shard_blue;
-    expect(itemSellPrice('shard_blue')).toBe(cfg().itemSellByQuality[it.quality]);
+    const it = G().common.items.reroll_stone;
+    expect(itemSellPrice('reroll_stone')).toBe(cfg().itemSellByQuality[it.quality!]);
+  });
+  it('itemSellOverride prices come first (shards: a tenth, 2026-12-11)', () => {
+    for (const [id, g] of Object.entries(cfg().itemSellOverride)) expect(itemSellPrice(id)).toBe(g);
+    expect(itemSellPrice('shard_red')).toBeLessThan(cfg().itemSellByQuality.red);
   });
   it('story keepsakes, keys and eggs cannot be sold', () => {
     for (const id of ['memento_feather', 'soft_feather', 'egg_ember']) expect(itemSellPrice(id)).toBe(0);

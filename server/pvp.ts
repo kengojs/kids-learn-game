@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { cfg } from '../src/core/data/content';
 import { SAVE_VERSION, migrate, newSave, setSave, S, withClock, type SaveData } from '../src/core/progress/save';
 import { beginRound, runRound, needsQuestion, partyOf, canUse, canSummon, unit, type Battle, type Command, type Commands } from '../src/core/battle/battle';
-import { flipBattle, judgeByHp, makeBot, pvpBattle, pvpCfg, pvpOf, settlePvp, tierIndex, tierOf, type PvpBot, type PvpOutcome, type PvpSettle } from '../src/core/battle/pvp';
+import { botWaitSec, flipBattle, judgeByHp, makeBot, pvpBattle, pvpCfg, pvpOf, settlePvp, tierOf, type PvpBot, type PvpOutcome, type PvpSettle } from '../src/core/battle/pvp';
 import { nextQuestion } from '../src/core/learn/engine';
 import type { Question } from '../src/core/learn/questions';
 import { learnAnswer } from '../src/core/actions/learn';
@@ -56,6 +56,8 @@ interface Match {
   round: number; deadline: number; readyBy: number;
   /** quick match puts players who pressed 开始 back in the queue if the other did not */
   fromQueue: boolean;
+  /** when each player joined the queue: one put back keeps their place (and is nearer a 陪练), not a fresh wait */
+  queuedAt: Record<string, number>;
 }
 
 export interface PvpDeps {
@@ -254,7 +256,8 @@ export class PvpService {
     this.matchQueue();
     return this.status(me);
   }
-  /** pair waiting players: rating and level bands, wider after widenSec; a 陪练 after botAfterSec (below botMaxTier) */
+  /** pair waiting players: rating and level bands, wider after widenSec; a 陪练 after botWaitSec (botAfterSec below
+   *  botMaxTier, botAfterSecHigh from it up) */
   private matchQueue() {
     const c = pvpCfg(), now = this.now(), day = dayOf(now);
     const waiting = [...this.queue.entries()].sort((a, b) => a[1] - b[1]);
@@ -280,11 +283,12 @@ export class PvpService {
       }
       if (best) {
         used.add(a); used.add(best.id);
+        const times = { [a]: at, [best.id]: this.queue.get(best.id) ?? now };
         this.queue.delete(a); this.queue.delete(best.id);
-        this.startMatch(a, best.id, true);
+        this.startMatch(a, best.id, true, undefined, times);
         continue;
       }
-      if (now - at >= c.botAfterSec * 1000 && tierIndex(tierOf(ra).id) < tierIndex(c.botMaxTier)) {
+      if (now - at >= botWaitSec(ra) * 1000) {
         used.add(a); this.queue.delete(a);
         const bot = makeBot(sa.adventure.level, ra, this.rngFn(), n => !!this.deps.store.nameOwner(nameKey(n)));
         this.startMatch(a, null, true, bot);
@@ -298,14 +302,14 @@ export class PvpService {
     return { id, bot, ready: bot, submitted: false, cmds: {}, correct: true, question: null, noQuestion: 0, afk: 0, droppedAt: null, botAt: 0,
       rating: rating ?? (save ? pvpOf(save).rating : pvpCfg().ratingStart), level: level ?? save?.adventure.level ?? 1 };
   }
-  private startMatch(a: string, b: string | null, fromQueue: boolean, bot?: PvpBot) {
+  private startMatch(a: string, b: string | null, fromQueue: boolean, bot?: PvpBot, queuedAt: Record<string, number> = {}) {
     const sa = this.saveOf(a), sb = b ? this.saveOf(b) : null;
     const m: Match = {
       id: 'pm_' + randomBytes(6).toString('hex'), state: 'found', bot: bot ?? null, battle: null, round: 0, deadline: 0,
-      readyBy: this.now() + pvpCfg().readySec * 1000, fromQueue,
+      readyBy: this.now() + pvpCfg().readySec * 1000, fromQueue, queuedAt,
       seats: [this.seat(a, false, sa), bot ? this.seat(bot.id, true, null, bot.rating, bot.level) : this.seat(b!, false, sb)],
     };
-    // an invite was already a yes from both: no 开始 step
+    // an invite was already a yes from both: no 开始 step (a 陪练 keeps it, so it looks like any match; it is ready at once)
     if (!fromQueue) for (const s of m.seats) s.ready = true;
     this.matches.set(m.id, m);
     for (const s of m.seats) if (!s.bot) this.matchOf.set(s.id, m.id);
@@ -326,7 +330,7 @@ export class PvpService {
     for (const s of m.seats) {
       if (s.bot) continue;
       this.deps.hub.push(s.id, { type: 'pvpMatch', match: null });
-      if (m.fromQueue && s.ready && this.deps.hub.online(s.id) && this.prefs(s.id).mode === 'all') this.queue.set(s.id, this.now());
+      if (m.fromQueue && s.ready && this.deps.hub.online(s.id) && this.prefs(s.id).mode === 'all') this.queue.set(s.id, m.queuedAt[s.id] ?? this.now());
     }
   }
   private beginFight(m: Match) {

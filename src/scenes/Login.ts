@@ -83,7 +83,7 @@ export class LoginScene extends Phaser.Scene {
     new Button(this, W / 2, 556, { label: '登录', kind: 'go', w: 280, h: 64, size: 24, onClick: go });
 
     text(this, W / 2, 652, mode === 'password'
-      ? '还没有密码或忘了密码？用验证码登录后，在勇者页「账号」里设置'
+      ? '还没有密码或忘了密码？用验证码登录后，在村子顶栏「⚙️ 设置」里设置'
       : '第一次用这个手机号会自动创建账号', 16, { color: C.muted });
   }
 

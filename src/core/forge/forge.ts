@@ -184,11 +184,13 @@ export function enhance(save: SaveData, uid: string, rng: Rng): EnhanceResult {
 }
 
 /* ---- salvage: a piece the child does not want → shards for synthesis ---- */
-/** shards of the piece's own colour: the colour's base (qualities.shards) + one more every cfg.salvageLevelStep
-   levels of the piece, so better colours and higher levels give more (GDD §7.5) */
-export function shardsFor(e: EquipInstance) {
-  const quality = e.quality === 'set' ? 'green' : e.quality;
-  return qDef(quality).shards + Math.floor(G().common.equipment[e.base].level / cfg().salvageLevelStep);
+/** shards of the piece's own colour (GDD §7.5): one plus one more every cfg.salvageLevelStep levels, times the
+   colour's salvageQualityMul, and never fewer than the colour's base (qualities.shards). A Lv 1 white piece gives 1;
+   a Lv 91 white one 23, a Lv 91 red one ⌈23 × 2.5⌉ = 58. Set pieces give green shards. */
+export function shardsFor(e: Pick<EquipInstance, 'base' | 'quality'>) {
+  const c = cfg(), byLevel = 1 + Math.floor((G().common.equipment[e.base]?.level ?? 1) / c.salvageLevelStep);
+  const base = qDef(e.quality === 'set' ? 'green' : e.quality).shards;
+  return Math.max(base, Math.ceil(byLevel * (c.salvageQualityMul[e.quality] ?? 1) - 1e-9));
 }
 /** shards a synthesis of pieces at these levels needs: cfg.synthShards + one more every cfg.synthLevelStep of their average level */
 export function synthShardsFor(levels: number[]) {

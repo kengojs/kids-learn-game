@@ -7,10 +7,7 @@ import { C, W, H, Button, Bar, art, text, cardShape, chip, pxFrame, pxBox, slotF
 import { sfx } from '../core/audio';
 import { PIXEL } from '../ui/pixel';
 import { enter, go, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName, pointsDialog, askText, tryAct, WEAPON_ZH } from './common';
-import { api } from '../app';
-import { logoutToLogin } from './Boot';
-import { PasswordError } from '../core/api/api';
-import { passwordProblem, PASSWORD_MAX, PASSWORD_MIN } from '../core/api/password';
+import { accountDialog } from '../ui/settings';
 import { aptStat, growthRate, petGrade, petName } from '../core/progress/pets';
 import { heroPointsFree, petPointsFree, resetCostText, petPointGain, pointStatIds, heroPointText } from '../core/progress/points';
 import { coach, guideSeen, spotOf } from '../ui/guide';
@@ -131,32 +128,8 @@ export class HeroScene extends Phaser.Scene {
       sc.add(text(this, -160, -6 + i * 34, `${p.set.emoji}${p.set.name} ${p.have}/${p.set.pieces.length}${on ? '　' + on : '　(再穿 ' + (p.tiers[0].n - p.have) + ' 件)'}`, 14, { weight: 800, color: on ? C.leaf : C.muted, align: 'left', wrap: 330 }).setOrigin(0, 0.5));
     });
   }
-  /** the 账号 window: the masked phone, whether a password is set, set / change it (typed twice), or log out */
-  private async account() {
-    let me;
-    try { me = await api.resume(); } catch { toast(this, '连不上服务器，稍后再试', 'bad'); return; }
-    const pick = await dialog(this, `手机号：${me.phone}\n${me.hasPassword ? '已经设置了密码，可以用「手机号 + 密码」登录。' : '还没有设置密码，现在只能用验证码登录。'}`,
-      [me.hasPassword ? '修改密码' : '设置密码', '退出登录', '关闭'], { title: '👤 账号' });
-    if (pick === 0) await this.setPassword();
-    if (pick === 1) {
-      if ((await dialog(this, '退出后需要重新用手机号登录才能继续玩。', ['退出登录', '再想想'], { title: '退出登录' })) !== 0) return;
-      try { await api.logout(); } catch { /* already invalid */ }
-      logoutToLogin(this.game);
-    }
-  }
-
-  /** ask for a new password twice and send it (rules in core/api/password.ts) */
-  private async setPassword() {
-    const pw = await askText(this, '设置密码', '', PASSWORD_MAX * 2, { hint: `${PASSWORD_MIN}–${PASSWORD_MAX} 位，什么字符都可以`, password: true, ok: '下一步', cancel: '取消' });
-    if (pw === null) return;
-    const problem = passwordProblem(pw);
-    if (problem) { toast(this, problem, 'bad'); return; }
-    const again = await askText(this, '再输一次密码', '', PASSWORD_MAX * 2, { hint: '和刚才的一样', password: true, ok: '确定', cancel: '取消' });
-    if (again === null) return;
-    if (again !== pw) { toast(this, '两次输的密码不一样，请重新设置', 'bad'); return; }
-    try { await api.setPassword(pw); toast(this, '密码设置好了，下次可以用手机号 + 密码登录', 'ok'); }
-    catch (e) { toast(this, e instanceof PasswordError ? '密码不符合要求' : '没设置成功，稍后再试', 'bad'); }
-  }
+  /** the 账号 window (shared with the 设置 panel, ui/settings.ts) */
+  private async account() { await accountDialog(this); }
 
   private async rebirth() {
     const s = S(), chk = rebirthCheck(s);

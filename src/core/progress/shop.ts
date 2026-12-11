@@ -88,6 +88,7 @@ export function hatchEgg(save: SaveData, id: string, allRight: boolean, rng: Rng
 export function itemSellPrice(id: string): number {
   const it = G().common.items[id], c = cfg();
   if (!it || c.noSellKinds.includes(it.kind)) return 0;
+  if (c.itemSellOverride?.[id] !== undefined) return c.itemSellOverride[id];
   return it.price > 0 ? Math.max(1, Math.round(it.price * c.itemSellRate)) : c.itemSellByQuality[it.quality ?? 'white'] ?? 0;
 }
 /** sell up to `n` of a bag item for gold */

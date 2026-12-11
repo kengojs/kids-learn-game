@@ -71,6 +71,8 @@ export interface PvpConfig {
   ratingStart: number; ratingK: number; resilCap: number; tiers: PvpTier[]; series: PvpSeries[]; seriesPriceStep: number; redPrice: number;
   botAfterSec: number; botLevelMin: number; botLevelMax: number; botRatingBelow: number; botPower: number; botThinkMin: number; botThinkMax: number;
   botDaily: number; botMaxTier: string;
+  /** a 陪练 for a player at botMaxTier or above comes only after this many seconds (real players first) */
+  botAfterSecHigh: number;
 }
 /** a 陪练勇者 move script (common.xlsx › pvp_bots): the hero's and the pet's moves, repeated in order */
 export interface PvpBotDef { id: string; name: string; hero: ('attack' | 'skill' | 'defend')[]; pet: ('attack' | 'skill' | 'defend')[]; power: number; petPower: number }
@@ -101,8 +103,11 @@ export interface Config {
   loadoutMax: number; forgeUnlockLevel: number; trialDays: number;
   /** selling bag items (GDD §7.4): share of the gold price; the price of items with no gold price, by quality; kinds that never sell */
   itemSellRate: number; itemSellByQuality: Record<string, number>; noSellKinds: string[];
-  /** salvage gives quality.shards + floor(level / salvageLevelStep); synthesis needs synthShards + floor(average level / synthLevelStep) */
-  salvageLevelStep: number; synthLevelStep: number;
+  /** a fixed sell price for these item ids, before the rules above (shards: GDD §7.5) */
+  itemSellOverride: Record<string, number>;
+  /** salvage gives max(quality.shards, ⌈(1 + ⌊level / salvageLevelStep⌋) × salvageQualityMul[quality]⌉);
+      synthesis needs synthShards + floor(average level / synthLevelStep) */
+  salvageLevelStep: number; synthLevelStep: number; salvageQualityMul: Record<string, number>;
   /** quality weights of a plain piece a boss drops (better than dropQuality) */
   bossDropQuality: Partial<Record<Quality, number>>;
   /** a pet point's gain per stat is pointStats × the pet's own starting-stat shape, kept inside [min, max] */

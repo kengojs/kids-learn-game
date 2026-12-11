@@ -10,6 +10,7 @@ import { petPointGain, allocPet } from '../../src/core/progress/points';
 import { petInstStats } from '../../src/core/stats/stats';
 import { regionState } from '../../src/core/progress/save';
 import { cfg, G, region } from '../../src/core/data/content';
+import { itemSellPrice, equipSellPrice } from '../../src/core/progress/shop';
 import { makeRng } from '../../src/core/rng';
 
 beforeAll(loadTestContent);
@@ -30,6 +31,25 @@ describe('salvage by colour and level', () => {
   it('a better colour gives more shards', () => {
     const s = freshSave();
     expect(shardsFor(newEquip(s, 'brick_helm', 'purple', makeRng(1)))).toBeGreaterThan(shardsFor(newEquip(s, 'brick_helm', 'green', makeRng(1))));
+  });
+  it('the colour multiplies the level part (2026-12-11), never below the colour base', () => {
+    const c = cfg(), eq = Object.values(G().common.equipment).filter(e => !e.effectId && !e.pvp);
+    const hi = eq.reduce((a, e) => e.level > a.level ? e : a), lv1 = eq.find(e => e.level === 1)!;
+    const n = (base: string, quality: string) => shardsFor({ base, quality: quality as never });
+    const byLevel = 1 + Math.floor(hi.level / c.salvageLevelStep);
+    expect(n(hi.id, 'white')).toBe(byLevel);
+    expect(n(hi.id, 'red')).toBe(Math.ceil(byLevel * c.salvageQualityMul.red - 1e-9));
+    const order = ['white', 'green', 'blue', 'purple', 'orange', 'red'];
+    for (let i = 1; i < order.length; i++) expect(n(hi.id, order[i])).toBeGreaterThan(n(hi.id, order[i - 1]));
+    for (const q of G().common.qualities.filter(q => q.id !== 'set')) expect(n(lv1.id, q.id)).toBeGreaterThanOrEqual(q.shards);
+  });
+  it('salvaging a piece and selling its shards never beats selling the piece much', () => {
+    const eq = Object.values(G().common.equipment).filter(e => !e.effectId && !e.pvp);
+    const hi = eq.reduce((a, e) => e.level > a.level ? e : a);
+    for (const q of ['white', 'green', 'blue', 'purple', 'orange', 'red']) {
+      const shards = shardsFor({ base: hi.id, quality: q as never }) * itemSellPrice('shard_' + q);
+      expect(shards).toBeLessThan(equipSellPrice({ base: hi.id, quality: q, enhance: 0 }) * 1.5);
+    }
   });
   it('salvage pays out that many shards', () => {
     const s = freshSave(), e = newEquip(s, 'spoon_hammer', 'blue', makeRng(1)); s.inventory.equipment.push(e);
