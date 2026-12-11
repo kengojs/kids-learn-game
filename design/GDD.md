@@ -1004,6 +1004,7 @@
 - 药水可以一次买 5 个。装备每次只买 1 件。
 - **商店只卖普通货（2026-11-19）**：**套装不进商店**，只能打怪掉落（以及首领首胜奖励）。原来只在商店有的砖块锤和迷雾行者套 4 件改成三只小猪的怪掉：呼呼狼崽 → 苔石剑、竹节虫 → 龟壳靴、偷苹果的乌鸦 → 苔藓兜帽、暴躁蜂 → 蝙蝠斗篷（各 4%），呼呼狼 → 砖块锤（15%）。内容构建会拒绝把套装写进任何 `shop[]`。
 - **技能直接学（2026-11-19）**：技能只有主角能学，所以书爷爷不再卖技能书卷轴，而是「学技能」：一行一个技能，点「学习 📖N」扣学识积分、马上学会（不进背包），学会后写「✅ 已学会」；不看魔法阶位（2026-11-19）。商店条目写 `skill:<技能id>`，价格是技能表新列 `learnPoints`（0 = 不在商店教）。英雄页没学会的技能写「🔒 书爷爷教（📖N）」。旧存档里的技能书照样能在背包里「学习」。
+- **装备卖价随等级、品质、强化递增（2026-12-11）**：以前卖价只看商店价，而大多数装备（掉落 / 宝箱 / 锻造得到的）商店价是 0，卖出去只有 🪙0。现在卖价 = max(商店价 × `sellRate` 0.3, `sellBase` 5 + `sellPerLevel` 3 × 装备等级) × 品质倍率 `sellQualityMul`（白 1、绿 1.5、蓝 2.5、紫 4、橙 6、红 9、套装 5）× (1 + 强化 × `sellEnhanceStep` 0.2)。举例：Lv 1 白 8、Lv 21 蓝 170、Lv 51 橙 +5 1896、Lv 91 红 2502。规则 `equipSellPrice`（`src/core/progress/shop.ts`），测试 `tests/unit/tuning-config.test.ts`，改表脚本 `tools/content/patch-equip-sell.mjs`。
 - **物品可以卖（2026-11-19）**：背包物品页选中物品后有「卖 🪙N」按钮（和喝下 / 孵化并排，没有用途的物品就只有卖）。有好几个时会问「卖 1 个 / 全卖 / 不卖」；只有 1 个且不是白色时先确认。单价 = 商店金币价 × `itemSellRate`（0.3，至少 1）；没有金币价的（碎片、强化石、进化石……）按品质 `itemSellByQuality`：白 5、绿 15、蓝 40、紫 100、橙 250、红 500。`noSellKinds`（钥匙、故事纪念品、宠物蛋）不能卖。规则 `itemSellPrice` / `sellItem` / `learnCheck`（`src/core/progress/shop.ts`），测试 `tests/unit/shop-sell-learn.test.ts`，改表脚本 `tools/content/patch-shop-sell-learn.mjs`。
 
 | 区域 | NPC | 卖什么 |
@@ -1828,7 +1829,7 @@ pvp.resilCap = 40%
 | config › `placementPer` / `placementPass` | 5 / 4 | 小测每学段 5 题，对 4 题算过 |
 | config › `fsrsRetention` / `fsrsMaxDays` | 0.9 / 365 | 掌握后的长期复习（ts-fsrs） |
 | config › `bondLevels` | [10, 30, 60, 100] | 羁绊 Lv1–4 需要的羁绊值 |
-| config › `sellRate` / `sellEnhanceStep` | 0.3 / 0.2 | 装备卖价 = 价格 × 0.3 × (1 + 品质序号) × (1 + 强化 × 0.2) |
+| config › `sellRate` / `sellEnhanceStep` / `sellBase` / `sellPerLevel` / `sellQualityMul` | 0.3 / 0.2 / 5 / 3 / 白 1 绿 1.5 蓝 2.5 紫 4 橙 6 红 9 套装 5 | 装备卖价 = max(价格 × 0.3, 5 + 3 × 装备等级) × 品质倍率 × (1 + 强化 × 0.2) |
 | config › `trialRounds` | 8 | 场景试炼一轮的题数 |
 | config › `exploreHintAfter` | 2 | 探索点错 2 次出提示 |
 | config › `speakPass` / `speakTries` | 0.5 / 2 | 朗读：读出一半的词算过；读 2 次还不行也放行 |

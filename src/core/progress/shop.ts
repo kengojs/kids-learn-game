@@ -40,12 +40,19 @@ export function buy(save: SaveData, entry: string, cur: Currency, rng: Rng, n = 
   addItem(entry, n);
   return { ok: true as const };
 }
+/** gold a piece of gear sells for (GDD §7.4): rises with its level, quality and enhance level —
+   max(price × sellRate, sellBase + sellPerLevel × level) × sellQualityMul[quality] × (1 + enhance × sellEnhanceStep).
+   e.g. a Lv 51 orange +5 piece: (5 + 3 × 51) × 6 × 2 = 1896 */
+export function equipSellPrice(e: { base: string; quality: string; enhance: number }): number {
+  const def = G().common.equipment[e.base];
+  if (!def) return 0;
+  const c = cfg();
+  const base = Math.max(def.price * c.sellRate, c.sellBase + c.sellPerLevel * equipLevel(e.base));
+  return Math.max(1, Math.round(base * (c.sellQualityMul[e.quality] ?? 1) * (1 + e.enhance * c.sellEnhanceStep)));
+}
 export const sellPrice = (save: SaveData, uid: string) => {
   const e = save.inventory.equipment.find(x => x.uid === uid);
-  if (!e) return 0;
-  const q = G().common.qualities.findIndex(x => x.id === e.quality);
-  const c = cfg(); // price × sellRate × (1 + quality index) × (1 + enhance × sellEnhanceStep)
-  return Math.round(G().common.equipment[e.base].price * c.sellRate * (1 + q) * (1 + e.enhance * c.sellEnhanceStep));
+  return e ? equipSellPrice(e) : 0;
 };
 export function sell(save: SaveData, uid: string) {
   if (Object.values(save.inventory.equipped).includes(uid)) return 0;

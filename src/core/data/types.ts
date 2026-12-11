@@ -210,8 +210,9 @@ export interface Config {
   fsrsRetention: number; fsrsMaxDays: number;
   /** bond points needed for bond Lv 1, 2, 3 … */
   bondLevels: number[];
-  /** equipment sell price = price × sellRate × (1 + quality index) × (1 + enhance × sellEnhanceStep) */
-  sellRate: number; sellEnhanceStep: number;
+  /** equipment sell price (GDD §7.4) = max(price × sellRate, sellBase + sellPerLevel × level)
+      × sellQualityMul[quality] × (1 + enhance × sellEnhanceStep) */
+  sellRate: number; sellEnhanceStep: number; sellBase: number; sellPerLevel: number; sellQualityMul: Record<string, number>;
   /** questions in one 场景试炼; wrong taps before an explore hint shows */
   trialRounds: number; exploreHintAfter: number;
   /** magic chests in exploration scenes (GDD §10.4.1): how many per scene, the slot order they give, quality weights */

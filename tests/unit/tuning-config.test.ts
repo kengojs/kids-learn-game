@@ -5,7 +5,7 @@ import { loadTestContent, freshSave } from './helpers';
 import { G, cfg } from '../../src/core/data/content';
 import { newSave } from '../../src/core/progress/save';
 import { bondLevel } from '../../src/core/progress/quests';
-import { sellPrice } from '../../src/core/progress/shop';
+import { sellPrice, equipSellPrice } from '../../src/core/progress/shop';
 import { checkinDays } from '../../src/core/progress/checkin';
 import { startPlacement, placementAnswer, placementPer } from '../../src/core/learn/placement';
 import { createBattle, spreadOf } from '../../src/core/battle/battle';
@@ -42,11 +42,22 @@ describe('the rules read the table', () => {
     const [l1, l2, , l4] = cfg().bondLevels;
     expect([bondLevel(0), bondLevel(l1 - 1), bondLevel(l1), bondLevel(l2), bondLevel(l4), bondLevel(l4 + 500)]).toEqual([0, 0, 1, 2, 4, 4]);
   });
-  it('sell price = price × sellRate × (1 + quality index) × (1 + enhance × sellEnhanceStep)', () => {
-    const s = freshSave(), base = Object.keys(G().common.equipment)[0], c = cfg();
+  it('sell price = max(price × sellRate, sellBase + sellPerLevel × level) × sellQualityMul × (1 + enhance × sellEnhanceStep)', () => {
+    const s = freshSave(), base = Object.keys(G().common.equipment)[0], c = cfg(), def = G().common.equipment[base];
     s.inventory.equipment.push({ uid: 'e_t', base, quality: 'green', enhance: 2, affixes: [] });
-    const q = G().common.qualities.findIndex(x => x.id === 'green');
-    expect(sellPrice(s, 'e_t')).toBe(Math.round(G().common.equipment[base].price * c.sellRate * (1 + q) * (1 + 2 * c.sellEnhanceStep)));
+    const b = Math.max(def.price * c.sellRate, c.sellBase + c.sellPerLevel * def.level);
+    expect(sellPrice(s, 'e_t')).toBe(Math.max(1, Math.round(b * c.sellQualityMul.green * (1 + 2 * c.sellEnhanceStep))));
+  });
+  it('gear sells for more the higher its level, quality and enhance', () => {
+    const eq = Object.values(G().common.equipment).filter(e => !e.price);
+    const lo = eq.reduce((a, e) => e.level < a.level ? e : a), hi = eq.reduce((a, e) => e.level > a.level ? e : a);
+    expect(lo.level).toBeLessThan(hi.level);
+    const p = (base: string, quality: string, enhance = 0) => equipSellPrice({ base, quality, enhance });
+    expect(p(lo.id, 'white')).toBeGreaterThan(0); // no gear with a level sells for nothing
+    expect(p(hi.id, 'white')).toBeGreaterThan(p(lo.id, 'white'));
+    const order = ['white', 'green', 'blue', 'purple', 'orange', 'red'];
+    for (let i = 1; i < order.length; i++) expect(p(hi.id, order[i])).toBeGreaterThan(p(hi.id, order[i - 1]));
+    expect(p(hi.id, 'blue', 3)).toBeGreaterThan(p(hi.id, 'blue', 2));
   });
   it('the placement test moves on after placementPer answers and passes at placementPass', () => {
     const p = startPlacement('p1');

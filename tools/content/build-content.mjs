@@ -151,7 +151,7 @@ if (common.checkinDays.length !== 31) fail(`checkin: needs 31 days (one per date
 { const needs = common.checkinChests.map(c => c.need); // ascending day counts, the full-month chest (0) last
   if (!needs.length || needs.slice(0, -1).some((n, i) => !(n > 0) || (i && n <= needs[i - 1])) || needs.at(-1) !== 0) fail('checkin_chests: need must rise (days signed), with the full-month chest (need 0) last');
   if (!Array.isArray(config.checkinMakeupGold) || config.checkinMakeupGold.some(g => !(Number(g) > 0))) fail('config checkinMakeupGold: a list of gold prices'); }
-for (const k of ['startGold', 'spreadMin', 'pierceCap', 'enemyMax', 'atkDownDefault', 'atkDownTurns', 'drainDefault', 'checkEvery', 'shortMasteredMul', 'placementPer', 'placementPass', 'fsrsRetention', 'fsrsMaxDays', 'sellRate', 'sellEnhanceStep', 'trialRounds', 'exploreHintAfter', 'speakPass', 'speakTries', 'dodgeMs', 'dodgeGreen',
+for (const k of ['startGold', 'spreadMin', 'pierceCap', 'enemyMax', 'atkDownDefault', 'atkDownTurns', 'drainDefault', 'checkEvery', 'shortMasteredMul', 'placementPer', 'placementPass', 'fsrsRetention', 'fsrsMaxDays', 'sellRate', 'sellEnhanceStep', 'sellBase', 'sellPerLevel', 'trialRounds', 'exploreHintAfter', 'speakPass', 'speakTries', 'dodgeMs', 'dodgeGreen',
   'actMinAnswerMs', 'actMaxAnswersPerMin', 'actMaxUnderLevel', 'ticketMaxMinutes', 'hatchQuestions', 'storyMomentGold', 'storyReadGold', 'storyGoldGrowth'])
   if (typeof config[k] !== 'number') fail(`config: ${k} missing or not a number`);
 // 魔法宝箱 (GDD §10.4.1)
@@ -163,6 +163,7 @@ if (typeof config.chestMin !== 'number' || typeof config.chestMax !== 'number' |
 if (!Number.isInteger(config.chestAnswers) || config.chestAnswers < 1) fail('config: chestAnswers (right answers that open a story chest) missing or below 1');
 if (!Array.isArray(config.chestSlots) || !config.chestSlots.length || config.chestSlots.some(s => !['weapon', 'head', 'body', 'hands', 'feet', 'acc'].includes(s))) fail('config: chestSlots must list equipment slots');
 if (!config.chestQuality || typeof config.chestQuality !== 'object' || Object.keys(config.chestQuality).some(q => !common.qualities.some(x => x.id === q)) || !Object.values(config.chestQuality).some(v => v > 0)) fail('config: chestQuality must weigh known qualities');
+if (!config.sellQualityMul || typeof config.sellQualityMul !== 'object' || common.qualities.some(q => !(config.sellQualityMul[q.id] > 0))) fail('config: sellQualityMul must give every quality a multiplier > 0');
 if (!config.monsterBaseStats || typeof config.monsterBaseStats !== 'object') fail('config: monsterBaseStats missing');
 for (const k of ['setSeriesLevelSpan', 'setDropRate', 'setBossDropRate', 'gemDropRate', 'gemUpgradeCount', 'gemUnequipCost', 'equipLegendaryRate', 'equipPowerFloor', 'equipPowerCeiling'])
   if (typeof config[k] !== 'number') fail(`config: ${k} missing or not a number`);
