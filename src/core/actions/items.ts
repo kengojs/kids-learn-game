@@ -1,10 +1,10 @@
 /* Bag, gear, pets and hero actions (online-server-spec §2.2): shop, equipment, forge and gems, eggs, pets, points,
    rebirth, class and skills, potions outside battle, the hero's profile, and the debug grant. */
 import { G, cfg } from '../data/content';
-import type { Element } from '../data/types';
+import { WEAPON_TYPES, type Element, type WeaponType } from '../data/types';
 import { addItem, itemCount, cleanColors, type SaveData } from '../progress/save';
 import { buy, sell, sellItem, useItem, equip, unequip, hatchEgg, upgradeSkill, type Currency } from '../progress/shop';
-import { enhance, reroll, salvage, synthesize, socketGem, removeGem, mergeGems } from '../forge/forge';
+import { newEquip, enhance, reroll, salvage, synthesize, socketGem, removeGem, mergeGems } from '../forge/forge';
 import { evolve } from '../progress/evolve';
 import { renamePet, releasePet } from '../progress/pets';
 import { allocHero, allocPet, resetPoints } from '../progress/points';
@@ -188,8 +188,24 @@ export function profileCreate(s: SaveData, raw: unknown, ctx: ActCtx) {
   const playerId = str(a.playerId, 'playerId', 60);
   need(/^p_[0-9a-z_]+$/i.test(playerId), 'bad_args', 'playerId');
   checkName(name, playerId, ctx);
+  const weapon = oneOf(a.weapon ?? 'staff', 'weapon', WEAPON_TYPES) as WeaponType;
   s.profile = { heroName: name, avatar, createdAt: ctx.now, playerId, colors: colorsOf(a.colors) };
+  // the weapon style picked on the creation screen comes as a plain (white, no affixes) starter weapon, already worn,
+  // so the hero on the map and in battle looks like the preview (GDD §5.0)
+  const base = starterWeapon(weapon);
+  if (base && !s.inventory.equipped.weapon) {
+    const e = newEquip(s, base, 'white', ctx.rng);
+    e.affixes = []; e.sockets = [];
+    s.inventory.equipment.push(e);
+    s.inventory.equipped.weapon = e.uid;
+  }
   return { profile: s.profile };
+}
+/** the starter weapon of a weapon style: the lowest-level ordinary white weapon of that type in the equipment table */
+export function starterWeapon(type: WeaponType): string | undefined {
+  return Object.values(G().common.equipment)
+    .filter(e => e.slot === 'weapon' && (e.wtype || 'staff') === type && e.quality === 'white' && !e.pvp && !e.effectId && !e.setId)
+    .sort((x, y) => x.level - y.level || x.price - y.price)[0]?.id;
 }
 export function profileEdit(s: SaveData, raw: unknown, ctx: ActCtx) {
   const p = s.profile;

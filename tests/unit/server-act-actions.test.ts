@@ -302,6 +302,20 @@ describe('bag, gear and pet actions', () => {
     expect(r.gold).toBe(cfg().renameGold);
     expect(s2.currencies.gold).toBe(10000 - cfg().renameGold);
   });
+  it('profile.create wears a plain white starter weapon of the chosen style (GDD §5.0)', () => {
+    for (const wt of ['staff', 'sword', 'blade', 'hammer', 'bow'] as const) {
+      const s = freshSave();
+      s.profile = null; s.inventory.equipment = []; s.inventory.equipped = {};
+      const { s: s1 } = run(s, 'profile.create', { heroName: '小勇', avatar: G().common.avatars[0].id, playerId: 'p_me', weapon: wt });
+      const e = s1.inventory.equipment.find(x => x.uid === s1.inventory.equipped.weapon)!;
+      expect(e, wt).toBeTruthy();
+      expect(e.quality).toBe('white');
+      expect(e.affixes).toEqual([]);
+      expect(e.enhance).toBe(0);
+      expect(G().common.equipment[e.base].wtype || 'staff').toBe(wt);
+    }
+    expect(() => run(freshSave(), 'profile.create', { heroName: '小勇', avatar: G().common.avatars[0].id, playerId: 'p_me', weapon: 'laser' })).toThrow();
+  });
   it('debug.grant on a DEV_CHEATS server', () => {
     const { s } = run(freshSave(), 'debug.grant', { gold: 1000, points: 10 }, ctx(T0, true));
     expect(s.currencies.points).toBe(10);

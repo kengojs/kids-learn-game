@@ -9,6 +9,7 @@ import { RES } from '../ui/hdart';
 import { C, Button, Card, text, cardShape, css } from '../ui/kit';
 import { enter, title, go, toast, tryAct } from './common';
 import { G, cfg } from '../core/data/content';
+import { weaponType } from '../core/stats/stats';
 import { S, heroAvatar, cleanColors, lookId, COLOR_PARTS } from '../core/progress/save';
 import { cleanName, nameProblem, randomNames, newPlayerId, profileChangeCost, type NameRules } from '../core/progress/names';
 import { NameTakenError } from '../core/api/api';
@@ -30,7 +31,7 @@ export class CreateHeroScene extends Phaser.Scene {
     if (edit) new Button(this, 90, 50, { label: '← 返回', kind: 'ghost', w: 130, h: 48, size: 18, onClick: () => go(this, 'Hero') });
 
     const avatars = G().common.avatars;
-    let avatar = edit ? heroAvatar(s) : avatars[0].id, weapon = 'staff';
+    let avatar = edit ? heroAvatar(s) : avatars[0].id, weapon: string = edit ? weaponType(s) : 'staff';
     const colors = edit ? cleanColors(s.profile!.colors) : [0, 0, 0];
     const offered = avatars.map(a => a.id);
 
@@ -51,8 +52,8 @@ export class CreateHeroScene extends Phaser.Scene {
       label, kind: 'ghost', w: 78, h: 44, size: 14,
       onClick: () => { weapon = id; mark(i); showBig(); },
     }));
-    mark(0);
-    text(this, 330, 650, '试试不同的武器（只是看看，不会改变装备）', 14, { color: C.muted });
+    mark(Math.max(0, WEAPONS.findIndex(([id]) => id === weapon)));
+    text(this, 330, 650, edit ? '试试不同的武器（只是看看，不会改变装备）' : '选一种武器，出发时送你一把新手武器', 14, { color: C.muted });
 
     /* ---- right: the looks ---- */
     const cards: Card[] = [], faces: Phaser.GameObjects.Container[] = [];
@@ -158,7 +159,7 @@ export class CreateHeroScene extends Phaser.Scene {
         return;
       }
       const r = edit ? await tryAct<{ gold: number }>(this, 'profile.edit', { heroName: name, avatar, colors })
-        : await tryAct(this, 'profile.create', { heroName: name, avatar, colors, playerId });
+        : await tryAct(this, 'profile.create', { heroName: name, avatar, colors, playerId, weapon });
       if (!this.sys.isActive()) return;
       if (!r) { busy = false; goBtn.setEnabled(true); return; }
       if (edit) {
