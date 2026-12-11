@@ -1,6 +1,8 @@
-# PixelLab 出图与提示词规则
+# PixelLab 出图与提示词规则（已弃用）
 
-本项目的新角色、宠物、怪物和动作帧一律用 **PixelLab** 生成（`tools/art-gen/pixellab_gen.py`），不再用 GPT / Codex 生图。
+> **2026-12-12 起弃用**（用户定）：新图改用局域网 tela 服务，见 `tools/art-gen/tela-workflow.md`。本文只作参考（已有 PixelLab 图的来历、提示词写法）。
+
+当时本项目的新角色、宠物、怪物和动作帧一律用 **PixelLab** 生成（`tools/art-gen/pixellab_gen.py`），不再用 GPT / Codex 生图。
 UI 控件仍由 `src/ui/kit.ts` 代码绘制。
 
 密钥只放在环境变量 `PIXELLAB_API_KEY` 里，不写进文件、不打印、不在对话里要。

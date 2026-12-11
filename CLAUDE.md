@@ -28,7 +28,7 @@ Each agent owns a specific domain, enforcing separation of concerns and quality.
 | `tests/unit/` | Vitest (`npm test`); reads `public/content/`, so run `npm run content` first |
 | `assets/content-src/` | the design tables (`common.xlsx`, `knowledge*.xlsx`, `regions/<id>/region.xlsx` + `story.ink`) |
 | `assets/vendor/`, `assets/raw-data/` | downloaded packs and word data (large parts gitignored; see `design/ASSETS.md`) |
-| `tools/content/` | content build / seed / import scripts; `tools/art-gen/` PixelLab art and animation pipeline; `tools/gen_audio.py` voice |
+| `tools/content/` | content build / seed / import scripts; `tools/art-gen/` art and animation pipeline (tela image service); `tools/gen_audio.py` voice |
 | `design/GDD.md`, `design/ASSETS.md`, `design/pixel-sample/` | the game design document, the asset register and art samples |
 | `prototypes/milo-farm/` | the retired first prototype, kept for reference |
 | `px48.html` | dev preview page for the drawn pixel sprites |
@@ -38,10 +38,13 @@ Each agent owns a specific domain, enforcing separation of concerns and quality.
 - Reply to the user in Chinese.
 - Original content only: no Pokémon or other existing game's names, characters, art or look.
 - Ask before any download, licence, purchase or account (say the file, source and size).
-- **New character, pet, monster and animation art is made with PixelLab** (`tools/art-gen/pixellab_gen.py`),
-  following `tools/art-gen/pixellab-workflow.md` (task card, prompt templates, action rules, review list).
-  GPT / Codex image generation is no longer used. Show the user the prompt and the expected cost
-  (`--balance`) before each generation; the key lives only in the `PIXELLAB_API_KEY` env var.
+- **All new art (characters, pets, monsters, animation, picture-book and cutscene pictures) is made with the LAN tela image service** (MiniMax H3,
+  `http://100.116.191.63:8765` over Tailscale) via `tools/art-gen/comfyui_gen.py`, following
+  `tools/art-gen/tela-workflow.md` (server rules, commands, prompt lessons, review list). **PixelLab is retired**
+  (user, 2026-12-12): no new PixelLab generations; its existing art stays in the game. GPT / Codex / ChatGPT image
+  generation is not used either (picture books: `tools/art-gen/gen_tales_comfy.py`). Show the user the prompt before a
+  batch; the key lives only in the user's `TELA_KEY` env var; follow the shared folder's rules
+  (`\\100.116.191.63\claude-share`).
 - Never touch the user's own save or browser tab at http://localhost:5174 — test in a separate origin
   such as http://[::1]:5174/.
 - Keep `design/GDD.md` and `design/ASSETS.md` up to date with every feature or asset change.

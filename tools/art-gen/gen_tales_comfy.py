@@ -1,7 +1,9 @@
-"""故事屋 picture-book illustrations with the LAN ComfyUI server (MiniMax H3 Image), user's choice from 2026-12-10
-(the first three books were drawn with ChatGPT, gen_tales.py).
+"""故事屋 picture-book illustrations with the MiniMax H3 models: the LAN tela service by default (the project's image
+service from 2026-12-12, tools/art-gen/tela-workflow.md), or the old LAN ComfyUI with --backend comfyui.
+(The first three books were drawn with ChatGPT, gen_tales.py, which is no longer used.)
 
 usage: python tools/art-gen/gen_tales_comfy.py <book id> [image ids...] [--seeds 1,2,3] [--ref <image id>] [--force]
+                                               [--backend tela|comfyui] [--host <ComfyUI URL>]
        python tools/art-gen/gen_tales_comfy.py --export <image ids...>   (cut again after changing tales-crop.json)
 
 Each prompt = the book's `style` + the look of every book character the picture names + the picture's own line from
@@ -12,7 +14,7 @@ assets/content-src/books/<book>.json (`images`), the same pieces gen_tales.py us
 One seed: the picture goes to out/tales/<id>_raw.png and is cut to public/assets/tales/<id>.webp (1040 x 520).
 Several seeds: each goes to out/tales/<id>_s<seed>.png for review; copy the one you like to <id>_raw.png and --export it.
 Every picture gets a .json record (prompt, seed, size, server file) next to it.
-Server: COMFYUI_URL or --host (default the LAN machine in comfyui_gen.py). Draft ~7 s, edit 15-33 s once loaded.
+Server: tela (TELA_URL, key in TELA_KEY; see comfyui_gen.py), or ComfyUI (COMFYUI_URL or --host).
 """
 import json, os, shutil, sys
 from io import BytesIO
@@ -63,6 +65,15 @@ def graph(prompt, seed, prefix, ref_name=None):
 
 def draw(b, iid, seed, ref, ref_name, dest):
     prompt = prompt_for(b, iid, ref)
+    if cg.BACKEND == "tela":
+        png, secs = cg.tela_generate(prompt, (W, H), seed, ref_name)
+        print(f"{iid} seed {seed}: {secs:.0f}s", flush=True)
+        Image.open(BytesIO(png)).convert('RGB').save(dest)
+        dest.with_suffix('.json').write_text(json.dumps({"book": b['id'], "image": iid, "prompt": prompt, "seed": seed,
+                                                         "size": [W, H], "ref": ref, "backend": "tela", "host": cg.TELA_URL,
+                                                         "seconds": round(secs, 1)}, indent=1, ensure_ascii=False), encoding='utf-8')
+        print(f"  -> {dest}", flush=True)
+        return
     fn, secs = cg.run(graph(prompt, seed, f"yuling_tale_{iid}_{seed}", ref_name), f"{iid} seed {seed}")
     q = {"filename": fn, "type": "output", "subfolder": "", "preview": "webp;95"}
     import urllib.parse
@@ -79,10 +90,12 @@ def main():
         for iid in args[1:]: gt.export(iid); print(iid, 'exported')
         return
     if '--host' in args: cg.HOST = args[args.index('--host') + 1].rstrip('/')
+    cg.BACKEND = args[args.index('--backend') + 1] if '--backend' in args else 'tela'
+    if cg.BACKEND not in ('tela', 'comfyui'): sys.exit('--backend tela or comfyui')
     force = '--force' in args
     seeds = [int(s) for s in args[args.index('--seeds') + 1].split(',')] if '--seeds' in args else [1]
     ref = args[args.index('--ref') + 1] if '--ref' in args else None
-    pos = [a for i, a in enumerate(args) if not a.startswith('--') and (i == 0 or args[i - 1] not in ('--seeds', '--ref', '--host'))]
+    pos = [a for i, a in enumerate(args) if not a.startswith('--') and (i == 0 or args[i - 1] not in ('--seeds', '--ref', '--host', '--backend'))]
     b = gt.book(pos[0])
     ids = pos[1:] or list(b['images'])
     for i in ids:
@@ -92,7 +105,8 @@ def main():
     if ref:
         rp = out / f'{ref}_raw.png'
         if not rp.exists(): sys.exit(f'--ref {ref}: draw it first')
-        ref_name = cg.upload(rp, f'yuling_tale_ref_{ref}.png')
+        ref_name = rp if cg.BACKEND == 'tela' else cg.upload(rp, f'yuling_tale_ref_{ref}.png')
+    if cg.BACKEND == 'tela': cg.tela_wait_ready()
     for iid in ids:
         if iid == ref: continue
         if len(seeds) == 1:

@@ -1,8 +1,7 @@
-r"""Make pixel-art sprites and action keyframes with a ComfyUI server (MiniMax H3 Image).
+r"""Make pixel-art sprites and action keyframes with the MiniMax H3 image models.
 
-Trial tool (2026-12-10). The project's rule is still: new characters, pets, monsters and
-animation are made with PixelLab (pixellab_gen.py, pixellab-workflow.md). Use this one only
-when the user asks for ComfyUI.
+The project's image tool since 2026-12-12 (PixelLab is retired): new characters, pets, monsters
+and animation are made here, following tools/art-gen/tela-workflow.md.
 
 Two servers run the same MiniMax H3 models:
   --backend tela    (default since 2026-12-11) the tela service at http://100.116.191.63:8765 over
@@ -111,10 +110,12 @@ def tela_wait_ready() -> None:
     sys.exit("tela not ready after 10 minutes")
 
 
-def tela_generate(prompt: str, size: int, seed: int, image: Path | None = None) -> tuple[bytes, float]:
-    """Text-to-image, or an edit of one picture (<Picture 1>) when image is given. Returns (PNG, seconds)."""
+def tela_generate(prompt: str, size: int | tuple[int, int], seed: int, image: Path | None = None) -> tuple[bytes, float]:
+    """Text-to-image, or an edit of one picture (<Picture 1>) when image is given. size: square side or (w, h),
+    multiples of 32. Returns (PNG, seconds)."""
     t0 = time.time()
-    fields = {"prompt": prompt, "size": f"{size}x{size}", "seed": seed, "response_format": "url"}
+    w, h = size if isinstance(size, tuple) else (size, size)
+    fields = {"prompt": prompt, "size": f"{w}x{h}", "seed": seed, "response_format": "url"}
     if TELA_MODEL:
         fields["model"] = TELA_MODEL
     if image is None:

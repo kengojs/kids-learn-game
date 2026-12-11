@@ -2,7 +2,7 @@
 
 ## 使用规则
 
-1. **新图用 PixelLab 生成**：角色、宠物、怪物和动作帧按 `tools/art-gen/pixellab-workflow.md` 写提示词、出图和审核；小图标、地图块可以继续用 `src/ui/pixel.ts` 的字符网格画。不再用 GPT / Codex 生图。
+1. **新图用局域网 tela 服务生成**（2026-12-12 起，用户定）：角色、宠物、怪物、动作帧、绘本插图和过场图都用 `tools/art-gen/comfyui_gen.py`（MiniMax H3，`http://100.116.191.63:8765`），按 `tools/art-gen/tela-workflow.md` 写提示词、出图和审核；**PixelLab 弃用**，不再生成新图，已有的 PixelLab 图和动画留在游戏里。小图标、地图块可以继续用 `src/ui/pixel.ts` 的字符网格画。不用 GPT / Codex / ChatGPT 生图（绘本插图原来的 ChatGPT 例外也取消，2026-12-12 用户定）。
 2. **故事主角和童话伙伴要独一无二**（比如小红帽、外婆、狼和以后每个童话的伙伴）：提示词写清原创特征，并逐一检查不和别的游戏撞脸。
 3. 每用一个新素材，在本文件末尾的「已采用素材」里登记，写清来源、许可和用在了哪里。
 4. 任何素材**下载前都要先问用户**，说明文件名、来源和大小。下载后以包里的许可文件为准，网页上的说明可能会变。
@@ -73,7 +73,7 @@
 
 ## 故事屋绘本插图（2026-12-04，计划中，还没生成）
 
-- **例外**：绘本插图用 **ChatGPT 生图**（用户 2026-12-04 指定；角色、宠物、怪物和动作仍按规则 1 用 PixelLab）。
+- **出图工具**：前三本用 **ChatGPT 生图**（用户 2026-12-04 指定），第四本用旧局域网 ComfyUI；**2026-12-12 起绘本插图也按规则 1 用 tela 服务**（`gen_tales_comfy.py`，默认 `--backend tela`），`gen_tales.py`（Codex / ChatGPT）不再使用。
 - 每本书的 `assets/content-src/books/<书 id>.json` 里 `images` 是每张图的提示词（图 id → 画面），`characters` 是书里角色的固定外观描述（每张图都带上，保证同一角色前后一致）；插图里**不画勇者**（游戏把孩子自己的勇者叠在图左下）。
 - 第一批 3 本共 **86** 张（2026-12-04 第二版，故事加长后）：《皮皮和超级大苹果》27 张（封面 + 26）、《默默的超级大风筝》27 张（封面 + 26）、《图书馆的书飞走啦！》32 张（封面 + 31）；相邻两页常共用一张。画风写在每本书的 `style`：夸张有趣的卡通绘本风（大块造型、极端大小对比、动感视角、夸张表情、速度线、鲜艳色、不写字）。先把提示词给用户看（`design/tales/first-books-review.md`），同意后再生成。
 - **出图脚本**（2026-12-04）：`python tools/art-gen/gen_tales.py <书 id> [图 id…] [--ref <图 id>]`，用 Codex CLI 调 ChatGPT 生图（用 ChatGPT 账号的额度，一张约 1–2 分钟）。提示词 = 书的 `style` + 图里提到的角色外观 + 这张图的画面；先画封面，其余用 `--ref <封面>` 带上封面当参考，让角色前后一样。原图 `tools/art-gen/out/tales/<图 id>_raw.png`（3:2，不进 git），裁成阅读页的 2:1（裁的位置默认居中，单张可在 `tools/art-gen/tales-crop.json` 里调，0 = 保留顶部），存成 `public/assets/tales/<图 id>.webp`（1040 × 520，WebP 每张约 100–190 KB），`npm run content` 会把已画好的图 id 写进内容（`drawn`），游戏只加载这些；没画的页显示「插图还在画」。**已画**：《皮皮和超级大苹果》全本 27 张（封面 + 01–26；07、15、20 第一版和故事对不上，改了提示词重画）。《默默的超级大风筝》全本 27 张（11、12 第一版画成了草地，改成雪山重画）、《图书馆的书飞走啦！》全本 32 张。三本共 86 张全部画完。
@@ -86,7 +86,7 @@
 - 以后要给 PvP 装备画专属图，按 `tools/art-gen/pixellab-workflow.md` 走，先给用户看提示词和费用。
 
 ## ComfyUI 试用（2026-12-10，未接入游戏）
-- 用户局域网里的 ComfyUI（`http://192.168.11.144:8188`，RTX 5070 Ti 16 GB；只装了 MiniMax H3 Image 一个文生图模型）。只是试用，**规则 1 不变**：正式的新角色、宠物、怪物和动作帧仍用 PixelLab。没有下载或安装任何模型。
+- 用户局域网里的 ComfyUI（`http://192.168.11.144:8188`，RTX 5070 Ti 16 GB；只装了 MiniMax H3 Image 一个文生图模型）。当时只是试用；2026-12-12 起出图改用下面的 tela 服务（规则 1），这台 ComfyUI 只作备用（`--backend comfyui`）。没有下载或安装任何模型。
 - 脚本 `tools/art-gen/comfyui_gen.py`：`stats` 查看服务器；`draft` 用 1024 尺寸文生图，一次抽多个种子；`edit` 把选中的草图当作 `<Picture 1>` 改姿势，做动作关键帧；`anim` 把所有帧对齐到同一个像素格和同一套调色板，输出 192 尺寸的帧、帧条和 GIF；`snap` 输出单张 128 尺寸透明静止图；`refine` 是图生图（会让像素边变糊，默认不用）。每张图旁边写一份同名 `.json` 记录。输出放 `tools/art-gen/out/comfyui/`（不进 git）。
 - 试做原创怪物「呼噜闹钟怪」（snore_clock）：提示词 `tools/art-gen/prompts/comfyui-snore_clock.txt`，动作改图提示词 `…-edits.json`，选帧 `…-picks.json`。审核图、提示词迭代和计时在 `production/qa/evidence/comfyui/`（`snore_clock_v5/README.md`）。静止图对齐像素格后，和现有 PixelLab 怪物放在一起不突兀；但每个动作只有 3–5 个关键帧，没有中间帧。**没有放进 `public/`**。
 - 生成图能否商用，以 MiniMax H3 Image 模型的许可为准，正式采用前要先由用户确认。
