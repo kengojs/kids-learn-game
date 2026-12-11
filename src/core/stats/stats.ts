@@ -46,7 +46,7 @@ export function monsterStats(m: MonsterDef, rng?: () => number): Stats {
   const s: Stats = { ...cfg().monsterBaseStats, ...m.stats, ...m.res };
   const points = Math.max(0, (m.level - 1) * (cfg().pointsPerLevel ?? 4));
   if (!points) return s;
-  const share = monsterAlloc(m, rng), scale = cfg().monsterPointScale ?? 0.55;
+  const share = monsterAlloc(m, rng), scale = cfg().monsterPointScale ?? 1;
   for (const k of ['hp', 'atk', 'def', 'spd'] as const) {
     if (typeof s[k] === 'number') s[k] = Math.round(s[k] + points * share[k] * MONSTER_POINT[k] * scale);
   }
@@ -112,6 +112,22 @@ export function compareGear(save: SaveData, e: EquipInstance) {
   for (const a of G().common.attributes)
     if (a.id !== 'atk' && a.id !== 'patk' && a.id !== 'matk') push(a.id, a.name, now[a.id] ?? 0, after[a.id] ?? 0, a.score);
   return { slot, worn, wearing: wornUid === e.uid, score: equipScore(e), wornScore: worn ? equipScore(worn) : 0, rows };
+}
+/** per attribute, how much more (+) or less (−) `e` gives than the piece it would replace (GDD §7.1 对比): this piece's
+    equipStats minus the worn one's. Empty when `e` is the one worn or the slot is empty. Attributes with score 0, and
+    differences that show as 0, are left out.
+ *  @example pieceDiff(S(), loot).atk // 5 → the loot has 5 more 攻击 than the worn weapon */
+export function pieceDiff(save: SaveData, e: EquipInstance): Record<string, number> {
+  const slot = wornSlotFor(save, e), wornUid = save.inventory.equipped[slot];
+  const worn = wornUid && wornUid !== e.uid ? save.inventory.equipment.find(x => x.uid === wornUid) : undefined;
+  if (!worn) return {};
+  const a = equipStats(e), b = equipStats(worn), out: Record<string, number> = {};
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const d = (a[k] ?? 0) - (b[k] ?? 0);
+    if (!attr(k)?.score || fmt(k, Math.abs(d)) === fmt(k, 0)) continue;
+    out[k] = d;
+  }
+  return out;
 }
 export const SLOTS: EquipSlot[] = ['weapon', 'head', 'body', 'hands', 'feet', 'acc1', 'acc2'];
 export const baseSlot = (s: EquipSlot) => (s === 'acc1' || s === 'acc2' ? 'acc' : s);

@@ -32,8 +32,9 @@ describe('the tables', () => {
     for (const sc of [...schoolsOf('warrior'), ...schoolsOf('mage')]) {
       const k = schoolSkills(sc.id);
       expect(k.map(x => x.tier), sc.id).toEqual([1, 2, 3, 4]);
-      expect(k.map(x => x.target), sc.id).toEqual(['single', 'all', 'single', 'all']);
-      expect(k[0].power).toBeGreaterThan(k[1].power); // single small > all small
+      // 2026-12-12: physical (warrior) skills hit at most two enemies, hard; magic goes wide on tiers 2 and 4
+      expect(k.map(x => x.target), sc.id).toEqual(sc.cls === 'warrior' ? ['single', 'two', 'single', 'two'] : ['single', 'all', 'single', 'all']);
+      expect(k[0].power).toBeGreaterThan(k[1].power); // one enemy > several
       expect(k[2].power).toBeGreaterThan(k[0].power); // high > small
       expect(k[3].power).toBeGreaterThan(k[1].power);
       expect(k.every(x => x.weapon === sc.weapon), sc.id).toBe(true); // mages: staff

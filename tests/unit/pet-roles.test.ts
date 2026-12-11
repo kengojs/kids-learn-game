@@ -157,41 +157,41 @@ describe('the new traits work in battle', () => {
     expect(heal).toBeTruthy();
     expect(pet.hp - before).toBe(Math.round(pet.maxHp * regen));
   });
-  it('加防: 铁壁号令 raises the whole party\'s defence for a few rounds', () => {
+  it('加防: 铁壁号令 (tier 1, one teammate) raises the chosen teammate\'s defence for a few rounds', () => {
     const { b, rng } = withPet('guard_goose', 20);
     const pet = petOf(b)!, hero = heroOf(b);
     pet.mp = pet.maxMp;
     beginRound(b, rng);
-    const ev = runRound(b, { [pet.key]: { kind: 'petSkill', skill: 'pet_defup_1' } } as Commands, {}, rng);
+    const ev = runRound(b, { [pet.key]: { kind: 'petSkill', skill: 'pet_defup_1', target: hero.key } } as Commands, {}, rng);
     expect(ev.some(e => e.k === 'status' && (e as { what: string }).what === 'defUp')).toBe(true);
-    expect(pet.defUp).toBeGreaterThan(0);
     expect(hero.defUp).toBeGreaterThan(0);
-    for (let i = 0; i < 4; i++) beginRound(b, rng);
     expect(pet.defUp).toBe(0);
+    for (let i = 0; i < 4; i++) beginRound(b, rng);
+    expect(hero.defUp).toBe(0);
   });
-  it('加抗性: 抗性祝福 raises the party\'s element resistance and wears off', () => {
+  it('加抗性: 抗性祝福 (tier 1, one teammate) raises the chosen teammate\'s element resistance and wears off', () => {
     const { b, rng } = withPet('gem_beetle', 20);
     const pet = petOf(b)!, hero = heroOf(b);
     pet.mp = pet.maxMp;
     beginRound(b, rng);
-    const ev = runRound(b, { [pet.key]: { kind: 'petSkill', skill: 'pet_resup_1' } } as Commands, {}, rng);
+    const ev = runRound(b, { [pet.key]: { kind: 'petSkill', skill: 'pet_resup_1', target: hero.key } } as Commands, {}, rng);
     expect(ev.some(e => e.k === 'status' && (e as { what: string }).what === 'resUp')).toBe(true);
-    expect(pet.resUp).toBeGreaterThan(0);
     expect(hero.resUp).toBeGreaterThan(0);
-    for (let i = 0; i < 4; i++) beginRound(b, rng);
     expect(pet.resUp).toBe(0);
+    for (let i = 0; i < 4; i++) beginRound(b, rng);
+    expect(hero.resUp).toBe(0);
   });
-  it('加速: 轻风 raises the party\'s speed for a few rounds', () => {
+  it('加速: 轻风 (tier 1, one teammate) raises the chosen teammate\'s speed for a few rounds', () => {
     const { b, rng } = withPet('dizzy_sheep', 20);
     const pet = petOf(b)!, hero = heroOf(b);
     pet.mp = pet.maxMp;
     beginRound(b, rng);
-    const ev = runRound(b, { [pet.key]: { kind: 'petSkill', skill: 'pet_haste_1' } }, {}, rng);
-    expect(ev.filter(e => e.k === 'status' && (e as { what: string }).what === 'spdUp').length).toBeGreaterThan(0);
-    expect(pet.spdUp).toBeGreaterThan(0);
+    const ev = runRound(b, { [pet.key]: { kind: 'petSkill', skill: 'pet_haste_1', target: hero.key } }, {}, rng);
+    expect(ev.filter(e => e.k === 'status' && (e as { what: string }).what === 'spdUp').length).toBe(1);
     expect(hero.spdUp).toBeGreaterThan(0);
+    expect(pet.spdUp).toBe(0);
     // and it wears off
     for (let i = 0; i < 4; i++) beginRound(b, rng);
-    expect(pet.spdUp).toBe(0);
+    expect(hero.spdUp).toBe(0);
   });
 });

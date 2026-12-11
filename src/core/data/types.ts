@@ -32,7 +32,10 @@ export interface SkillSchool { id: string; cls: 'warrior' | 'mage' | 'support'; 
 export interface SkillDef {
   /** weapon type the hero must hold to use it ('' = any weapon; magic skills) */
   weapon: WeaponType | '';
-  id: string; name: string; emoji: string; element: Element; target: 'single' | 'all' | 'self' | 'ally';
+  /** target: single = one enemy (or one for a control skill), two = the chosen enemy and one other picked at random
+      (2026-12-12: warrior tiers 2 and 4, physical skills hit few targets hard), all = every enemy (or the whole team
+      for a support skill), ally / self = a teammate or the caster */
+  id: string; name: string; emoji: string; element: Element; target: 'single' | 'two' | 'all' | 'self' | 'ally';
   power: number; mpCost: number; cooldown: number; effects: SkillEffect[];
   unlockRank: string; unlockLevel: number; desc: string; pointsPerLevel: number; fx: string;
   /** study points to learn it at 书爷爷 (shop entry `skill:<id>`); 0 = not taught in a shop */
@@ -412,7 +415,8 @@ export interface Knowledge { bands: BandDef[]; words: WordDef[]; sentences: Sent
 export interface Intent {
   kind: 'attack' | 'charge' | 'defend' | 'status' | 'heal' | 'summon' | 'howl' | 'sweep' | 'drain' | 'skill';
   skill?: string; power: number; weight: number; value?: number; summon?: string; phase?: number;
-  name?: string; hits?: number; all?: boolean; pierce?: number; drain?: number; burn?: number; burnTurns?: number; chance?: number; stun?: number; weaken?: number;
+  /** two: a PK copy's 打两个 skill — its aim and one other teammate of the aim at random */
+  name?: string; hits?: number; all?: boolean; two?: boolean; pierce?: number; drain?: number; burn?: number; burnTurns?: number; chance?: number; stun?: number; weaken?: number;
   /** a PK copy's skill (battle/pk.ts): the skill's own element instead of the unit's, and whether it hits as a spell */
   element?: Element; spell?: boolean;
   /** a PK copy's skill touches (battle/pk.ts): extra crit / combo chance, the chance its 降攻 lands (missing = always),

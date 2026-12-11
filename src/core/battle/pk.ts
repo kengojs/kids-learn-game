@@ -12,7 +12,7 @@ import { petName } from '../progress/pets';
 import { featureOpen } from '../progress/features';
 import { petSkillIds } from '../progress/classes';
 import type { Rng } from '../rng';
-import { createBattle, makeParty, ME, type Battle, type Unit } from './battle';
+import { createBattle, makeParty, ME, hitsFoes, type Battle, type Unit } from './battle';
 
 /** one fighter of the opponent's side, as the server sends it */
 export interface PkUnit {
@@ -48,14 +48,14 @@ function skillMove(s: SkillDef): Intent {
   const burn = eff('burn'), stun = eff('stun'), weaken = eff('atkDown'), multi = eff('multi')?.value ?? 1;
   const crit = eff('crit'), combo = eff('combo'), shield = eff('shield');
   return {
-    kind: 'skill', name: s.name, power: s.power, weight: 1, all: s.target === 'all', element: s.element, spell: s.element !== 'none',
+    kind: 'skill', name: s.name, power: s.power, weight: 1, all: s.target === 'all', ...(s.target === 'two' ? { two: true } : {}), element: s.element, spell: s.element !== 'none',
     ...(multi > 1 ? { hits: Math.round(multi) } : {}), ...(eff('pierce') ? { pierce: eff('pierce')!.value } : {}),
     ...(burn ? { burn: burn.value, burnTurns: burn.turns ?? 2, chance: burn.chance } : {}),
     ...(stun ? { stun: stun.chance ?? 1 } : {}), ...(weaken ? { weaken: weaken.value, ...(weaken.chance !== undefined ? { weakenChance: weaken.chance } : {}) } : {}),
     ...(crit ? { crit: crit.value } : {}), ...(combo ? { combo: combo.value } : {}), ...(shield ? { shield: shield.value, shieldTurns: shield.turns ?? 2 } : {}),
   };
 }
-const attacks = (s: SkillDef) => (s.target === 'single' || s.target === 'all') && s.power > 0;
+const attacks = (s: SkillDef) => hitsFoes(s) && s.power > 0;
 /** the strongest attacking skill: the highest power (a tie: the dearer one) */
 const strongest = (list: SkillDef[]) => list.filter(attacks).sort((a, b) => b.power - a.power || b.mpCost - a.mpCost)[0] ?? null;
 
@@ -93,7 +93,7 @@ function enemyOf(b: Battle, u: PkUnit, role: 'hero' | 'pet'): Unit {
     intents: [u.move], drops: [], exp: 0, gold: 0, boss: false, phase2At: 0, desc: role };
   return { key: `pk:${role}#${b.seq++}`, id: u.id, side: 'enemy', role: 'monster', owner: 'enemy', name: u.name, emoji: u.emoji, element: u.element, level: u.level,
     maxHp: u.maxHp, hp: u.maxHp, maxMp: 0, mp: 0, stats: { ...u.stats }, monster: m,
-    shield: 0, shieldTurns: 0, stun: 0, defUp: 0, defUpTurns: 0, guard: false, atkDown: 0, atkDownTurns: 0, burn: 0, burnTurns: 0, spdUp: 0, spdUpTurns: 0, resUp: 0, resUpTurns: 0, sleep: 0, confuse: 0, charged: 0, intent: u.move, aim: '', phase: 1, alive: true, cd: 0 };
+    shield: 0, shieldTurns: 0, stun: 0, defUp: 0, defUpTurns: 0, defBuff: 0, guard: false, atkDown: 0, atkDownTurns: 0, burn: 0, burnTurns: 0, spdUp: 0, spdUpTurns: 0, resUp: 0, resUpTurns: 0, sleep: 0, confuse: 0, charged: 0, intent: u.move, aim: '', phase: 1, alive: true, cd: 0 };
 }
 
 /** the PK fight: my party at full HP and MP with no potions (both sides fight bare), against the opponent's hero and pet */

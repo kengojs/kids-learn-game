@@ -15,7 +15,7 @@ import { askQuestion } from '../ui/question';
 import { enter, go, toast, dialog, tryAct, WEAPON_ZH, gainsText } from './common';
 import {
   createBattle, expectedDamage, isSpell, streakMul, beginRound, runRound, canUse, weaponOk, petSkillReady, intentText, intentEmoji, intentAims, skillWords, unit, heroOf, petOf, partyOf, bench,
-  canSummon, summonsLeft, roundAsks, potionsLeft, living, livingAllies, ME, nextEndlessWave,
+  canSummon, summonsLeft, roundAsks, potionsLeft, living, livingAllies, hitsFoes, ME, nextEndlessWave,
   type Battle, type BEvent, type Unit, type Command, type Commands,
 } from '../core/battle/battle';
 import { nextQuestion } from '../core/learn/engine';
@@ -575,8 +575,9 @@ export class BattleScene extends Phaser.Scene {
           const compact = tight || isCompact(Math.min(enemyN, FORMATION.oneColumnMax)) || isCompact(b.parties.length);
           // a skill attack: its name and target on top, what it does in small letters under (so 2–3 bubbles fit side by side)
           // compact (party dungeon): one short line only — icon + target, no skillWords subtitle
-          const sk = u.stun > 0 || compact ? null : u.intent?.kind === 'skill' ? u.intent : null;
-          const it = u.stun > 0 ? '💫 眩晕中'
+          // asleep (until hit) or confused: say so instead of the move it will not make as planned
+          const sk = u.stun > 0 || u.sleep > 0 || u.confuse > 0 || compact ? null : u.intent?.kind === 'skill' ? u.intent : null;
+          const it = u.stun > 0 ? '💫 眩晕中' : u.sleep > 0 ? (compact ? `😴 ${u.sleep}` : `😴 睡着了（${u.sleep} 回合，被打会醒）`) : u.confuse > 0 ? (compact ? `💫 ${u.confuse}` : `💫 迷惑中（${u.confuse} 回合）`)
             : compact ? `${intentEmoji(u.intent)}${aim?.alive ? ` → ${aim.emoji}` : ''}`
             : `${intentEmoji(u.intent)} ${u.intent?.kind === 'skill' ? (u.intent.name ?? '技能') : intentText(u.intent)}${aim?.alive ? ` → ${aim.emoji}` : ''}`;
           const extra = u.defUp && !compact ? '  🛡️防御中' : '';
@@ -634,7 +635,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** " · 约 30–33" for a hit on the chosen enemy, " · 护盾 80" / " · 回血 120" for support skills */
   private numbers(from: Unit, s: SkillDef, tgt?: Unit) {
-    if (s.power > 0 && (s.target === 'single' || s.target === 'all') && tgt && tgt.side === 'enemy') {
+    if (s.power > 0 && hitsFoes(s) && tgt && tgt.side === 'enemy') {
       const d = expectedDamage(from, tgt, s.power, s.element, s.effects.find(f => f.kind === 'pierce')?.value ?? 0, isSpell(s));
       return ` · 约 ${d.lo}–${d.hi}`;
     }
@@ -646,6 +647,12 @@ export class BattleScene extends Phaser.Scene {
     if (up) return ` · 攻击 +${Math.round(up.value * 100)}%`;
     const fast = s.effects.find(f => f.kind === 'spdUp');
     if (fast) return ` · 速度 +${Math.round(fast.value * 100)}%`;
+    const guard = s.effects.find(f => f.kind === 'defUp');
+    if (guard) return ` · 防御 +${Math.round(guard.value * 100)}%`;
+    const res = s.effects.find(f => f.kind === 'resUp');
+    if (res) return ` · 抗性 +${Math.round(res.value * 100)}%`;
+    const ctl = s.effects.find(f => f.kind === 'sleep' || f.kind === 'confuse');
+    if (ctl) return ` · ${ctl.chance !== undefined && ctl.chance < 1 ? `${Math.round(ctl.chance * 100)}% ` : ''}${ctl.kind === 'sleep' ? '昏睡' : '迷惑'} ${ctl.turns ?? 1} 回合`;
     return '';
   }
 
@@ -656,8 +663,10 @@ export class BattleScene extends Phaser.Scene {
     const P = this.frame(`① ${h.name} 做什么？${tgt?.alive ? `　🎯 ${tgt.emoji} ${tgt.name}` : ''}（点敌人可以换目标）`);
     const items = party.skills.map(s => {
       const el = EL(s.element);
-      const hot = !!tgt && (s.target === 'single' || s.target === 'all') && !!el && el.beats.includes(tgt.element);
-      const who = s.target === 'ally' ? ' · 选队友' : s.target === 'all' ? (s.power > 0 ? ' · 全体' : ' · 全队') : '';
+      const hot = !!tgt && hitsFoes(s) && !!el && el.beats.includes(tgt.element);
+      // 昏睡 / 迷惑 have no power but go at the enemies
+      const foes = s.power > 0 || s.effects.some(f => f.kind === 'sleep' || f.kind === 'confuse');
+      const who = s.target === 'ally' ? ' · 选队友' : s.target === 'all' ? (foes ? ' · 全体' : ' · 全队') : s.target === 'two' ? ' · 打两个' : '';
       return { label: `${s.emoji} ${s.name}`, sub: `${s.mpCost ? '🔷' + s.mpCost : '不耗魔力'}${who}${this.numbers(h, s, tgt)}${hot ? ' · 克制！' : ''}`, ok: canUse(b, s, o), hot,
         ...(weaponOk(b, s, o) ? {} : { sub: `要拿${WEAPON_ZH[s.weapon as WeaponType]}才能用` }),
         on: () => void this.pickHero(s.target === 'ally' ? 'ally' : 'enemy', t => ({ kind: 'skill', skill: s.id, target: t })) };
@@ -773,7 +782,7 @@ export class BattleScene extends Phaser.Scene {
     // one button per skill the pet knows (one more for each evolution, GDD §8.1)
     const skillRows = (pet.skills ?? (pet.skill ? [pet.skill] : [])).map(sk => {
       const el = EL(sk.element), ready = petSkillReady(pet, sk.id);
-      const hot = !!tgt && (sk.target === 'single' || sk.target === 'all') && !!el && el.beats.includes(tgt.element);
+      const hot = !!tgt && hitsFoes(sk) && !!el && el.beats.includes(tgt.element);
       return { label: `${sk.emoji} ${sk.name}`, sub: `🔷${sk.mpCost}（剩 ${pet.mp}）` + (ready ? (sk.target === 'ally' ? ' · 选队友' : sk.target === 'all' ? (sk.power > 0 ? ' · 全体' : ' · 全队') : '') + this.numbers(pet, sk, tgt) + (hot ? ' · 克制！' : '') : ' · 魔力不够'), ok: ready, hot,
         on: async () => {
           if (sk.target !== 'ally') return set({ kind: 'petSkill', target: this.target, skill: sk.id });
@@ -1055,7 +1064,9 @@ export class BattleScene extends Phaser.Scene {
           const lag = act(this, bodyOf(e.who), melee ? 'attack' : 'cast', (to[0]?.x ?? from.x) >= from.x ? 1 : -1);
           if (melee) { sfx.swing(); await wait(lag || 110); } // the lunge reaches the target
           else { sfx.cast(e.element); if (lag) await wait(lag); }
-          await playFx(this, e.fx, from, to, e.element, { heavy: e.heavy, shine: unit(this.b, e.who)?.side === 'ally' });
+          // tier: higher skill levels get bigger effects; hostile: it goes at the other side (so it may shake the screen)
+          const caster = unit(this.b, e.who), hostile = !!e.targets[0] && unit(this.b, e.targets[0])?.side !== caster?.side;
+          await playFx(this, e.fx, from, to, e.element, { heavy: e.heavy, shine: caster?.side === 'ally', tier: e.tier, hostile });
           ms = 0;
           break;
         }

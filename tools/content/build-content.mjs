@@ -404,7 +404,7 @@ const shopRef = (s, where) => (s.startsWith('equip:') ? equipOk(s.slice(6)) : it
 
 for (const s of Object.values(common.skills)) {
   if (!elIds.has(s.element)) fail(`skill ${s.id}: unknown element ${s.element}`);
-  if (!['single', 'all', 'self', 'ally'].includes(s.target)) fail(`skill ${s.id}: target must be single/all/self/ally`);
+  if (!['single', 'two', 'all', 'self', 'ally'].includes(s.target)) fail(`skill ${s.id}: target must be single/two/all/self/ally`);
   if (!rankIds.has(s.unlockRank)) fail(`skill ${s.id}: unknown rank ${s.unlockRank}`);
 }
 common.levelRewards.forEach(r => {

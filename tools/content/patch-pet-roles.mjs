@@ -163,8 +163,8 @@ const SKILLS = {
 
 // 魔法宠物：每一阶学本元素的法术（沿用 p_<元素>2/3 的全体 / 单体技能），一阶用元素基础技能
 const MAGIC_SKILL = {
-  fire: ['ember', 'p_fire2', 'p_fire3'], water: ['bubble', 'p_water2', 'p_water3'], thunder: ['spark', 'p_thunder2', 'p_thunder3'],
-  wind: ['leaf_blade', 'p_wind2', 'p_wind3'], earth: ['seed_shot', 'p_earth2', 'p_earth3'], light: ['light_beam', 'p_light2', 'p_light3'],
+  fire: ['ember', 'p_fire2', 'p_fire3'], water: ['p_water1', 'p_water2', 'p_water3'], thunder: ['spark', 'p_thunder2', 'p_thunder3'],
+  wind: ['leaf_blade', 'p_wind2', 'p_wind3'], earth: ['seed_shot', 'p_earth2', 'p_earth3'], light: ['p_light1', 'p_light2', 'p_light3'],
   dark: ['shadow_bite', 'p_dark2', 'p_dark3'],
 };
 // 个别法术系宠物的一阶技能更贴形象（雾蛾的雾纱、女巫的火球之类），保留原来的技能列
@@ -294,73 +294,107 @@ if (forms !== 331) throw new Error(`wrote ${forms} forms, expected 331`);
 
 /* ---------------- 四、技能表 ---------------- */
 
-const FX = { combo: 'claw', crit: 'heavy', pierce: 'slash', chase: 'pounce', tank: 'shield', thorns: 'shield', guard: 'shield', lifesteal: 'claw', regen: 'heal', bulwark: 'shield', heal: 'heal', shield: 'shield', atk_up: 'beam', spd_up: 'gust', def_up: 'shield', res_up: 'beam' };
+const FX = {
+  p_water1: 'bubbles', p_light1: 'beam',
+  p_fire3: 'pspell_fire', p_water3: 'pspell_water', p_thunder3: 'pspell_thunder', p_wind3: 'pspell_wind', p_earth3: 'pspell_earth', p_light3: 'pspell_light', p_dark3: 'pspell_dark',
+  combo: 'pet_combo', crit: 'pet_crit', pierce: 'pet_pierce', chase: 'pet_chase', blood: 'pet_blood',
+  tank: 'pet_tank', thorns: 'pet_thorns', guard: 'pet_guard', regen: 'pet_regen', bulwark: 'pet_bulwark',
+  heal: 'pet_heal', shield: 'pet_shield', warcry: 'buff_atk', haste: 'buff_spd', defup: 'buff_def', resup: 'buff_res',
+};
 const sup = (kind, stat, flat, perLevel, ratio, turns = 2, extra = {}) => ({ kind, stat, flat, perLevel, ratio, turns, ...extra });
+// 2026-12-12 用户要求（技能分级，GDD §8.1）：
+//   物理攻击类（连击 / 暴击 / 破防 / 追击 / 吸血）偏向单体高伤害：1、2、3 阶都打一个敌人，攻击系数一阶比一阶高；
+//   魔法类偏向大范围：1 阶单体小，2 阶全体，3 阶全体（更强）；
+//   护盾 / 回血 / 加攻这类：1 阶给自己或一个队友，2 阶给全队（量小），3 阶给一个队友（量大）。
+// 每个流派有自己的技能特效（fx，src/ui/skillfx.ts），阶越高特效越大、越多。
 const SKILL_ROW = [
-  // [id, name, emoji, element, target, power, mp, effects, fx, desc, tier]
-  ['pet_combo_1', '连环爪', '🐾', 'none', 'single', 1.0, 8, [{ kind: 'multi', value: 2 }], '连抓两下，物理伤害，每一下都能再触发连击'],
-  ['pet_combo_2', '三重爪', '🌀', 'none', 'single', 1.3, 12, [{ kind: 'multi', value: 3 }], '连抓三下，物理伤害'],
-  ['pet_combo_3', '千爪乱舞', '💫', 'none', 'single', 1.8, 16, [{ kind: 'multi', value: 4 }, { kind: 'crit', value: 0.1 }], '连抓四下，每一下都可能暴击'],
-  ['pet_crit_1', '致命一击', '💥', 'none', 'single', 1.3, 8, [{ kind: 'crit', value: 0.2 }], '瞄准要害的一击，容易暴击'],
-  ['pet_crit_2', '裂心一击', '💢', 'none', 'single', 1.6, 12, [{ kind: 'crit', value: 0.3 }], '更重的一击，暴击率更高'],
-  ['pet_crit_3', '天罚一击', '☄️', 'none', 'single', 2.1, 16, [{ kind: 'crit', value: 0.4 }], '蓄满全身力气的一击，四成机会暴击'],
-  ['pet_pierce_1', '破甲冲', '🗡️', 'none', 'single', 1.2, 8, [{ kind: 'pierce', value: 0.3 }], '撞开敌人的护甲，无视三成防御'],
-  ['pet_pierce_2', '碎盾撞', '🔨', 'none', 'single', 1.5, 12, [{ kind: 'pierce', value: 0.4 }], '沉重的撞击，无视四成防御'],
-  ['pet_pierce_3', '破城一击', '⛏️', 'none', 'single', 2.0, 16, [{ kind: 'pierce', value: 0.5 }], '像撞开城门一样，无视一半防御'],
+  // [id, name, emoji, element, target, power, mp, effects, desc]
+  ['pet_combo_1', '连环爪', '🐾', 'none', 'single', 1.0, 8, [{ kind: 'multi', value: 2 }], '连抓一个敌人两下，物理伤害，每一下都能再触发连击'],
+  ['pet_combo_2', '三重爪', '🌀', 'none', 'single', 1.35, 12, [{ kind: 'multi', value: 3 }], '对一个敌人连抓三下，物理伤害'],
+  ['pet_combo_3', '千爪乱舞', '💫', 'none', 'single', 1.8, 16, [{ kind: 'multi', value: 4 }, { kind: 'crit', value: 0.1 }], '对一个敌人连抓四下，每一下都可能暴击'],
+  ['pet_crit_1', '致命一击', '💥', 'none', 'single', 1.3, 8, [{ kind: 'crit', value: 0.2 }], '瞄准一个敌人的要害，容易暴击'],
+  ['pet_crit_2', '裂心一击', '💢', 'none', 'single', 1.65, 12, [{ kind: 'crit', value: 0.3 }], '更重的一击，暴击率更高'],
+  ['pet_crit_3', '天罚一击', '☄️', 'none', 'single', 2.1, 16, [{ kind: 'crit', value: 0.4 }], '蓄满全身力气打一个敌人，四成机会暴击'],
+  ['pet_pierce_1', '破甲冲', '🗡️', 'none', 'single', 1.2, 8, [{ kind: 'pierce', value: 0.3 }], '撞开一个敌人的护甲，无视三成防御'],
+  ['pet_pierce_2', '碎盾撞', '🔨', 'none', 'single', 1.55, 12, [{ kind: 'pierce', value: 0.4 }], '沉重地撞一个敌人，无视四成防御'],
+  ['pet_pierce_3', '破城一击', '⛏️', 'none', 'single', 2.0, 16, [{ kind: 'pierce', value: 0.5 }], '像撞开城门一样撞一个敌人，无视一半防御'],
   ['pet_chase_1', '紧咬', '🐺', 'none', 'single', 1.1, 8, [], '咬住一个敌人不放；打倒它以后会追上去再咬下一个'],
-  ['pet_chase_2', '追猎撕咬', '🦷', 'none', 'single', 1.4, 12, [], '追猎的撕咬；打倒以后追向下一个敌人'],
-  ['pet_chase_3', '猎杀终结', '🌑', 'none', 'single', 1.9, 16, [{ kind: 'crit', value: 0.1 }], '终结猎物的一击；打倒以后追向下一个敌人'],
+  ['pet_chase_2', '追猎撕咬', '🦷', 'none', 'single', 1.45, 12, [], '追猎的撕咬；打倒以后追向下一个敌人'],
+  ['pet_chase_3', '猎杀终结', '🌑', 'none', 'single', 1.9, 16, [{ kind: 'crit', value: 0.1 }], '终结一个猎物的重击；打倒以后追向下一个敌人'],
   ['pet_tank_1', '硬化甲壳', '🐚', 'none', 'self', 0, 8, [sup('shield', 'def', 12, 2, 0.9)], '给自己披上一层硬壳护盾（随防御变厚）'],
-  ['pet_tank_2', '铁壁', '🛡️', 'none', 'self', 0, 12, [sup('shield', 'def', 20, 3, 1.2)], '把自己变成一堵铁壁（随防御变厚）'],
-  ['pet_tank_3', '不动如山', '🏔️', 'none', 'all', 0, 16, [sup('shield', 'def', 25, 4, 1.5)], '全队都像山一样站住（随防御变厚）'],
+  ['pet_tank_2', '铁壁', '🛡️', 'none', 'all', 0, 12, [sup('shield', 'def', 15, 2.5, 1.0)], '全队都披上一层薄甲壳（随防御变厚）'],
+  ['pet_tank_3', '不动如山', '🏔️', 'none', 'ally', 0, 16, [sup('shield', 'def', 26, 4, 1.8)], '让一个队友像山一样站住，厚厚的护盾（随防御变厚）'],
   ['pet_thorns_1', '尖刺护体', '🌵', 'none', 'self', 0, 8, [sup('shield', 'def', 10, 1.5, 0.6)], '竖起尖刺护住自己（随防御变厚）'],
-  ['pet_thorns_2', '荆棘甲', '🌿', 'none', 'self', 0, 12, [sup('shield', 'def', 16, 2.5, 0.9)], '披上荆棘甲（随防御变厚）'],
-  ['pet_thorns_3', '荆棘王冠', '👑', 'none', 'all', 0, 16, [sup('shield', 'def', 22, 3.5, 1.2)], '全队披上荆棘护甲（随防御变厚）'],
+  ['pet_thorns_2', '荆棘甲', '🌿', 'none', 'all', 0, 12, [sup('shield', 'def', 12, 2, 0.75)], '全队披上薄薄的荆棘甲（随防御变厚）'],
+  ['pet_thorns_3', '荆棘王冠', '👑', 'none', 'ally', 0, 16, [sup('shield', 'def', 22, 3.5, 1.3)], '给一个队友戴上荆棘王冠，厚厚的护盾（随防御变厚）'],
   ['pet_guard_1', '守护屏障', '🔰', 'none', 'ally', 0, 8, [sup('shield', 'hp', 15, 2, 0.8)], '给一个队友立起屏障（随体力变厚）'],
   ['pet_guard_2', '群体庇护', '🕊️', 'none', 'all', 0, 12, [sup('shield', 'hp', 20, 3, 1.0)], '给全队立起屏障（随体力变厚）'],
-  ['pet_guard_3', '圣光壁垒', '✨', 'light', 'all', 0, 16, [sup('shield', 'hp', 26, 4, 1.3), sup('heal', 'hp', 10, 2, 0.5)], '全队护盾，再回一点血（随体力变厚）'],
+  ['pet_guard_3', '圣光壁垒', '✨', 'light', 'ally', 0, 16, [sup('shield', 'hp', 32, 5, 1.6), sup('heal', 'hp', 10, 2, 0.5)], '给一个队友厚厚的护盾，再回一点血（随体力变厚）'],
   ['pet_blood_1', '嗜血一击', '🩸', 'none', 'single', 1.2, 8, [], '咬出伤口，把伤害的一部分吸回自己的血'],
-  ['pet_blood_2', '血之盛宴', '🍷', 'none', 'single', 1.5, 12, [], '大口吸血的一击'],
-  ['pet_blood_3', '血海狂潮', '🌊', 'none', 'single', 2.0, 16, [], '掀起血浪，吸回大量体力'],
+  ['pet_blood_2', '血之盛宴', '🍷', 'none', 'single', 1.55, 12, [], '大口吸血的一击'],
+  ['pet_blood_3', '血海狂潮', '🌊', 'none', 'single', 2.0, 16, [], '对一个敌人掀起血浪，吸回大量体力'],
   ['pet_regen_1', '生命之泉', '💧', 'light', 'ally', 0, 8, [sup('heal', 'hp', 15, 2, 0.8)], '给一个队友回血（随体力变多）'],
   ['pet_regen_2', '大地回春', '🌱', 'light', 'all', 0, 12, [sup('heal', 'hp', 20, 3, 1.0)], '全队一起回血（随体力变多）'],
-  ['pet_regen_3', '万物生长', '🌳', 'light', 'all', 0, 16, [sup('heal', 'hp', 26, 4, 1.3), { kind: 'cleanse', value: 1 }], '全队回血，并清除负面状态'],
+  ['pet_regen_3', '万物生长', '🌳', 'light', 'ally', 0, 16, [sup('heal', 'hp', 32, 5, 1.6), { kind: 'cleanse', value: 1 }], '给一个队友回大量的血，并清除负面状态'],
   ['pet_bulwark_1', '血盾', '❤️', 'none', 'self', 0, 8, [sup('shield', 'hp', 20, 3, 1.2)], '用厚厚的血气护住自己（随体力变厚）'],
-  ['pet_bulwark_2', '厚血护壁', '🧱', 'none', 'ally', 0, 12, [sup('shield', 'hp', 26, 4, 1.5)], '给一个队友砌起血之护壁（随体力变厚）'],
-  ['pet_bulwark_3', '生命壁垒', '🏰', 'none', 'all', 0, 16, [sup('shield', 'hp', 34, 5, 1.8)], '全队围上一圈生命壁垒（随体力变厚）'],
+  ['pet_bulwark_2', '厚血护壁', '🧱', 'none', 'all', 0, 12, [sup('shield', 'hp', 24, 3.5, 1.4)], '给全队砌起血之护壁（随体力变厚）'],
+  ['pet_bulwark_3', '生命壁垒', '🏰', 'none', 'ally', 0, 16, [sup('shield', 'hp', 40, 6, 2.2)], '给一个队友围上厚厚的生命壁垒（随体力变厚）'],
   ['pet_heal_1', '春风术', '🌬️', 'light', 'ally', 0, 8, [sup('heal', 'mp', 15, 3, 1.0)], '一阵春风给一个队友回血（随魔力变多）'],
   ['pet_heal_2', '春雨', '🌧️', 'light', 'all', 0, 12, [sup('heal', 'mp', 20, 4, 1.2)], '春雨落下，全队回血（随魔力变多）'],
-  ['pet_heal_3', '春风化雨', '🌈', 'light', 'all', 0, 16, [sup('heal', 'mp', 26, 5, 1.5), { kind: 'cleanse', value: 1 }], '全队回血，并清除负面状态'],
+  ['pet_heal_3', '春风化雨', '🌈', 'light', 'ally', 0, 16, [sup('heal', 'mp', 32, 6, 2.0), { kind: 'cleanse', value: 1 }], '给一个队友回大量的血，并清除负面状态'],
   ['pet_shield_1', '羽翼护盾', '🪶', 'light', 'ally', 0, 8, [sup('shield', 'mp', 15, 3, 1.0)], '用光做的羽毛护住一个队友（随魔力变厚）'],
   ['pet_shield_2', '云幕', '☁️', 'light', 'all', 0, 12, [sup('shield', 'mp', 20, 4, 1.2)], '拉下一片云幕护住全队（随魔力变厚）'],
-  ['pet_shield_3', '天幕', '🌌', 'light', 'all', 0, 16, [sup('shield', 'mp', 26, 5, 1.5), sup('heal', 'mp', 8, 1.5, 0.4)], '全队护盾，再回一点血'],
-  ['pet_warcry_1', '战歌', '🎵', 'light', 'all', 0, 8, [{ kind: 'atkUp', value: 0.25, turns: 2 }], '唱起战歌，全队攻击提高 25%（两回合）'],
-  ['pet_warcry_2', '冲锋号', '📯', 'light', 'all', 0, 12, [{ kind: 'atkUp', value: 0.4, turns: 2 }], '吹响冲锋号，全队攻击提高 40%（两回合）'],
-  ['pet_warcry_3', '胜利之歌', '🏆', 'light', 'all', 0, 16, [{ kind: 'atkUp', value: 0.6, turns: 3 }, { kind: 'cleanse', value: 1 }], '全队攻击提高 60%（三回合），并清除负面状态'],
-  ['pet_haste_1', '轻风', '🍃', 'light', 'all', 0, 8, [{ kind: 'spdUp', value: 0.2, turns: 2 }], '一阵轻风，全队速度提高 20%（两回合）'],
-  ['pet_haste_2', '疾风', '💨', 'light', 'all', 0, 12, [{ kind: 'spdUp', value: 0.35, turns: 2 }], '疾风吹过，全队速度提高 35%（两回合）'],
-  ['pet_haste_3', '追风', '🌪️', 'light', 'all', 0, 16, [{ kind: 'spdUp', value: 0.5, turns: 3 }, { kind: 'atkUp', value: 0.2, turns: 3 }], '全队速度提高 50%、攻击提高 20%（三回合）'],
-  ['pet_defup_1', '铁壁号令', '🔰', 'light', 'all', 0, 8, [{ kind: 'defUp', value: 0.3, turns: 2 }], '喊一声号令，全队防御提高 30%（两回合）'],
-  ['pet_defup_2', '铜墙令', '🧱', 'light', 'all', 0, 12, [{ kind: 'defUp', value: 0.5, turns: 2 }], '全队防御提高 50%（两回合）'],
-  ['pet_defup_3', '金城汤池', '🏯', 'light', 'all', 0, 16, [{ kind: 'defUp', value: 0.8, turns: 3 }, sup('shield', 'def', 20, 3, 1.2)], '全队防御提高 80%（三回合），再加一层护盾（随防御变厚）'],
-  ['pet_resup_1', '抗性祝福', '🌟', 'light', 'all', 0, 8, [{ kind: 'resUp', value: 0.15, turns: 2 }], '全队元素抗性提高 15%（两回合）'],
-  ['pet_resup_2', '元素屏障', '🔮', 'light', 'all', 0, 12, [{ kind: 'resUp', value: 0.25, turns: 2 }], '全队元素抗性提高 25%（两回合）'],
-  ['pet_resup_3', '万法不侵', '🛡️', 'light', 'all', 0, 16, [{ kind: 'resUp', value: 0.4, turns: 3 }, { kind: 'cleanse', value: 1 }], '全队元素抗性提高 40%（三回合），并清除负面状态'],
+  ['pet_shield_3', '天幕', '🌌', 'light', 'ally', 0, 16, [sup('shield', 'mp', 32, 6, 2.0), sup('heal', 'mp', 8, 1.5, 0.4)], '给一个队友厚厚的护盾，再回一点血'],
+  ['pet_warcry_1', '战歌', '🎵', 'light', 'ally', 0, 8, [{ kind: 'atkUp', value: 0.25, turns: 2 }], '给一个队友唱战歌，攻击提高 25%（两回合）'],
+  ['pet_warcry_2', '冲锋号', '📯', 'light', 'all', 0, 12, [{ kind: 'atkUp', value: 0.3, turns: 2 }], '吹响冲锋号，全队攻击提高 30%（两回合）'],
+  ['pet_warcry_3', '胜利之歌', '🏆', 'light', 'ally', 0, 16, [{ kind: 'atkUp', value: 0.6, turns: 3 }, { kind: 'cleanse', value: 1 }], '一个队友攻击提高 60%（三回合），并清除负面状态'],
+  ['pet_haste_1', '轻风', '🍃', 'light', 'ally', 0, 8, [{ kind: 'spdUp', value: 0.2, turns: 2 }], '一阵轻风，一个队友速度提高 20%（两回合）'],
+  ['pet_haste_2', '疾风', '💨', 'light', 'all', 0, 12, [{ kind: 'spdUp', value: 0.3, turns: 2 }], '疾风吹过，全队速度提高 30%（两回合）'],
+  ['pet_haste_3', '追风', '🌪️', 'light', 'ally', 0, 16, [{ kind: 'spdUp', value: 0.5, turns: 3 }, { kind: 'atkUp', value: 0.2, turns: 3 }], '一个队友速度提高 50%、攻击提高 20%（三回合）'],
+  ['pet_defup_1', '铁壁号令', '🔰', 'light', 'ally', 0, 8, [{ kind: 'defUp', value: 0.3, turns: 2 }], '喊一声号令，一个队友防御提高 30%（两回合）'],
+  ['pet_defup_2', '铜墙令', '🧱', 'light', 'all', 0, 12, [{ kind: 'defUp', value: 0.4, turns: 2 }], '全队防御提高 40%（两回合）'],
+  ['pet_defup_3', '金城汤池', '🏯', 'light', 'ally', 0, 16, [{ kind: 'defUp', value: 0.8, turns: 3 }, sup('shield', 'def', 20, 3, 1.2)], '一个队友防御提高 80%（三回合），再加一层护盾（随防御变厚）'],
+  ['pet_resup_1', '抗性祝福', '🌟', 'light', 'ally', 0, 8, [{ kind: 'resUp', value: 0.15, turns: 2 }], '一个队友元素抗性提高 15%（两回合）'],
+  ['pet_resup_2', '元素屏障', '🔮', 'light', 'all', 0, 12, [{ kind: 'resUp', value: 0.2, turns: 2 }], '全队元素抗性提高 20%（两回合）'],
+  ['pet_resup_3', '万法不侵', '🛡️', 'light', 'ally', 0, 16, [{ kind: 'resUp', value: 0.4, turns: 3 }, { kind: 'cleanse', value: 1 }], '一个队友元素抗性提高 40%（三回合），并清除负面状态'],
+  // 魔法宠 3 阶：全体（更强），魔法偏向大范围
+  ['p_fire3', '炎爆风暴', '🔥', 'fire', 'all', 1.4, 18, [{ kind: 'burn', value: 0.06, turns: 2, chance: 0.4 }], '宠物 3 级：火属性全体高伤害，可能点燃（进化第 3 形态时学会）'],
+  ['p_water3', '激流漩涡', '🌊', 'water', 'all', 1.4, 18, [{ kind: 'atkDown', value: 0.2, turns: 2, chance: 0.4 }], '宠物 3 级：水属性全体高伤害，可能降低攻击（进化第 3 形态时学会）'],
+  ['p_thunder3', '万雷降临', '⚡', 'thunder', 'all', 1.4, 18, [{ kind: 'stun', value: 1, turns: 1, chance: 0.25 }], '宠物 3 级：雷属性全体高伤害，可能晕眩（进化第 3 形态时学会）'],
+  ['p_wind3', '风暴龙卷', '🌪️', 'wind', 'all', 1.4, 18, [{ kind: 'crit', value: 0.3 }], '宠物 3 级：风属性全体高伤害，容易暴击（进化第 3 形态时学会）'],
+  ['p_earth3', '山崩地裂', '⛰️', 'earth', 'all', 1.4, 18, [{ kind: 'shield', value: 0.07, turns: 2, stat: 'hp', flat: 8, perLevel: 1.5, ratio: 0.05 }], '宠物 3 级：土属性全体高伤害，再给自己一层护盾（进化第 3 形态时学会）'],
+  ['p_light3', '圣光审判', '✨', 'light', 'all', 1.4, 18, [], '宠物 3 级：光属性全体高伤害（进化第 3 形态时学会）'],
+  ['p_dark3', '暗夜吞噬', '🌑', 'dark', 'all', 1.4, 18, [{ kind: 'pierce', value: 0.3 }], '宠物 3 级：暗属性全体高伤害，无视三成防御（进化第 3 形态时学会）'],
+  // 水系、光系魔法宠的 1 阶单体小技能（原来的泡泡是全体、圣光威力 1.9，不合 1 阶单体小的规则）
+  ['p_water1', '水弹', '💧', 'water', 'single', 1.3, 8, [], '射出一颗水弹，水属性单体法术'],
+  ['p_light1', '微光弹', '🔆', 'light', 'single', 1.3, 8, [], '射出一团微光，光属性单体法术'],
 ];
 
 const skWs = wb.getWorksheet('skills'), skHead = head(skWs);
 const skCol = name => { const i = skHead.indexOf(name); if (i < 0) throw new Error('skills: no column ' + name); return i; };
 const skIds = new Set();
 skWs.eachRow((r, n) => { if (n > 1) { const id = String(cell(r.getCell(skCol('id')).value) ?? ''); if (id) skIds.add(id); } });
-let added = 0;
+let added = 0, updated = 0;
 for (const [id, name, emoji, element, target, power, mp, effects, desc] of SKILL_ROW) {
-  if (skIds.has(id)) continue;
+  if (skIds.has(id)) {
+    // already there: bring it in line with the table (the tier rule changed targets and amounts, 2026-12-12)
+    skWs.eachRow((r, n) => {
+      if (n === 1 || String(cell(r.getCell(skCol('id')).value) ?? '') !== id) return;
+      const set = (k, v) => { r.getCell(skCol(k)).value = v; };
+      set('name', name); set('emoji', emoji); set('element', element); set('target', target); set('power', power);
+      set('mpCost', mp); set('effects{}', JSON.stringify(effects)); set('desc', desc);
+      const st = id.replace(/^pet_/, '').replace(/_\d$/, '');
+      if (FX[st] ?? FX[id]) set('fx', FX[st] ?? FX[id]);
+      updated++;
+    });
+    continue;
+  }
   const tier = Number(id.slice(-1)), style = id.replace(/^pet_/, '').replace(/_\d$/, '');
   const row = [];
   const put = (col, value) => { row[skCol(col) - 1] = value; };
   put('id', id); put('name', name); put('emoji', emoji); put('element', element); put('target', target);
   put('power', power); put('mpCost', mp); put('cooldown', 0); put('effects{}', JSON.stringify(effects));
-  put('unlockRank', 'r0'); put('unlockLevel', 1); put('pointsPerLevel', 80); put('fx', FX[style] ?? 'pounce');
+  put('unlockRank', 'r0'); put('unlockLevel', 1); put('pointsPerLevel', 80); put('fx', FX[style] ?? FX[id] ?? 'pounce');
   put('desc', desc); put('weapon', ''); put('learnPoints', 0); put('cls', 'pet'); put('school', ''); put('tier', tier); put('words', 0);
   skWs.addRow(row); skIds.add(id); added++;
 }
@@ -388,4 +422,4 @@ for (const a of NEW_ATTRS) if (!aIds.has(a[0])) {
 }
 
 await wb.xlsx.writeFile(path);
-console.log(`pet roles: ${roots.length} lines / ${forms} forms rewritten, ${SKILL_ROW.length} pet skills, ${NEW_ATTRS.length} attributes`);
+console.log(`pet roles: ${roots.length} lines / ${forms} forms rewritten, ${SKILL_ROW.length} pet skills (${added} added, ${updated} updated), ${NEW_ATTRS.length} attributes`);

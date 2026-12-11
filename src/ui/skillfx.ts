@@ -10,7 +10,8 @@ import { hasSheet } from './packart';
 import { PIXELLAB_FX } from './fx-pixellab';
 
 export interface Pt { x: number; y: number }
-type Fx = (s: Phaser.Scene, from: Pt, to: Pt[], c: number, opt: { heavy?: boolean; dir: number }) => Promise<void>;
+/** opt.tier: the skill's level (1–4), 0 / absent for plain blows; the tiered effects (TFX) grow with it */
+type Fx = (s: Phaser.Scene, from: Pt, to: Pt[], c: number, opt: { heavy?: boolean; dir: number; tier?: number }) => Promise<void>;
 
 export const EL_COLOR: Record<string, number> = {
   fire: 0xff6a2b, water: 0x3aa7ff, thunder: 0xffd42e, wind: 0x5fe0a8, earth: 0xc08a45, light: 0xffc93a, dark: 0x9b6bff, none: 0xffffff,
@@ -31,6 +32,9 @@ export function makeSkillTextures(scene: Phaser.Scene) {
   // hero skills: an arrow and a small sword (both pointing right), a rock
   g.clear().fillStyle(0xffffff, 1).fillRect(0, 4, 34, 3).fillTriangle(34, 0, 46, 5.5, 34, 11).fillStyle(0xdddddd, 1).fillTriangle(0, 0, 8, 4, 0, 4).fillTriangle(0, 11, 8, 7, 0, 7); g.generateTexture('fx:arrow', 46, 11);
   g.clear().fillStyle(0xffffff, 1).fillTriangle(12, 2, 46, 6, 12, 10).fillRect(9, 0, 4, 12).fillStyle(0xdddddd, 1).fillRect(0, 4, 10, 4); g.generateTexture('fx:blade', 46, 12);
+  // a heart (血盾) and a feather (羽翼护盾)
+  g.clear().fillStyle(0xffffff, 1).fillCircle(9, 9, 8).fillCircle(23, 9, 8).fillTriangle(1.5, 12, 30.5, 12, 16, 29); g.generateTexture('fx:heart', 32, 30);
+  g.clear().fillStyle(0xffffff, 1).fillEllipse(16, 6, 30, 9).fillStyle(0xdddddd, 1).fillRect(0, 5, 30, 2); g.generateTexture('fx:feather', 32, 12);
   g.clear().fillStyle(0xffffff, 1).fillPoints([{ x: 4, y: 6 }, { x: 12, y: 1 }, { x: 22, y: 4 }, { x: 25, y: 14 }, { x: 17, y: 22 }, { x: 5, y: 19 }, { x: 0, y: 12 }].map(q => new Phaser.Math.Vector2(q.x, q.y)), true); g.generateTexture('fx:rock', 26, 23);
   g.destroy();
 }
@@ -574,8 +578,209 @@ const HFX: Record<string, Fx> = {
     s.cameras.main.shake(220, 0.012);
   },
 };
+/* ---- tiered skill effects (2026-12-12): every pet style and support school has its own look, and the skill's level
+   (opt.tier 1–4) decides how much of it there is: more hits, more glyphs, more particles, bigger rings ---- */
+const RED = 0xff3d5a, LEAF = 0x6fcf5a, AQUA = 0x5fd4ff, STONE = 0xc08a45, MOON = 0x9fa8ff;
+const RAINBOW = [0xff6a2b, 0xffd42e, 0x5fe0a8, 0x3aa7ff, 0x9b6bff];
+const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+/** a big letter or sign (Z, ?, !, ♪, +) floating up from p and fading */
+function glyph(s: Phaser.Scene, p: Pt, str: string, color: number, o: { size?: number; dx?: number; dy?: number; delay?: number; dur?: number } = {}) {
+  const t = s.add.text(p.x + (o.dx ?? 0), p.y, str, { fontFamily: 'sans-serif', fontSize: `${o.size ?? 30}px`, fontStyle: 'bold', color: hex(color), stroke: '#ffffff', strokeThickness: 5 })
+    .setOrigin(0.5).setDepth(DEPTH + 2).setAlpha(0).setScale(0.6);
+  s.tweens.add({ targets: t, alpha: 1, scale: 1, y: p.y + (o.dy ?? -70), duration: o.dur ?? 650, delay: o.delay ?? 0, ease: 'Sine.out',
+    onComplete: () => s.tweens.add({ targets: t, alpha: 0, duration: 220, onComplete: () => t.destroy() }) });
+}
+/** things rising from under p (flames, leaves, drops, notes): `n` of them over `ms` */
+function rise(s: Phaser.Scene, p: Pt, tex: string, tint: number | number[], n: number, o: { spread?: number; ms?: number; scale?: number; speed?: number } = {}) {
+  const e = s.add.particles(p.x, p.y + 40, tex, {
+    x: { min: -(o.spread ?? 40), max: o.spread ?? 40 }, speedY: { min: -(o.speed ?? 220), max: -(o.speed ?? 220) * 0.45 }, speedX: { min: -30, max: 30 },
+    scale: { start: o.scale ?? 0.7, end: 0 }, rotate: { min: 0, max: 360 }, lifespan: 620, tint, quantity: 1, frequency: Math.max(12, (o.ms ?? 320) / n),
+  }).setDepth(DEPTH);
+  s.time.delayedCall(o.ms ?? 320, () => e.stop()); s.time.delayedCall((o.ms ?? 320) + 700, () => e.destroy());
+}
+/** things gathering into p from a circle round it (armour, rocks) */
+function gather(s: Phaser.Scene, p: Pt, tex: string, tint: number, n: number, r = 90, scale = 1) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, im = s.add.image(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * 0.6, tex).setTint(tint).setScale(scale).setDepth(DEPTH + 1).setAlpha(0);
+    s.tweens.add({ targets: im, alpha: 1, x: p.x + Math.cos(a) * 16, y: p.y + Math.sin(a) * 10, angle: 180, duration: 280, delay: i * 25, ease: 'Quad.in',
+      onComplete: () => s.tweens.add({ targets: im, alpha: 0, scale: scale * 0.4, duration: 160, onComplete: () => im.destroy() }) });
+  }
+}
+/** a dome of light standing over p for a moment (shields, walls) */
+function dome(s: Phaser.Scene, p: Pt, color: number, size = 1) {
+  const g = s.add.graphics({ x: p.x, y: p.y + 10 }).setDepth(DEPTH + 1).setScale(0.4).setAlpha(0);
+  g.fillStyle(color, 0.18).fillEllipse(0, 0, 150, 160).lineStyle(6, color, 0.9).strokeEllipse(0, 0, 150, 160).lineStyle(2, WHITE, 1).strokeEllipse(0, 0, 138, 148);
+  s.tweens.add({ targets: g, alpha: 1, scale: size, duration: 200, ease: 'Back.out',
+    onComplete: () => s.tweens.add({ targets: g, alpha: 0, scale: size * 1.12, delay: 260, duration: 260, onComplete: () => g.destroy() }) });
+}
+/** stars circling over p's head (迷惑) */
+function orbit(s: Phaser.Scene, p: Pt, n: number, ms = 700) {
+  const head = { x: p.x, y: p.y - 58 };
+  for (let i = 0; i < n; i++) {
+    const st = s.add.image(head.x, head.y, 'fx:star').setTint(RAINBOW[i % RAINBOW.length]).setScale(0.7).setDepth(DEPTH + 2);
+    s.tweens.addCounter({ from: 0, to: 1, duration: ms, onUpdate: t => { const a = (t.getValue() ?? 0) * Math.PI * 4 + (i / n) * Math.PI * 2; st.setPosition(head.x + Math.cos(a) * 40, head.y + Math.sin(a) * 13); },
+      onComplete: () => s.tweens.add({ targets: st, alpha: 0, duration: 160, onComplete: () => st.destroy() }) });
+  }
+}
+
+/** the layer every leveled skill gets around its own effect: a charge on the caster before (level 2+), rings, stars and
+    a screen shake on the targets after (level 2–4, more each level; shaking only for blows at the other side) */
+async function tierLayer(s: Phaser.Scene, from: Pt, to: Pt[], c: number, tier: number, hostile: boolean, run: () => Promise<void>, own?: number) {
+  const k = own ?? tone(c, GOLD);
+  if (tier >= 2) { glow(s, from, k, 1.2 + 0.4 * tier, 360); ring(s, from, k, 1.2 + 0.35 * tier, 360); }
+  if (tier >= 3) rays(s, from, k, 6 + 2 * tier, 60 + 15 * tier, 360);
+  if (tier >= 4) burstAt(s, from, 'fx:star', [k, WHITE], 16, { speed: { min: 120, max: 320 } });
+  await run();
+  for (const p of to) {
+    if (tier >= 2) ring(s, p, k, 1.4 + 0.45 * tier, 420 + 40 * tier);
+    if (tier >= 3) { glow(s, p, k, 1.6 + 0.4 * tier, 460); burstAt(s, p, 'fx:star', [k, WHITE], 6 * tier, { speed: { min: 100, max: 220 + 40 * tier } }); }
+    if (tier >= 4) { rays(s, p, k, 12, 130, 460); if (hostile) shockwave(s, p, k, 1.2); }
+  }
+  if (hostile && tier >= 3) s.cameras.main.shake(100 + 50 * tier, 0.0025 * tier);
+  if (tier >= 4) s.cameras.main.flash(110, 255, 244, 200);
+}
+
+/** the colour of each tiered effect's extra layer (else the element's colour, or gold) */
+const TCOLOR: Record<string, number> = {
+  pet_combo: 0xff8a7a, pet_crit: GOLD, pet_pierce: STEEL, pet_chase: SHADOW, pet_blood: RED, pet_tank: STONE, pet_thorns: LEAF, pet_guard: GOLD,
+  pet_bulwark: RED, pet_heal: LEAF, pet_regen: AQUA, pet_shield: 0x7cc4ff, buff_atk: 0xff5a3a, buff_spd: 0x5fe0a8, buff_def: STEEL, buff_res: 0xc9a0ff,
+  sk_sleep: MOON, sk_confuse: 0xc06bff,
+};
+const lv = (o: { tier?: number }) => Math.max(1, Math.min(4, o.tier ?? 1));
+const TFX: Record<string, Fx> = {
+  /* 物理攻击：单体重击，阶越高下数越多、光越大 */
+  pet_combo: async (s, _f, to, c, o) => { // 连击: one claw swipe more each level
+    const k = tone(c, 0xff8a7a), n = lv(o) + 1;
+    for (let i = 0; i < n; i++) for (const p of to) lightArc(s, { x: p.x + rnd(-10, 10), y: p.y + rnd(-14, 14) }, k, 44 + 6 * lv(o), i % 2 ? 210 : -30 + rnd(-15, 15), { w: 8 + 2 * lv(o), delay: i * 85, dur: 260 });
+    await wait(s, 85 * n);
+    for (const p of to) { spark(s, p); burstAt(s, p, 'fx:star', [k, WHITE], 4 + 3 * n); }
+  },
+  pet_crit: async (s, f, to, c, o) => { // 暴击: gathers gold, an X of light, a burst of stars and a "!"
+    const t = lv(o); chargeUp(s, f, GOLD, 140 + 60 * t); await wait(s, 120 + 50 * t);
+    for (const p of to) {
+      lightSlash(s, p, GOLD, 110 + 30 * t, 45, { w: 12 + 3 * t }); lightSlash(s, p, GOLD, 110 + 30 * t, -45, { w: 12 + 3 * t, delay: 60 });
+      glow(s, p, GOLD, 1.8 + 0.5 * t, 420); burstAt(s, p, 'fx:star', [GOLD, WHITE, 0xff8a3d], 8 + 6 * t, { speed: { min: 140, max: 300 + 40 * t } });
+      if (t >= 2) glyph(s, p, '!'.repeat(t - 1), 0xff8a3d, { size: 30 + 6 * t, dy: -90 });
+    }
+    if (t >= 2) s.cameras.main.shake(120 + 40 * t, 0.004 + 0.002 * t);
+    await wait(s, 90);
+  },
+  pet_pierce: async (s, _f, to, c, o) => { // 破防: thrusts straight through, armour shards fly out the back
+    const t = lv(o), k = tone(c, STEEL);
+    for (let i = 0; i < t; i++) for (const p of to) lightSlash(s, { x: p.x, y: p.y + (i - (t - 1) / 2) * 16 }, k, 150 + 30 * t, o.dir > 0 ? 0 : 180, { w: 10 + 2 * t, delay: i * 70 });
+    await wait(s, 70 * t + 40);
+    for (const p of to) {
+      burstAt(s, { x: p.x + o.dir * 30, y: p.y }, 'fx:shard', [0xc9d2e0, WHITE, k], 8 + 5 * t, { angle: o.dir > 0 ? { min: -35, max: 35 } : { min: 145, max: 215 }, speed: { min: 200, max: 420 }, rotate: { min: 0, max: 360 }, gravityY: 400 });
+      spark(s, p); if (t >= 2) ring(s, p, k, 1.6 + 0.3 * t, 320);
+    }
+  },
+  pet_chase: async (s, _f, to, c, o) => { // 击杀追击: shadow afterimages rush in one after another
+    const t = lv(o), k = tone(c, SHADOW);
+    for (let i = 0; i <= t; i++) for (const p of to) lightArc(s, { x: p.x - o.dir * (36 - i * 14), y: p.y + rnd(-10, 10) }, k, 50, o.dir > 0 ? -20 : 200, { w: 9, delay: i * 70, dur: 240 });
+    await wait(s, 70 * (t + 1));
+    for (const p of to) { glow(s, p, 0x6a4bd6, 1.4 + 0.4 * t, 360); spark(s, p); if (t >= 2) burstAt(s, p, 'fx:dot', [k, 0x6a4bd6], 6 * t, { speed: { min: 80, max: 240 } }); }
+  },
+  pet_blood: async (s, f, to, _c, o) => { // 吸血: a red bite, then drops of blood fly back to the pet
+    const t = lv(o);
+    for (const p of to) { lightArc(s, { x: p.x, y: p.y - 18 }, RED, 46 + 6 * t, 90, { w: 10 + 2 * t, sweep: 120 }); lightArc(s, { x: p.x, y: p.y + 18 }, RED, 46 + 6 * t, 270, { w: 10 + 2 * t, sweep: 120 }); }
+    await wait(s, 140);
+    for (const p of to) {
+      spark(s, p); burstAt(s, p, 'fx:drop', [RED, 0xb0123a], 6 + 4 * t, { speed: { min: 80, max: 220 }, gravityY: 500 });
+      for (let i = 0; i < t + 1; i++) void dart(s, p, f, 'fx:drop', RED, { scale: 1.2, dur: 380, arc: -50 - i * 20, delay: 120 + i * 70, trail: [RED, 0xff8a9a] });
+    }
+    s.time.delayedCall(520, () => glow(s, f, RED, 1.2 + 0.3 * t, 360));
+  },
+  /* 防御 / 血量：护盾与回复，阶越高越厚 */
+  pet_tank: async (s, _f, to, c, o) => { // 减伤: stones gather into a shell
+    const t = lv(o);
+    for (const p of to) gather(s, p, 'fx:rock', STONE, 4 + 2 * t, 80 + 10 * t, 0.9 + 0.1 * t);
+    await wait(s, 320);
+    for (const p of to) { dome(s, p, STONE, 0.9 + 0.12 * t); ring(s, p, STONE, 1.6 + 0.3 * t); }
+    await wait(s, 120);
+  },
+  pet_thorns: async (s, _f, to, c, o) => { // 反震: thorns burst out all round
+    const t = lv(o);
+    for (let w = 0; w < Math.min(t, 3); w++) s.time.delayedCall(w * 120, () => { for (const p of to) burstAt(s, p, 'fx:shard', [LEAF, 0x3f8f3a, WHITE], 10 + 4 * t, { speed: { min: 120, max: 260 + 30 * t }, rotate: { min: 0, max: 360 }, lifespan: 420 }); });
+    for (const p of to) { dome(s, p, LEAF, 0.9 + 0.12 * t); ring(s, p, LEAF, 1.6 + 0.3 * t); }
+    await wait(s, 260);
+  },
+  pet_guard: async (s, _f, to, c, o) => { // 每回合护盾: a golden dome, rays at higher levels
+    const t = lv(o);
+    for (const p of to) { dome(s, p, GOLD, 1 + 0.15 * t); if (t >= 2) rays(s, p, GOLD, 6 + 2 * t, 80 + 10 * t); if (t >= 3) pillar(s, p, GOLD, 50); }
+    await wait(s, 300);
+  },
+  pet_bulwark: async (s, _f, to, c, o) => { // 血盾: hearts of blood rise and close round the teammate
+    const t = lv(o);
+    for (const p of to) { rise(s, p, 'fx:heart', [RED, 0xff8a9a], 3 + 3 * t, { scale: 0.6 + 0.1 * t }); dome(s, p, RED, 0.9 + 0.12 * t); }
+    await wait(s, 320);
+  },
+  pet_heal: async (s, _f, to, c, o) => { // 治疗: a spring breeze, leaves spiralling up, green crosses
+    const t = lv(o);
+    for (const p of to) { rise(s, p, 'fx:leaf', [LEAF, 0xb7f0a0, WHITE], 6 + 5 * t, { spread: 50 }); glow(s, p, LEAF, 1.6 + 0.3 * t, 420); for (let i = 0; i < t; i++) glyph(s, p, '+', LEAF, { size: 34, dx: (i - (t - 1) / 2) * 30, delay: i * 90 }); }
+    await wait(s, 300);
+  },
+  pet_regen: async (s, _f, to, c, o) => { // 再生: a spring of water drops rising
+    const t = lv(o);
+    for (const p of to) { rise(s, p, 'fx:drop', [AQUA, 0x9fe9ff, WHITE], 8 + 5 * t, { spread: 36, speed: 280 }); ring(s, p, AQUA, 1.4 + 0.3 * t); if (t >= 3) glyph(s, p, '+', AQUA, { size: 40 }); }
+    await wait(s, 300);
+  },
+  pet_shield: async (s, _f, to, c, o) => { // 护盾: feathers of light float down onto a blue shield
+    const t = lv(o);
+    for (const p of to) {
+      const e = s.add.particles(p.x, p.y - 110, 'fx:feather', { x: { min: -60, max: 60 }, speedY: { min: 90, max: 160 }, speedX: { min: -40, max: 40 }, rotate: { min: -40, max: 40 }, scale: { start: 1, end: 0.4 }, lifespan: 700, tint: [WHITE, 0xcfe8ff], frequency: 300 / (3 + 3 * t) }).setDepth(DEPTH + 1);
+      s.time.delayedCall(300, () => e.stop()); s.time.delayedCall(1000, () => e.destroy());
+      dome(s, p, 0x7cc4ff, 0.9 + 0.12 * t);
+    }
+    await wait(s, 320);
+  },
+  /* 加攻 / 加速 / 加防 / 加抗性（宠物和人物共用一套，按阶放大） */
+  buff_atk: async (s, f, to, c, o) => { // red flames rise, a ⚔ / ↑ over the head
+    const t = lv(o); glow(s, f, 0xff5a3a, 1.4, 300);
+    for (const p of to) { rise(s, p, 'fx:dot', [0xff5a3a, 0xffb02e, 0xffe08a], 8 + 6 * t, { speed: 260 }); glyph(s, p, '↑'.repeat(Math.min(3, t)), 0xff5a3a, { size: 30 + 4 * t }); if (t >= 3) rays(s, p, 0xff5a3a, 8, 90); }
+    await wait(s, 300);
+  },
+  buff_spd: async (s, _f, to, c, o) => { // streaks of wind rush past
+    const t = lv(o);
+    for (const p of to) for (let i = 0; i < 2 + 2 * t; i++) lightSlash(s, { x: p.x + rnd(-30, 30), y: p.y + rnd(-40, 40) }, i % 2 ? 0x5fe0a8 : WHITE, 90 + 20 * t, 0, { w: 6, delay: i * 45 });
+    for (const p of to) burstAt(s, p, 'fx:leaf', [0x5fe0a8, WHITE], 4 + 3 * t, { angle: { min: -15, max: 15 }, speed: { min: 260, max: 460 }, rotate: { min: 0, max: 360 } });
+    await wait(s, 280);
+  },
+  buff_def: async (s, _f, to, c, o) => { // steel plates close in, a steel dome
+    const t = lv(o);
+    for (const p of to) gather(s, p, 'fx:shard', STEEL, 4 + 2 * t, 90, 1.4);
+    await wait(s, 300);
+    for (const p of to) { dome(s, p, STEEL, 0.95 + 0.12 * t); if (t >= 3) ring(s, p, WHITE, 2.4); }
+    await wait(s, 100);
+  },
+  buff_res: async (s, _f, to, c, o) => { // rainbow rings, one colour more each level
+    const t = lv(o);
+    for (const p of to) for (let i = 0; i < 2 + t; i++) s.time.delayedCall(i * 80, () => ring(s, p, RAINBOW[i % RAINBOW.length], 1.6 + 0.25 * i, 420));
+    await wait(s, 100 + 80 * t);
+    for (const p of to) glow(s, p, WHITE, 1.4 + 0.3 * t, 380);
+  },
+  /* 人物辅助系：昏睡、迷惑 */
+  sk_sleep: async (s, f, to, c, o) => { // a moon glow, then Z Z Z float up from each enemy (more each level)
+    const t = lv(o); glow(s, f, MOON, 1.5, 360);
+    await Promise.all(to.map(p => dart(s, f, p, 'fx:glow', MOON, { scale: 0.6, dur: 360, arc: -60, trail: [MOON, WHITE] })));
+    for (const p of to) { glow(s, p, MOON, 1.8 + 0.3 * t, 520); for (let i = 0; i < t + 1; i++) glyph(s, p, 'Z', i % 2 ? 0x6a74d6 : 0x4a55c8, { size: 30 + 8 * i, dx: 24 + i * 18, dy: -70 - i * 24, delay: i * 120, dur: 900 }); }
+    await wait(s, 200);
+  },
+  sk_confuse: async (s, f, to, c, o) => { // stars circle the head, a ? pops up
+    const t = lv(o); glow(s, f, 0xc06bff, 1.5, 360);
+    for (const p of to) { orbit(s, p, 2 + t, 600 + 80 * t); glyph(s, p, '?'.repeat(Math.min(3, Math.ceil(t / 2) + 1)), 0xc06bff, { size: 30 + 4 * t, dy: -100 }); }
+    await FX.curse(s, f, to, c, o);
+  },
+  /* 魔法宠 3 阶全体大招：每个敌人头上都落一场元素风暴 */
+  pspell_fire: async (s, f, to, c, o) => { castGlow(s, f, c); await wait(s, 140); await Promise.all(to.map(p => skyFall(s, p, 'fx:glow', 0xff8a3d, 2 + lv(o), { spread: 40, scale: 0.7, trail: [0xffe08a, 0xff6a2b], land: q => blast(s, q, 0.7) }))); },
+  pspell_water: async (s, f, to, c, o) => { castGlow(s, f, c); await wait(s, 140); for (const p of to) { spinArc(s, p, AQUA, 60, { dur: 520 }); spinArc(s, p, WHITE, 44, { dur: 520, delay: 80, w: 6 }); burstAt(s, p, 'fx:bubble', [AQUA, WHITE], 10 + 4 * lv(o), { speed: { min: 80, max: 260 } }); } await wait(s, 340); },
+  pspell_thunder: async (s, f, to, c, o) => { castGlow(s, f, c); await wait(s, 140); for (let i = 0; i < lv(o); i++) s.time.delayedCall(i * 110, () => { for (const p of to) bolt(s, { x: p.x + rnd(-24, 24), y: p.y }, c); }); await wait(s, 110 * lv(o)); for (const p of to) burstAt(s, p, 'fx:star', [c, WHITE], 12, { speed: { min: 150, max: 380 } }); s.cameras.main.flash(80, 255, 240, 160); },
+  pspell_wind: async (s, f, to, c, o) => { castGlow(s, f, c); for (const p of to) { spinArc(s, p, c, 64, { dur: 560, turns: 2 }); burstAt(s, p, 'fx:leaf', [c, WHITE], 10 + 4 * lv(o), { speed: { min: 160, max: 380 }, rotate: { min: 0, max: 360 } }); } await wait(s, 380); },
+  pspell_earth: async (s, f, to, c, o) => { castGlow(s, f, c); await wait(s, 120); await Promise.all(to.map(p => skyFall(s, p, 'fx:rock', STONE, 2 + lv(o), { spread: 40, scale: 1.4, land: q => burstAt(s, q, 'fx:dot', [STONE, 0x9a7448], 6, { gravityY: 600 }) }))); for (const p of to) { groundCracks(s, p, STONE); shockwave(s, p, STONE); } },
+  pspell_light: async (s, f, to, c, o) => { castGlow(s, f, c); await wait(s, 160); for (const p of to) { pillar(s, p, GOLD, 50 + 6 * lv(o)); rays(s, p, GOLD, 10, 110); } await wait(s, 160); },
+  pspell_dark: async (s, f, to, c, o) => { castGlow(s, f, 0x9b6bff); await wait(s, 120); for (const p of to) { glow(s, p, 0x4a2f8f, 2.4, 520); burstAt(s, p, 'fx:dot', [0x9b6bff, 0x4a2f8f], 10 + 4 * lv(o), { speed: { min: -260, max: -80 } }); } await FX.curse(s, f, to, c, o); },
+};
 /** effects where the caster runs up to the target and strikes (the battle scene moves it first) */
-export const MELEE_FX = ['slash', 'pounce', 'claw', 'heavy', 'counter', 'sword_spin', 'sword_break', 'blade_rush', 'blade_dance', 'blade_cyclone', 'hammer_smash', 'hammer_quake', 'hammer_rocks', 'hammer_cataclysm'];
+export const MELEE_FX = ['pet_combo', 'pet_crit', 'pet_pierce', 'pet_chase', 'pet_blood', 'slash', 'pounce', 'claw', 'heavy', 'counter', 'sword_spin', 'sword_break', 'blade_rush', 'blade_dance', 'blade_cyclone', 'hammer_smash', 'hammer_quake', 'hammer_rocks', 'hammer_cataclysm'];
 /** the light added to a hero's or a pet's plain melee blow (近战光效): a crescent of light and a flare where it lands */
 function shine(s: Phaser.Scene, to: Pt[], c: number, dir: number) {
   const k = tone(c, GOLD);
@@ -688,13 +893,18 @@ const PFX_SHEETS: Record<string, string[]> = { fireball: ['proj_fireball', 'expl
 
 /** run effect `fx` from the caster to the targets; resolves at impact. `shine`: the caster is on the player's side,
     so a plain melee blow also gets its light (the hero skills carry their own) */
-export function playFx(scene: Phaser.Scene, fx: string, from: Pt, targets: Pt[], element: string, opt: { heavy?: boolean; shine?: boolean } = {}): Promise<void> {
+export function playFx(scene: Phaser.Scene, fx: string, from: Pt, targets: Pt[], element: string, opt: { heavy?: boolean; shine?: boolean; tier?: number; hostile?: boolean } = {}): Promise<void> {
   const c = EL_COLOR[element] ?? 0xffffff;
   const to = targets.length ? targets : [from], dir = (targets[0]?.x ?? from.x) >= from.x ? 1 : -1;
-  if (HFX[fx]) { makeSkillTextures(scene); return HFX[fx](scene, from, to, c, { ...opt, dir }); }
+  const tier = opt.tier ?? 0;
+  // a skill with a level gets the tier layer around its own effect: more and bigger the higher the level
+  const tiered = (run: () => Promise<void>) => (tier > 0 ? tierLayer(scene, from, to, c, tier, !!opt.hostile, run, TCOLOR[fx]) : run());
+  const own = TFX[fx] ?? HFX[fx];
+  if (own) { makeSkillTextures(scene); return tiered(() => own(scene, from, to, c, { ...opt, dir })); }
   const pf = PIXEL ? PFX[fx] ?? (FX[fx] ? undefined : PFX.pounce) : undefined; // petals and bubbles keep the drawn ones
   const f = pf && (PFX_SHEETS[fx] ?? ['circle_white', 'claw']).every(n => hasSheet(scene, n)) ? pf : FX[fx] ?? FX.pounce;
   if (opt.shine && MELEE_FX.includes(fx)) shine(scene, to, c, dir);
-  return f(scene, from, to, c, { ...opt, dir });
+  if (tier > 0) makeSkillTextures(scene);
+  return tiered(() => f(scene, from, to, c, { ...opt, dir }));
 }
-export const FX_NAMES = [...Object.keys(FX), ...Object.keys(HFX)];
+export const FX_NAMES = [...Object.keys(FX), ...Object.keys(HFX), ...Object.keys(TFX)];

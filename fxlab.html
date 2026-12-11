@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>技能特效预览</title>
+<style>
+  body { margin: 0; padding: 12px 16px; background: #fff1d2; font: 15px/1.5 system-ui, sans-serif; color: #3e1f0e; }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  select, button { font: inherit; padding: 4px 8px; }
+  #game { max-width: 1280px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>技能特效预览</b>
+  特效 <select id="fx"></select>
+  级别 <select id="tier"><option>1</option><option>2</option><option selected>3</option><option>4</option></select>
+  元素 <select id="el"><option>none</option><option>fire</option><option>water</option><option>thunder</option><option>wind</option><option>earth</option><option>light</option><option>dark</option></select>
+  <label><input type="checkbox" id="all"> 全体</label>
+  <button id="go">▶ 播放（空格）</button>
+</div>
+<div id="game"></div>
+<script type="module" src="/src/dev/fxlab.ts"></script>
+</body>
+</html>

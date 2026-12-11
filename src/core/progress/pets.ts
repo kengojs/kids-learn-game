@@ -29,11 +29,16 @@ export const speciesRate = (base: string) => G().common.pets[base]?.rate ?? 1;
 /** this pet's final growth rate: the species' `rate` × its own aptitude (0.70–1.00). Old saves kept one multiplier per
  *  stat: their mean, inside the range. */
 export function growthRate(p: PetInstance): number {
-  const base = speciesRate(p.base), a = p.apt;
-  if (!a) return base;
-  if (typeof a.rate === 'number') return r2(base * within(a.rate, cfg().petGrowthRoll));
+  return r2(speciesRate(p.base) * aptRate(p));
+}
+/** the pet's own aptitude part of the growth rate (cfg.petGrowthRoll, 1 = full), without the species' rate — what
+ *  the 资质 grade is judged on. Old saves kept one multiplier per stat: their mean, inside the range. */
+export function aptRate(p: PetInstance): number {
+  const a = p.apt;
+  if (!a) return 1;
+  if (typeof a.rate === 'number') return within(a.rate, cfg().petGrowthRoll);
   const g = Object.values(a.growth ?? {});
-  return g.length ? r2(base * within(r2(g.reduce((x, y) => x + y, 0) / g.length), cfg().petGrowthRoll)) : base;
+  return g.length ? within(r2(g.reduce((x, y) => x + y, 0) / g.length), cfg().petGrowthRoll) : 1;
 }
 
 /** 五大定位的名字（GDD §8）与细分流派的名字 */

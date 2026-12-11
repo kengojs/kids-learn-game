@@ -78,12 +78,20 @@ describe('a support school is only open after a rebirth', () => {
   });
 });
 
+/** cast a chance-based control skill (昏睡 / 迷惑 land 50–80% of the time) on the first enemy, trying seeds until it lands */
+function castUntilLands(id: string, what: 'sleep' | 'confuse') {
+  for (let seed = 1; seed <= 20; seed++) {
+    const { b, rng, hero } = battleWith([id], undefined, seed);
+    const e = living(b)[0];
+    const ev = runRound(b, { [hero.key]: { kind: 'skill', skill: id, target: e.key } } as Commands, { me: true }, rng);
+    if (ev.some(x => x.k === 'status' && (x as { what: string }).what === what && (x as { to: string }).to === e.key)) return { b, rng, hero, e };
+  }
+  throw new Error(`${id} never landed in 20 seeds`);
+}
+
 describe('the new support skills work in battle', () => {
   it('昏睡 puts an enemy to sleep, it cannot act, and a hit wakes it', () => {
-    const { b, rng, hero } = battleWith(['sleep1']);
-    const e = living(b)[0];
-    const ev = runRound(b, { [hero.key]: { kind: 'skill', skill: 'sleep1', target: e.key } } as Commands, { me: true }, rng);
-    expect(ev.some(x => x.k === 'status' && (x as { what: string }).what === 'sleep' && (x as { to: string }).to === e.key)).toBe(true);
+    const { b, rng, hero, e } = castUntilLands('sleep1', 'sleep');
     // a sleeping enemy loses its turn (the state is spent when it acts)
     e.sleep = 1;
     beginRound(b, rng);
@@ -97,17 +105,14 @@ describe('the new support skills work in battle', () => {
     expect(e.hp).toBeLessThanOrEqual(before);
   });
   it('迷惑 makes an enemy attack someone on the field, friend or foe', () => {
-    const { b, rng, hero } = battleWith(['confuse1']);
-    const e = living(b)[0];
-    const cast = runRound(b, { [hero.key]: { kind: 'skill', skill: 'confuse1', target: e.key } } as Commands, { me: true }, rng);
-    expect(cast.some(x => x.k === 'status' && (x as { what: string }).what === 'confuse' && (x as { to: string }).to === e.key)).toBe(true);
+    const { b, rng, e } = castUntilLands('confuse1', 'confuse');
     e.confuse = 1;
     beginRound(b, rng);
     const ev = runRound(b, {}, {}, rng);
     expect(ev.some(x => x.k === 'confused' && (x as { who: string }).who === e.key)).toBe(true);
   });
   it('the buff schools raise the whole party', () => {
-    for (const [id, what] of [['atk_buff1', 'atkUp'], ['spd_buff1', 'spdUp'], ['def_buff1', 'defUp'], ['res_buff1', 'resUp']] as const) {
+    for (const [id, what] of [['atk_buff2', 'atkUp'], ['spd_buff2', 'spdUp'], ['def_buff2', 'defUp'], ['res_buff2', 'resUp']] as const) {
       const { b, rng, hero } = battleWith([id]);
       const ev = runRound(b, { [hero.key]: { kind: 'skill', skill: id } } as Commands, { me: true }, rng);
       expect(ev.some(x => x.k === 'status' && (x as { what: string }).what === what), id).toBe(true);

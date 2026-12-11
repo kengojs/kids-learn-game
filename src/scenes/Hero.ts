@@ -8,7 +8,7 @@ import { sfx } from '../core/audio';
 import { PIXEL } from '../ui/pixel';
 import { enter, go, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName, pointsDialog, askText, tryAct, WEAPON_ZH } from './common';
 import { accountDialog } from '../ui/settings';
-import { aptStat, growthRate, petGrade, petMainRoleTag, petName, petRoleTag } from '../core/progress/pets';
+import { aptRate, aptStat, growthRate, petGrade, petMainRoleTag, petName, petRoleTag } from '../core/progress/pets';
 import { heroPointsFree, petPointsFree, resetCostText, petPointGain, pointStatIds, heroPointText } from '../core/progress/points';
 import { coach, guideSeen, spotOf } from '../ui/guide';
 import { skillPageGuideDue, SKILL_GUIDE_SKILL } from '../core/progress/guides';
@@ -200,10 +200,11 @@ export class SkillsScene extends Phaser.Scene {
   }
   /** 转生后选 3 个系（2026-12-12）：15 个系（战士 4 / 法师 5 / 辅助 6）里挑 3 个，选中的才能学、能用。
       点一个系就重开这个弹窗，带着新的选择（简单、不会留下半截状态）。 */
-  private schoolPicker(picked: string[] = chosenSchools(S())) {
+  private schoolPicker(picked: string[] = chosenSchools(S()), first = true) {
     const cur = new Set(picked), all = allSchools();
-    const shade = this.add.rectangle(W / 2, H / 2, W, H, 0x17323a, 0).setInteractive().setDepth(1500);
-    this.tweens.add({ targets: shade, fillAlpha: 0.45, duration: 160 });
+    // a re-open after a tap keeps the shade and the box still (no fade, zoom or sound again)
+    const shade = this.add.rectangle(W / 2, H / 2, W, H, 0x17323a, first ? 0 : 0.45).setInteractive().setDepth(1500);
+    if (first) this.tweens.add({ targets: shade, fillAlpha: 0.45, duration: 160 });
     const box = this.add.container(W / 2, H / 2).setDepth(1501);
     const close = () => { shade.destroy(); box.destroy(); };
     box.add(cardShape(this, 1120, 780, 30, C.surface, C.line, { shadow: 14, wood: true }));
@@ -214,7 +215,7 @@ export class SkillsScene extends Phaser.Scene {
       box.add(new Button(this, x, y, { label: `${sc.emoji} ${sc.name}`, kind: on ? 'go' : 'alt', w: 200, h: 58, size: 17, onClick: () => {
         const next = new Set(cur);
         if (next.has(sc.id)) next.delete(sc.id); else if (next.size < 3) next.add(sc.id);
-        close(); this.schoolPicker([...next]);
+        close(); this.schoolPicker([...next], false);
       } }));
     });
     const ok = cur.size === 3;
@@ -224,8 +225,7 @@ export class SkillsScene extends Phaser.Scene {
       if (r) { close(); toast(this, r.why ?? '选好了', 'ok'); this.scene.restart(); }
     } }));
     box.add(new Button(this, 130, 300, { label: '不改了', kind: 'alt', w: 200, h: 60, size: 20, onClick: close }));
-    box.setScale(0.85); this.tweens.add({ targets: box, scale: 1, duration: 180, ease: 'Back.out' });
-    sfx.open();
+    if (first) { box.setScale(0.85); this.tweens.add({ targets: box, scale: 1, duration: 180, ease: 'Back.out' }); sfx.open(); }
   }
 
   /** 换技能 and 技能升级 guides (GDD §5), each once, after the story gives 圣光: the card (tap → 出战 / 拿下), the loadout's
@@ -507,7 +507,7 @@ export class PetsScene extends Phaser.Scene {
         text(this, -140, -22, `技能：${petSkillIds(p.base).map(id => G().common.skills[id].name).join('、')}`, 15, { weight: 800, align: 'left' }).setOrigin(0, 0.5),
         text(this, -140, 2, `宠物特性：${statText(d.passive)}`, 15, { color: C.dust, align: 'left' }).setOrigin(0, 0.5),
         // aptitude at a glance (GDD §8 资质): hatched pets show their grade and growth rate; story friends are full
-        text(this, -140, 26, p.apt ? `资质：${petGrade({ stats: p.apt.stats, rate: p.apt.rate ?? 1 })} · 成长率 ${growthRate(p).toFixed(2)}` : tale ? '资质：童话伙伴，满资质' : '资质：满资质', 15, { color: p.apt ? C.leaf : C.muted, weight: 800, align: 'left' }).setOrigin(0, 0.5)]);
+        text(this, -140, 26, p.apt ? `资质：${petGrade({ stats: p.apt.stats, rate: aptRate(p) })} · 成长率 ${growthRate(p).toFixed(2)}` : tale ? '资质：童话伙伴，满资质' : '资质：满资质', 15, { color: p.apt ? C.leaf : C.muted, weight: 800, align: 'left' }).setOrigin(0, 0.5)]);
       // 改名 and 放生: small buttons at the right end of the row. The row is laid out in slots that never touch:
       // 加点 -284..-156, 首发 -146..-26, 进化 -16..144, 改名 154..214, 放生 224..284 (the card's inside is ±284)
       c.add(new Button(this, 184, 70, { label: '改名', kind: 'alt', w: 60, h: 48, size: 17, onClick: async () => {
@@ -534,7 +534,7 @@ export class PetsScene extends Phaser.Scene {
         // pets from eggs (and later caught ones) have their own aptitude; story pets are the standard
         if (p.apt) {
           const pct = Object.keys(p.apt.stats).map(k => `${attr(k)?.name ?? k} ${Math.round(aptStat(p, k) * 100)}%`).join('　');
-          lines.push(`资质（${petGrade({ stats: p.apt.stats, rate: p.apt.rate ?? 1 })}）　初值：${pct}（满值的 ${cfg().petStatRoll.map(v => v * 100).join('–')}%）`,
+          lines.push(`资质（${petGrade({ stats: p.apt.stats, rate: aptRate(p) })}）　初值：${pct}（满值的 ${cfg().petStatRoll.map(v => v * 100).join('–')}%）`,
             `成长率 ${growthRate(p).toFixed(2)} = 物种基础 ${d.rate.toFixed(2)} × 自己的资质：越高，每升一级和每加一点长得越多`);
         } else lines.push(tale ? `资质：童话伙伴，满资质（初值 100%，成长率 ${d.rate.toFixed(2)}）` : `资质：满资质（初值 100%，成长率 ${d.rate.toFixed(2)}）`);
         if (vs) { const a = expectedDamage(me, vs.c, cfg().petAttackPower, d.element); lines.push(`普通攻击打 ${vs.emoji}${vs.name}：约 ${a.lo}–${a.hi}`); }
