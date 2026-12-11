@@ -79,6 +79,23 @@ export class StoryRun {
     return null;
   }
   choose(i: number) { this.lastChoice = { state: this.story.state.ToJson(), index: i }; this.story.ChooseChoiceIndex(i); }
+  /** would option i of the choice on screen lead to a wrong turn (a # fail before the next choice or the knot's end)?
+     Reads ahead on a copy of the state and puts everything back (story gold pays a right choice at once, GDD §10.2.1). */
+  leadsAstray(i: number): boolean {
+    const state = this.story.state.ToJson(), cp = this.checkpointState, last = this.lastChoice;
+    let astray = false;
+    try {
+      this.story.ChooseChoiceIndex(i);
+      for (let n = 0; n < 400; n++) {
+        const b = this.next();
+        if (!b || b.kind === 'choice') break;
+        if (failOf(b) !== null) { astray = true; break; }
+      }
+    } finally {
+      this.story.state.LoadJson(state); this.checkpointState = cp; this.lastChoice = last;
+    }
+    return astray;
+  }
 }
 
 export function speakerInfo(regionId: string, id: string | null, save: SaveData) {
@@ -119,6 +136,24 @@ export function applyTags(save: SaveData, regionId: string, tags: Tag[], rng: Rn
     if (tag === 'flag') rs.flags[a] = true;
   }
   return g;
+}
+
+/* ---- story gold (GDD §10.2.1, 2026-12-11) ---- */
+/** the main chapter a knot belongs to (its own chapter, or the chapter "ch3" of a knot "ch3_door"), or null */
+export function chapterOfKnot(regionId: string, knot: string): { chapter: ChapterDef; index: number } | null {
+  const chs = region(regionId).chapters ?? [];
+  const index = chs.findIndex(c => c.knot === knot || knot.startsWith(c.knot + '_'));
+  return index < 0 ? null : { chapter: chs[index], index };
+}
+/** a chapter's number counted across every tale in reading order (小红帽 ch1 = 1, its last chapter + 1 = 三只小猪 ch1 …) */
+export function chapterNumber(regionId: string, index: number): number {
+  const before = G().regions.filter(r => r.order < region(regionId).order).reduce((n, r) => n + (r.chapters?.length ?? 0), 0);
+  return before + index + 1;
+}
+/** the story gold for a chapter: base × (1 + growth × (number − 1)), rounded, at least 1
+   (e.g. base 3, growth 0.1: chapter 1 → 3, chapter 11 → 6, chapter 41 → 15) */
+export function storyGold(base: number, growth: number, chapterNo: number): number {
+  return Math.max(1, Math.round(base * (1 + growth * (chapterNo - 1))));
 }
 
 /* ---- chapters ---- */

@@ -1,6 +1,7 @@
-/* Effects: sparkle bursts, confetti, floating numbers, screen flash, rain. All built from textures made in Boot. */
+/* Effects: sparkle bursts, confetti, floating numbers, screen flash, rain, the coin fountain. Built from textures made in Boot (or on first use). */
 import Phaser from 'phaser';
 import { C, text, W, H, halo } from './kit';
+import { sfx } from '../core/audio';
 
 /** textures generated once at boot so effects need no image files */
 export function makeFxTextures(scene: Phaser.Scene) {
@@ -86,4 +87,69 @@ export function wobble(scene: Phaser.Scene, target: Phaser.GameObjects.Component
 export function hop(scene: Phaser.Scene, target: Phaser.GameObjects.Components.Transform & Phaser.GameObjects.GameObject) {
   const y = target.y;
   scene.tweens.add({ targets: target, y: y - 24, duration: 160, yoyo: true, ease: 'Quad.out', onComplete: () => { target.y = y; } });
+}
+
+/** the coin texture, drawn on first use: a gold disc with a darker rim, a stamped star and a shine (pixel-crisp) */
+function coinTexture(scene: Phaser.Scene) {
+  if (scene.textures.exists('fx:coin')) return;
+  const g = scene.add.graphics();
+  g.fillStyle(0x8a5a00, 1).fillCircle(14, 14, 14);
+  g.fillStyle(0xf2b400, 1).fillCircle(14, 14, 12);
+  g.fillStyle(0xffd34d, 1).fillCircle(14, 14, 9);
+  g.fillStyle(0xd79a00, 1).fillRect(12, 7, 4, 14).fillRect(7, 12, 14, 4);
+  g.fillStyle(0xfff6c8, 1).fillRect(7, 6, 4, 3).fillRect(6, 9, 2, 3);
+  g.generateTexture('fx:coin', 28, 28);
+  g.destroy();
+}
+
+/**
+ * 金币喷泉 (story gold, GDD §10.2.1): coins shoot up from (x, y) like a fountain, spin, rain down, then fly into a 🪙
+ * counter that pops up in the top-left corner and counts up to the new total. More gold → more coins (6 … 40).
+ * Example: `coinFountain(this, W / 2, H - 200, 12, S().currencies.gold)` after a reward of 12 was paid.
+ * @param total the gold after the reward (the counter counts from total − amount up to it)
+ */
+export function coinFountain(scene: Phaser.Scene, x: number, y: number, amount: number, total: number, depth = 1200) {
+  if (amount <= 0) return;
+  coinTexture(scene);
+  const n = Math.min(40, 6 + Math.round(amount * 1.5));
+  // the counter: a gold pill that slides in, counts up and leaves
+  const pill = scene.add.container(150, -60).setDepth(depth + 1);
+  const bg = scene.add.graphics().fillStyle(0x8a5a00, 1).fillRoundedRect(-112, -30, 224, 60, 30).fillStyle(0xfff3c4, 1).fillRoundedRect(-108, -26, 216, 52, 26);
+  const icon = scene.add.image(-74, 0, 'fx:coin').setScale(1.5);
+  const label = text(scene, 22, 0, String(total - amount), 30, { display: true, color: C.sunInk });
+  pill.add([bg, icon, label]);
+  scene.tweens.add({ targets: pill, y: 56, duration: 260, ease: 'Back.out' });
+  let shown = total - amount, landed = 0;
+  const plus = text(scene, x, y - 40, `+${amount}`, 56, { display: true, color: 0xffd34d }).setDepth(depth + 2).setStroke(halo('#5a3a00'), 10).setScale(0.3);
+  scene.tweens.chain({ targets: plus, tweens: [
+    { scale: 1.3, duration: 180, ease: 'Back.out' },
+    { y: y - 120, scale: 1, duration: 900, ease: 'Sine.out' },
+    { alpha: 0, duration: 300 },
+  ], onComplete: () => plus.destroy() });
+  for (let i = 0; i < n; i++) {
+    const delay = i * Math.min(35, 900 / n);
+    scene.time.delayedCall(delay, () => {
+      if (!scene.sys.isActive()) return;
+      const c = scene.add.image(x + (Math.random() - 0.5) * 30, y, 'fx:coin').setDepth(depth).setScale(1.1 + Math.random() * 0.5);
+      if (i % 3 === 0) sfx.coin();
+      // the spin: the coin's width flips back and forth
+      scene.tweens.add({ targets: c, scaleX: { from: c.scaleX, to: 0.15 }, duration: 120 + Math.random() * 80, yoyo: true, repeat: -1 });
+      const topY = y - 220 - Math.random() * 200, side = (Math.random() - 0.5) * 520, fallY = y + 40 + Math.random() * 60;
+      scene.tweens.chain({ targets: c, tweens: [
+        { x: c.x + side * 0.5, y: topY, duration: 420, ease: 'Quad.out' },
+        { x: c.x + side, y: fallY, duration: 460, ease: 'Quad.in' },
+        { x: pill.x - 74, y: 56, scale: 0.9, duration: 420 + Math.random() * 160, ease: 'Cubic.in', delay: 60 },
+      ], onComplete: () => {
+        c.destroy();
+        landed++;
+        shown = total - amount + Math.round(amount * landed / n);
+        if (label.active) label.setText(String(shown));
+        if (icon.active) scene.tweens.add({ targets: icon, scale: 1.9, duration: 70, yoyo: true });
+        if (landed === n) {
+          sfx.star(4);
+          scene.time.delayedCall(900, () => { if (pill.active) scene.tweens.add({ targets: pill, y: -60, duration: 260, ease: 'Back.in', onComplete: () => pill.destroy() }); });
+        }
+      } });
+    });
+  }
 }

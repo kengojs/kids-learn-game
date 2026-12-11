@@ -1,15 +1,16 @@
-/* Story, exploration, quests and village actions (online-server-spec §2.2): story.tags, story.finish, village.rest, storyPet.claim,
+/* Story, exploration, quests and village actions (online-server-spec §2.2): story.tags, story.finish, story.moment, village.rest, storyPet.claim,
    explore.chest, explore.finish, quest.accept, quest.turnIn, commission.claim, checkin.claim / makeup / chest. */
 import { G } from '../data/content';
 import type { RegionDef } from '../data/types';
 import { regionState, type SaveData } from '../progress/save';
 import { acceptQuest, turnIn, claimCommission, regionOpen, bondSceneSeen, bondLevel, bond } from '../progress/quests';
 import { canCheckIn, checkIn, makeUp, makeupProblem, openChest as openCheckinChest, chestState, checkinChests } from '../progress/checkin';
-import { applyTags, currentChapter, finishReading, grantStoryPet, restOpen, type Tag } from '../../story/story';
+import { applyTags, chapterNumber, chapterOfKnot, currentChapter, finishReading, grantStoryPet, restOpen, storyGold, type Tag } from '../../story/story';
+import { grant, type Gains } from '../progress/adventure';
 import { fillAll } from '../progress/vitals';
 import { finishExplore } from '../../story/explore';
 import { chestCount, chestOpened, openChest } from '../../story/chests';
-import { knotTags, tagKey } from './ink';
+import { knotMoments, knotTags, tagKey } from './ink';
 import { argsOf, int, isObj, need, str, type ActCtx } from './core';
 
 /** the tags that change the save (story.ts applyTags); the device sends only these */
@@ -67,8 +68,36 @@ export function storyFinish(s: SaveData, raw: unknown) {
     for (const [k, v] of Object.entries(a.vars)) if (keep.has(k) && (typeof v === 'string' ? v.length <= 200 : typeof v === 'number' ? Number.isFinite(v) : typeof v === 'boolean')) vars[k] = v as string | number | boolean;
     rs.vars = vars;
   }
+  // story gold (GDD §10.2.1): reading a main chapter to the end, once per chapter
+  let gold = 0;
+  const flag = 'gold:read:' + knot;
+  if (!rs.flags[flag]) {
+    const c = G().common.config, at = chapterOfKnot(r.id, knot)!;
+    gold = storyGold(c.storyReadGold, c.storyGoldGrowth, chapterNumber(r.id, at.index));
+    rs.flags[flag] = true;
+    s.currencies.gold += gold;
+  }
   finishReading(r.id);
-  return { chapter: rs.chapter, cleared: rs.cleared };
+  return { chapter: rs.chapter, cleared: rs.cleared, gold };
+}
+
+/** story gold (GDD §10.2.1): a right choice, a hands-on moment or a filled word gap in a main chapter (or a knot of it).
+   args { regionId, knot, n }: n numbers the moments of one reading in order (0, 1, 2 …); each (knot, n) pays once
+   ever, and n stays under the knot's count of choices and hands-on tags, so a replay or a forged call cannot farm. */
+export function storyMoment(s: SaveData, raw: unknown, ctx: ActCtx): Gains | null {
+  const a = argsOf(raw), r = openRegion(s, a.regionId), knot = str(a.knot, 'knot');
+  const max = knotMoments(r.id, knot);
+  need(max !== null, 'bad_knot');
+  need(knotReachable(r, knot), 'knot_locked');
+  const at = chapterOfKnot(r.id, knot);
+  need(at, 'refused', '只有主线故事有金币');
+  need(max > 0, 'refused');
+  const n = int(a.n, 'n', 0, max - 1);
+  const rs = regionState(r.id), flag = `gold:m:${knot}:${n}`;
+  if (rs.flags[flag]) return null; // already paid: not an error, the device just shows no coins
+  rs.flags[flag] = true;
+  const c = G().common.config;
+  return grant(s, { gold: storyGold(c.storyMomentGold, c.storyGoldGrowth, chapterNumber(r.id, at.index)) }, ctx.rng);
 }
 
 /** 战前修整 (GDD §3.5): the free rest in the village before the chapter's battle fills the hero and every pet, once

@@ -237,13 +237,16 @@ describe('teaching battles and boss', () => {
     const smartR = rate(mk, 'b_tut3', smart);
     console.log('tut3', smartR); expect(smartR.win).toBeGreaterThan(0.85);
   });
-  it('boss at its recommended level: thoughtful play wins, mashing loses', () => {
+  // 2026-12-11: 大灰狼 hp −30% (user request) — thoughtful play wins nearly always, mashing now wins about 2 in 3
+  // but still clearly less often and slower
+  it('boss at its recommended level: thoughtful play wins, mashing wins clearly less', () => {
     const lv = G().regions[0].battles.b_boss.recLevel;
     const mk = () => hero(lv, ['strike', 'stone_wall', 'light_beam'], { pet: Math.max(1, lv - 1), potions: 4, gear: STARTER_GEAR, points: 'mp' });
     const s = rate(mk, 'b_boss', smart), m = rate(mk, 'b_boss', mash);
     console.log('boss smart', s, 'mash', m);
-    expect(s.win).toBeGreaterThan(0.7);
-    expect(m.win).toBeLessThan(0.35);
+    expect(s.win).toBeGreaterThan(0.9);
+    expect(m.win).toBeLessThan(0.8);
+    expect(s.win - m.win).toBeGreaterThan(0.2);
   });
   it('field battles are winnable at their recommended level', () => {
     for (const b of Object.values(G().regions[0].battles).filter(x => x.field)) {

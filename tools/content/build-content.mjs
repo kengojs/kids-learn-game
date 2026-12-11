@@ -150,7 +150,7 @@ if (common.checkinDays.length !== 31) fail(`checkin: needs 31 days (one per date
   if (!needs.length || needs.slice(0, -1).some((n, i) => !(n > 0) || (i && n <= needs[i - 1])) || needs.at(-1) !== 0) fail('checkin_chests: need must rise (days signed), with the full-month chest (need 0) last');
   if (!Array.isArray(config.checkinMakeupGold) || config.checkinMakeupGold.some(g => !(Number(g) > 0))) fail('config checkinMakeupGold: a list of gold prices'); }
 for (const k of ['startGold', 'spreadMin', 'pierceCap', 'enemyMax', 'atkDownDefault', 'atkDownTurns', 'drainDefault', 'checkEvery', 'shortMasteredMul', 'placementPer', 'placementPass', 'fsrsRetention', 'fsrsMaxDays', 'sellRate', 'sellEnhanceStep', 'trialRounds', 'exploreHintAfter', 'speakPass', 'speakTries', 'dodgeMs', 'dodgeGreen',
-  'actMinAnswerMs', 'actMaxAnswersPerMin', 'actMaxUnderLevel', 'ticketMaxMinutes', 'hatchQuestions'])
+  'actMinAnswerMs', 'actMaxAnswersPerMin', 'actMaxUnderLevel', 'ticketMaxMinutes', 'hatchQuestions', 'storyMomentGold', 'storyReadGold', 'storyGoldGrowth'])
   if (typeof config[k] !== 'number') fail(`config: ${k} missing or not a number`);
 // 魔法宝箱 (GDD §10.4.1)
 for (const k of ['expFightsFrom', 'expFightK', 'expFightsBase']) if (typeof config[k] !== 'number') fail(`config: ${k} missing or not a number`);

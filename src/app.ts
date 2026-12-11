@@ -50,6 +50,9 @@ export const rng = liveRng();
 export const day = () => today();
 export const now = () => nowMs();
 export const DEV = import.meta.env.DEV;
+/** the 🛠 debug panel in the village (+days, +gold, +levels, wipe the save): off since 2026-12-11 (user request).
+    Set to DEV to bring it back in development builds; the server still refuses debug.grant without DEV_CHEATS=1. */
+export const DEBUG_TOOLS: boolean = false;
 
 /** debug clock: shift "now" by whole days (used by the debug panel to test reviews and the trial) */
 export function shiftDays(n: number) { S().settings.clockOffsetDays += n; commit(); }

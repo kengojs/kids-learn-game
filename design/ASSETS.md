@@ -90,6 +90,8 @@
 - 脚本 `tools/art-gen/comfyui_gen.py`：`stats` 查看服务器；`draft` 用 1024 尺寸文生图，一次抽多个种子；`edit` 把选中的草图当作 `<Picture 1>` 改姿势，做动作关键帧；`anim` 把所有帧对齐到同一个像素格和同一套调色板，输出 192 尺寸的帧、帧条和 GIF；`snap` 输出单张 128 尺寸透明静止图；`refine` 是图生图（会让像素边变糊，默认不用）。每张图旁边写一份同名 `.json` 记录。输出放 `tools/art-gen/out/comfyui/`（不进 git）。
 - 试做原创怪物「呼噜闹钟怪」（snore_clock）：提示词 `tools/art-gen/prompts/comfyui-snore_clock.txt`，动作改图提示词 `…-edits.json`，选帧 `…-picks.json`。审核图、提示词迭代和计时在 `production/qa/evidence/comfyui/`（`snore_clock_v5/README.md`）。静止图对齐像素格后，和现有 PixelLab 怪物放在一起不突兀；但每个动作只有 3–5 个关键帧，没有中间帧。**没有放进 `public/`**。
 - 生成图能否商用，以 MiniMax H3 Image 模型的许可为准，正式采用前要先由用户确认。
+- **出图服务器换新（2026-12-11）**：以后用另一台机器上的 tela 服务（`http://100.116.191.63:8765`，经 Tailscale，同一套 MiniMax H3 模型）。脚本默认 `--backend tela`（`draft` 和 `monster` 两个命令），旧 ComfyUI 用 `--backend comfyui`。两台机器的协作规则和接口文档在共享目录 `\\100.116.191.63\claude-share`（`README.md`、`conventions/tela-service.md`；本机页面 `agents/desktop-9vuhgdc.md`）。API key 只从环境变量 `TELA_KEY` 或共享文档读取，不写进仓库。首次实测：1024 改图每张 166–208 秒，服务端随后报错（spill 目录无权限、CUDA 错误），已写进共享目录请服务方处理；默认模型把像素边画软、表情变凶，像素动作可能要换 H3 Image 模型。
+- **怪物动作批量（2026-12-11 完成，审核中）**：`comfyui_gen.py monster --id <id> [--attack "..."]` 给已有 128 静止图做 8 个动作关键帧并拼成 idle/attack/hit/die 帧条和 GIF（只出审核图，不进 `public/`）。50 只全部完成（48 只在 tela 上，1024 改图 18–26 秒/张）；15 只的攻击帧因多出刀或尾巴返工，最后用 `--attack` 正面写攻击方式解决。审核图和过程记录：`production/qa/evidence/comfyui/monsters/`（`README.md`）。
 
 ## 已下载的素材包
 
@@ -132,6 +134,8 @@
 **装备外观图标约 2000 个（2026-11-25）**：普通防具 1200（4 部位 × 10 级档 × 皮 / 布 / 钢各 10）、武器 150（5 种 × 30）、饰品 30、橙装池 100、红装池 100、90 个系列套装各 5 件 450。先看过 CC0 包：Ninja Adventure 的装备是 16×16，数量也远不够，所以自己出图。自己生成：本机 Codex（ChatGPT 账号）出图，以游戏已有的 6 个装备图标拼成的图为画风参考；`tools/art-gen/gen_looks.py` 每张画 10 个（套装 5 个），共 248 张；`export_looks.py` 切图、像素化成 96 × 96、48 色。自制，原创设计。放在 `public/assets/looks/<名字>.png`（每张一条），清单 `src/core/data/looks.ts`，原图 `tools/art-gen/out/looks/`（不进 git）。用在全部装备图标上（GDD §7.7），只在要显示时加载。现状：185 / 248 张已画并切好（约 1715 个图标，约 14 MB），缺第 4–10 系列的 63 张套装图（GPT 额度用完，待补）。
 
 **魔法宝箱和获得装备特效（2026-11-25）没有用图片**：探索场景的宝箱（关着 / 打开、发光、开箱光柱）和「获得装备！」的光芒、光环都由 `src/ui/loot.ts` 用代码画，装备图沿用已有的装备图标（`equipArt`）。没有新增素材文件。
+
+**剧情金币喷泉（2026-12-11）没有用图片**：金币（28×28 像素小金币：深色边、金色面、十字压纹、左上高光）由 `src/ui/fx.ts` 的 `coinFountain` 第一次用时用代码画成贴图 `fx:coin`，转动是左右压扁再展开；左上角的 🪙 金币条也是代码画的。没有新增素材文件（GDD §10.2.1）。
 
 **魔法宝箱的图（2026-11-26，宝箱关卡，用户觉得代码画的宝箱太丑）**：CC0 包里只有 16×16 的小宝箱（Ninja Adventure）和 96×96 的阿里巴巴物件图标，放在场景正中放大都不好看，所以用 `tools/art-gen/` 的 Codex 出图，不下载新东西，造型自己设计。
 - `public/assets/hd/chest/magic_chest.png`（关着）和 `magic_chest_open.png`（打开：盖子掀开，满箱金币宝石，金光和星星冒出来），192×192，48 色，箱子站在底边。樱桃红木板、金包角和金箍、紫色和青色宝石，正面圆形金锁上一颗发光的蓝色星星宝石。

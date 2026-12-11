@@ -184,6 +184,9 @@ export interface Config {
   startGold: number;
   /** 补签 (GDD §9): the gold each make-up sign-in costs this month, in order; its length is the month's limit */
   checkinMakeupGold: number[];
+  /** story gold (GDD §10.2.1): a right choice / hands-on moment / filled word gap, and a main chapter read to the end;
+     both × (1 + storyGoldGrowth × (chapter number − 1)), the chapter counted across all tales */
+  storyMomentGold: number; storyReadGold: number; storyGoldGrowth: number;
   /** monsters' stats unless the monster row says otherwise (crit_rate, crit_dmg, combo_*, pierce_*) */
   monsterBaseStats: Stats;
   /** every hit swings at least ±spreadMin; defence ignore is capped at pierceCap; monsters summon while fewer than enemyMax stand */

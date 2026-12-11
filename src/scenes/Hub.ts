@@ -34,7 +34,7 @@ import { daysLeft } from '../core/progress/subscription';
 import { forgeUnlocked } from '../core/forge/forge';
 import { featureOpen, featuresToAnnounce, FEATURE_INFO, type FeatureId } from '../core/progress/features';
 import { queue } from '../core/learn/engine';
-import { DEV, day, now, shiftDays, api } from '../app';
+import { DEBUG_TOOLS, day, now, shiftDays, api } from '../app';
 import { refreshSubscription, locked } from '../core/progress/subscription';
 import { charArt, setPose } from '../ui/actor';
 import { tileVillageTexture, TILE_K } from '../ui/tilemap';
@@ -256,7 +256,7 @@ export class HubScene extends Phaser.Scene {
       if (key === 'Forge') this.featureBtns.forge = this.featureBtns.socket = b;
       b.y = H + 60; this.tweens.add({ targets: b, y: H - 50, duration: 360, ease: 'Back.out', delay: 60 + i * 35 });
     });
-    if (DEV) new Button(this, W - 40, 616, { label: '🛠', kind: 'ghost', w: 56, h: 40, onClick: () => this.debug() });
+    if (DEBUG_TOOLS) new Button(this, W - 40, 616, { label: '🛠', kind: 'ghost', w: 56, h: 40, onClick: () => this.debug() });
   }
 
   /** 新功能开放 (GDD §2.4): each feature a finished book has opened gets one card pointing at its button (in opening

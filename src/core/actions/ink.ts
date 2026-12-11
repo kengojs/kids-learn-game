@@ -21,13 +21,33 @@ export function knotNames(regionId: string): string[] {
 /** every tag the knot can show (as tagKey), or null when the story has no such knot */
 export function knotTags(regionId: string, knot: string): Set<string> | null {
   const ink = region(regionId).ink as Ink;
-  const knots = named(ink);
-  if (!Array.isArray(knots[knot])) return null;
   let byKnot = cache.get(ink);
   if (!byKnot) cache.set(ink, byKnot = new Map());
   const hit = byKnot.get(knot);
   if (hit) return hit;
-  const out = new Set<string>(), seen = new Set<string>([knot]), todo = [knot];
+  const out = new Set<string>();
+  if (!walkKnot(ink, knot, t => out.add(tagKey(t)))) return null;
+  byKnot.set(knot, out);
+  return out;
+}
+
+/** the tags that are a hands-on moment of the child's (story gold, GDD §10.2.1) */
+export const MOMENT_TAGS = ['speak', 'tap', 'drag', 'timing', 'word'];
+
+/** how many story-gold moments a knot can have at most: its choice options plus its hands-on tags (each counted where
+    it is written, the knots it diverts to included), or null when the story has no such knot. A loose upper bound:
+    story.moment takes moment numbers 0 … this − 1, each once. */
+export function knotMoments(regionId: string, knot: string): number | null {
+  let n = 0;
+  const ok = walkKnot(region(regionId).ink as Ink, knot, t => { if (MOMENT_TAGS.includes(tagKey(t).split('\u0000')[0])) n++; }, () => n++);
+  return ok ? n : null;
+}
+
+/** walk a knot and the knots it diverts or tunnels to: every tag's text, every choice point; false when no such knot */
+function walkKnot(ink: Ink, knot: string, onTag: (raw: string) => void, onChoice?: () => void): boolean {
+  const knots = named(ink);
+  if (!Array.isArray(knots[knot])) return false;
+  const seen = new Set<string>([knot]), todo = [knot];
   const divert = (target: unknown) => {
     if (typeof target !== 'string') return;
     const top = target.split('.')[0];
@@ -38,7 +58,7 @@ export function knotTags(regionId: string, knot: string): Set<string> | null {
       let tag: string | null = null;
       for (const x of node) {
         if (x === '#') { tag = ''; continue; }
-        if (x === '/#') { if (tag !== null) out.add(tagKey(tag)); tag = null; continue; }
+        if (x === '/#') { if (tag !== null) onTag(tag); tag = null; continue; }
         if (tag !== null && typeof x === 'string' && x.startsWith('^')) { tag += x.slice(1); continue; }
         walk(x);
       }
@@ -46,11 +66,11 @@ export function knotTags(regionId: string, knot: string): Set<string> | null {
     }
     if (!node || typeof node !== 'object') return;
     const o = node as Record<string, unknown>;
-    if (typeof o['#'] === 'string') out.add(tagKey(o['#']));
+    if (typeof o['#'] === 'string') onTag(o['#']);
+    if (typeof o['*'] === 'string') onChoice?.();
     if (!o.var) { divert(o['->']); divert(o['->t->']); divert(o['f()']); }
     for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object' && k !== '#f' && k !== '#n') walk(v);
   };
   while (todo.length) walk(knots[todo.pop()!]);
-  byKnot.set(knot, out);
-  return out;
+  return true;
 }

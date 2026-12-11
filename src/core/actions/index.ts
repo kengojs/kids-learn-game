@@ -9,7 +9,7 @@ import { learnAnswer } from './learn';
 import { taleFinish, titleWear } from './tales';
 import { pvpBuyAction, pvpUpgradeAction } from './pvp';
 import {
-  storyTags, storyFinish, villageRest, storyPetClaim, exploreChest, exploreFinish, questAccept, questTurnIn, commissionClaim, checkinClaim, checkinMakeup, checkinChest,
+  storyTags, storyFinish, storyMoment, villageRest, storyPetClaim, exploreChest, exploreFinish, questAccept, questTurnIn, commissionClaim, checkinClaim, checkinMakeup, checkinChest,
 } from './story';
 import {
   shopBuy, shopSell, itemSell, itemUse, equipWear, equipRemove, forgeEnhance, forgeReroll, forgeSalvage, forgeSynthesize,
@@ -29,6 +29,7 @@ export const ACTIONS: Record<string, Action> = {
   'explore.finish': exploreFinish,
   'story.tags': storyTags,
   'story.finish': storyFinish,
+  'story.moment': storyMoment,
   'village.rest': villageRest,
   'storyPet.claim': storyPetClaim,
   'checkin.claim': checkinClaim,

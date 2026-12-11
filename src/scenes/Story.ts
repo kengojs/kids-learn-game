@@ -1,7 +1,11 @@
 /* Story: plays one Ink knot as a dialogue (speaker, line, choices). Without a knot it plays the
    current chapter of the current region; at its end the chapter battle (if any) is offered.
-   Bilingual lines are written "English ｜ 中文": the English is shown large and read aloud (🔊 replays it),
-   the Chinese sits underneath and can be hidden with the 中文 switch (remembered in settings.storyZh).
+   Bilingual lines are written "English ｜ 中文": the English is shown large and read aloud (🔊 replays it).
+   The Chinese is hidden (2026-12-11): tapping the English sentence shows it underneath; a choice shows its Chinese
+   with the small 中 button next to it. (This replaces the 中文 on/off switch; settings.storyZh is no longer read.)
+   Story gold (GDD §10.2.1, 2026-12-11): a right choice, a finished hands-on moment (tap / drag / timing, read aloud) and a
+   filled word gap each pay gold once (story.moment), and reading a main chapter to the end pays more (story.finish);
+   the amount grows chapter by chapter, and every payment plays the coin fountain (ui/fx.ts).
    Branching (GDD §10.5): a beat tagged "# fail: why" is a wrong turn. The scene shows why and offers to redo the part
    from the last checkpoint, or the whole chapter; a chapter finished without a wrong turn earns 🌟 on the end card.
    Cutscenes (GDD §10.8): a line's stage tags (# stage, # walk, # emote, # tap, # timing …) are played on the wide stage
@@ -14,8 +18,10 @@
 import Phaser from 'phaser';
 import { C, W, H, Button, text, roundRect, cardShape, halo, UI } from '../ui/kit';
 import { enter, go, toast, gainsText, paintedBackdrop, tryAct } from './common';
-import { StoryRun, speakerInfo, voiceOf, currentChapter, failOf, firstViewing, prepPhase, type Beat, type Tag } from '../story/story';
-import { S, commit, regionState } from '../core/progress/save';
+import { StoryRun, speakerInfo, voiceOf, currentChapter, failOf, firstViewing, prepPhase, chapterOfKnot, type Beat, type Tag } from '../story/story';
+import { knotMoments } from '../core/actions/ink';
+import { coinFountain } from '../ui/fx';
+import { S, regionState } from '../core/progress/save';
 import { G, cfg, region, findBattle } from '../core/data/content';
 import { clearFilm } from '../story/film';
 import type { Gains } from '../core/progress/adventure';
@@ -34,7 +40,6 @@ export function splitLine(s: string): { en: string; zh: string } {
 }
 /** the part of a line to read aloud: its English, without a Chinese lead-in ("日记：Stay on the path!" → "Stay on the path!") */
 const spoken = (en: string) => en.replace(/^.*[一-鿿：]\s*/, '').trim();
-const showZh = () => S().settings.storyZh !== false;
 
 export class StoryScene extends Phaser.Scene {
   constructor() { super('Story'); }
@@ -68,12 +73,21 @@ export class StoryScene extends Phaser.Scene {
   private tally: ReadTally = { total: 0, shown: 0, skipped: false };
   /** the # word blank on the line now on screen has been filled */
   private solved = false;
+  /** the Chinese of the line on screen has been tapped open */
+  private zhOpen = false;
+  /** the choice options whose Chinese has been opened (by index) */
+  private zhChoices = new Set<number>();
+  /** story gold: each moment of this reading gets a number in the order it is first met (the same moment met again
+     after a redo keeps its number, so it is not paid twice); the server pays each (knot, number) once ever */
+  private moments = new Map<string, number>();
+  private momentCap = 0;
 
   create(d: { knot?: string; back?: string; backData?: object } = {}) {
     enter(this);
     this.ended = this.skipping = this.fast = false;
     this.tally = { total: 0, shown: 0, skipped: false };
     this.fails = 0; this.choicesMade = 0; this.pendingFail = null;
+    this.moments = new Map();
     this.regionId = S().currentRegion;
     this.wasCleared = regionState(this.regionId).cleared;
     this.back = d.back ?? 'Hub'; this.backData = d.backData;
@@ -82,6 +96,7 @@ export class StoryScene extends Phaser.Scene {
     const knot = d.knot ?? ch?.knot;
     if (!knot) { go(this, 'Hub'); return; }
     this.knot = knot;
+    this.momentCap = chapterOfKnot(this.regionId, knot) ? knotMoments(this.regionId, knot) ?? 0 : 0;
     this.firstView = firstViewing(this.regionId, knot, this.isChapter);
     // the chapter's painted scene (hdart.ts): this knot's picture, else the picture of the chapter it belongs to
     const chapters = region(this.regionId).chapters ?? [];
@@ -93,19 +108,21 @@ export class StoryScene extends Phaser.Scene {
     // 跳过 (GDD §10.8): never in the main story itself — the chapter read from the village's 看故事 (user request
     // 2026-12-11; replaces 2026-12-03's "always there"). Replays (再看一遍, 故事回顾) and other scenes keep it.
     if (!this.isChapter) new Button(this, W - 100, 50, { label: '跳过 ⏭', kind: 'ghost', w: 140, h: 48, onClick: () => this.skipMenu() }).setDepth(100); // above the tap-to-continue area
-    this.zhButton();
     this.layer = this.add.container(0, 0);
     this.run = new StoryRun(this.regionId, knot, S().profile?.heroName ?? '勇者');
     this.step();
   }
 
-  /** the 中文 on/off switch; flipping it redraws the beat on screen */
-  private zhButton() {
-    const btn = new Button(this, this.isChapter ? W - 100 : W - 260, 50, { label: showZh() ? '中文 ✓' : '中文 ✗', kind: 'ghost', w: 140, h: 48, onClick: () => {
-      S().settings.storyZh = !showZh(); commit();
-      btn.destroy(); this.zhButton();
-      if (this.cur && !this.ended) { this.layer.removeAll(true); this.show(this.cur, false); }
-    } }).setDepth(100);
+  /** story gold for one moment (a right choice, a hands-on moment, a filled gap): asks the server, and on a payment
+     plays the coin fountain from (x, y). `id` names the moment within this reading. Main chapters only; never while
+     skipping; a moment already paid (a replay) quietly pays nothing. */
+  private async payMoment(id: string, x: number, y: number) {
+    if (!this.momentCap || this.skipping || this.ended) return;
+    let n = this.moments.get(id);
+    if (n === undefined) { n = this.moments.size; this.moments.set(id, n); }
+    if (n >= this.momentCap) return;
+    const g = await tryAct<Gains | null>(this, 'story.moment', { regionId: this.regionId, knot: this.knot, n });
+    if (g?.gold && this.sys.isActive()) coinFountain(this, x, y, g.gold, S().currencies.gold);
   }
 
   /** a beat's reward tags, given by the server (story.tags); only the tags that change the save are sent */
@@ -125,15 +142,18 @@ export class StoryScene extends Phaser.Scene {
     stopVoice();
     this.cur = null;
     if (!b) { void this.end(); return; }
-    this.solved = false;
+    this.solved = false; this.zhOpen = false; this.zhChoices.clear();
     if (b.kind === 'line' && splitLine(b.text).en) this.tally.total++;
     await this.apply(b.tags);
     if (this.ended || this.skipping || !this.scene.isActive()) return;
     // the stage directions on this line play first (a cutscene); the line's text comes after them
     const ds = directionsOf(b.tags);
     if (ds.length) {
+      const fastBefore = this.fast;
       await this.stage.run(ds);
       if (this.ended || !this.scene.isActive()) return;
+      // a hands-on moment done by the child (not torn down by 快进演出) pays story gold
+      if (!fastBefore && !this.fast) b.tags.filter(t => ['tap', 'drag', 'timing'].includes(t.tag)).forEach((t, i) => void this.payMoment(`${t.tag}:${t.arg}`, W / 2, H / 2 + 60 + i));
     }
     const why = failOf(b);
     if (why !== null && (b.kind !== 'line' || !b.text)) { this.failCard(why); return; }
@@ -174,13 +194,22 @@ export class StoryScene extends Phaser.Scene {
     const fill = (s: string, w: string) => (gap && this.solved ? fillBlank(s, w) : s);
     const raw = splitLine(b.text), en = fill(raw.en, gap?.answer ?? ''), zh = fill(raw.zh, gap?.zh ?? ''), color = who ? C.ink : C.muted;
     let enText: Phaser.GameObjects.Text | undefined, zhText: Phaser.GameObjects.Text | undefined;
-    const both = !!en && showZh() && !!zh;
+    const both = !!en && !!zh; // the English on top, its Chinese (or the 👆 hint) under it
     // in the speaker's own voice; a line with an unfilled blank is not read out (it would give the word away)
     const voice = en && spoken(en) && !(gap && !this.solved) ? voiced(spoken(en), voiceOf(this.regionId, b.speaker, S())) : '';
     if (en) {
       enText = text(this, 30, both ? -30 : 0, en, 32, { wrap: 960, color, weight: 800 });
       box.add(enText);
-      if (both) { zhText = text(this, 30, 50, zh, 22, { wrap: 960, color: C.muted }); box.add(zhText); }
+      if (both) {
+        // the Chinese stays hidden until the sentence (or the hint) is tapped; tapping again hides it
+        const zhNow = () => (gap && this.solved ? fillBlank(raw.zh, gap.zh) : zh);
+        zhText = text(this, 30, 50, '', 22, { wrap: 960, color: C.muted });
+        const paint = () => zhText!.setText(this.zhOpen ? zhNow() : '👆 点一下句子看中文').setFontSize(this.zhOpen ? 22 : 17).setAlpha(this.zhOpen ? 1 : 0.75);
+        paint();
+        const flip = () => { this.zhOpen = !this.zhOpen; sfx.page(); paint(); };
+        for (const t of [enText, zhText]) t.setInteractive({ useHandCursor: true }).on('pointerup', flip);
+        box.add(zhText);
+      }
       if (voice) {
         box.add(new Button(this, -500, both ? -30 : 0, { emoji: '🔊', kind: 'alt', w: 72, h: 72, onClick: () => this.voice(voice) }));
         if (speak && !this.fast) { if (this.firstView) this.heard = false; this.voice(voice); }
@@ -190,7 +219,7 @@ export class StoryScene extends Phaser.Scene {
       L.add(box);
       this.wordCard(gap, raw.en, box.y + (staged ? 200 : -250), () => {
         enText?.setText(fillBlank(raw.en, gap.answer));
-        zhText?.setText(fillBlank(raw.zh, gap.zh));
+        if (this.zhOpen) zhText?.setText(fillBlank(raw.zh, gap.zh));
       });
       return;
     }
@@ -237,6 +266,7 @@ export class StoryScene extends Phaser.Scene {
     const next = () => { if (!this.ended) { this.layer.removeAll(true); this.step(); } };
     const said = (ok: boolean) => {
       sfx.good();
+      if (!this.fast) void this.payMoment('speak:' + line, W / 2, y);
       msg.setText(ok ? '说得真好！⭐' : '很棒！继续加油！');
       sub.setText('');
       this.time.delayedCall(900, next);
@@ -283,6 +313,7 @@ export class StoryScene extends Phaser.Scene {
         }
         done = true; this.solved = true;
         sfx.good(); msg.setText(`找到了！⭐ ${gap.answer} = ${gap.zh}`);
+        void this.payMoment(`word:${gap.answer}:${en}`, W / 2, y);
         onSolved();
         const cur = this.cur;
         this.time.delayedCall(1100, () => { if (!this.ended && this.cur === cur && cur) { this.layer.removeAll(true); this.show(cur, !this.fast); } });
@@ -319,13 +350,25 @@ export class StoryScene extends Phaser.Scene {
     if (this.cur) { this.layer.removeAll(true); this.show(this.cur, false); }
   }
 
+  /** the options: English only; the small 中 button next to one shows its Chinese too. A right choice (one that does
+     not lead to a wrong turn) pays story gold from where it was tapped. */
   private choices(options: string[]) {
     options.forEach((o, i) => {
       const { en, zh } = splitLine(o);
-      const label = en ? (showZh() && zh ? `${en}　${zh}` : en) : zh;
-      this.layer.add(new Button(this, W / 2, (this.stage.open ? 200 : H - 260) + i * 90 - (options.length - 1) * (this.stage.open ? 0 : 30), {
-        label, kind: 'alt', w: 860, h: 72, size: 24, onClick: () => { this.choicesMade++; this.run.choose(i); this.step(); },
+      const label = en ? (this.zhChoices.has(i) && zh ? `${en}　${zh}` : en) : zh;
+      const y = (this.stage.open ? 200 : H - 260) + i * 90 - (options.length - 1) * (this.stage.open ? 0 : 30);
+      this.layer.add(new Button(this, W / 2 - (en && zh ? 40 : 0), y, {
+        label, kind: 'alt', w: 860, h: 72, size: 24, onClick: () => {
+          const right = !this.run.leadsAstray(i);
+          this.choicesMade++; this.run.choose(i);
+          if (right) void this.payMoment('choice:' + options.join('|'), W / 2, y);
+          this.step();
+        },
       }));
+      if (en && zh) this.layer.add(new Button(this, W / 2 + 440, y, { label: this.zhChoices.has(i) ? '英' : '中', kind: 'ghost', w: 64, h: 56, size: 22, onClick: () => {
+        if (this.zhChoices.has(i)) this.zhChoices.delete(i); else this.zhChoices.add(i);
+        this.layer.removeAll(true); this.choices(options);
+      } }));
     });
   }
 
@@ -383,9 +426,11 @@ export class StoryScene extends Phaser.Scene {
     }
     const ch = currentChapter(this.regionId);
     // what the child chose carries on into the next chapters
-    const r = await tryAct(this, 'story.finish', { regionId: this.regionId, knot: this.knot, vars: this.run.vars() });
+    const r = await tryAct<{ gold?: number }>(this, 'story.finish', { regionId: this.regionId, knot: this.knot, vars: this.run.vars() });
     if (!this.scene.isActive()) return;
     if (!r) { go(this, 'Hub'); return; }
+    // story gold for reading the chapter to the end: the fountain plays over the end card
+    if (r.gold) this.time.delayedCall(350, () => { if (this.sys.isActive()) coinFountain(this, W / 2, H / 2 + 40, r.gold!, S().currencies.gold, 1300); });
     // the tale was just finished: its 5-second clear animation, then the village (GDD §10.7)
     // (GDD §10.7.1) the first time only: the tale's painted 过场动画 (if it has one) plays first, then the Clear animation
     const film = clearFilm(G().common.films, this.regionId, this.wasCleared, regionState(this.regionId).cleared);
