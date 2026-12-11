@@ -134,7 +134,7 @@ export class WorldScene extends Phaser.Scene {
     }
     text(this, W / 2, 112, '🗺️ 语灵大陆 · 故事书之路', 34, { display: true }).setStroke(halo('#fff1d2'), 8); // readable over the map
     text(this, W / 2, 152, '左右拖动看整条路，点一本书看看它的故事', 17, { color: C.muted }).setStroke(halo('#fff1d2'), 5);
-    // the route (GDD §10.9): one stop per storybook, left to right in story order, on a winding path that scrolls
+    // the route (GDD §10.2.1): one stop per storybook, left to right in story order, on a winding path that scrolls
     // sideways; it opens on the book the child is in. The path is gold up to the last finished book. A stop at the end
     // says more books are on the way. Tapping a stop shows that book in the card below, with 前往.
     const regions = G().regions, STEP = 270, X0 = 170, view = { x: 20, y: 172, w: W - 40, h: 420 };

@@ -62,6 +62,16 @@
       ],
       "port": 5183,
       "url": "http://[::1]:5183"
+    },
+    {
+      "name": "game-5182-8788",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.API_TARGET='http://[::1]:8788';require('child_process').spawn('npx',['vite','--port','5182','--strictPort','--host','::1'],{stdio:'inherit',shell:true})"
+      ],
+      "port": 5182,
+      "url": "http://[::1]:5182"
     }
   ]
 }
