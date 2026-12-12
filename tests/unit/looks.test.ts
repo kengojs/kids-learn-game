@@ -16,8 +16,14 @@ describe('equipment looks', () => {
   it('puts levels in 10-level bands', () => {
     expect([1, 10, 11, 55, 91, 100, 140].map(lookBand)).toEqual([1, 1, 2, 6, 10, 10, 10]);
   });
-  it('picks armour from its band\'s leather, cloth and steel strips', () => {
-    expect(lookPool(lowHead(), 'blue').every(s => /^arm_head_b01_(leather|cloth|steel)$/.test(s))).toBe(true);
+  it('picks armour from its band\'s leather, cloth and steel strips and the single head pieces', () => {
+    expect(lookPool(lowHead(), 'blue').every(s => /^(arm_head_b01_(leather|cloth|steel)|one_head)$/.test(s))).toBe(true);
+  });
+  it('adds the single-piece strip of the slot or weapon type, but not to orange and red pools', () => {
+    const sword = Object.values(G().common.equipment).find(e => e.wtype === 'sword' && e.quality === 'white' && !e.setId && !e.effectId)!.id;
+    expect(lookPool(sword, 'blue').includes('one_sword')).toBe(!!LOOK_STRIPS.one_sword);
+    expect(lookPool(lowHead(), 'purple').includes('one_head')).toBe(!!LOOK_STRIPS.one_head);
+    expect(lookPool(sword, 'red').some(s => s.startsWith('one_'))).toBe(false);
   });
   it('gives one piece the same look every time, and different pieces different looks', () => {
     const a = lookOf(piece('e1', lowHead(), 'blue'));

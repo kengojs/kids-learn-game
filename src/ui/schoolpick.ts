@@ -23,10 +23,12 @@ export function pickSchoolsDialog(scene: Phaser.Scene): Promise<boolean> {
       const close = () => { shade.destroy(); box.destroy(); };
       const reopen = () => { close(); open(false); };
       box.add(cardShape(scene, 1160, 780, 30, C.surface, C.line, { shadow: 14, wood: true }));
-      box.add(text(scene, 0, -340, `🎯 选系（已选 ${cur.length} / ${slots}${slots < schoolSlotsMax() ? `，${next} 级再开一个` : ''}）`, 30, { display: true }));
-      box.add(text(scene, 0, -300, `10 级选 1 个系，15 级、25 级各多选 1 个；战士、法师、辅助都能选。选进空位免费。点已选的系可以遗忘它：要 📖${cost.points} + 💰${cost.gold}，这个系学过的技能和等级都会清掉。`, 16, { color: C.muted, wrap: 1080 }));
+      box.add(text(scene, 0, -350, `🎯 选系（已选 ${cur.length} / ${slots}${slots < schoolSlotsMax() ? `，${next} 级再开一个` : ''}）`, 30, { display: true }));
+      box.add(text(scene, 0, -296, `10 级选 1 个系，15 级、25 级各多选 1 个；战士、法师、辅助都能选。选进空位免费。点已选的系可以遗忘它：要 📖${cost.points} + 💰${cost.gold}，这个系学过的技能和等级都会清掉。`, 16, { color: C.muted, wrap: 1080 }));
       allSchools().forEach((sc, i) => {
-        const col = i % 3, row = Math.floor(i / 3), x = (col - 1) * 370, y = -226 + row * 92, on = cur.includes(sc.id);
+        // rows 100 apart: the button (52 high) and, hanging under it, the trait on up to two lines (2026-12-12: the long
+        // 辅助 traits wrapped upwards over their own button when the text was centred under it)
+        const col = i % 3, row = Math.floor(i / 3), x = (col - 1) * 370, y = -222 + row * 100, on = cur.includes(sc.id);
         const group = sc.cls === 'support' ? '辅助' : classDef(sc.cls as 'warrior' | 'mage')?.name ?? '';
         box.add(new Button(scene, x, y, { label: `${on ? '✓ ' : ''}${sc.emoji} ${group} · ${sc.name}`, kind: on ? 'go' : 'alt', w: 350, h: 52, size: 18, onClick: async () => {
           if (on) {
@@ -45,7 +47,7 @@ export function pickSchoolsDialog(scene: Phaser.Scene): Promise<boolean> {
           const r = await tryAct<{ why?: string }>(scene, 'school.add', { school: sc.id });
           if (r) { changed = true; sfx.levelUp(); toast(scene, r.why ?? '选好了', 'ok'); reopen(); }
         } }));
-        box.add(text(scene, x, y + 36, `${sc.weapon ? WEAPON_ZH[sc.weapon] : '任意武器'} · ${sc.trait}`, 13, { color: C.muted, wrap: 350 }));
+        box.add(text(scene, x, y + 31, `${sc.weapon ? WEAPON_ZH[sc.weapon] : '任意武器'} · ${sc.trait}`, 13, { color: C.muted, wrap: 350 }).setOrigin(0.5, 0));
       });
       box.add(new Button(scene, 0, 330, { label: changed ? '完成' : cur.length < slots ? '以后再说' : '关闭', kind: changed ? 'go' : 'alt', w: 240, h: 60, size: 20, onClick: () => { close(); resolve(changed); } }));
       if (first) { box.setScale(0.85); scene.tweens.add({ targets: box, scale: 1, duration: 180, ease: 'Back.out' }); sfx.open(); }

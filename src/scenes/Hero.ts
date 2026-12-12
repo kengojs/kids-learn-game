@@ -31,6 +31,8 @@ import { showInfo, heroSkillText, skillSummary, itemText, equipText, skillLines,
 import { expectedDamage } from '../core/battle/battle';
 import { storyPetRegion } from '../story/story';
 import { charArt, equipArt } from '../ui/actor';
+import { heroAura } from '../ui/aura';
+import { wornAura } from '../core/forge/aura';
 import { gearFrame } from '../ui/gearframe';
 import type { EquipSlot, Element, PetDef, SkillDef } from '../core/data/types';
 
@@ -65,7 +67,10 @@ export class HeroScene extends Phaser.Scene {
     L.add(cardShape(this, 440, 660, 30, C.surface, C.line, { strokeW: 3 }));
     const stage = PIXEL ? hdBgBox(this, 'portrait', 392, 216) : null; // the painted study behind the hero (hdart.ts)
     if (stage) { stage.setY(-210); L.add([stage, this.add.graphics().lineStyle(4, WOOD.outline, 1).strokeRect(-198, -320, 396, 220)]); }
+    const aura = heroAura(this, wornAura(s), 160); // a whole set / all orange / all red glows round the hero (GDD §7.7)
+    if (aura) L.add(aura.back.setPosition(0, -212));
     L.add([charArt(this, 0, -212, heroPic(s), av?.emoji ?? '🧒', 160), // the hero's own picture (falls back to the emoji)
+      ...(aura ? [aura.front.setPosition(0, -212)] : []),
       text(this, 0, -80, s.profile?.heroName ?? '', 30, { display: true }),
       // the worn 故事屋 title (GDD §10.17) on the bottom edge of the picture; a tap opens the titles
       ...(s.tales?.title ? [new Button(this, 0, -122, { label: `🎖️ ${titleName(s.tales.title)} · 技能威力 +${Math.round(titleBonus(s) * 100)}%`, kind: 'alt', w: 300, h: 34, size: 15, onClick: () => go(this, 'Tales', { tab: 'titles' }) })] : []),
@@ -326,7 +331,8 @@ export class BagScene extends Phaser.Scene {
     const stage = PIXEL ? hdBgBox(this, 'portrait', 124, 200) : null; // the painted study behind the hero (hdart.ts)
     const plate = stage ? stage.setY(-50) : this.add.graphics();
     if (plate instanceof Phaser.GameObjects.Graphics) { if (PIXEL) { plate.fillStyle(C.bg, 1); pxBox(plate, -62, -150, 124, 200, 30); } else plate.fillStyle(C.bg, 1).fillRoundedRect(-62, -150, 124, 200, 30); }
-    P.add([plate, charArt(this, 0, -60, heroPic(s), av?.emoji ?? '🧒', 128)]);
+    const aura = heroAura(this, wornAura(s), 128);
+    P.add([plate, ...(aura ? [aura.back.setPosition(0, -60)] : []), charArt(this, 0, -60, heroPic(s), av?.emoji ?? '🧒', 128), ...(aura ? [aura.front.setPosition(0, -60)] : [])]);
     const marks: (Phaser.GameObjects.Graphics | Phaser.GameObjects.Container)[] = [];
     SLOTS.forEach(slot => {
       const [x, y] = DOLL[slot], uid = s.inventory.equipped[slot], e = uid ? s.inventory.equipment.find(z => z.uid === uid) : undefined;

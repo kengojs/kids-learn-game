@@ -10,6 +10,8 @@ import { C, W, H, Button, Bar, text, groundShadow, roundRect, cardShape, halo } 
 import { floatText, flash, burst, impact } from '../ui/fx';
 import { landHit } from '../ui/hitfeel';
 import { actorBody, act, charArt, tintBody, setPose } from '../ui/actor';
+import { heroAura } from '../ui/aura';
+import { wornAura } from '../core/forge/aura';
 import { playFx, MELEE_FX } from '../ui/skillfx';
 import { askQuestion } from '../ui/question';
 import { enter, go, toast, dialog, tryAct, WEAPON_ZH, gainsText } from './common';
@@ -438,7 +440,9 @@ export class BattleScene extends Phaser.Scene {
       const avatar = mine ? heroLook(S()) : (h.avatar || (h.id === 'hero' ? 'boy1' : h.id));
       const body = actorBody(this, avatar + (wt === 'staff' ? '' : '@' + wt), h.emoji, size);
       // top to bottom: status, name (a star = the hero I command in a party), HP, MP, body
-      c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, body,
+      // my hero's outfit aura (GDD §7.7; other players' gear is not known here)
+      const aura = mine && !this.pvpMode ? heroAura(this, wornAura(S()), size) : null;
+      c.add([groundShadow(this, 0, size * 0.5 + 4, size * 1.05, size * 0.22), ring, ...(aura ? [aura.back] : []), body, ...(aura ? [aura.front] : []),
         text(this, 0, top - (compact ? 36 : 46), `${mine && !solo ? '★ ' : ''}${h.name}  Lv ${h.level}`, nameSz, { weight: 800, color: mine && !solo ? C.sunShade : C.ink }).setStroke(halo('#ffffff'), 5)]);
       const { hp, hpText } = this.bar(c, top - (compact ? 18 : 24), barW);
       const mp = new Bar(this, 0, top - (compact ? 4 : 8), barW, compact ? 10 : 12, C.mp); c.add(mp);

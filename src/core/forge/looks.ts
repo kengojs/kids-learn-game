@@ -38,6 +38,9 @@ export function lookPool(base: string, quality: string): string[] {
   else if (ARMOUR.includes(d.slot)) pool = MATERIALS.map(m => `arm_${d.slot}_b${String(lookBand(d.level)).padStart(2, '0')}_${m}`);
   else if (d.slot === 'weapon') pool = [1, 2, 3].map(n => `wpn_${kind}_${n}`);
   else pool = ['acc_ring', 'acc_amulet', 'acc_charm'];
+  // single pieces drawn one per picture (tools/art-gen/gen_looks_tela.py --one): one strip per slot, weapon type and
+  // accessory kind, for every level band, in the orange / red pools' stead only for white … purple pieces
+  if (quality !== 'orange' && quality !== 'red') pool.push(...(d.slot === 'acc' ? ['one_ring', 'one_amulet', 'one_charm'] : [`one_${kind}`]));
   return pool.filter(s => LOOK_STRIPS[s]);
 }
 

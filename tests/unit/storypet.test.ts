@@ -18,14 +18,15 @@ describe('story pets', () => {
     expect(storyPetRegion(id)?.id).toBe(R);
     expect(storyPetRegion('sprout_bunny')).toBeNull();
   });
-  it('comes only once the tale is finished, only once, a level under the hero', () => {
+  it('comes only once the tale is finished, only once, at level 1 whatever the hero\'s level', () => {
     const s = freshSave();
     s.adventure.level = 7;
     expect(grantStoryPet(s, R)).toBeNull();      // not finished yet
     regionState(R).cleared = true;               // also how an older save that finished the tale looks
     const p = grantStoryPet(s, R)!;
     expect(p.base).toBe('red_hood');
-    expect(p.level).toBe(6);
+    expect(p.level).toBe(1);
+    expect(p.exp).toBe(0);
     expect(s.pets.filter(x => x.base === 'red_hood')).toHaveLength(1);
     expect(grantStoryPet(s, R)).toBeNull();      // not twice
     expect(s.pets.filter(x => x.base === 'red_hood')).toHaveLength(1);

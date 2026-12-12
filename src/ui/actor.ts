@@ -2,6 +2,7 @@
    act(body, move) plays the picture's pose for that move with a short code motion on top, so every character
    reacts the same way. (The old Spine skeletons were removed on 2026-11-18: every one had HD art that won.) */
 import Phaser from 'phaser';
+import { iconFx } from './aura';
 import { art } from './kit';
 import { G } from '../core/data/content';
 import { pixelIdFor, pixelTexture, poseTexture, playPose, drawnPose, spriteCanvas, spriteScale, smoothAt, facesLeft, PIXEL, type Pose } from './pixel';
@@ -103,13 +104,15 @@ export function act(scene: Phaser.Scene, body: Phaser.GameObjects.Container | un
 }
 
 /** strips being loaded → the pictures waiting for them (they show the base picture until then) */
-const waiting = new Map<string, { c: Phaser.GameObjects.Container; index: number; size: number }[]>();
+const waiting = new Map<string, { c: Phaser.GameObjects.Container; index: number; size: number; quality: string }[]>();
 
-/** draw icon `index` of a loaded look strip into container c (replacing what it showed) */
-function showLook(scene: Phaser.Scene, c: Phaser.GameObjects.Container, strip: string, index: number, size: number) {
+/** draw icon `index` of a loaded look strip into container c (replacing what it showed), with its quality's living
+    layers round it (aura.ts iconFx: glow behind, twinkles / shine / embers in front) */
+function showLook(scene: Phaser.Scene, c: Phaser.GameObjects.Container, strip: string, index: number, size: number, quality: string) {
   c.removeAll(true);
   const img = scene.add.image(0, 0, 'look:' + strip, index); img.setScale((size * 0.9) / img.height);
-  c.add(img);
+  const [back, front] = iconFx(scene, quality, size);
+  c.add([...back, img, ...front]);
 }
 
 /** a piece's own look (GDD §7.7, core/forge/looks.ts) in the pixel look: drawn at once when its strip is loaded;
@@ -119,15 +122,15 @@ function lookArt(scene: Phaser.Scene, x: number, y: number, e: { uid: string; ba
   const look = PIXEL ? lookOf(e) : undefined;
   if (!look) return null;
   const key = 'look:' + look.strip;
-  if (scene.textures.exists(key)) { const c = scene.add.container(x, y).setSize(size, size); showLook(scene, c, look.strip, look.index, size); return c; }
+  if (scene.textures.exists(key)) { const c = scene.add.container(x, y).setSize(size, size); showLook(scene, c, look.strip, look.index, size, e.quality); return c; }
   const c = scene.add.container(x, y, [baseArt(scene, 0, 0, e.base, size)]).setSize(size, size);
   const list = waiting.get(look.strip);
-  if (list) { list.push({ c, index: look.index, size }); return c; }
-  waiting.set(look.strip, [{ c, index: look.index, size }]);
+  if (list) { list.push({ c, index: look.index, size, quality: e.quality }); return c; }
+  waiting.set(look.strip, [{ c, index: look.index, size, quality: e.quality }]);
   scene.load.spritesheet(key, 'assets/looks/' + look.strip + '.png', { frameWidth: 96, frameHeight: 96 });
   const done = () => {
     const got = scene.textures.exists(key);
-    for (const w of waiting.get(look.strip) ?? []) if (got && w.c.active) showLook(scene, w.c, look.strip, w.index, w.size);
+    for (const w of waiting.get(look.strip) ?? []) if (got && w.c.active) showLook(scene, w.c, look.strip, w.index, w.size, w.quality);
     waiting.delete(look.strip);
   };
   scene.load.once('filecomplete-spritesheet-' + key, done);

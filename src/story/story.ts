@@ -246,12 +246,12 @@ export function storyBattleWon(regionId: string, battleId: string) {
 }
 
 /** A finished fairy tale gives its own pet (the region's storyPet), once. Asked every time the village opens, so a
-   save that finished the tale before story pets existed gets it too. The pet comes one level under the hero, so it
-   can fight alongside right away. Returns the new pet, or null. */
+   save that finished the tale before story pets existed gets it too. The pet starts at level 1 (2026-12-12, user:
+   a new friend grows up with the child, like every other pet). Returns the new pet, or null. */
 export function grantStoryPet(save: SaveData, regionId: string) {
   const r = region(regionId);
   if (!r.storyPet || !regionState(regionId).cleared) return null;
-  return givePet(save, r.storyPet, save.adventure.level - 1);
+  return givePet(save, r.storyPet, 1);
 }
 /** who stands on the stage of a region's clear animation (GDD §10.7): the hero, the region's companion NPCs, then its
    story pet. Example: clearCast('xinxin_meadow', save) → hero, lulu, pipi, red_hood */
