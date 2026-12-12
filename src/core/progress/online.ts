@@ -413,6 +413,9 @@ export class OnlineSession {
   /** handle one push; also used by tests */
   handleServerEvent(e: ServerEvent): void {
     this.eventRetryStep = 0;
+    // the team is stored before the listeners run, so a listener reading getParty() sees the new one (2026-12-13: the
+    // top team bar read the old value — after leaving and joining again it drew "no team" until a refresh)
+    if (e.type === 'party') { this.party = e.party; this.syncPartyLock(e.party); }
     // one listener failing (say a scene that is already gone) must not keep the push from the others
     for (const fn of [...this.eventListeners]) {
       try { fn(e); } catch (err) { console.error('push listener failed', e.type, err); }

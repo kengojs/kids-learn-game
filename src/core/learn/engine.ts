@@ -155,7 +155,30 @@ export function queue(save: SaveData, day: number, nowMs: number): Pick[] {
 }
 
 /** the next question; `avoid` skips the item just asked when anything else is available */
+/* 错题重出 (2026-12-13): a question answered wrong comes back next — the same question, its options shuffled — until it
+   is answered right, wherever the next question is asked (battle, chest, egg, trial). Kept for this session only. */
+let retryQ: Question | null = null;
+/** tell the engine how a question went: wrong → it is asked again next; right → the retry (if it was this one) is over */
+export function noteAnswer(q: Question, correct: boolean): void {
+  if (!correct) retryQ = q;
+  else if (retryQ && retryQ.itemId === q.itemId) retryQ = null;
+}
+/** the question waiting to be asked again, if any (for tests) */
+export const pendingRetry = () => retryQ;
+/** forget the waiting retry (tests, or a different save) */
+export const clearRetry = () => { retryQ = null; };
+/** the retry question with its options / tiles in a new order */
+function reshuffled(q: Question, rng: Rng): Question {
+  const mix = <T>(a: T[]) => rng.shuffle(a);
+  if (q.options && q.optionsZh && q.optionsZh.length === q.options.length) {
+    const pairs = mix(q.options.map((o, i) => [o, q.optionsZh![i]] as const));
+    return { ...q, options: pairs.map(p => p[0]), optionsZh: pairs.map(p => p[1]) };
+  }
+  return { ...q, ...(q.options ? { options: mix(q.options) } : {}), ...(q.tiles ? { tiles: mix(q.tiles) } : {}) };
+}
+
 export function nextQuestion(save: SaveData, day: number, nowMs: number, rng: Rng, avoid?: string): Question | null {
+  if (retryQ && knowledgeItem(retryQ.itemId)) return reshuffled(retryQ, rng);
   const q = queue(save, day, nowMs);
   let pick = q.find(p => p.item.id !== avoid) ?? q[0];
   const kinds = kindOrder(save);

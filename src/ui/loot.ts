@@ -70,7 +70,9 @@ export function chestOpenFx(scene: Phaser.Scene, c: Phaser.GameObjects.Container
   return new Promise<void>(resolve => {
     c.setData('opening', true);
     scene.tweens.killTweensOf(c);
-    const x0 = c.x, y0 = c.y, col = quality === 'white' ? 0xfff3a0 : qualityColor(quality);
+    // always the same warm light (2026-12-13): the piece's colour is kept for the draw's flip, never given away here
+    void quality;
+    const x0 = c.x, y0 = c.y, col = 0xfff3a0;
     sfx.rustle();
     scene.tweens.chain({ targets: c, tweens: [
       { x: x0 - 5, duration: 60, yoyo: true, repeat: 2 },
@@ -289,18 +291,19 @@ function revealGem(scene: Phaser.Scene, id: string, n: number, from: { x: number
 }
 
 /* ---- 抽卡式装备揭晓 (GDD §10.4 宝箱关卡, 2026-11-26) ---- */
-/** the colour climb of the light pillar: it starts white and steps up through the colours until it reaches the piece's
-    quality, so a better piece keeps the child waiting (and hoping) a little longer */
+/** the colours the light pillar spins through before the flip (the same for every piece, 2026-12-13: the colour is a
+    surprise until the card turns over) */
 const CLIMB: string[] = ['white', 'green', 'blue', 'purple', 'orange'];
 /** how far up the climb a quality goes (red, set and relics count as the top) */
 const tierOf = (q: string, special: boolean) => (special || CLIMB.indexOf(q) < 0 ? CLIMB.length - 1 : CLIMB.indexOf(q));
+/** the colourless light of the draw before the flip */
+const MYSTERY = 0xe8e4ff;
 const glowOf = (q: string) => (q === 'white' ? 0xfff3a0 : qualityColor(q));
 
 /** "draw a card" reveal of one piece of equipment, like a summon in a card game:
  *  1. the screen goes dark and a light orb rises from `from` to the middle, meteors streak in;
- *  2. a light pillar shoots up, changing colour step by step (white → green → blue → purple → gold) until it reaches the
- *     piece's quality — a better piece climbs higher, with a shake and a flash at the top;
- *  3. a card back in that colour lands and floats: tap it (or wait) and it flips over;
+ *  2. a light pillar shoots up and spins through every colour, the same for every piece (2026-12-13: no hint yet);
+ *  3. a colourless card back lands and floats: tap it (or wait) and it flips over — only now the quality's colour shows;
  *  4. the face: the piece in its frame, turning rays, a burst of stars, its name and quality; a tap shows its card.
  *  Resolves when the equipment card is closed.
  *  @example await gachaEquip(this, S(), r.equip, { from: { x: c.x, y: c.y } }) */
@@ -330,16 +333,16 @@ function gachaOne(scene: Phaser.Scene, e: EquipInstance, from?: { x: number; y: 
     scene.tweens.add({ targets: orbGlow, scale: 1.6, alpha: 0.15, duration: 350, yoyo: true, repeat: -1 });
     const meteor = (i: number) => {
       const sx = Phaser.Math.Between(-100, W + 100), sy = -40, a = Phaser.Math.Angle.Between(sx, sy, cx, cy);
-      const m = scene.add.rectangle(sx, sy, 90, 4, glowOf(CLIMB[Math.min(i, tier)]), 0.9).setRotation(a);
+      const m = scene.add.rectangle(sx, sy, 90, 4, glowOf(CLIMB[i % CLIMB.length]), 0.9).setRotation(a);
       L.add(m);
       scene.tweens.add({ targets: m, x: cx, y: cy, scaleX: 0.2, duration: 520, delay: i * 140, ease: 'Quad.in', onComplete: () => m.destroy() });
     };
-    for (let i = 0; i < 3 + tier * 2; i++) meteor(i);
+    for (let i = 0; i < 9; i++) meteor(i); // as many, in every colour, whatever the piece
 
     const run = async () => {
       await wait(760);
       if (!L.active) return;
-      // 2. the light pillar climbs the colours
+      // 2. the light pillar spins through every colour (a roulette: the same length for every piece)
       orb.setVisible(false);
       const pillar = scene.add.rectangle(cx, cy, 120, H * 2, 0xffffff, 0.75).setScale(0.1, 0);
       const core = scene.add.rectangle(cx, cy, 34, H * 2, 0xffffff, 1).setScale(1, 0);
@@ -348,38 +351,44 @@ function gachaOne(scene: Phaser.Scene, e: EquipInstance, from?: { x: number; y: 
       sfx.cast('light');
       scene.tweens.add({ targets: [pillar, core], scaleY: 1, duration: 260, ease: 'Quad.out' });
       scene.tweens.add({ targets: pillar, scaleX: 1, duration: 360, ease: 'Back.out' });
-      for (let k = 1; k <= tier; k++) {
-        await wait(420);
+      const spin = [...CLIMB].sort(() => Math.random() - 0.5);
+      for (let k = 0; k < spin.length; k++) {
+        await wait(300);
         if (!L.active) return;
-        const c = k === tier ? col : glowOf(CLIMB[k]);
+        const c = glowOf(spin[k]);
         pillar.setFillStyle(c, 0.8);
         orbGlow.setFillStyle(c, 0.4).setPosition(cx, cy);
-        burst(scene, cx, cy, 10 + k * 4, D + 2);
+        burst(scene, cx, cy, 12, D + 2);
         sfx.star(k + 1);
-        scene.tweens.add({ targets: pillar, scaleX: 1 + k * 0.25, duration: 160, yoyo: true });
-        if (k >= 3) scene.cameras.main.shake(160 + k * 40, 0.003 * k);
+        scene.tweens.add({ targets: pillar, scaleX: 1.3, duration: 140, yoyo: true });
       }
-      await wait(tier ? 480 : 300);
+      await wait(300);
       if (!L.active) return;
-      if (tier >= 3) flash(scene);
+      pillar.setFillStyle(MYSTERY, 0.8);
+      flash(scene);
       // 3. the card back lands and floats
       scene.tweens.add({ targets: [pillar, core], alpha: 0, scaleX: 0.2, duration: 420 });
       orbGlow.setVisible(false);
       const rays = scene.add.graphics().setPosition(cx, cy).setAlpha(0);
-      for (let k = 0; k < 16; k++) {
-        const a = (k / 16) * Math.PI * 2;
-        rays.fillStyle(col, k % 2 ? 0.18 : 0.38).fillTriangle(0, 0, Math.cos(a - 0.1) * 380, Math.sin(a - 0.1) * 380, Math.cos(a + 0.1) * 380, Math.sin(a + 0.1) * 380);
-      }
+      const paintRays = (c: number) => {
+        rays.clear();
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2;
+          rays.fillStyle(c, k % 2 ? 0.18 : 0.38).fillTriangle(0, 0, Math.cos(a - 0.1) * 380, Math.sin(a - 0.1) * 380, Math.cos(a + 0.1) * 380, Math.sin(a + 0.1) * 380);
+        }
+      };
+      paintRays(MYSTERY);
       L.add(rays); stop.push(rays);
       scene.tweens.add({ targets: rays, alpha: 1, duration: 300 });
       scene.tweens.add({ targets: rays, angle: 360, duration: 10000, repeat: -1 });
       const card = scene.add.container(cx, -200);
       const back = scene.add.graphics();
-      back.fillStyle(col, 0.35).fillRoundedRect(-128, -168, 256, 336, 26); // outer glow
+      // the card back is the same for every piece: its colour shows only when it turns over
+      back.fillStyle(MYSTERY, 0.35).fillRoundedRect(-128, -168, 256, 336, 26); // outer glow
       back.fillStyle(0x2b1d4a, 1).fillRoundedRect(-116, -156, 232, 312, 20);
-      back.lineStyle(6, col, 1).strokeRoundedRect(-116, -156, 232, 312, 20);
-      back.lineStyle(2, col, 0.6).strokeRoundedRect(-100, -140, 200, 280, 14);
-      for (let k = 0; k < 6; k++) back.fillStyle(col, 0.18).fillCircle(0, 0, 90 - k * 14);
+      back.lineStyle(6, MYSTERY, 1).strokeRoundedRect(-116, -156, 232, 312, 20);
+      back.lineStyle(2, MYSTERY, 0.6).strokeRoundedRect(-100, -140, 200, 280, 14);
+      for (let k = 0; k < 6; k++) back.fillStyle(MYSTERY, 0.18).fillCircle(0, 0, 90 - k * 14);
       const mark = text(scene, 0, 0, '?', 110, { display: true, color: 0xffffff }).setStroke('#2b1d4a', 10);
       card.add([back, mark]);
       L.add(card); stop.push(card, mark);
@@ -389,7 +398,7 @@ function gachaOne(scene: Phaser.Scene, e: EquipInstance, from?: { x: number; y: 
       if (!L.active) return;
       scene.tweens.add({ targets: card, y: cy - 12, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
       scene.tweens.add({ targets: mark, scale: 1.12, duration: 500, yoyo: true, repeat: -1 });
-      const ring = scene.add.circle(cx, cy, 150).setStrokeStyle(5, col, 1).setAlpha(0);
+      const ring = scene.add.circle(cx, cy, 150).setStrokeStyle(5, MYSTERY, 1).setAlpha(0);
       L.add(ring); stop.push(ring);
       scene.tweens.add({ targets: ring, scale: { from: 0.6, to: 1.5 }, alpha: { from: 0.9, to: 0 }, duration: 1000, repeat: -1 });
       const tap = text(scene, cx, cy + 210, '👆 点一下翻开！', 26, { display: true, color: 0xffffff }).setStroke('#2b1d4a', 7);
@@ -398,6 +407,8 @@ function gachaOne(scene: Phaser.Scene, e: EquipInstance, from?: { x: number; y: 
       // 4. the flip: a tap, or by itself after a while so it never blocks
       let flipped = false;
       const face = () => {
+        paintRays(col); // now the colour shows
+        if (tier >= 3) flash(scene);
         burst(scene, cx, cy, 26 + tier * 6, D + 2);
         if (tier >= 2) burst(scene, cx, cy, 20, D + 3);
         if (tier >= 3) { scene.cameras.main.shake(240, 0.006); riseSparkles(scene, L, cx, cy, [col, 0xffffff], 260); }

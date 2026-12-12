@@ -261,6 +261,17 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME, m
       }
     }
   }
+  // 首领挑战 保底 (2026-12-13): a won challenge always pays at least tier.equipMin pieces of equipment
+  if (tier && b.challenge) {
+    const bossId = Object.keys(b.kills).find(id => G().regions.some(r => r.monsters[id]?.boss));
+    const boss = bossId ? challengeMonster(G().regions.flatMap(r => Object.values(r.monsters)).find(x => x.id === bossId)!, b.challenge.tier, scaleMonster) : null;
+    for (let i = g.equip.length; boss && i < (tier.equipMin ?? 1); i++) {
+      const base = guaranteeBase(boss.drops.map(d => d.item), boss.level, rng);
+      if (!base) break;
+      const e = dropEquip(save, base, rng.weighted(qualityRoll(true, tier.quality)).q, rng);
+      save.inventory.equipment.push(e); g.equip.push(e);
+    }
+  }
   g.exp = Math.round(g.exp); g.expFull = Math.round(g.expFull ?? g.exp);
   g.levelUp = gainExp(save, g.exp);
   g.pets = pets.map(x => {
@@ -268,6 +279,18 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME, m
     return { uid: x.p.uid, base: x.p.base, exp, full: Math.round(x.full), ...lv };
   });
   return g;
+}
+
+/** the base of a 首领挑战 guaranteed piece: one of the boss's own plain equipment drops, else one of the highest-level
+    plain bases (no set, no legendary) not above the boss's level */
+function guaranteeBase(drops: string[], level: number, rng: Rng): string | null {
+  const eq = G().common.equipment;
+  const own = drops.filter(d => d.startsWith('equip:')).map(d => d.slice(6)).filter(id => eq[id] && eq[id].quality === 'white' && !eq[id].setId && !eq[id].effectId);
+  if (own.length) return rng.pick(own);
+  const plain = Object.values(eq).filter(e => e.quality === 'white' && !e.setId && !e.effectId && e.level <= level);
+  const top = Math.max(-Infinity, ...plain.map(e => e.level));
+  const best = plain.filter(e => e.level >= top - 5).map(e => e.id).sort();
+  return best.length ? rng.pick(best) : null;
 }
 
 /** equipment needs an adventure level (its table's `level`); magic ranks no longer matter for equipment */

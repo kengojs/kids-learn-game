@@ -121,7 +121,7 @@ export class BossChallengeScene extends Phaser.Scene {
       `等级 ${c.battle.recLevel + T.levelAdd}` + (this.tier ? `（+${T.levelAdd}）　体力 ×${T.hp}　攻击 ×${T.atk}　全属性抗性 +${Math.round(T.res * 100)}%` : '　和故事里一样强'),
       `📯 ${calls}${T.enrage ? `；半血后狂暴，攻击再 +${Math.round(T.enrage * 100)}%` : ''}`,
       mechs.length ? `帮手的本领：${mechs.map(m => `${MECH_INFO[m].emoji}${MECH_INFO[m].name}`).join('　')}${T.minionRes ? `　帮手抗性 +${Math.round(T.minionRes * 100)}%` : ''}` : '帮手没有特别的本领',
-      `🎁 经验和金币 ×${T.exp}　掉落 ×${T.drop}　传说装备 ×${T.legend}` + (T.quality && T.quality !== base.quality ? '　装备更容易是蓝色、紫色' : ''),
+      `🎁 经验和金币 ×${T.exp}　掉落 ×${T.drop}　传说装备 ×${T.legend}　保底 ${T.equipMin ?? 1} 件装备` + (T.quality && T.quality !== base.quality ? '　装备更容易是蓝色、紫色' : ''),
       bestTier(s, c.battle.id) >= this.tier ? '首次通过奖励：已经领过了' : `首次通过奖励：💰${T.first.gold ?? 0} ${Object.entries(T.first.items ?? {}).map(([id, n]) => `${G().common.items[id]?.name ?? id}×${n}`).join(' ')}`,
       '👥 组队时首领一样强，每多一个人，每次多叫一个帮手',
     ];

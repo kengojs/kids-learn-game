@@ -5,13 +5,14 @@ import Phaser from 'phaser';
 import { C, W, H } from '../ui/kit';
 import { floatText, flash, knowledgeFountain } from '../ui/fx';
 import { toast, tryAct } from './common';
-import { rankName, type AnswerResult } from '../core/learn/engine';
+import { noteAnswer, rankName, type AnswerResult } from '../core/learn/engine';
 import type { Question } from '../core/learn/questions';
 import { knowledgeItem } from '../core/data/content';
 import { questionTypeName } from '../core/learn/qtypes';
 import { S } from '../core/progress/save';
 
 export async function recordAnswer(scene: Phaser.Scene, q: Question, correct: boolean, ms: number, at = { x: W - 120, y: 100 }): Promise<AnswerResult | null> {
+  noteAnswer(q, correct); // 错题重出: a wrong one is asked again next, until it is right
   // learn.answer also logs the answer for the parent report on the server (one request per answer)
   const r = await tryAct<AnswerResult>(scene, 'learn.answer', { itemId: q.itemId, source: q.source, questionType: q.type, correct, ms: Math.round(ms) });
   if (!r || !scene.sys.isActive()) return r;

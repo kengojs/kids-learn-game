@@ -749,10 +749,14 @@ export class PartyService {
     return JSON.parse(JSON.stringify(b));
   }
 
-  private beginNewRound(p: PartyState) {
+  /** `begun`: beginRound already ran (resolveRound sent its events with the last round's) */
+  private beginNewRound(p: PartyState, begun = false) {
     if (!p.battleLive) return;
     const rng = makeRng(Math.floor(this.deps.rng() * 2 ** 32));
-    beginRound(p.battleLive, rng);
+    if (!begun) {
+      const ev = beginRound(p.battleLive, rng);
+      if (p.battleLive.result) { this.broadcast(p, { type: 'events', partyId: p.id, events: ev, battle: this.snapBattle(p.battleLive) }); this.settle(p, p.battleLive.result); return; }
+    }
     p.round = p.battleLive.round;
     p.deadline = this.deps.clock() + (cfg().partyRoundSec ?? 60) * 1000;
     p.correct = {};
@@ -838,12 +842,15 @@ export class PartyService {
     }
     const rng = makeRng(Math.floor(this.deps.rng() * 2 ** 32));
     const events = runRound(p.battleLive, cmds, correct, rng);
+    // the next round's start (灼烧 ticks, helpers stand up …) goes out with these events: a burn that fells the last
+    // enemy ends the fight now, not one round later (2026-12-13)
+    if (!p.battleLive.result) events.push(...beginRound(p.battleLive, rng));
     this.broadcast(p, { type: 'events', partyId: p.id, events, battle: this.snapBattle(p.battleLive) });
     if (p.battleLive.result) {
       this.settle(p, p.battleLive.result);
       return;
     }
-    this.beginNewRound(p);
+    this.beginNewRound(p, true);
   }
 
   private defendCmds(p: PartyState, playerId: string): Commands {

@@ -141,4 +141,24 @@ describe('server boss challenge party', () => {
     expect(p.state).toBe('lobby');
     expect(cfg().bossChallenge.partyEnemyMax).toBeGreaterThanOrEqual(cfg().bossChallenge.enemyMax);
   });
+
+  it('ends the fight in the same push when a burn fells the last enemy at the next round start (2026-12-13)', async () => {
+    const a = await login('13840000021'), b = await login('13840000022');
+    seedPlayer(a.userId, '首戊'); seedPlayer(b.userId, '首己');
+    attach(a.userId, b.userId);
+    const c = beatBoss(a.userId, 0); beatBoss(b.userId, 0);
+    const view = party.createBossParty(a.userId, c.battle.id, 0);
+    invite(view.id, a.userId, b.userId, 3);
+    party.setReady(b.userId, view.id, true);
+    party.startParty(a.userId, view.id);
+    const p = (party as any).parties.get(view.id), live = p.battleLive;
+    for (const u of live.allies) { u.hp = u.maxHp = 1e9; }
+    // only the boss stands, on 1 HP and burning: our side guards, the round start's burn fells it
+    live.enemies.forEach((e: any, i: number) => { if (i) { e.alive = false; e.hp = 0; } else { e.hp = 1; e.burn = 0.5; e.burnTurns = 2; e.mechs = []; } });
+    for (const m of p.members) { m.submitted = true; m.cmds = {}; }
+    for (const m of p.members) m.cmds = (party as any).defendCmds(p, m.playerId);
+    (party as any).resolveRound(p);
+    expect(live.result).toBe('win');
+    expect(p.state).toBe('lobby'); // settled now, not after one more round of commands
+  });
 });

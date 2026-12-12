@@ -6,7 +6,7 @@ import { initFsrs } from '../../src/core/learn/fsrs';
 import { nextQuestion, answer, queue, summary, rankIndex, masteredCount, pointsMul } from '../../src/core/learn/engine';
 import { buildQuestion, checkArrange } from '../../src/core/learn/questions';
 import { makeRng } from '../../src/core/rng';
-import { knowledgeItem, G } from '../../src/core/data/content';
+import { knowledgeItem, G, cfg } from '../../src/core/data/content';
 
 beforeAll(async () => { loadTestContent(); await initFsrs(); });
 const DAY = 86400000;
@@ -62,10 +62,10 @@ describe('learning rules', () => {
     for (let i = 0; i < 3; i++) {
       const q = nextQuestion(s, day, day * DAY, rng)!;
       if (i === 0) id = q.itemId; else expect(q.itemId).toBe(id);
-      want.push(Math.max(1, Math.round([10, 3, 1.5][i] * pointsMul(knowledgeItem(q.itemId)!, q.type))));
+      want.push(Math.max(cfg().pointsDifficulty?.min ?? 1, Math.round([cfg().points.new, cfg().points.learning * 0.5, cfg().points.learning * 0.25][i] * pointsMul(knowledgeItem(q.itemId)!, q.type))));
       pts.push(answer(s, q, true, day, day * DAY).points);
     }
-    expect(pts).toEqual(want); // new 10×1; learning 6×0.5; learning 6×0.25, each × the difficulty (难度积分)
+    expect(pts).toEqual(want); // new ×1; learning ×0.5; learning ×0.25 (config points, ×2 on 2026-12-13), each × the difficulty (难度积分)
     expect(queue(s, day, day * DAY).some(p => p.item.id === id)).toBe(false);
     expect(queue(s, day + 1, (day + 1) * DAY).some(p => p.item.id === id)).toBe(true);
   });

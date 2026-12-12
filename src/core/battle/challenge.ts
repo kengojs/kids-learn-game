@@ -40,6 +40,8 @@ export interface ChallengeTier {
   exp: number; gold: number; drop: number; legend: number;
   /** equipment colours of this tier's plain drops (missing = the usual boss colours) */
   quality?: Partial<Record<Quality, number>>;
+  /** 保底: a won fight pays at least this many pieces of equipment (missing = 1) */
+  equipMin?: number;
   /** the first win of this tier against a boss */
   first: Reward;
 }

@@ -21,7 +21,7 @@ import {
   canSummon, summonsLeft, roundAsks, potionsLeft, living, livingAllies, hitsFoes, ME, nextEndlessWave,
   type Battle, type BEvent, type Unit, type Command, type Commands,
 } from '../core/battle/battle';
-import { nextQuestion } from '../core/learn/engine';
+import { nextQuestion, noteAnswer } from '../core/learn/engine';
 import { G, cfg, findBattle } from '../core/data/content';
 import type { BattleDef, SkillDef, WeaponType } from '../core/data/types';
 import { S, heroLook } from '../core/progress/save';
@@ -1064,6 +1064,7 @@ export class BattleScene extends Phaser.Scene {
         // guards for us this round, and the next round's commands open with the next push
         if (res.timedOut || round !== this.partyRound) { this.roundTimedOut(); return; }
         // do NOT call recordAnswer / act — the server credits the answer inside partyCommand
+        noteAnswer(q, res.correct); // 错题重出: a wrong one is asked again next round
         answer = { itemId: q.itemId, source: q.source, questionType: q.type, correct: res.correct, ms: Math.max(600, res.ms) };
       }
     }
