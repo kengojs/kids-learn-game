@@ -97,6 +97,15 @@
 - **出图服务器换新（2026-12-11）**：以后用另一台机器上的 tela 服务（`http://100.116.191.63:8765`，经 Tailscale，同一套 MiniMax H3 模型）。脚本默认 `--backend tela`（`draft` 和 `monster` 两个命令），旧 ComfyUI 用 `--backend comfyui`。两台机器的协作规则和接口文档在共享目录 `\\100.116.191.63\claude-share`（`README.md`、`conventions/tela-service.md`；本机页面 `agents/desktop-9vuhgdc.md`）。API key 只从环境变量 `TELA_KEY` 或共享文档读取，不写进仓库。首次实测：1024 改图每张 166–208 秒，服务端随后报错（spill 目录无权限、CUDA 错误），已写进共享目录请服务方处理；默认模型把像素边画软、表情变凶，像素动作可能要换 H3 Image 模型。
 - **怪物动作批量（2026-12-11 完成，审核中）**：`comfyui_gen.py monster --id <id> [--attack "..."]` 给已有 128 静止图做 8 个动作关键帧并拼成 idle/attack/hit/die 帧条和 GIF（只出审核图，不进 `public/`）。50 只全部完成（48 只在 tela 上，1024 改图 18–26 秒/张）；15 只的攻击帧因多出刀或尾巴返工，最后用 `--attack` 正面写攻击方式解决。审核图和过程记录：`production/qa/evidence/comfyui/monsters/`（`README.md`）。**放进游戏（2026-12-11，用户审核通过，作为 PixelLab 规则的例外）**：`comfyui_gen.py export --ids <id,...>` 写网格图 `public/assets/chars/anim/<id>.png`（每格 192，每行 8 格，静止图居中，和 PixelLab 网格图一样）并登记到 `tools/art-gen/pixellab-anim.json` → `src/ui/chars-anim.ts`（`src` 指向 `tools/art-gen/out/comfyui/monsters/<id>`；已有 PixelLab 帧的角色默认跳过）。静止图没改。生成图商用许可仍以 MiniMax H3 模型许可为准。
 
+## 技能图标（2026-12-12，tela，已进游戏）
+
+- **154 张技能图标**，每个技能一张（`public/assets/skills/<id>.png`，256×256，**64 格像素**、每格 4 个文件像素）：暗影咬是一口紫色獠牙、炎龙破是一条火焰龙、地裂天崩是砸裂大地冒金光的锤子、血盾是石盾里的红心……
+- 工具 `tools/art-gen/gen_skill_icons.py`：每个技能一句英文主体描述（`SUBJECTS`，154 条）+ 统一风格句 + **「周围少量同类小元素」的细节句（`DETAIL`，2026-12-13 用户要求「要更多细节，不是把图做大」时加的）** → tela 文生图 1024（每张约 5 秒，串行不并发，`TELA_KEY` 从用户环境变量读）→ 按图形长边吸附成 64 格 → 裁边居中、每格整数 4×4 像素 → 256×256。可 `--ids` 重跑单个、`--force` 重做、`--cells` 改格数、`--reuse` 用已有草稿重吸、`--sheet` 拼审核图、`--manifest` 只重写名单。
+- **显示尺寸不变**（战斗按钮里 26px、技能页卡片 44px），按普通缩放平滑采样（`kit.ts` 的 `art()`，和宝石图一样），细节靠格数而不是靠放大。
+- 全部提示词在 `tools/art-gen/prompts/skill-icons.txt`；原图和 `.json` 记录在 `tools/art-gen/out/comfyui/skillicons/<id>/`（不进 git）；名单由脚本写成 `src/ui/skill-icons.ts`（含格数 `SKILL_ICON_CELLS`），`hdart.ts` 启动时按名单加载为 `ski:<id>`。
+- 用在：战斗里勇者 / 宠物的技能按钮（图标在左、名字在右）、英雄 › 技能页的技能卡；没有图的技能退回原来的 emoji。
+- 审核总览 `production/qa/evidence/skill-icons/skill-icons-154.png`（另有按战斗按钮实际大小的 `skill-icons-32px.png`，过程记录见同目录 `README.md`）；能否商用以 MiniMax H3 模型许可为准（采用前由用户确认）。
+
 ## 宝石图和地宫怪物动作（2026-12-12，tela）
 
 - **宝石 12 颗**（赤晶 / 潮蓝 / 琥珀 / 翡翠 × 小中大）：局域网 tela 服务文生图，1024 × 3 个种子挑一张，提示词 `tools/art-gen/prompts/gems/<id>.txt`（`comfyui_gen.py draft`），`comfyui_gen.py snap` 吸附成 128 静止图，`tools/art-gen/gem_fit.py` 裁边居中并按等级放大（最长边 80 / 98 / 116）。放在 `public/assets/gems/<id>.png`（`hdart.ts` 启动时加载，key `gem:<id>`）；用在背包物品格和详情（`kit.ts` art 接受 `gem:<id>`）、获得宝石的弹出（`loot.ts` gemArt）、锻造 › 镶嵌的孔位行。没有图时退回 💎。原图 `tools/art-gen/out/comfyui/gems/`（不进 git）。潮蓝宝石第一版出成青绿色、和翡翠分不清，提示词改成 deep royal blue 重画。原创设计。截图 `production/qa/evidence/tela-gems-monsters/`。

@@ -13,6 +13,7 @@ import { actorBody, act, charArt, tintBody, setPose } from '../ui/actor';
 import { heroAura } from '../ui/aura';
 import { wornAura } from '../core/forge/aura';
 import { playFx, MELEE_FX } from '../ui/skillfx';
+import { skillIconKey } from '../ui/hdart';
 import { askQuestion } from '../ui/question';
 import { enter, go, toast, dialog, tryAct, WEAPON_ZH, gainsText } from './common';
 import {
@@ -670,11 +671,12 @@ export class BattleScene extends Phaser.Scene {
     else P.add(text(this, W / 2, PANEL.top + 32, title, 18, { weight: 800, color: C.ink }));
     return P;
   }
-  private grid(items: { label: string; sub: string; ok: boolean; hot?: boolean; on: () => void }[], y0 = PANEL.top + 78) {
+  /** the command buttons; `pic` is the picture shown left of the label (a skill's own icon, else its emoji) */
+  private grid(items: { label: string; sub: string; ok: boolean; hot?: boolean; pic?: string; on: () => void }[], y0 = PANEL.top + 78) {
     const P = this.panel, cols = 4;
     items.forEach((x, i) => {
       const cx = W / 2 + ((i % cols) - (cols - 1) / 2) * 290, cy = y0 + Math.floor(i / cols) * 76; // rows clear the tip above, their own sub lines and the bottom buttons
-      const btn = new Button(this, cx, cy, { label: x.label, kind: x.ok ? (x.hot ? 'go' : 'alt') : 'ghost', w: 270, h: 54, size: 21, onClick: () => { if (x.ok && !this.busy) x.on(); else sfx.bad(); } });
+      const btn = new Button(this, cx, cy, { label: x.label, emoji: x.pic, kind: x.ok ? (x.hot ? 'go' : 'alt') : 'ghost', w: 270, h: 54, size: 21, onClick: () => { if (x.ok && !this.busy) x.on(); else sfx.bad(); } });
       if (!x.ok) btn.setEnabled(false);
       P.add(btn);
       P.add(text(this, cx, cy + 42, x.sub, 13, { color: x.hot ? C.coral : C.muted, weight: 800 }));
@@ -715,12 +717,12 @@ export class BattleScene extends Phaser.Scene {
       // 昏睡 / 迷惑 have no power but go at the enemies
       const foes = s.power > 0 || s.effects.some(f => f.kind === 'sleep' || f.kind === 'confuse');
       const who = s.target === 'ally' ? ' · 选队友' : s.target === 'all' ? (foes ? ' · 全体' : ' · 全队') : s.target === 'two' ? ' · 打两个' : '';
-      return { label: `${s.emoji} ${s.name}`, sub: `${s.mpCost ? '🔷' + s.mpCost : '不耗魔力'}${who}${this.numbers(h, s, tgt)}${hot ? ' · 克制！' : ''}`, ok: canUse(b, s, o), hot,
+      return { label: s.name, pic: skillIconKey(this, s.id) || s.emoji, sub: `${s.mpCost ? '🔷' + s.mpCost : '不耗魔力'}${who}${this.numbers(h, s, tgt)}${hot ? ' · 克制！' : ''}`, ok: canUse(b, s, o), hot,
         ...(weaponOk(b, s, o) ? {} : { sub: `要拿${WEAPON_ZH[s.weapon as WeaponType]}才能用` }),
         on: () => void this.pickHero(s.target === 'ally' ? 'ally' : 'enemy', t => ({ kind: 'skill', skill: s.id, target: t })) };
     });
     // 防御 (GDD §5.1): no question, no magic; the hero's defence doubles from the start of the round
-    items.push({ label: '🛡️ 防御', sub: '不答题 · 这回合受到的伤害大减', ok: true, hot: false, on: () => void this.setCmd('hero', { kind: 'defend' }) });
+    items.push({ label: '防御', pic: '🛡️', sub: '不答题 · 这回合受到的伤害大减', ok: true, hot: false, on: () => void this.setCmd('hero', { kind: 'defend' }) });
     this.grid(items);
     // bottom row: potions (their own page, so any number of kinds fit), summon
     const kinds = Object.entries(party.items).filter(([, n]) => n > 0);
@@ -831,7 +833,7 @@ export class BattleScene extends Phaser.Scene {
     const skillRows = (pet.skills ?? (pet.skill ? [pet.skill] : [])).map(sk => {
       const el = EL(sk.element), ready = petSkillReady(pet, sk.id);
       const hot = !!tgt && hitsFoes(sk) && !!el && el.beats.includes(tgt.element);
-      return { label: `${sk.emoji} ${sk.name}`, sub: `🔷${sk.mpCost}（剩 ${pet.mp}）` + (ready ? (sk.target === 'ally' ? ' · 选队友' : sk.target === 'all' ? (sk.power > 0 ? ' · 全体' : ' · 全队') : '') + this.numbers(pet, sk, tgt) + (hot ? ' · 克制！' : '') : ' · 魔力不够'), ok: ready, hot,
+      return { label: sk.name, pic: skillIconKey(this, sk.id) || sk.emoji, sub: `🔷${sk.mpCost}（剩 ${pet.mp}）` + (ready ? (sk.target === 'ally' ? ' · 选队友' : sk.target === 'all' ? (sk.power > 0 ? ' · 全体' : ' · 全队') : '') + this.numbers(pet, sk, tgt) + (hot ? ' · 克制！' : '') : ' · 魔力不够'), ok: ready, hot,
         on: async () => {
           if (sk.target !== 'ally') return set({ kind: 'petSkill', target: this.target, skill: sk.id });
           const allies = livingAllies(b);
@@ -840,10 +842,10 @@ export class BattleScene extends Phaser.Scene {
         } };
     });
     this.grid([
-      { label: '🐾 普通攻击', sub: `${EL(pet.element)?.emoji ?? ''} 打选中的敌人${tgt?.side === 'enemy' ? (() => { const d = expectedDamage(pet, tgt, cfg().petAttackPower, pet.element); return ` · 约 ${d.lo}–${d.hi}`; })() : ''}`, ok: true, on: () => set({ kind: 'attack', target: this.target }) },
+      { label: '普通攻击', pic: '🐾', sub: `${EL(pet.element)?.emoji ?? ''} 打选中的敌人${tgt?.side === 'enemy' ? (() => { const d = expectedDamage(pet, tgt, cfg().petAttackPower, pet.element); return ` · 约 ${d.lo}–${d.hi}`; })() : ''}`, ok: true, on: () => set({ kind: 'attack', target: this.target }) },
       ...skillRows,
-      { label: '🛡️ 防御', sub: '这回合受到的伤害大减', ok: true, on: () => set({ kind: 'defend' }) },
-      { label: '🔄 换宠物', sub: canSummon(b, o) ? `还能换 ${summonsLeft(b, o)} 次` : bench(b, o).length ? '次数用完了' : '没有别的宠物', ok: canSummon(b, o), on: () => void this.pickSummon(set) },
+      { label: '防御', pic: '🛡️', sub: '这回合受到的伤害大减', ok: true, on: () => set({ kind: 'defend' }) },
+      { label: '换宠物', pic: '🔄', sub: canSummon(b, o) ? `还能换 ${summonsLeft(b, o)} 次` : bench(b, o).length ? '次数用完了' : '没有别的宠物', ok: canSummon(b, o), on: () => void this.pickSummon(set) },
     ]);
     if (heroOf(b, o).alive && heroOf(b, o).stun <= 0) P.add(new Button(this, 170, PANEL.top + PANEL.h - 42, { label: '← 重选勇者', kind: 'ghost', w: 200, h: 42, size: 17, onClick: () => { if (!this.busy) { delete this.cmds[heroOf(b, o).key]; this.heroPanel(); } } }));
     // the pet can use a potion from the same bag (what the hero already took this round is not offered again)
@@ -1129,7 +1131,7 @@ export class BattleScene extends Phaser.Scene {
       const melee = MELEE_FX.includes(c.fx), from = posOf(c.who), to = posOf(target);
       const lag = act(this, bodyOf(c.who), melee ? 'attack' : 'cast', to.x >= from.x ? 1 : -1);
       if (melee) { sfx.swing(); await wait(lag || 110); } else { sfx.cast(c.element); if (lag) await wait(lag); }
-      await playFx(this, c.fx, from, [to], c.element, { heavy: c.heavy, shine: unit(this.b, c.who)?.side === 'ally' });
+      await playFx(this, c.fx, from, [to], c.element, { heavy: c.heavy, shine: unit(this.b, c.who)?.side === 'ally', skill: c.skill });
     };
     for (const e of ev) {
       let ms = 380;
@@ -1150,7 +1152,7 @@ export class BattleScene extends Phaser.Scene {
           else { sfx.cast(e.element); if (lag) await wait(lag); }
           // tier: higher skill levels get bigger effects; hostile: it goes at the other side (so it may shake the screen)
           const caster = unit(this.b, e.who), hostile = !!e.targets[0] && unit(this.b, e.targets[0])?.side !== caster?.side;
-          await playFx(this, e.fx, from, to, e.element, { heavy: e.heavy, shine: caster?.side === 'ally', tier: e.tier, hostile });
+          await playFx(this, e.fx, from, to, e.element, { heavy: e.heavy, shine: caster?.side === 'ally', tier: e.tier, hostile, skill: e.skill });
           ms = 0;
           break;
         }

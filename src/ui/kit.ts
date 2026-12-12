@@ -68,10 +68,18 @@ const graphemes = (s: string) => (seg ? [...seg.segment(s)].map(x => x.segment) 
 /** a row of pictures for an emoji string, `size` px tall, centred on (x, y) */
 export function art(scene: Phaser.Scene, x: number, y: number, emoji: string, size: number) {
   const box = scene.add.container(x, y);
-  // a drawn picture by texture key ('gem:gear_gem_ruby_1', the tela gem pictures, GDD §5.8): when it is loaded
+  // a skill's own icon ('ski:<id>', 2026-12-12): a fine-grained pixel picture (96 art cells) shrunk smoothly to the
+  // asked size, like the gem pictures — detail is what matters here, not whole-number pixels
+  if (emoji.startsWith('ski:') && scene.textures.exists(emoji)) {
+    const img = scene.add.image(0, 0, emoji);
+    img.setScale(size / img.height);
+    box.add(img); box.setSize(size, size);
+    return box;
+  }
+  // a drawn picture by texture key ('gem:gear_gem_ruby_1' the tela gems): when it is loaded
   if (/^gem:/.test(emoji) && scene.textures.exists(emoji)) {
     const img = scene.add.image(0, 0, emoji);
-    img.setScale(size * 1.15 / img.height);
+    img.setScale((size * 1.15) / img.height); // the gem pictures carry a margin of their own
     box.add(img); box.setSize(size, size);
     return box;
   }

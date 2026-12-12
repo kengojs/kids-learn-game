@@ -1,7 +1,7 @@
 /* Hero sheet (stats, equipment, rebirth), skills, bag and pets. */
 import Phaser from 'phaser';
 import { titleBonus, titleName } from '../core/progress/titles';
-import { hdBgBox } from '../ui/hdart';
+import { hdBgBox, skillIconKey } from '../ui/hdart';
 import { WOOD, halo } from '../ui/kit';
 import { C, W, H, Button, Bar, art, text, cardShape, chip, pxFrame, pxBox, slotFrame } from '../ui/kit';
 import { sfx } from '../core/audio';
@@ -217,7 +217,7 @@ export class SkillsScene extends Phaser.Scene {
     const s = S(), own = s.skills.owned[k.id], inL = s.skills.loadout.includes(k.id), mine = usableClass(s, k);
     const chk = learnCheck(s, k.id), needs = skillNeeds(s, k);
     const c = this.add.container(x, y, [cardShape(this, 290, 156, 22, inL ? C.goldSoft : C.surface, inL ? C.sunShade : C.line, { strokeW: 3 }),
-      art(this, -110, -42, k.emoji, 44), text(this, -80, -54, k.name + (own ? `  Lv${own}` : ''), 20, { weight: 800, align: 'left' }).setOrigin(0, 0.5),
+      art(this, -110, -42, skillIconKey(this, k.id) || k.emoji, 44), text(this, -80, -54, k.name + (own ? `  Lv${own}` : ''), 20, { weight: 800, align: 'left' }).setOrigin(0, 0.5),
       text(this, -80, -28, `${k.tier ? `${k.tier} 级 · ` : ''}${EL(k.element).emoji}${EL(k.element).name} · ${k.target === 'all' ? '全体' : k.target === 'self' ? '自身' : k.target === 'ally' ? '队友' : '单体'} · 🔷${k.mpCost}`, 14, { color: C.muted, align: 'left' }).setOrigin(0, 0.5),
       text(this, 0, 8, skillSummary(s, k), 14, { wrap: 260, color: own ? C.ink : C.muted })]);
     // tap the card: the full numbers (and every gate); a learnt skill of this class goes in or out of the loadout

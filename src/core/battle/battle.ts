@@ -92,7 +92,8 @@ export type BEvent =
   | { k: 'item'; item: string; to: string } | { k: 'end'; result: 'win' | 'lose' }
   /** a move starts: the screen plays effect `fx` from `who` to `targets`, then the hits that follow land */
   /** tier: the skill's level (1–4; the effect grows with it), absent for plain attacks and monster moves */
-  | { k: 'cast'; who: string; fx: string; element: Element; targets: string[]; heavy?: boolean; tier?: number };
+  /** skill: the skill's id, so the screen can play that skill's own effect (src/ui/skillfx-spec.ts) */
+  | { k: 'cast'; who: string; fx: string; element: Element; targets: string[]; heavy?: boolean; tier?: number; skill?: string };
 
 export interface Battle {
   def: BattleDef; regionId: string; round: number; wave: number;
@@ -746,7 +747,7 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
   const friend = s.target === 'ally' ? allyTarget(b, from, target) : from;
   // an 'all' skill with no power is a team support (白羽守护): its shield and heal land on every living teammate
   const friends = s.target === 'all' && !attacks ? livingAllies(b) : [friend];
-  ev.push({ k: 'cast', who: from.key, fx: s.fx || 'slash', element: s.element, targets: (attacks ? targets : friends).map(t => t.key), tier: s.tier || undefined });
+  ev.push({ k: 'cast', who: from.key, fx: s.fx || 'slash', element: s.element, targets: (attacks ? targets : friends).map(t => t.key), tier: s.tier || undefined, skill: s.id });
   if (attacks) {
     for (const t of targets) {
       if (s.power > 0) {

@@ -11,6 +11,7 @@ import { queueGearArt, gearArtKeys } from './gear-load';
 import { bgRegion } from './bg-region';
 import { G } from '../core/data/content';
 import { loadFaces } from './faces';
+import { SKILL_ICONS } from './skill-icons';
 
 /** how many canvas pixels one game pixel gets (main.ts renders the 1280 x 800 game at this many times its size on
    sharp screens, so pictures with more pixels than their game size show them) */
@@ -76,6 +77,8 @@ export function loadHdArt(scene: Phaser.Scene): Promise<void> {
   scene.load.image('chest:open', 'assets/hd/chest/magic_chest_open.png');
   // the 12 gem pictures (tela, 2026-12-12; kit art('gem:<id>'), loot.ts gemArt); a missing one falls back to the emoji
   for (const id of Object.keys(G().common.gems)) scene.load.image('gem:' + id, 'assets/gems/' + id + '.png');
+  // every skill's own icon (tela, 2026-12-12; public/assets/skills/<id>.png, list in skill-icons.ts): 128 px pictures
+  for (const id of SKILL_ICONS) scene.load.image('ski:' + id, 'assets/skills/' + id + '.png');
   loadFaces(scene); // 头像 (ui/faces.ts)
   queueGearArt(scene.load); // the equipment frame pieces (gearframe.ts splices every equipment frame from them)
   return new Promise<void>(res => {
@@ -104,6 +107,13 @@ export function hdIconKeys(scene: Phaser.Scene): Record<string, string> {
 export function hdIconImage(emoji: string): HTMLImageElement | null {
   const n = ICONS_HD[plain(emoji)];
   return (n && iconImages.get(n)) || null;
+}
+
+/** a skill's own icon as a texture key ('' when that skill has none yet, so its emoji picture stays): drawn by
+    art(scene, x, y, key, size) or set on an image directly */
+export function skillIconKey(scene: Phaser.Scene, id: string): string {
+  const k = 'ski:' + id;
+  return ready && !!id && scene.textures.exists(k) ? k : '';
 }
 
 /** the key of a painted background ('' when it is not loaded); show it with setScale(bgScale(name)) */

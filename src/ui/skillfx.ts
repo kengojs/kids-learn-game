@@ -8,6 +8,7 @@ import Phaser from 'phaser';
 import { PIXEL } from './pixel';
 import { hasSheet } from './packart';
 import { PIXELLAB_FX } from './fx-pixellab';
+import { SKILL_FX, type Motif as MotifName, type Scene as SceneName } from './skillfx-spec';
 
 export interface Pt { x: number; y: number }
 /** opt.tier: the skill's level (1–4), 0 / absent for plain blows; the tiered effects (TFX) grow with it */
@@ -891,12 +892,669 @@ const PFX: Record<string, Fx> = {
 };
 const PFX_SHEETS: Record<string, string[]> = { fireball: ['proj_fireball', 'explosion'], ember: ['proj_fireball', 'flam'], leaf: ['proj_plant', 'plant'], seeds: ['proj_rock', 'rock'] };
 
-/** run effect `fx` from the caster to the targets; resolves at impact. `shine`: the caster is on the player's side,
-    so a plain melee blow also gets its light (the hero skills carry their own) */
-export function playFx(scene: Phaser.Scene, fx: string, from: Pt, targets: Pt[], element: string, opt: { heavy?: boolean; shine?: boolean; tier?: number; hostile?: boolean } = {}): Promise<void> {
+/* ---- one effect of its own for every skill (2026-12-12, GDD §5.5) ------------------------------------
+   skillfx-spec.ts gives each of the 154 skills a spec: a composition (a Motif below), two colours, a signature
+   mark and — only for a skill that hits or blesses everyone — a big-scene layer (a Scene below: the sky, the
+   ground or the weather changes across the whole field). The skill's level (tier 1–4) makes its own effect a
+   little bigger and longer, never a different one, so a child recognises the spell as it grows. ---------------- */
+interface FxCtx { from: Pt; to: Pt[]; dir: number; a: number; b: number; g?: string; n: number; tier: number; hostile: boolean; el: string }
+type MotifFx = (s: Phaser.Scene, x: FxCtx) => Promise<void>;
+type SceneFx = (s: Phaser.Scene, x: FxCtx) => Promise<void>;
+
+/** the flying thing an element uses when a motif needs one (leaves, drops, rocks, bolts, blades) */
+const EL_TEX: Record<string, string> = {
+  fire: 'fx:glow', water: 'fx:drop', wind: 'fx:leaf', earth: 'fx:rock', thunder: 'fx:star', light: 'fx:star', dark: 'fx:dot', none: 'fx:blade',
+};
+const cnt = (n: number) => Math.max(1, Math.round(n));
+const W = (s: Phaser.Scene) => s.scale.width;
+const H = (s: Phaser.Scene) => s.scale.height;
+
+/** a colour wash over the whole field, behind the fighters: the sky itself changes */
+function wash(s: Phaser.Scene, color: number, alpha: number, hold = 340, ms = 200) {
+  const r = s.add.rectangle(W(s) / 2, H(s) / 2, W(s), H(s), color, 1).setDepth(-6).setAlpha(0);
+  s.tweens.add({ targets: r, alpha, duration: ms, yoyo: true, hold, onComplete: () => r.destroy() });
+}
+/** many small things crossing the whole field at once (embers, drops, leaves, snow, notes); they keep to the
+    battlefield, above the command panel at the bottom of the screen */
+function weather(s: Phaser.Scene, tex: string, tint: number | number[], n: number, o: { down?: boolean; speed?: number; ms?: number; scale?: number; angle?: { min: number; max: number } } = {}) {
+  const e = s.add.particles(0, 0, tex, {
+    x: { min: 0, max: W(s) }, y: o.down ? -30 : H(s) * 0.6,
+    speedX: o.down ? { min: -70, max: 70 } : { min: -520, max: -260 },
+    speedY: o.down ? { min: 200, max: 360 } : { min: -240, max: 60 },
+    angle: o.angle ?? { min: 0, max: 360 }, rotate: { min: 0, max: 360 },
+    scale: { start: o.scale ?? 0.9, end: (o.scale ?? 0.9) * 0.4 }, lifespan: o.ms ?? 1000, tint,
+    quantity: 1, frequency: Math.max(10, 520 / Math.max(1, n)),
+  }).setDepth(900);
+  s.time.delayedCall(620, () => e.stop());
+  s.time.delayedCall(1800, () => e.destroy());
+  return wait(s, 400);
+}
+/** a band of colour sweeping right across the field (a wave, a shadow tide, a gust) */
+function sweepBand(s: Phaser.Scene, color: number, o: { alpha?: number; h?: number; y?: number; ms?: number; from?: number; right?: boolean } = {}) {
+  const h = o.h ?? 150, y = o.y ?? H(s) * 0.55;
+  const start = o.from ?? (o.right ? -W(s) * 0.4 : W(s) * 1.4), end = o.right ? W(s) * 1.4 : -W(s) * 0.4;
+  const r = s.add.rectangle(start, y, W(s) * 1.1, h, color, 1).setDepth(890).setAlpha(o.alpha ?? 0.55);
+  s.tweens.add({ targets: r, x: end, alpha: 0, duration: o.ms ?? 620, ease: 'Sine.in', onComplete: () => r.destroy() });
+  return r;
+}
+
+const MOTIF: Record<MotifName, MotifFx> = {
+  /* ---------- physical ---------- */
+  cut: async (s, x) => { // a crescent of light per cut
+    for (const p of x.to) {
+      for (let i = 0; i < Math.min(3, cnt(x.n)); i++) lightArc(s, { x: p.x + rnd(-8, 8), y: p.y + rnd(-10, 10) }, i % 2 ? x.b : x.a, 48 + 8 * x.n, i % 2 ? 200 : -25, { w: 9 + 2 * x.n, delay: i * 70, dur: 280 });
+      burstAt(s, p, 'fx:star', [x.a, x.b], 4 + 2 * cnt(x.n));
+      if (x.g) glyph(s, p, x.g, x.a, { dy: -82 });
+    }
+    await wait(s, 230);
+  },
+  flurry: async (s, x) => { // many quick cuts from every side
+    for (const p of x.to) for (let i = 0; i < 3 + 2 * cnt(x.n); i++) lightArc(s, { x: p.x + rnd(-16, 16), y: p.y + rnd(-16, 16) }, i % 2 ? x.b : x.a, rnd(38, 58), rnd(0, 360), { w: 7 + x.n, delay: i * 55, dur: 240 });
+    await wait(s, 120 + 55 * (3 + 2 * cnt(x.n)));
+    for (const p of x.to) { spark(s, p); if (x.g) glyph(s, p, x.g, x.b, { dy: -80 }); }
+  },
+  crosscut: async (s, x) => { // an X of light
+    for (const p of x.to) {
+      const w = 10 + 3 * x.n;
+      lightSlash(s, p, x.a, 110 + 26 * x.n, 45, { w }); lightSlash(s, p, x.a, 110 + 26 * x.n, -45, { w, delay: 60 });
+      glow(s, p, x.b, 1.6 + 0.4 * x.n, 380); burstAt(s, p, 'fx:star', [x.a, x.b, 0xffffff], 8 + 4 * x.n, { speed: { min: 140, max: 260 + 30 * x.n } });
+      if (x.g) glyph(s, p, x.g, x.a, { size: 30 + 6 * x.n, dy: -96 });
+    }
+    if (x.hostile) s.cameras.main.shake(100 + 30 * cnt(x.n), 0.003 + 0.002 * cnt(x.n));
+    await wait(s, 100);
+  },
+  slashdown: async (s, x) => { // one great overhead cut
+    chargeUp(s, x.from, x.a, 200);
+    await wait(s, 180);
+    for (const p of x.to) {
+      lightArc(s, { x: p.x, y: p.y - 22 }, x.a, 84 + 8 * x.n, 90, { w: 18 + 3 * x.n, sweep: 120, dur: 400 });
+      glow(s, p, x.a, 2.2 + 0.3 * x.n, 460); rays(s, p, x.b, 8 + 2 * x.n, 110 + 10 * x.n);
+      burstAt(s, p, 'fx:shard', [0xc9d2e0, 0xffffff, x.a], 10 + 4 * x.n, { speed: { min: 150, max: 340 }, rotate: { min: 0, max: 360 }, gravityY: 480 });
+      if (x.g) glyph(s, p, x.g, x.a, { dy: -96 });
+    }
+    s.cameras.main.shake(200, 0.011);
+  },
+  pierce: async (s, x) => { // a thrust that goes straight through
+    for (const p of x.to) {
+      for (let i = 0; i < Math.min(3, cnt(x.n / 2)); i++)
+        lightSlash(s, { x: p.x - x.dir * 40, y: p.y + (i - (Math.min(3, cnt(x.n / 2)) - 1) / 2) * 14 }, i % 2 ? x.b : x.a, 140 + 24 * x.n, x.dir > 0 ? 0 : 180, { w: 8 + 2 * x.n, delay: i * 60 });
+      burstAt(s, { x: p.x + x.dir * 44, y: p.y }, 'fx:shard', [0xc9d2e0, 0xffffff, x.a], 8 + 3 * x.n, { angle: x.dir > 0 ? { min: -30, max: 30 } : { min: 150, max: 210 }, speed: { min: 180, max: 380 }, rotate: { min: 0, max: 360 }, gravityY: 380 });
+      spark(s, p);
+      if (x.g) glyph(s, p, x.g, x.b, { dy: -78 });
+    }
+    await wait(s, 160);
+  },
+  charge: async (s, x) => { // a rush in a straight line, dust and a heavy landing
+    burstAt(s, x.from, 'fx:dot', [0xc9a26b, 0x9a7448, 0xffffff], 8 + 3 * x.n, { speed: { min: 60, max: 180 }, angle: x.dir > 0 ? { min: -30, max: 30 } : { min: 150, max: 210 } });
+    for (const p of x.to) {
+      lightSlash(s, { x: (x.from.x + p.x) / 2, y: (x.from.y + p.y) / 2 - 10 }, x.a, Math.abs(p.x - x.from.x) * 0.85, 0, { w: 14 + 3 * x.n });
+      lightArc(s, p, x.b, 58 + 8 * x.n, x.dir > 0 ? -20 : 200, { w: 12 + 2 * x.n });
+      rays(s, p, x.a, 6 + 2 * x.n, 80 + 10 * x.n); shockwave(s, p, x.a);
+      if (x.g) glyph(s, p, x.g, x.a, { dy: -84 });
+    }
+    s.cameras.main.shake(170, 0.01);
+    await wait(s, 200);
+  },
+  clawmark: async (s, x) => { // three claw lines, more pairs at higher strength
+    for (const p of x.to) {
+      for (let i = 0; i < Math.min(3, cnt(x.n)); i++) claws(s, { x: p.x + (i - 1) * 10, y: p.y + rnd(-10, 10) }, i ? x.b : x.a, x.n >= 3);
+      spark(s, p); glow(s, p, x.a, 1 + 0.3 * x.n, 300);
+      if (x.g) glyph(s, p, x.g, x.a, { dy: -78 });
+    }
+    await wait(s, 170);
+  },
+  /* ---------- flying things ---------- */
+  orb: async (s, x) => { // a ball of the skill's colour flies over and bursts
+    castGlow(s, x.from, x.a);
+    await wait(s, 100);
+    await Promise.all(x.to.map(p => fly(s, x.from, p, 'fx:glow', x.a, { scale: 0.45 + 0.16 * x.n, dur: 340, arc: -60, trail: [x.b, x.a] })));
+    for (const p of x.to) {
+      glow(s, p, x.a, 1.4 + 0.5 * x.n, 460); ring(s, p, x.b, 1.5 + 0.4 * x.n, 420);
+      burstAt(s, p, 'fx:dot', [x.b, x.a, 0xffffff], 10 + 5 * x.n, { speed: { min: 100, max: 240 + 40 * x.n } });
+      if (x.g) glyph(s, p, x.g, x.a, { dy: -84 });
+    }
+    if (x.hostile) s.cameras.main.shake(110 + 30 * cnt(x.n), 0.004);
+  },
+  shot: async (s, x) => { // small fast things, one after another
+    await Promise.all(x.to.flatMap(p => Array.from({ length: Math.min(4, cnt(x.n)), }, (_, i) =>
+      dart(s, x.from, { x: p.x, y: p.y + (i - (Math.min(4, cnt(x.n)) - 1) / 2) * 12 }, EL_TEX[x.el] ?? 'fx:star', x.b, { scale: 1 + 0.18 * x.n, dur: 240, arc: -20 - i * 8, trail: [x.a, x.b], delay: i * 70 }).then(() => spark(s, p)))));
+  },
+  serpent: async (s, x) => { // a winding line of the colour, like a dragon's body
+    castGlow(s, x.from, x.a);
+    await wait(s, 90);
+    const k = Math.min(10, 4 + cnt(x.n * 2));
+    await Promise.all(x.to.map(p => Promise.all(Array.from({ length: k }, (_, i) =>
+      dart(s, x.from, p, 'fx:glow', i % 2 ? x.a : x.b, { scale: 1.25 - i * 0.06, dur: 460, arc: (i % 2 ? -1 : 1) * (46 + i * 7), trail: [x.b, x.a], delay: i * 26 })))));
+    for (const p of x.to) {
+      glow(s, p, x.a, 2 + 0.3 * x.n, 480); ring(s, p, x.b, 2.2, 460);
+      burstAt(s, p, 'fx:dot', [x.b, x.a, 0xffffff], 14 + 5 * x.n, { speed: { min: 140, max: 340 } });
+      if (x.g) glyph(s, p, x.g, x.b, { dy: -94 });
+    }
+    if (x.hostile) s.cameras.main.shake(170, 0.009);
+  },
+  rain: async (s, x) => { // a shower straight down onto every target
+    glow(s, x.from, x.a, 1.2, 300);
+    await Promise.all(x.to.map(p => skyFall(s, p, EL_TEX[x.el] ?? 'fx:star', x.a, Math.min(8, 2 + cnt(x.n * 2)), { spread: 55, gap: 50, dur: 280, scale: 1.05 + 0.15 * x.n, slant: 60, trail: [x.b] })));
+    for (const p of x.to) { ring(s, p, x.b, 1.4 + 0.3 * x.n, 380); if (x.g) glyph(s, p, x.g, x.a, { dy: -82 }); }
+  },
+  meteor: async (s, x) => { // big burning things falling out of the sky
+    castGlow(s, x.from, x.a);
+    await wait(s, 120);
+    await Promise.all(x.to.map(p => skyFall(s, p, 'fx:glow', x.a, Math.min(4, 1 + cnt(x.n / 1.5)), {
+      spread: 32, gap: 110, dur: 340, scale: 1.2 + 0.2 * x.n, slant: 140, trail: [x.b, x.a, 0xff3d2e],
+      land: q => { glow(s, q, x.a, 2.2, 460); ring(s, q, x.b, 2.2, 460); burstAt(s, q, 'fx:dot', [x.b, x.a, 0xff3d2e], 10 + 4 * x.n, { speed: { min: 140, max: 340 } }); },
+    })));
+    s.cameras.main.shake(200, 0.012);
+  },
+  rock: async (s, x) => { // a boulder (or a few) crashing down, then cracks
+    castGlow(s, x.from, x.a);
+    await wait(s, 100);
+    await Promise.all(x.to.map(p => skyFall(s, p, 'fx:rock', x.a, Math.min(5, 1 + cnt(x.n / 1.5)), { spread: 34, gap: 90, dur: 350, scale: 1.4 + 0.3 * x.n, slant: 40, land: q => burstAt(s, q, 'fx:shard', [x.b, 0x9a7448, 0xffffff], 8 + 3 * x.n, { speed: { min: 120, max: 300 }, gravityY: 520 }) })));
+    for (const p of x.to) { groundCracks(s, p, x.b); shockwave(s, p, x.a, 1.1 + 0.1 * x.n); if (x.g) glyph(s, p, x.g, x.a, { dy: -80 }); }
+    s.cameras.main.shake(230, 0.013);
+  },
+  /* ---------- the ground ---------- */
+  spikes: async (s, x) => { // stone spikes burst up out of the ground
+    castGlow(s, x.from, x.b);
+    for (const p of x.to) for (let i = 0; i < 3 + cnt(x.n); i++) {
+      const gx = p.x + (i - (3 + cnt(x.n)) / 2) * 26, g = s.add.graphics({ x: gx, y: p.y + 56 }).setDepth(DEPTH + 1);
+      g.fillStyle(0x3b2414, 1).fillTriangle(-13, 0, 0, -58 - 6 * x.n, 13, 0)
+        .fillStyle(x.a, 1).fillTriangle(-9, -2, 0, -50 - 6 * x.n, 9, -2)
+        .fillStyle(0xffffff, 0.75).fillTriangle(-2, -6, 0, -44 - 6 * x.n, 3, -6);
+      g.scaleY = 0;
+      s.tweens.add({ targets: g, scaleY: i % 2 ? 0.85 : 1.15, duration: 140, delay: i * 40, ease: 'Back.out' });
+      s.tweens.add({ targets: g, alpha: 0, delay: 560 + i * 40, duration: 260, onComplete: () => g.destroy() });
+    }
+    await wait(s, 260);
+    for (const p of x.to) burstAt(s, p, 'fx:shard', [x.a, x.b], 8 + 2 * x.n, { speed: { min: 80, max: 220 }, gravityY: 500 });
+    s.cameras.main.shake(160, 0.008);
+  },
+  quake: async (s, x) => { // the ground heaves under every target
+    castGlow(s, x.from, x.b);
+    await wait(s, 100);
+    for (const p of x.to) {
+      shockwave(s, p, x.a, 1.1 + 0.15 * x.n); groundCracks(s, p, x.b);
+      glow(s, p, x.a, 1.4 + 0.3 * x.n, 380);
+      if (x.g) glyph(s, p, x.g, x.a, { dy: -74 });
+    }
+    s.cameras.main.shake(240 + 30 * cnt(x.n), 0.011);
+    await wait(s, 160);
+  },
+  /* ---------- sky ---------- */
+  bolt: async (s, x) => { // lightning out of the sky
+    castGlow(s, x.from, x.a);
+    await wait(s, 120);
+    for (let i = 0; i < Math.min(4, 1 + cnt(x.n / 2)); i++) {
+      for (const p of x.to) { bolt(s, { x: p.x + rnd(-26, 26), y: p.y }, i % 2 ? x.b : x.a); glow(s, p, x.a, 1.8 + 0.3 * x.n, 340); }
+      await wait(s, 110);
+    }
+    for (const p of x.to) { burstAt(s, p, 'fx:star', [x.a, 0xffffff], 10 + 3 * x.n, { speed: { min: 150, max: 360 } }); if (x.g) glyph(s, p, x.g, x.a, { dy: -86 }); }
+    s.cameras.main.flash(80, 255, 244, 200);
+  },
+  chain: async (s, x) => { // one bolt that jumps from target to target
+    castGlow(s, x.from, x.a);
+    await wait(s, 100);
+    let at = x.from;
+    for (const p of x.to) {
+      arcBolt(s, at, p, x.a); glow(s, p, x.b, 1.8, 320);
+      burstAt(s, p, 'fx:star', [x.a, 0xffffff], 8 + 2 * x.n, { speed: { min: 120, max: 300 } });
+      if (x.g) glyph(s, p, x.g, x.b, { dy: -80 });
+      at = p; await wait(s, 90);
+    }
+  },
+  beam: async (s, x) => { // a straight beam of light onto the target
+    castGlow(s, x.from, x.a);
+    await wait(s, 110);
+    for (const p of x.to) {
+      const h = p.y + 60, b = s.add.rectangle(p.x, h / 2, 18 + 4 * x.n, h, x.a, 0.9).setDepth(DEPTH);
+      const core = s.add.rectangle(p.x, h / 2, 6, h, 0xffffff, 1).setDepth(DEPTH + 1);
+      s.tweens.add({ targets: b, width: 70 + 20 * x.n, alpha: 0, duration: 520, ease: 'Quad.out', onComplete: () => b.destroy() });
+      s.tweens.add({ targets: core, alpha: 0, duration: 420, onComplete: () => core.destroy() });
+      glow(s, p, x.b, 2 + 0.3 * x.n, 480);
+      burstAt(s, p, 'fx:star', [x.a, 0xffffff], 12 + 3 * x.n, { speedY: { min: -300, max: -80 }, gravityY: 200 });
+      if (x.g) glyph(s, p, x.g, x.a, { dy: -92 });
+    }
+    await wait(s, 120);
+  },
+  pillar: async (s, x) => { // a pillar of light standing on the target
+    castGlow(s, x.from, x.a);
+    await wait(s, 130);
+    for (const p of x.to) {
+      pillar(s, p, x.a, 50 + 8 * x.n); rays(s, p, x.b, 8 + 2 * x.n, 100 + 12 * x.n);
+      glow(s, p, x.b, 2.2 + 0.3 * x.n, 500);
+      if (x.g) glyph(s, p, x.g, x.b, { dy: -100 });
+    }
+    await wait(s, 140);
+  },
+  sparkle: async (s, x) => { // a bright flash of light and stars
+    glow(s, x.from, x.a, 1.6, 300);
+    for (const p of x.to) {
+      rays(s, p, x.a, 8 + 2 * x.n, 80 + 12 * x.n); ring(s, p, x.b, 1.6 + 0.3 * x.n, 380);
+      burstAt(s, p, 'fx:star', [x.a, x.b, 0xffffff], 10 + 4 * x.n, { speed: { min: 100, max: 260 } });
+      if (x.g) glyph(s, p, x.g, x.a, { dy: -84 });
+    }
+    s.cameras.main.flash(70, 255, 250, 220);
+    await wait(s, 120);
+  },
+  /* ---------- water ---------- */
+  wave: async (s, x) => { // a wave rises under every target and rolls on
+    castGlow(s, x.from, x.a);
+    await wait(s, 110);
+    sweepBand(s, x.a, { alpha: 0.4, h: 110, y: H(s) * 0.58 });
+    for (const p of x.to) {
+      burstAt(s, { x: p.x, y: p.y + 44 }, 'fx:drop', [x.a, x.b, 0xffffff], 14 + 4 * x.n, { angle: { min: 240, max: 300 }, speed: { min: 260, max: 460 }, gravityY: 900, lifespan: 700, scale: { start: 1.1, end: 0.4 } });
+      ring(s, { x: p.x, y: p.y + 40 }, x.b, 2 + 0.2 * x.n, 460); shockwave(s, p, x.a, 1.2);
+    }
+    if (x.hostile) s.cameras.main.shake(160, 0.008);
+    await wait(s, 180);
+  },
+  jet: async (s, x) => { // a jet of drops straight at the target
+    castGlow(s, x.from, x.a);
+    await wait(s, 80);
+    await Promise.all(x.to.flatMap(p => Array.from({ length: 8 + 2 * cnt(x.n) }, (_, i) =>
+      dart(s, x.from, { x: p.x + rnd(-14, 14), y: p.y + rnd(-16, 16) }, 'fx:drop', i % 3 ? x.a : x.b, { scale: 1.1 + 0.15 * x.n, dur: 240, arc: -14, delay: i * 20 }))));
+    for (const p of x.to) { ring(s, p, x.b, 1.8 + 0.2 * x.n, 400); burstAt(s, p, 'fx:drop', [x.a, x.b, 0xffffff], 12 + 3 * x.n, { speed: { min: 140, max: 320 }, gravityY: 700 }); }
+  },
+  bubble: async (s, x) => { // bubbles drift over and pop
+    for (let i = 0; i < 3 + cnt(x.n / 2); i++) {
+      await Promise.all(x.to.map(p => fly(s, x.from, { x: p.x + rnd(-26, 26), y: p.y + rnd(-24, 20) }, 'fx:bubble', i % 2 ? x.b : x.a, { scale: 0.9 + 0.15 * x.n, dur: 420, arc: -50 })));
+      await wait(s, 60);
+    }
+    for (const p of x.to) { ring(s, p, x.b, 1.6 + 0.2 * x.n, 360); burstAt(s, p, 'fx:bubble', [x.a, x.b], 8 + 3 * x.n, { speed: { min: 60, max: 180 }, scale: { start: 0.8, end: 0.2 } }); }
+  },
+  /* ---------- wind ---------- */
+  tornado: async (s, x) => { // a funnel standing on every target
+    castGlow(s, x.from, x.a);
+    for (const p of x.to) {
+      const g = s.add.graphics().setDepth(DEPTH + 1);
+      s.tweens.addCounter({ from: 0, to: 1, duration: 620, onUpdate: t => {
+        const k = t.getValue() ?? 0; g.clear();
+        for (let i = 0; i < 7; i++) { const w = 28 + i * (12 + 2 * x.n), y = p.y + 50 - i * 22, xx = p.x + Math.sin(k * 14 + i) * 10; g.lineStyle(5, i % 2 ? x.b : x.a, 0.9).strokeEllipse(xx, y, w, w * 0.3); }
+      }, onComplete: () => s.tweens.add({ targets: g, alpha: 0, duration: 200, onComplete: () => g.destroy() }) });
+      burstAt(s, { x: p.x, y: p.y + 40 }, 'fx:leaf', [x.a, x.b], 10 + 3 * x.n, { angle: { min: 230, max: 310 }, speed: { min: 150, max: 320 }, rotate: { min: 0, max: 360 }, lifespan: 700 });
+      if (x.g) glyph(s, p, x.g, x.a, { dy: -96 });
+    }
+    await wait(s, 420);
+  },
+  swirl: async (s, x) => { // light arcs spinning round each target
+    const k = tone(x.a, GOLD);
+    for (const p of x.to) {
+      [64, 48, 32].forEach((r, i) => spinArc(s, { x: p.x, y: p.y + 12 - i * 16 }, i === 1 ? x.b : k, r + 6 * x.n, { dur: 420 + 40 * x.n, delay: i * 50, turns: 1.6 + 0.2 * x.n }));
+      burstAt(s, p, 'fx:star', [k, x.b], 8 + 3 * x.n, { speed: { min: 80, max: 220 }, rotate: { min: 0, max: 360 } });
+      if (x.g) glyph(s, p, x.g, k, { dy: -84 });
+    }
+    await wait(s, 320);
+  },
+  leaf: async (s, x) => { // leaves fly over and cut
+    await Promise.all(x.to.map(p => fly(s, x.from, p, 'fx:leaf', x.a, { scale: 1.8 + 0.2 * x.n, dur: 320, arc: -30, spin: true, trail: [x.b, 0xffffff] })));
+    for (const p of x.to) { swipe(s, p, x.a, 44, 20, 8); burstAt(s, p, 'fx:leaf', [x.a, x.b], 8 + 3 * x.n, { rotate: { min: 0, max: 360 } }); if (x.g) glyph(s, p, x.g, x.a, { dy: -78 }); }
+  },
+  bloom: async (s, x) => { // flowers open in a burst of petals
+    castGlow(s, x.from, x.a);
+    await wait(s, 80);
+    for (const p of x.to) {
+      for (let i = 0; i < 8 + 3 * cnt(x.n); i++) {
+        const a = (i / (8 + 3 * cnt(x.n))) * Math.PI * 2;
+        const petal = s.add.image(p.x, p.y, 'fx:leaf').setTint(i % 3 ? x.a : x.b).setScale(1.6 + 0.2 * x.n).setDepth(DEPTH + 1);
+        s.tweens.add({ targets: petal, x: p.x + Math.cos(a) * (70 + 12 * x.n), y: p.y + Math.sin(a) * (54 + 10 * x.n), angle: 220, alpha: 0, duration: 520, ease: 'Quad.out', onComplete: () => petal.destroy() });
+      }
+      glow(s, p, x.b, 1.6 + 0.3 * x.n, 420);
+      if (x.g) glyph(s, p, x.g, x.a, { dy: -86 });
+    }
+    await wait(s, 260);
+  },
+  mist: async (s, x) => { // puff after puff of fog
+    castGlow(s, x.from, x.b);
+    for (const p of x.to) for (let i = 0; i < 4 + cnt(x.n); i++) {
+      const a = (i / (4 + cnt(x.n))) * Math.PI * 2;
+      const puff = s.add.image(p.x + Math.cos(a) * 66, p.y + Math.sin(a) * 44, 'fx:puff').setTint(i % 2 ? x.b : x.a).setAlpha(0).setScale(0.5 + 0.1 * x.n).setDepth(DEPTH);
+      s.tweens.add({ targets: puff, x: p.x + Math.cos(a) * 24, y: p.y + Math.sin(a) * 16, alpha: 0.85, scale: 1.2 + 0.1 * x.n, duration: 360, delay: i * 40, ease: 'Sine.out',
+        onComplete: () => s.tweens.add({ targets: puff, alpha: 0, duration: 460, delay: 260, onComplete: () => puff.destroy() }) });
+    }
+    await wait(s, 380);
+  },
+  /* ---------- growing things ---------- */
+  vines: async (s, x) => { // vines climb and coil round the target
+    for (const p of x.to) {
+      const g = s.add.graphics().setDepth(DEPTH + 1);
+      s.tweens.addCounter({ from: 0, to: 1, duration: 420, ease: 'Sine.out', onUpdate: t => {
+        const k = t.getValue() ?? 0;
+        g.clear().lineStyle(7 + x.n, x.a, 1).beginPath();
+        for (let i = 0; i <= 60 * k; i++) { const a = i * 0.32, r = 56 + 6 * x.n - i * 0.35, xx = p.x + Math.cos(a) * r, yy = p.y + 46 - i * 1.9 + Math.sin(a) * r * 0.32; if (i === 0) g.moveTo(xx, yy); else g.lineTo(xx, yy); }
+        g.strokePath();
+      }, onComplete: () => s.tweens.add({ targets: g, alpha: 0, delay: 320, duration: 300, onComplete: () => g.destroy() }) });
+      burstAt(s, p, 'fx:leaf', [x.a, x.b], 8 + 2 * x.n, { rotate: { min: 0, max: 360 }, delay: 280 });
+      if (x.g) glyph(s, p, x.g, x.b, { dy: -80 });
+    }
+    await wait(s, 400);
+  },
+  grass: async (s, x) => { // a spring of green rising, with drops
+    for (const p of x.to) {
+      rise(s, p, 'fx:leaf', [x.a, x.b, 0xffffff], 6 + 2 * cnt(x.n), { spread: 44 });
+      rise(s, p, 'fx:drop', [0x9fe9ff, 0xffffff], 4 + cnt(x.n), { spread: 30, speed: 260 });
+      glow(s, p, x.a, 1.3 + 0.25 * x.n, 420);
+      if (x.g) for (let i = 0; i < Math.min(3, cnt(x.n)); i++) glyph(s, p, x.g, x.a, { size: 30 + 4 * x.n, dx: (i - (Math.min(3, cnt(x.n)) - 1) / 2) * 30, delay: i * 90 });
+    }
+    await wait(s, 300);
+  },
+  thorn: async (s, x) => { // thorns burst out all round
+    for (let w = 0; w < Math.min(3, cnt(x.n)); w++) s.time.delayedCall(w * 110, () => {
+      for (const p of x.to) burstAt(s, p, 'fx:shard', [x.a, x.b, 0xffffff], 8 + 3 * x.n, { speed: { min: 120, max: 250 + 30 * x.n }, rotate: { min: 0, max: 360 }, lifespan: 420 });
+    });
+    for (const p of x.to) { dome(s, p, x.a, 0.85 + 0.1 * x.n); if (x.g) glyph(s, p, x.g, x.b, { dy: -80 }); }
+    await wait(s, 260);
+  },
+  trap: async (s, x) => { // a clay pot drops over the target and snaps shut
+    for (const p of x.to) {
+      const g = s.add.graphics({ x: p.x, y: p.y - 120 }).setDepth(DEPTH + 1);
+      g.fillStyle(x.a, 1).fillEllipse(0, 0, 86, 76).lineStyle(6, 0x3b2414, 1).strokeEllipse(0, 0, 86, 76)
+        .fillStyle(x.b, 0.6).fillEllipse(-14, -18, 22, 14).lineStyle(5, 0x3b2414, 1).lineBetween(-40, -34, 40, -34);
+      g.setScale(0.4);
+      s.tweens.add({ targets: g, y: p.y, scale: 1, duration: 220, ease: 'Quad.in',
+        onComplete: () => { spark(s, p); s.cameras.main.shake(140, 0.008);
+          s.tweens.add({ targets: g, alpha: 0, y: p.y + 10, delay: 260, duration: 260, onComplete: () => g.destroy() }); } });
+      burstAt(s, p, 'fx:shard', [x.b, 0x9a7448], 8 + 2 * x.n, { speed: { min: 80, max: 200 }, gravityY: 500, delay: 220 });
+      if (x.g) glyph(s, p, x.g, x.a, { dy: -70, delay: 200 });
+    }
+    await wait(s, 300);
+  },
+  /* ---------- dark ---------- */
+  void: async (s, x) => { // darkness gathers and swallows the target
+    glow(s, x.from, x.b, 1.4, 340);
+    for (const p of x.to) {
+      glow(s, p, x.b, 2 + 0.3 * x.n, 520);
+      for (let i = 0; i < 3; i++) s.time.delayedCall(i * 90, () => {
+        const r = s.add.image(p.x, p.y, 'fx:ring').setTint(x.a).setScale(2.4).setDepth(DEPTH);
+        s.tweens.add({ targets: r, scale: 0.2, angle: 200, alpha: 0.15, duration: 420, onComplete: () => r.destroy() });
+      });
+      burstAt(s, p, 'fx:dot', [x.a, x.b], 10 + 4 * x.n, { speed: { min: -260, max: -80 } });
+      if (x.g) glyph(s, p, x.g, x.a, { dy: -88 });
+    }
+    await wait(s, 340);
+  },
+  curse: async (s, x) => { // rings shrink onto the target
+    for (const p of x.to) for (let i = 0; i < 3; i++) s.time.delayedCall(i * 90, () => {
+      const r = s.add.image(p.x, p.y, 'fx:ring').setTint(i % 2 ? x.b : x.a).setScale(2.2 + 0.2 * x.n).setDepth(DEPTH);
+      s.tweens.add({ targets: r, scale: 0.2, angle: 180, alpha: 0.2, duration: 420, onComplete: () => r.destroy() });
+    });
+    if (x.g) for (const p of x.to) glyph(s, p, x.g, x.a, { dy: -84 });
+    await wait(s, 380);
+  },
+  drain: async (s, x) => { // a bite, then drops of it fly back to the caster
+    for (const p of x.to) {
+      lightArc(s, { x: p.x, y: p.y - 16 }, x.a, 46 + 6 * x.n, 90, { w: 10 + 2 * x.n, sweep: 120 });
+      lightArc(s, { x: p.x, y: p.y + 16 }, x.a, 46 + 6 * x.n, 270, { w: 10 + 2 * x.n, sweep: 120 });
+    }
+    await wait(s, 140);
+    for (const p of x.to) {
+      spark(s, p);
+      burstAt(s, p, 'fx:drop', [x.a, x.b], 6 + 3 * x.n, { speed: { min: 80, max: 220 }, gravityY: 480 });
+      for (let i = 0; i < Math.min(4, 1 + cnt(x.n)); i++) void dart(s, p, x.from, 'fx:drop', x.a, { scale: 1.1 + 0.1 * x.n, dur: 360, arc: -50 - i * 18, delay: 120 + i * 70, trail: [x.a, x.b] });
+      if (x.g) glyph(s, p, x.g, x.b, { dy: -80 });
+    }
+    s.time.delayedCall(480, () => glow(s, x.from, x.a, 1.1 + 0.2 * x.n, 340));
+  },
+  /* ---------- protection ---------- */
+  ward: async (s, x) => { // a dome of light standing over each target
+    for (const p of x.to) {
+      dome(s, p, x.a, 0.85 + 0.1 * x.n);
+      ring(s, p, x.b, 1.4 + 0.2 * x.n, 380);
+      burstAt(s, p, 'fx:shard', [x.a, 0xffffff], 8 + 2 * x.n, { speed: { min: 40, max: 120 }, gravityY: 260 });
+      if (x.g) glyph(s, p, x.g, x.b, { dy: -88 });
+    }
+    await wait(s, 240);
+  },
+  shell: async (s, x) => { // stones gather into a shell
+    for (const p of x.to) gather(s, p, 'fx:rock', x.a, 3 + 2 * cnt(x.n), 74 + 8 * x.n, 0.85 + 0.1 * x.n);
+    await wait(s, 300);
+    for (const p of x.to) { dome(s, p, x.b, 0.85 + 0.1 * x.n); ring(s, p, x.a, 1.4 + 0.2 * x.n); if (x.g) glyph(s, p, x.g, x.a, { dy: -84 }); }
+    await wait(s, 120);
+  },
+  wall: async (s, x) => { // a wall of bricks rises in front of each target
+    for (const p of x.to) {
+      const g = s.add.graphics({ x: p.x, y: p.y + 16 }).setDepth(DEPTH + 1);
+      for (let r = 0; r < 4; r++) for (let c = -1; c <= 1; c++)
+        g.fillStyle(r % 2 ? x.a : x.b, 1).fillRect(c * 30 + (r % 2 ? 6 : 0) - 14, 40 - r * 20, 27, 18);
+      g.lineStyle(3, 0x3b2414, 1).strokeRect(-44, -40, 88, 80);
+      g.scaleY = 0.15;
+      s.tweens.add({ targets: g, scaleY: 1, duration: 200, ease: 'Back.out' });
+      s.tweens.add({ targets: g, alpha: 0, delay: 640, duration: 300, onComplete: () => g.destroy() });
+      burstAt(s, { x: p.x, y: p.y + 40 }, 'fx:dot', [0xc9a26b, 0x9a7448], 8 + 2 * x.n, { speed: { min: 60, max: 180 }, gravityY: 600 });
+      if (x.g) glyph(s, p, x.g, x.b, { dy: -84, delay: 120 });
+    }
+    await wait(s, 260);
+  },
+  plates: async (s, x) => { // steel plates close in
+    for (const p of x.to) gather(s, p, 'fx:shard', x.a, 3 + 2 * cnt(x.n), 82, 1.2 + 0.2 * x.n);
+    await wait(s, 280);
+    for (const p of x.to) { dome(s, p, x.b, 0.9 + 0.1 * x.n); if (x.g) glyph(s, p, x.g, x.a, { dy: -82 }); }
+    await wait(s, 100);
+  },
+  heart: async (s, x) => { // hearts float up inside a red dome
+    for (const p of x.to) { rise(s, p, 'fx:heart', [x.a, x.b], 3 + 2 * cnt(x.n), { scale: 0.55 + 0.1 * x.n }); dome(s, p, x.a, 0.85 + 0.1 * x.n); }
+    await wait(s, 300);
+  },
+  feather: async (s, x) => { // feathers drift down onto a soft shield
+    for (const p of x.to) {
+      const e = s.add.particles(p.x, p.y - 100, 'fx:feather', { x: { min: -60, max: 60 }, speedY: { min: 80, max: 150 }, speedX: { min: -40, max: 40 }, rotate: { min: -40, max: 40 }, scale: { start: 0.9, end: 0.4 }, lifespan: 700, tint: [x.b, x.a, 0xffffff], frequency: 300 / (3 + cnt(x.n)) }).setDepth(DEPTH + 1);
+      s.time.delayedCall(300, () => e.stop()); s.time.delayedCall(1000, () => e.destroy());
+      dome(s, p, x.a, 0.85 + 0.1 * x.n);
+      if (x.g) glyph(s, p, x.g, x.b, { dy: -86 });
+    }
+    await wait(s, 320);
+  },
+  /* ---------- the caster's own side ---------- */
+  aura: async (s, x) => { // gentle light and sparkles rising
+    for (const p of x.to) {
+      rise(s, p, 'fx:star', [x.a, x.b, 0xffffff], 6 + 2 * cnt(x.n), { spread: 44 });
+      glow(s, p, x.a, 1.3 + 0.25 * x.n, 460);
+      if (x.g) for (let i = 0; i < Math.min(3, cnt(x.n)); i++) glyph(s, p, x.g, x.a, { size: 30 + 4 * x.n, dx: (i - (Math.min(3, cnt(x.n)) - 1) / 2) * 30, delay: i * 90 });
+    }
+    await wait(s, 280);
+  },
+  song: async (s, x) => { // notes float up and rings spread
+    for (const p of x.to) {
+      ring(s, p, x.a, 1.2 + 0.2 * x.n, 460);
+      for (let i = 0; i < Math.min(4, 1 + cnt(x.n)); i++) glyph(s, p, x.g ?? '♪', x.a, { size: 26 + 4 * x.n, dx: rnd(-30, 30), dy: -90 - i * 10, delay: i * 90, dur: 700 });
+      glow(s, p, x.b, 1.1 + 0.2 * x.n, 380);
+    }
+    await wait(s, 300);
+  },
+  roar: async (s, x) => { // rings and rising flares: a shout
+    for (const p of x.to) {
+      for (let i = 0; i < 2 + cnt(x.n) % 3; i++) s.time.delayedCall(i * 80, () => ring(s, p, i % 2 ? x.b : x.a, 1.3 + 0.22 * i, 420));
+      rise(s, p, 'fx:dot', [x.a, x.b, 0xffffff], 8 + 3 * cnt(x.n), { speed: 260 });
+      if (x.g) glyph(s, p, x.g, x.a, { size: 30 + 5 * x.n, dy: -92 });
+    }
+    await wait(s, 300);
+  },
+  haste: async (s, x) => { // streaks of wind rushing past
+    for (const p of x.to) for (let i = 0; i < 2 + 2 * cnt(x.n); i++)
+      lightSlash(s, { x: p.x + rnd(-30, 30), y: p.y + rnd(-40, 40) }, i % 2 ? x.b : x.a, 84 + 18 * x.n, 0, { w: 6, delay: i * 45 });
+    for (const p of x.to) { burstAt(s, p, 'fx:leaf', [x.a, x.b], 4 + 2 * cnt(x.n), { angle: { min: -15, max: 15 }, speed: { min: 260, max: 460 }, rotate: { min: 0, max: 360 } }); if (x.g) glyph(s, p, x.g, x.a, { dy: -84 }); }
+    await wait(s, 260);
+  },
+  rainbow: async (s, x) => { // one coloured ring for each strength
+    for (const p of x.to) for (let i = 0; i < Math.min(5, 2 + cnt(x.n)); i++)
+      s.time.delayedCall(i * 80, () => ring(s, p, RAINBOW[i % RAINBOW.length], 1.4 + 0.24 * i, 420));
+    await wait(s, 100 + 80 * Math.min(5, 2 + cnt(x.n)));
+    for (const p of x.to) { glow(s, p, x.b, 1.2 + 0.25 * x.n, 380); if (x.g) glyph(s, p, x.g, x.a, { dy: -86 }); }
+  },
+  sleep: async (s, x) => { // a moon beam, then Z Z Z floating up
+    glow(s, x.from, x.b, 1.3, 340);
+    await Promise.all(x.to.map(p => dart(s, x.from, p, 'fx:glow', x.b, { scale: 0.55, dur: 340, arc: -60, trail: [x.a, 0xffffff] })));
+    for (const p of x.to) {
+      glow(s, p, x.a, 1.5 + 0.25 * x.n, 500);
+      for (let i = 0; i < Math.min(4, 1 + cnt(x.n)); i++) glyph(s, p, x.g ?? 'Z', i % 2 ? x.b : x.a, { size: 28 + 7 * i, dx: 22 + i * 16, dy: -66 - i * 22, delay: i * 120, dur: 900 });
+    }
+    await wait(s, 220);
+  },
+  dizzy: async (s, x) => { // stars circle over the head, a ? pops up
+    for (const p of x.to) {
+      orbit(s, p, 2 + cnt(x.n), 560 + 70 * cnt(x.n));
+      glyph(s, p, x.g ?? '?', x.a, { size: 28 + 4 * x.n, dy: -100 });
+      glow(s, p, x.a, 1.3 + 0.2 * x.n, 420);
+    }
+    await wait(s, 120);
+    for (const p of x.to) for (let i = 0; i < 2; i++) s.time.delayedCall(i * 90, () => {
+      const r = s.add.image(p.x, p.y, 'fx:ring').setTint(x.b).setScale(2.2).setDepth(DEPTH);
+      s.tweens.add({ targets: r, scale: 0.25, angle: 180, alpha: 0.2, duration: 420, onComplete: () => r.destroy() });
+    });
+  },
+  /* ---------- special shapes ---------- */
+  encircle: async (s, x) => { // the skill's own thing closes in from a circle
+    for (const p of x.to) for (let i = 0; i < 7 + cnt(x.n); i++) {
+      const a = (i / (7 + cnt(x.n))) * Math.PI * 2, im = s.add.image(p.x + Math.cos(a) * (96 + 10 * x.n), p.y + Math.sin(a) * (46 + 6 * x.n), 'fx:glow')
+        .setTint(i % 2 ? x.a : x.b).setScale(0.55 + 0.08 * x.n).setDepth(DEPTH);
+      s.tweens.add({ targets: im, x: p.x + Math.cos(a) * 16, y: p.y + Math.sin(a) * 10, scale: 0.3, duration: 360, ease: 'Quad.in',
+        onComplete: () => { im.destroy(); burstAt(s, p, 'fx:dot', [x.a, x.b], 3 + cnt(x.n), { speed: { min: 80, max: 200 } }); } });
+    }
+    await wait(s, 400);
+    for (const p of x.to) { glow(s, p, x.a, 1.8 + 0.3 * x.n, 420); if (x.g) glyph(s, p, x.g, x.b, { dy: -86 }); }
+  },
+  concert: async (s, x) => { // sound waves roll across the field
+    for (let i = 0; i < 3; i++) s.time.delayedCall(i * 110, () => sweepBand(s, x.a, { alpha: 0.3, h: 90 + 20 * x.n, y: H(s) * (0.34 + i * 0.12), ms: 560 }));
+    for (const p of x.to) {
+      for (let i = 0; i < 2 + cnt(x.n) % 3; i++) s.time.delayedCall(i * 90, () => ring(s, p, i % 2 ? x.b : x.a, 1.3 + 0.2 * i, 460));
+      glyph(s, p, x.g ?? '♪', x.a, { size: 32 + 4 * x.n, dy: -96 });
+      burstAt(s, p, 'fx:star', [x.a, x.b], 6 + 2 * cnt(x.n), { speed: { min: 100, max: 260 } });
+    }
+    await wait(s, 420);
+  },
+};
+
+/* ---- big scenes: a skill that hits (or blesses) everyone changes the whole field for a moment ---- */
+const SCENE_FX: Record<SceneName, SceneFx> = {
+  sky_fire: async (s, x) => { // the sky turns orange and burning things fall all over the field
+    wash(s, 0xff5a1e, 0.22, 420);
+    weather(s, 'fx:dot', [0xffe08a, 0xff8a3d, 0xff3d2e], 26, { speed: 300 });
+    for (let i = 0; i < 3; i++) void skyFall(s, { x: rnd(W(s) * 0.15, W(s) * 0.85), y: rnd(H(s) * 0.3, H(s) * 0.55) }, 'fx:glow', 0xff8a3d, 1,
+      { spread: 0, dur: 420, scale: 1.5, slant: 160, trail: [x.b, x.a, 0xff3d2e], land: q => { glow(s, q, x.a, 2.2, 420); burstAt(s, q, 'fx:dot', [x.b, x.a], 10); } });
+    if (x.hostile) s.cameras.main.shake(300, 0.01);
+    await wait(s, 520);
+  },
+  sky_water: async (s, x) => { // a great wave rolls right across the field
+    wash(s, 0x1f6fd0, 0.24, 380);
+    sweepBand(s, 0x2f8fff, { alpha: 0.55, h: 170, y: H(s) * 0.56, ms: 700 });
+    sweepBand(s, 0xbfe6ff, { alpha: 0.35, h: 70, y: H(s) * 0.5, ms: 760 });
+    weather(s, 'fx:drop', [x.a, x.b, 0xffffff], 24, { down: true, speed: 340 });
+    await wait(s, 560);
+  },
+  sky_wind: async (s, x) => { // a gale crosses the field, leaves everywhere
+    wash(s, 0x2fa35e, 0.16, 460);
+    weather(s, 'fx:leaf', [x.a, x.b, 0xffffff], 30, { speed: 340, scale: 1.2 });
+    for (const p of x.to) for (let i = 0; i < 2; i++) lightSlash(s, { x: p.x, y: p.y + rnd(-40, 40) }, i ? x.b : x.a, 200, 0, { w: 7, delay: i * 90 });
+    if (x.hostile) s.cameras.main.shake(260, 0.006);
+    await wait(s, 480);
+  },
+  sky_earth: async (s, x) => { // the ground heaves across the whole field, rocks fall
+    wash(s, 0x7a4a1f, 0.2, 400);
+    for (let i = 0; i < 4; i++) groundCracks(s, { x: rnd(W(s) * 0.1, W(s) * 0.9), y: rnd(H(s) * 0.45, H(s) * 0.62) }, x.b);
+    for (let i = 0; i < 5; i++) void skyFall(s, { x: rnd(W(s) * 0.1, W(s) * 0.9), y: rnd(H(s) * 0.42, H(s) * 0.58) }, 'fx:rock', x.a, 1, { spread: 0, dur: 380, scale: 1.5, slant: 30 });
+    burstAt(s, { x: W(s) / 2, y: H(s) * 0.66 }, 'fx:dot', [0xc9a26b, 0x9a7448, 0xffffff], 24, { angle: { min: 200, max: 340 }, speed: { min: 200, max: 420 }, gravityY: 700 });
+    if (x.hostile) s.cameras.main.shake(340, 0.014);
+    await wait(s, 560);
+  },
+  sky_thunder: async (s, x) => { // a storm over the whole field
+    wash(s, 0x2a2a4a, 0.3, 420);
+    for (let i = 0; i < 6; i++) {
+      const p = { x: rnd(W(s) * 0.08, W(s) * 0.92), y: rnd(H(s) * 0.34, H(s) * 0.6) };
+      s.time.delayedCall(i * 90, () => bolt(s, p, x.a));
+    }
+    s.cameras.main.flash(140, 255, 250, 210);
+    if (x.hostile) s.cameras.main.shake(260, 0.01);
+    await wait(s, 540);
+  },
+  sky_light: async (s, x) => { // dawn light pours over the field
+    wash(s, 0xfff1c0, 0.34, 520);
+    for (let i = 0; i < 9; i++) {
+      const g = s.add.graphics().setDepth(890).setAlpha(0);
+      g.fillStyle(x.a, 0.16).fillTriangle(W(s) * 0.5 + (i - 4) * 26, -20, W(s) * 0.5 + (i - 4) * 26 - 70, H(s), W(s) * 0.5 + (i - 4) * 26 + 70, H(s));
+      s.tweens.add({ targets: g, alpha: 1, duration: 220, delay: i * 30, yoyo: true, hold: 260, onComplete: () => g.destroy() });
+    }
+    weather(s, 'fx:star', [x.a, x.b, 0xffffff], 20, { speed: 260, scale: 0.9 });
+    await wait(s, 520);
+  },
+  sky_dark: async (s, x) => { // the light goes out and the field turns violet-black
+    const r = s.add.rectangle(W(s) / 2, H(s) / 2, W(s), H(s), 0x1a0f2e, 1).setDepth(-6).setAlpha(0);
+    s.tweens.add({ targets: r, alpha: 0.5, duration: 200, yoyo: true, hold: 460, onComplete: () => r.destroy() });
+    weather(s, 'fx:dot', [x.a, x.b, 0x2a1a4a], 22, { down: true, speed: 200 });
+    for (let i = 0; i < 5; i++) {
+      const p = { x: rnd(W(s) * 0.12, W(s) * 0.88), y: rnd(H(s) * 0.36, H(s) * 0.6) };
+      s.time.delayedCall(i * 100, () => { glow(s, p, x.a, 2.2, 460); burstAt(s, p, 'fx:dot', [x.a, x.b], 8, { speed: { min: -220, max: -60 } }); });
+    }
+    await wait(s, 480);
+  },
+  sky_bloom: async (s, x) => { // the field blooms: petals and green light everywhere
+    wash(s, 0xffc4dd, 0.18, 420);
+    weather(s, 'fx:leaf', [x.a, x.b, 0xffffff], 30, { down: true, speed: 200, scale: 1.3 });
+    for (let i = 0; i < 6; i++) {
+      const p = { x: rnd(W(s) * 0.1, W(s) * 0.9), y: rnd(H(s) * 0.5, H(s) * 0.64) };
+      s.time.delayedCall(i * 80, () => { glow(s, p, x.a, 1.4, 460); burstAt(s, p, 'fx:leaf', [x.a, x.b, 0xffffff], 10, { rotate: { min: 0, max: 360 }, gravityY: -60, lifespan: 800 }); });
+    }
+    await wait(s, 480);
+  },
+  sky_song: async (s, x) => { // waves of sound and golden notes cross the field
+    wash(s, 0xffd75e, 0.18, 420);
+    for (let i = 0; i < 3; i++) s.time.delayedCall(i * 120, () => sweepBand(s, x.a, { alpha: 0.28, h: 100, y: H(s) * (0.3 + i * 0.13), ms: 640 }));
+    for (let i = 0; i < 8; i++) {
+      const p = { x: rnd(W(s) * 0.1, W(s) * 0.9), y: rnd(H(s) * 0.3, H(s) * 0.62) };
+      s.time.delayedCall(i * 70, () => glyph(s, p, '♪', i % 2 ? x.a : x.b, { size: 26 + rnd(0, 10), dx: 0, dy: -70, dur: 900 }));
+    }
+    await wait(s, 480);
+  },
+  sky_frost: async (s, x) => { // snow and ice over the whole field
+    wash(s, 0xcfe8ff, 0.26, 420);
+    weather(s, 'fx:star', [0xffffff, x.b, x.a], 26, { down: true, speed: 220, scale: 0.8 });
+    for (const p of x.to) { ring(s, p, 0xcfe8ff, 2.4, 520); burstAt(s, p, 'fx:shard', [0xffffff, 0xcfe8ff], 10, { speed: { min: 120, max: 300 }, gravityY: 300 }); }
+    if (x.hostile) s.cameras.main.shake(240, 0.006);
+    await wait(s, 480);
+  },
+  sky_chaos: async (s, x) => { // colours spin round the field
+    for (let i = 0; i < 4; i++) s.time.delayedCall(i * 110, () => wash(s, RAINBOW[i % RAINBOW.length], 0.14, 260));
+    for (let i = 0; i < 10; i++) {
+      const p = { x: rnd(W(s) * 0.1, W(s) * 0.9), y: rnd(H(s) * 0.3, H(s) * 0.62) };
+      s.time.delayedCall(i * 60, () => orbit(s, p, 3, 600));
+    }
+    if (x.hostile) s.cameras.main.shake(300, 0.005);
+    await wait(s, 520);
+  },
+  sky_shadow: async (s, x) => { // a tide of shadow rises over the field
+    const r = s.add.rectangle(W(s) / 2, H(s) / 2, W(s), H(s), 0x2a1a4a, 1).setDepth(-6).setAlpha(0);
+    s.tweens.add({ targets: r, alpha: 0.36, duration: 240, yoyo: true, hold: 420, onComplete: () => r.destroy() });
+    sweepBand(s, 0x4a2f8f, { alpha: 0.4, h: 170, y: H(s) * 0.56, ms: 760, right: true });
+    weather(s, 'fx:dot', [0x9fa8ff, 0x4a55c8, 0x2a1a4a], 20, { down: true, speed: 220 });
+    for (let i = 0; i < 4; i++) {
+      const p = { x: rnd(W(s) * 0.12, W(s) * 0.88), y: rnd(H(s) * 0.4, H(s) * 0.6) };
+      s.time.delayedCall(i * 100, () => { glow(s, p, x.b, 1.8, 420); ring(s, p, x.a, 2, 460); });
+    }
+    await wait(s, 520);
+  },
+};
+
+/** play one skill's own effect: its composition, plus its big scene when it hits (or blesses) everyone */
+async function playSpec(s: Phaser.Scene, spec: NonNullable<(typeof SKILL_FX)[string]>, from: Pt, to: Pt[], el: string, o: { dir: number; tier: number; hostile: boolean }) {
+  const n = Math.max(1, (spec.n ?? 1) * (1 + 0.15 * Math.max(0, o.tier - 1)));
+  const x: FxCtx = { from, to, dir: o.dir, a: spec.a, b: spec.b, g: spec.g, n, tier: o.tier, hostile: o.hostile, el };
+  glow(s, from, spec.a, 1 + 0.12 * n, 320);
+  const jobs: Promise<void>[] = [MOTIF[spec.m](s, x)];
+  if (spec.s) jobs.push(SCENE_FX[spec.s](s, x));
+  if (o.tier >= 3) ring(s, from, spec.b, 1.3, 380);
+  await Promise.all(jobs);
+}
+
+export const SKILL_FX_NAMES = Object.keys(SKILL_FX);
+
+/** run effect `fx` from the caster to the targets; resolves at impact. `skill`: the skill's id, when the move is a
+    skill of the table — its own effect (skillfx-spec.ts) then wins over the generic `fx` look. `shine`: the caster is
+    on the player's side, so a plain melee blow also gets its light (the hero skills carry their own) */
+export function playFx(scene: Phaser.Scene, fx: string, from: Pt, targets: Pt[], element: string, opt: { heavy?: boolean; shine?: boolean; tier?: number; hostile?: boolean; skill?: string } = {}): Promise<void> {
   const c = EL_COLOR[element] ?? 0xffffff;
   const to = targets.length ? targets : [from], dir = (targets[0]?.x ?? from.x) >= from.x ? 1 : -1;
   const tier = opt.tier ?? 0;
+  // every skill of the table has an effect of its own: its composition, and a big scene when it goes at everyone
+  const spec = opt.skill ? SKILL_FX[opt.skill] : undefined;
+  if (spec) { makeSkillTextures(scene); return playSpec(scene, spec, from, to, element, { dir, tier, hostile: !!opt.hostile }); }
   // a skill with a level gets the tier layer around its own effect: more and bigger the higher the level
   const tiered = (run: () => Promise<void>) => (tier > 0 ? tierLayer(scene, from, to, c, tier, !!opt.hostile, run, TCOLOR[fx]) : run());
   const own = TFX[fx] ?? HFX[fx];
