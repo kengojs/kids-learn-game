@@ -348,10 +348,14 @@ function grammar(g: GrammarDef, stage: number, rng: Rng, b: Base): Question {
   switch (stage) {
     case 1: {
       const right = rng.pick(g.examples), wrongs = distinct(right, g.wrongs, 2, rng);
-      const whyOf = Object.fromEntries(wrongs.map(w => [w, g.wrongWhy[g.wrongs.indexOf(w)] ?? ''] as const).filter(([, y]) => y));
+      // each wrong sentence: where it is wrong (the words that differ from its fixed version) and why
+      const whyOf = Object.fromEntries(wrongs.map(w => {
+        const y = g.wrongWhy[g.wrongs.indexOf(w)] ?? '', spot = wrongSpot(w, fixedOf(w, y, g.examples));
+        return [w, `你选的句子${spot ? `${spot}。` : '不对。'}${y}`] as const;
+      }));
       return { ...b, type: 'gram.pick_right', mode: 'choice', title: `古语法则：${g.title}　选出正确的句子`, prompt: { explain: tip },
         options: choice(right, wrongs, rng), answer: right, reveal: right, say: right, whyOf, why: g.tip, lesson,
-        detail: gramDetail(g, right, g.tip, wrongs.map(x => `✘ ${x}${whyOf[x] ? `\n　${whyOf[x]}` : ''}`)) };
+        detail: gramDetail(g, right, g.tip, wrongs.map(x => `✘ ${x}\n　${whyOf[x].replace(/^你选的句子/, '')}`)) };
     }
     case 2: {
       const c = rng.pick(g.choices), full = c.q.replace('___', c.answer);
@@ -359,7 +363,9 @@ function grammar(g: GrammarDef, stage: number, rng: Rng, b: Base): Question {
       const spoken = full.replace(/[（(][^)）]*[)）]/g, '').replace(/^[^A-Za-z—]*：/, '').trim();
       return { ...b, type: 'gram.choice', mode: 'choice', title: `古语法则：${g.title}　选出正确的形式`, prompt: { en: c.q, explain: tip },
         options: shuffled(c.options, rng, false), answer: c.answer, reveal: full, say: spoken, why: c.why || g.tip, lesson,
-        detail: gramDetail(g, full, c.why || g.tip, c.options.filter(o => o !== c.answer).map(o => `✘ ${c.q.replace('___', o)}（填 ${o} 不对）`)) };
+        // a wrong option: the blank is where it is wrong, and what goes there instead
+        whyOf: Object.fromEntries(c.options.filter(o => o !== c.answer).map(o => [o, `错在空格：填「${o}」不对，应该填「${c.answer}」。${c.why || g.tip}`])),
+        detail: gramDetail(g, full, c.why || g.tip, c.options.filter(o => o !== c.answer).map(o => `✘ ${c.q.replace('___', o)}\n　错在空格：「${o}」→ 应该是「${c.answer}」`)) };
     }
     default: {
       const m = rng.pick(g.make);
@@ -368,6 +374,81 @@ function grammar(g: GrammarDef, stage: number, rng: Rng, b: Base): Question {
         detail: gramDetail(g, `${m.chunks.join(' ')}　${m.zh}`, m.why || g.tip, m.extra.length ? [`✘ 多出来的「${m.extra.join('」「')}」这句用不上`] : []) };
     }
   }
+}
+
+/* ---- 错在哪里 (2026-12-12): the words where a wrong sentence differs from the right one ---- */
+const words = (s: string) => s.split(/\s+/).map(x => x.replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g, '')).filter(Boolean);
+type Hunk = { del: string[]; add: string[]; at: number };
+/** word-level alignment (longest common subsequence, case ignored): the runs where `wrong` and `right` differ
+    (`at` = where the run starts in `right`) */
+function hunks(wrong: string[], right: string[]): Hunk[] {
+  const n = wrong.length, m = right.length, eq = (i: number, j: number) => wrong[i].toLowerCase() === right[j].toLowerCase();
+  const L = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = eq(i, j) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out: Hunk[] = [];
+  let cur: Hunk | null = null, i = 0, j = 0;
+  const flush = () => { if (cur) out.push(cur); cur = null; };
+  while (i < n || j < m) {
+    if (i < n && j < m && eq(i, j)) { flush(); i++; j++; }
+    else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) (cur ??= { del: [], add: [], at: j }).add.push(right[j++]);
+    else (cur ??= { del: [], add: [], at: j }).del.push(wrong[i++]);
+  }
+  flush();
+  return out;
+}
+/** word-level edit distance (a swapped word counts once), case ignored */
+function lev(a: string[], b: string[]) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1].toLowerCase() === b[j - 1].toLowerCase() ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+const distance = (a: string[], b: string[]) => hunks(a, b).reduce((s, h) => s + h.del.length + h.add.length, 0);
+/** the right version of a wrong sentence, from its reason and the grammar point's examples: the reason's English
+    after its last 「：」/「→」 (a whole sentence, or a piece patched into the wrong sentence where it fits best), else
+    the closest example, else (a reason naming one word, 「→ many」) that word swapped in for the word most like it.
+    Returns its words joined by spaces (no punctuation), or undefined when nothing fits. */
+export function fixedOf(wrong: string, why: string, examples: string[]): string | undefined {
+  const tail = why.split(/[：→]/).pop()?.trim() ?? '', ws = words(wrong), tw = words(tail);
+  const english = /[A-Za-z]/.test(tail) && !/[\u4e00-\u9fff]/.test(tail);
+  const cands: string[][] = [...(english ? [tw] : []), ...examples.map(words)];
+  let best: string[] | undefined, bd = Infinity;
+  const consider = (c: string[]) => { const d = distance(ws, c); if (d < bd) { bd = d; best = c; } };
+  cands.forEach(consider);
+  if (bd > 3 && english && tw.length >= 2 && tw.length < ws.length) {
+    // no example is close: the piece replaces the stretch of the wrong sentence closest to it
+    let patch: string[] | undefined, pd = Infinity;
+    for (let len = Math.max(1, tw.length - 2); len <= tw.length + 2; len++) for (let k = 0; k + len <= ws.length; k++) {
+      const d = lev(ws.slice(k, k + len), tw);
+      if (d <= pd) { pd = d; patch = [...ws.slice(0, k), ...tw, ...ws.slice(k + len)]; } // a tie goes to the longer stretch
+    }
+    if (patch) consider(patch);
+  }
+  if (bd > 2 && english && tw.length === 1) {
+    const fix = tw[0].toLowerCase();
+    const pre = (x: string) => { let k = 0; while (k < x.length && k < fix.length && x[k].toLowerCase() === fix[k]) k++; return k; };
+    const at = ws.reduce((b, x, k) => (pre(x) > pre(ws[b]) ? k : b), 0);
+    if (pre(ws[at]) > 0) { best = ws.map((x, k) => (k === at ? tw[0] : x)); bd = 2; }
+  }
+  return best && bd > 0 && bd <= Math.max(4, ws.length) ? best.join(' ') : undefined;
+}
+/** where a wrong sentence is wrong, as a short Chinese line.
+    @example wrongSpot('I is happy.', 'I am happy.') // '错在「is」→ 应该是「am」' */
+export function wrongSpot(wrong: string, right: string | undefined): string {
+  if (!right) return '';
+  const a = words(wrong), b = words(right), hs = hunks(a, b);
+  if (!hs.length) return a.join(' ') === b.join(' ') ? '' : '错在大小写';
+  // the same words, moved: a word-order mistake — show the stretch in the right order
+  const bag = (x: string[]) => x.map(w => w.toLowerCase()).sort().join(' ');
+  if (bag(hs.flatMap(h => h.del)) === bag(hs.flatMap(h => h.add))) {
+    const from = hs[0].at, last = hs[hs.length - 1], to = last.at + last.add.length;
+    return `错在词的顺序 → 应该是「${(b.length <= 8 ? b : b.slice(from, Math.max(to, from + 1))).join(' ')}」`;
+  }
+  return hs.map(h => h.del.length && h.add.length ? `错在「${h.del.join(' ')}」→ 应该是「${h.add.join(' ')}」`
+    : h.del.length ? `多了「${h.del.join(' ')}」` : `少了「${h.add.join(' ')}」`).join('；');
 }
 
 /** a grammar point's 详解 card: the right sentence, why, the wrong options, then the rule (the 讲解 lines) */

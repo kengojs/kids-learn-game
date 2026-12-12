@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
 import { initFsrs } from '../../src/core/learn/fsrs';
-import { nextQuestion, answer, queue, summary, rankIndex, masteredCount } from '../../src/core/learn/engine';
+import { nextQuestion, answer, queue, summary, rankIndex, masteredCount, pointsMul } from '../../src/core/learn/engine';
 import { buildQuestion, checkArrange } from '../../src/core/learn/questions';
 import { makeRng } from '../../src/core/rng';
 import { knowledgeItem, G } from '../../src/core/data/content';
@@ -58,13 +58,14 @@ describe('learning rules', () => {
   });
   it('rests an item after 3 correct answers today and decays rewards 1 / 0.5 / 0.25', () => {
     const s = freshSave(), rng = makeRng(3), day = 50;
-    const pts: number[] = []; let id = '';
+    const pts: number[] = [], want: number[] = []; let id = '';
     for (let i = 0; i < 3; i++) {
       const q = nextQuestion(s, day, day * DAY, rng)!;
       if (i === 0) id = q.itemId; else expect(q.itemId).toBe(id);
+      want.push(Math.max(1, Math.round([10, 3, 1.5][i] * pointsMul(knowledgeItem(q.itemId)!, q.type))));
       pts.push(answer(s, q, true, day, day * DAY).points);
     }
-    expect(pts).toEqual([10, 3, 2]); // new 10×1; learning 6×0.5; learning 6×0.25 (rounded)
+    expect(pts).toEqual(want); // new 10×1; learning 6×0.5; learning 6×0.25, each × the difficulty (难度积分)
     expect(queue(s, day, day * DAY).some(p => p.item.id === id)).toBe(false);
     expect(queue(s, day + 1, (day + 1) * DAY).some(p => p.item.id === id)).toBe(true);
   });

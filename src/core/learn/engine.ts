@@ -15,7 +15,10 @@
      built on recently started words come first, and recently learnt words are drilled in their example sentences
      (source 'drill': fill the blank / meaning in the sentence / build the sentence).
    - Regrade (2026-12-12): records stay. A half-learnt item below a raised start band is still checked once, but a
-     right check keeps it counted as learnt here. */
+     right check keeps it counted as learnt here.
+   - 三类混出 (2026-12-12): after cfg.mixRun answers of one kind in a row, the next pick is of another kind.
+   - 难度积分 (2026-12-12): every right answer's points × pointsMul (kind, band, question type); a rested-item
+     ("extra") round now pays a little too, and a right answer never pays 0. */
 import { cfg, G, allKnowledge, knowledgeItem, bandIdx } from '../data/content';
 import type { Kind, KnowledgeDef, KnowledgeGate } from '../data/types';
 import type { ItemState, SaveData } from '../progress/save';
@@ -155,20 +158,54 @@ export function queue(save: SaveData, day: number, nowMs: number): Pick[] {
 export function nextQuestion(save: SaveData, day: number, nowMs: number, rng: Rng, avoid?: string): Question | null {
   const q = queue(save, day, nowMs);
   let pick = q.find(p => p.item.id !== avoid) ?? q[0];
+  const kinds = kindOrder(save);
   if (!pick) {
-    // everything is rested for today: an unrewarded extra round so battles never stall
-    const known = Object.keys(save.knowledge).map(id => knowledgeItem(id)!).filter(Boolean);
-    if (!known.length) return null;
-    const item = rng.pick(known.filter(k => k.id !== avoid).length ? known.filter(k => k.id !== avoid) : known);
+    // everything is rested for today: an extra round (small reward) so battles never stall; the kind asked longest ago first
+    const all = Object.keys(save.knowledge).map(id => knowledgeItem(id)!).filter(Boolean);
+    if (!all.length) return null;
+    const known = all.filter(k => k.id !== avoid).length ? all.filter(k => k.id !== avoid) : all;
+    const kind = kinds.find(k => known.some(x => x.kind === k));
+    const item = rng.pick(known.filter(x => x.kind === kind));
     pick = { item, state: save.knowledge[item.id], source: 'extra' };
   }
-  // 拼写穿插: every cfg.spellEvery questions, a word already met comes back as a spelling question
-  if (spellDue(save)) {
+  // 三类混出: after cfg.mixRun answers of one kind in a row, another kind (the one asked longest ago) when one is askable
+  const run = cfg().mixRun ?? 2, ev = save.stats.events;
+  let forced = false;
+  if (run > 0 && pick.source !== 'extra' && ev.length >= run && ev.slice(-run).every(e => knowledgeItem(e.itemId)?.kind === pick!.item.kind)) {
+    for (const k of kinds) {
+      if (k === pick.item.kind) continue;
+      const other = q.find(p => p.item.id !== avoid && p.item.kind === k);
+      if (other) { pick = other; forced = true; break; }
+    }
+  }
+  // 拼写穿插: every cfg.spellEvery questions, a word already met comes back as a spelling question (not when the mix just turned away from words)
+  if (spellDue(save) && !(forced && pick.item.kind !== 'word')) {
     const sp = pick.item.kind === 'word' && pick.state && spellable(pick.item) ? pick
       : q.slice(0, 12).find(p => p.item.id !== avoid && p.item.kind === 'word' && p.state && p.source !== 'check' && spellable(p.item));
     if (sp) return questionFor(sp, rng, { spell: true });
   }
   return questionFor(pick, rng);
+}
+/** the three kinds, the one asked longest ago (or never) first, from the answer log */
+export function kindOrder(save: SaveData): Kind[] {
+  const ev = save.stats.events, at: Record<Kind, number> = { word: -1, sentence: -1, grammar: -1 };
+  ev.forEach((e, i) => { const k = knowledgeItem(e.itemId)?.kind; if (k) at[k] = i; });
+  return (['word', 'sentence', 'grammar'] as Kind[]).sort((a, b) => at[a] - at[b]);
+}
+/** 难度积分 (2026-12-12): how much harder this item / question type is than a plain word question — the kind
+    (word 1, sentence 1.5, grammar 2), the band (+bandStep per band above 小学低) and spelling or building a sentence
+    (× hardType). The question type is the device's word, so it only ever moves the reward by hardType.
+    @example pointsMul(knowledgeItem('g:be_am')!, 'gram.make') // 2 × 1 × 1.3 = 2.6 */
+export function pointsMul(item: KnowledgeDef, type: string): number {
+  const d = cfg().pointsDifficulty;
+  if (!d) return 1;
+  const hard = SPELL_TYPES.includes(type) || /arrange|make|build|spell/.test(type);
+  return (d.kind[item.kind] ?? 1) * (1 + d.bandStep * Math.max(0, bandIdx(item.band))) * (hard ? d.hardType : 1);
+}
+/** a right answer's points after the difficulty: base × pointsMul, at least pointsDifficulty.min */
+function scaled(base: number, item: KnowledgeDef, type: string) {
+  const min = cfg().pointsDifficulty?.min ?? 0;
+  return Math.max(min, Math.round(base * pointsMul(item, type)));
 }
 /** 拼写穿插 (2026-12-12, user: spelling should come back every few questions): true when the last cfg.spellEvery (4)
     answers had no spelling question in them */
@@ -212,7 +249,7 @@ export function answer(save: SaveData, q: Question, correct: boolean, day: numbe
     let points = 0;
     if (correct) {
       Object.assign(st, { assumed: true, mastered: true, masteredDay: day, ladderDone: true, stage: ladderOf(item), fsrs: startCard(nowMs), right: 1 });
-      st.today.correct = 1; ev.push('known'); points = c.points.review;
+      st.today.correct = 1; ev.push('known'); points = scaled(c.points.review, item, q.type);
     } else { st.today.wrong = 1; st.today.retry = true; st.relearn = true; ev.push('new'); } // missed: learn it, no more checks
     save.currencies.points += points;
     save.stats.answered++; if (correct) save.stats.correct++;
@@ -230,7 +267,7 @@ export function answer(save: SaveData, q: Question, correct: boolean, day: numbe
       // learnt here before the start band was raised (right answers or a stage climbed): it still counts as learnt
       const learnt = st.right > 0 || st.stage > 1 || st.ladderDone || !!st.review;
       Object.assign(st, { assumed: !learnt, mastered: true, masteredDay: day, ladderDone: true, review: null, stage: ladderOf(item), fsrs: startCard(nowMs) });
-      st.right++; st.today.correct++; ev.push('known'); points = c.points.review;
+      st.right++; st.today.correct++; ev.push('known'); points = scaled(c.points.review, item, q.type);
     } else { st.relearn = true; st.today.wrong++; st.today.retry = true; }
     save.currencies.points += points;
     save.stats.answered++; if (correct) save.stats.correct++;
@@ -297,6 +334,8 @@ export function answer(save: SaveData, q: Question, correct: boolean, day: numbe
   }
   if (correct) st.today.retry = false;
 
+  // 难度积分: harder kinds, bands and question types pay more; a rested-item round pays a little; a right answer never pays 0
+  if (correct) points = scaled(q.source === 'extra' ? c.pointsDifficulty?.extra ?? 0 : points, item, q.type);
   // rank
   const r = rankIndex(save);
   if (r > save.rank) { save.rank = r; ev.push('rankUp'); points += c.points.rankUp; }

@@ -226,7 +226,7 @@ export function askQuestion(scene: Phaser.Scene, q0: Question, area = { cx: W / 
         if (unknown) sfx.tap(); else sfx.bad();
         // the right answer, and (grammar) why: what was wrong with the picked sentence, or the reason for the answer
         const wrongWhy = picked !== undefined ? q.whyOf?.[picked] : undefined;
-        const why = wrongWhy ? `❌ 你选的句子：${wrongWhy}` : q.why ? `💡 为什么：${q.why}` : '';
+        const why = wrongWhy ? `❌ ${wrongWhy}` : q.why ? `💡 为什么：${q.why}` : '';
         const btnW = q.lesson || q.detail ? 300 : 160, textW = w - 100 - btnW - 30;
         const msg = text(scene, 0, 0, `${unknown ? '没关系，记住它：' : '正确答案：'}${q.reveal}`, 22, { weight: 800, wrap: textW, color: C.ink, align: 'left' }).setOrigin(0, 0);
         if (msg.height > 64) msg.setFontSize(18);

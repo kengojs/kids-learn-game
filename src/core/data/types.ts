@@ -224,6 +224,13 @@ export interface Config {
   newWordCap?: Record<string, number>;
   /** 拼写穿插 (2026-12-12): after this many other questions, a word already met is asked as a spelling question (engine spellDue) */
   spellEvery?: number;
+  /** 三类混出 (2026-12-12): after this many answers in a row of one kind (单词 / 句型 / 语法), the next question is
+      of another kind when one is askable (engine nextQuestion); 0 = off */
+  mixRun?: number;
+  /** 难度积分 (2026-12-12, engine pointsMul): a right answer's 学识积分 × kind[kind] × (1 + bandStep × band index)
+      × hardType (spelling / build-the-sentence questions); `extra` = base for a rested-item round (was 0);
+      every right answer gets at least `min` */
+  pointsDifficulty?: { kind: Record<string, number>; bandStep: number; hardType: number; extra: number; min: number };
   /** 头像 (2026-12-12, ui/faces.ts): the portraits a child can pick; picture = public/assets/faces/<id>.png */
   faces?: { id: string; name: string }[];
   /** 小怪 (2026-12-12, battle.ts): calls for help mid-fight (off: helpers stand there from the start), helpers per caller
