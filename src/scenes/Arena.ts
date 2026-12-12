@@ -41,6 +41,7 @@ export class ArenaScene extends Phaser.Scene {
   private clock?: Phaser.Time.TimerEvent;
   private series = 1;
   private painting = false;
+  private repaint = false;
 
   create(d: { tab?: Tab; result?: ArenaResult } = {}) {
     enter(this);
@@ -72,8 +73,11 @@ export class ArenaScene extends Phaser.Scene {
   private tickLabels() { for (const l of this.labels) if (l.t.active) l.t.setText(l.f()); }
 
   private async paint() {
-    if (this.painting) return;
+    // a push (找到对手, 对方点了开始) can land while the lobby list is still loading: paint again once this one is done,
+    // or the found card would not show until the 开始 window ran out
+    if (this.painting) { this.repaint = true; return; }
     this.painting = true;
+    this.repaint = false;
     try {
       this.body.removeAll(true);
       for (const l of this.lists.splice(0)) l.destroy();
@@ -88,7 +92,10 @@ export class ArenaScene extends Phaser.Scene {
       if (this.tab === 'fight') await this.paintFight(); else this.paintShop();
     } catch (e) {
       toast(this, failMsg(e), 'bad');
-    } finally { this.painting = false; }
+    } finally {
+      this.painting = false;
+      if (this.repaint && this.sys.isActive()) void this.paint();
+    }
   }
 
   private async paintFight() {

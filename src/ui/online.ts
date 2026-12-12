@@ -111,7 +111,7 @@ class OnlineOverlayScene extends Phaser.Scene {
       const battle = this.game.scene.getScene('Battle') as (Phaser.Scene & { isPvpFight?: (id: string) => boolean }) | null;
       if (battle?.isPvpFight?.(e.matchId) || this.pvpTaken === e.matchId) return;
       this.pvpTaken = e.matchId;
-      go(active, 'Battle', { pvp: e.matchId });
+      go(active, 'Battle', { pvp: e.matchId, pvpRound: e });
       return;
     }
     if (e.type === 'pvpEnd') {

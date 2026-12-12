@@ -106,12 +106,14 @@ export class BattleScene extends Phaser.Scene {
   private pvpFoeDone = false;
   /** a question is on screen: pushes wait until it closes */
   private pvpAsking = false;
+  /** this fight's first round is on screen (from the push or the snapshot) */
+  private pvpRoundSeen = false;
   /** a 地宫 fight: fetch the floor's monster pictures first (they are not loaded at start-up) */
   preload() {
     const run = (this.sys.settings.data as { run?: DungeonRun } | undefined)?.run;
     if (run) queueDmonArt(this, floorRoster(run.floor).monsters);
   }
-  create(d: { battle?: string; run?: DungeonRun; party?: boolean; partyId?: string; pk?: string; pvp?: string }) {
+  create(d: { battle?: string; run?: DungeonRun; party?: boolean; partyId?: string; pk?: string; pvp?: string; pvpRound?: Extract<ServerEvent, { type: 'pvpRound' }> }) {
     adoptDmonArt(this);
     this.run = d.run;
     this.ticket = '';
@@ -121,6 +123,10 @@ export class BattleScene extends Phaser.Scene {
     this.matchId = d.pvp ?? '';
     this.pvpFoeDone = false;
     this.pvpAsking = false;
+    // the scene object is reused: the last fight's battle and "an animation is playing" must not leak into this one
+    // (a stale battle made startPvp skip the first round's snapshot, so the child waited a whole round, 60 s, to get in)
+    this.pvpRoundSeen = false;
+    this.partyPlaying = false;
     this.partyMode = !!d.party || this.pvpMode;
     this.partyDeferred = [];
     this.partyBgDone = false;
@@ -130,7 +136,7 @@ export class BattleScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.shutdown());
     this.partyId = d.partyId ?? '';
     this.myOwner = getLiveSession()?.getUserId() ?? '';
-    if (this.pvpMode) { void this.startPvp(); return; }
+    if (this.pvpMode) { void this.startPvp(d.pvpRound); return; }
     if (this.partyMode) { void this.startParty(); return; }
     void this.start(d);
   }
@@ -841,7 +847,7 @@ export class BattleScene extends Phaser.Scene {
   isPvpFight(id: string): boolean { return this.sys.isActive() && this.pvpMode && this.matchId === id; }
 
   /** PK: wait for the round pushes (and pull the current one in case it came before we listened) */
-  private async startPvp() {
+  private async startPvp(round?: Extract<ServerEvent, { type: 'pvpRound' }>) {
     this.partyUnsub = getLiveSession()?.onEvent(e => this.onPvpEvent(e));
     enter(this, { stage: true });
     music.play('battle');
@@ -859,10 +865,15 @@ export class BattleScene extends Phaser.Scene {
         try { await api.pvpLeave(this.matchId); } catch { go(this, 'Arena'); }
       },
     });
+    // the overlay hands over the first round it already got: on screen at once, no wait for a round trip.
+    // Not inside create(): the scene only counts as running once create() has returned
+    await Promise.resolve();
+    if (round?.matchId === this.matchId) this.onPvpEvent(round);
+    if (this.pvpRoundSeen) return;
     try {
       const snap = await api.pvpCurrent();
-      if (snap.round && snap.round.matchId === this.matchId && !this.b) this.onPvpEvent(snap.round);
-      else if (!snap.match && !this.b) { toast(this, '这场 PK 已经结束了', 'info'); go(this, 'Arena'); }
+      if (snap.round && snap.round.matchId === this.matchId && !this.pvpRoundSeen) this.onPvpEvent(snap.round);
+      else if (!snap.match && !this.pvpRoundSeen) { toast(this, '这场 PK 已经结束了', 'info'); go(this, 'Arena'); }
     } catch { /* offline: the push brings the round when the stream is back */ }
   }
 
@@ -872,6 +883,8 @@ export class BattleScene extends Phaser.Scene {
     // a question on screen, or the last round still playing: wait for it
     if ((this.pvpAsking && e.type !== 'pvpSubmitted') || (this.partyPlaying && (e.type === 'pvpRound' || e.type === 'pvpEnd'))) { this.partyDeferred.push(e); return; }
     if (e.type === 'pvpRound') {
+      if (this.pvpRoundSeen && e.round < this.partyRound) return; // an older round (the snapshot after the push)
+      this.pvpRoundSeen = true;
       this.b = e.battle as Battle;
       this.partyRound = e.round;
       this.partySubmitted = false;
