@@ -32,8 +32,8 @@ describe('the tables', () => {
     expect([b['weapon:sword'].atk, b['weapon:hammer'].atk, b['weapon:bow'].atk]).toEqual([0.5, 0.5, 0.44]);
     expect(EQ('legend_houyi_sun').stats.patk).toBe(51); // round(0.44 × the hero's Lv24 attack 115.2)
   });
-  it('a 魔力 point gives 魔力 +4 and 魔法攻击 +1; an 攻击 point 物理攻击 +2', () => {
-    expect(cfg().heroPointStats).toMatchObject({ mp: { mp: 4, matk: 1 }, atk: { patk: 2 } });
+  it('a 魔力 point gives 魔力 +2 and 魔法攻击 +2 (2026-12-12 体系平衡); an 攻击 point 物理攻击 +2', () => {
+    expect(cfg().heroPointStats).toMatchObject({ mp: { mp: 2, matk: 2 }, atk: { patk: 2 } });
   });
   it('大地 shields are 5/4/7/6% of max HP; mage tiers 3 and 4 cost 15 / 22 mana at power 3.8 / 2.55', () => {
     expect([1, 2, 3, 4].map(t => SK(`m_earth${t}`).effects.find(e => e.kind === 'shield')?.value)).toEqual([0.05, 0.04, 0.07, 0.06]);
@@ -51,7 +51,7 @@ describe('school skill power (2026-12-12)', () => {
       for (const sc of schools) {
         const p = [1, 2, 3, 4].map(t => SK(`${cls}_${sc}${t}`).power);
         expect(p[0]).toBeGreaterThan(Math.max(...common));
-        expect(p).toEqual(cls === 'w' ? [2.2, 2.0, 3.7, 3.2] : [2.1, 1.4, 3.8, 2.55]);
+        expect(p).toEqual(cls === 'w' ? [2.2, 2.0, 3.7, 3.2] : [2.1, 1.6, 3.8, 2.55]);
       }
   });
 });
@@ -75,7 +75,7 @@ describe('PK copies keep every school\'s touch', () => {
     const blade = freshSave(); blade.adventure.level = 30; blade.skills.schools = ['sword', 'blade', 'hammer', 'bow']; blade.skills.owned.w_blade3 = 1; blade.skills.loadout = ['w_blade3'];
     blade.inventory.equipment.push({ uid: 'w', base: 'set_03_blade_weapon', quality: 'set', enhance: 0, affixes: [] }); blade.inventory.equipped = { weapon: 'w' };
     expect(pkFighter(blade, 'x').hero.move.combo).toBe(0.5);
-    expect(copy('m_wind3').crit).toBe(0.35);
+    expect(copy('m_wind3').crit).toBe(0.7); // 风系暴击 2026-12-12 加倍（§5.9）
     expect(copy('m_earth3')).toMatchObject({ shield: 0.07, shieldTurns: 2 });
     expect(copy('m_water3')).toMatchObject({ weaken: 0.25, weakenChance: 0.6 });
   });

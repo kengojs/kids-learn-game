@@ -235,6 +235,8 @@ export interface Config {
   faces?: { id: string; name: string }[];
   /** 小怪 (2026-12-12, battle.ts): calls for help mid-fight (off: helpers stand there from the start), helpers per caller
       at the start, the most monsters a solo fight starts with, party fights' extra monsters, helpers' heal / rally */
+  /** 首领抗控 (GDD §5.9): stun chance, burn share and 降攻 multipliers on a boss */
+  bossControl?: { stunChance: number; burnMul: number; atkDownMul: number };
   battleHelpers?: { midFight: boolean; start: number; soloMax: number; partyMul: number; partyMax: number; supportChance: number; healPower: number; rallyChance: number; rallyValue: number };
   /** 装备分物理 / 魔法 (2026-12-12, forge.ts): a new armour piece takes the hero's side (by weapon) with chance equipLeanOwn;
       the side's core attributes weigh affixLeanCoreMul; a family of seven element affixes (火…暗 伤害 / 抗性 / 穿透) shares
@@ -474,6 +476,9 @@ export interface MonsterDef {
   exp: number; gold: number; boss: boolean; phase2At: number; desc: string;
   /** a 地宫 monster past its first round of floors is drawn in this colour (GDD §5.8) */
   tint?: number;
+  /** 剧情加强（GDD §5.9, 2026-12-12）: how much its HP / attack were lifted for story fights; the 地宫 takes it off again
+   *  when it borrows the monster (floorMonster), so its boss floors keep their own balance */
+  storyMul?: { hp?: number; atk?: number };
 }
 /** 地宫挑战 numbers (config key `dungeon`, GDD §5.8) */
 export interface DungeonConfig {

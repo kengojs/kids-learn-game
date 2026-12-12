@@ -86,7 +86,7 @@ let pointRow = null;
 cfgWs.eachRow((r, i) => { if (i > 1 && r.getCell(1).value === 'heroPointStats') pointRow = r; });
 if (!pointRow) throw new Error('config: no heroPointStats');
 const points = JSON.parse(String(pointRow.getCell(2).value));
-points.mp = { mp: 4, matk: 1 };
+points.mp = { mp: 2, matk: 2 }; // 2026-12-12: patch-school-balance.mjs (魔力 +2, 魔法攻击 +2); kept in step so a rerun does not undo it
 pointRow.getCell(2).value = JSON.stringify(points);
 await wb.xlsx.writeFile(path);
 if (todo.length) {

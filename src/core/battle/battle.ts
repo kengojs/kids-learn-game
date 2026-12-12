@@ -127,6 +127,10 @@ const blank = () => ({ shield: 0, shieldTurns: 0, stun: 0, defUp: 0, defUpTurns:
 /** 小怪 tuning (config battleHelpers), with defaults for older tables */
 export const helperCfg = () => ({ midFight: false, start: 1, soloMax: 5, partyMul: 0.8, partyMax: 10, supportChance: 0.3, healPower: 0.12, rallyChance: 0.15, rallyValue: 0.2, ...(C().battleHelpers ?? {}) });
 
+/** 首领抗控 (config bossControl, GDD §5.9): a story or dungeon boss hit by a hero / pet skill is stunned at stunChance × the
+ *  skill's chance, burns for burnMul × its share and is weakened by atkDownMul × the 降攻; all 1 when the table has no entry */
+export const bossControl = () => ({ stunChance: 1, burnMul: 1, atkDownMul: 1, ...(C().bossControl ?? {}) });
+
 /** the monster as it fights here: in the dungeon lifted to the floor's level (summoned helpers too) */
 export const battleMonster = (b: Pick<Battle, 'dungeon' | 'challenge'>, id: string): MonsterDef => (b.dungeon ? floorMonster(id, b.dungeon.floor, b.dungeon.level, b.dungeon.boost ?? 0)
   : b.challenge ? challengeMonster(findMonster(id), b.challenge.tier, scaleMonster) : findMonster(id));
@@ -760,10 +764,13 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
         if (!t.alive) continue;
       }
       for (const fx of s.effects) {
-        if (fx.chance !== undefined && !rng.chance(fx.chance)) continue;
+        // 首领抗控 (GDD §5.9, 2026-12-12 体系平衡): a boss is stunned less often, burns for less and is weakened less (config bossControl)
+        const bc = t.monster?.boss ? bossControl() : null;
+        const chance = fx.chance !== undefined && fx.kind === 'stun' && bc ? fx.chance * bc.stunChance : fx.chance;
+        if (chance !== undefined && !rng.chance(chance)) continue;
         if (fx.kind === 'stun') { t.stun = fx.turns ?? 1; ev.push({ k: 'status', to: t.key, what: 'stun', turns: t.stun }); }
-        if (fx.kind === 'burn') { t.burn = fx.value; t.burnTurns = fx.turns ?? 2; ev.push({ k: 'status', to: t.key, what: 'burn', turns: t.burnTurns }); }
-        if (fx.kind === 'atkDown') { t.atkDown = fx.value; t.atkDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: t.key, what: 'atkDown', turns: fx.turns ?? 2 }); }
+        if (fx.kind === 'burn') { t.burn = fx.value * (bc ? bc.burnMul : 1); t.burnTurns = fx.turns ?? 2; ev.push({ k: 'status', to: t.key, what: 'burn', turns: t.burnTurns }); }
+        if (fx.kind === 'atkDown') { t.atkDown = fx.value * (bc ? bc.atkDownMul : 1); t.atkDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: t.key, what: 'atkDown', turns: fx.turns ?? 2 }); }
         // 昏睡: the target sleeps a few of its turns (a hit wakes it early); 迷惑: for a few turns it attacks anyone on the field
         if (fx.kind === 'sleep') { t.sleep = Math.max(t.sleep, fx.turns ?? 1); ev.push({ k: 'status', to: t.key, what: 'sleep', turns: t.sleep }); }
         if (fx.kind === 'confuse') { t.confuse = Math.max(t.confuse, fx.turns ?? 1); ev.push({ k: 'status', to: t.key, what: 'confuse', turns: t.confuse }); }

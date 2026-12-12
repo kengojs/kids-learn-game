@@ -87,8 +87,17 @@ export function dungeonMonster(id: string, floor: number, level = floorLevel(flo
 /** any monster as it fights on `floor`: a 地宫 monster, or a storybook one (the bosses) lifted to the floor's level
     (or to `level`: an endless fight later in the streak) */
 export function floorMonster(id: string, floor: number, level = floorLevel(floor), boost = 0): MonsterDef {
-  const m = G().common.dungeonMonsters[id] ? dungeonMonster(id, floor, level) : scaleMonster(findMonster(id), Math.max(1, Math.round(level)));
+  const m = G().common.dungeonMonsters[id] ? dungeonMonster(id, floor, level) : scaleMonster(unStory(findMonster(id)), Math.max(1, Math.round(level)));
   return boostMonster(m, boost);
+}
+/** a storybook monster without its 剧情加强 (GDD §5.9 `storyMul`): the 地宫 balances borrowed bosses on its own curve
+ *  @example unStory({ ...m, stats: { hp: 2000, atk: 400 }, storyMul: { hp: 2, atk: 4 } }).stats // { hp: 1000, atk: 100 } */
+export function unStory(m: MonsterDef): MonsterDef {
+  const k = m.storyMul;
+  if (!k) return m;
+  const stats: Stats = { ...m.stats };
+  for (const s of ['hp', 'atk'] as const) if (k[s] && stats[s] !== undefined) stats[s] = Math.max(1, Math.round(stats[s] / k[s]));
+  return { ...m, stats };
 }
 
 /** how much stronger a 无尽 monster is after `waves` waves cleared in the same fight (config dungeon.endless):

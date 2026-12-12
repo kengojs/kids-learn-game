@@ -86,6 +86,8 @@ describe('the region', () => {
     const b = createBattle(s, 'oz_b1', rng);
     beginRound(b, rng);
     const h = heroOf(b), pet = petOf(b)!;
+    // a bare level-29 hero can fall to the 剧情加强 monsters (GDD §5.9) before the roar: keep both standing, the roar is what is tested
+    for (const u of [h, pet]) u.hp = u.maxHp = 1e6;
     const ev = runRound(b, { [pet.key]: { kind: 'petSkill', skill: 'courage_roar' } }, { me: true }, rng);
     const raised = ev.filter(e => e.k === 'status' && e.what === 'atkUp').map(e => (e as { to: string }).to).sort();
     expect(raised).toEqual([h.key, pet.key].sort());

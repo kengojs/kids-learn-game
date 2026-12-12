@@ -16,7 +16,7 @@ const sk = wb.getWorksheet('skills');
 const h = []; sk.getRow(1).eachCell((c, i) => { h[i] = String(c.value ?? '').trim(); });
 const col = name => { const i = h.indexOf(name); if (i < 0) throw new Error('skills: no column ' + name); return i; };
 const [cPow, cCls, cTier] = ['power', 'cls', 'tier'].map(col);
-export const POWER = { warrior: { 1: 2.2, 2: 2.0, 3: 3.7, 4: 3.2 }, mage: { 1: 2.1, 2: 1.4, 3: 3.8, 4: 2.55 } };
+export const POWER = { warrior: { 1: 2.2, 2: 2.0, 3: 3.7, 4: 3.2 }, mage: { 1: 2.1, 2: 1.6, 3: 3.8, 4: 2.55 } }; // mage tier 2 1.4 → 1.6 on 2026-12-12 (patch-school-balance.mjs), kept in step
 let n = 0;
 sk.eachRow((r, i) => {
   if (i === 1) return;

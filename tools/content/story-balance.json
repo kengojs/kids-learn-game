@@ -1,0 +1,481 @@
+{
+ "factors": {
+  "ali_baba": {
+   "mob": 5.15,
+   "boss": 2.05,
+   "bossAtk": 5.15
+  },
+  "ugly_duckling": {
+   "mob": 5.65,
+   "boss": 3.95,
+   "bossAtk": 5.65
+  },
+  "houyi_suns": {
+   "mob": 6.9,
+   "boss": 2.05,
+   "bossAtk": 6.9
+  },
+  "pinocchio": {
+   "mob": 6.7,
+   "boss": 1.65,
+   "bossAtk": 6.7
+  },
+  "wizard_oz": {
+   "mob": 6.55,
+   "boss": 3.2,
+   "bossAtk": 6.55
+  }
+ },
+ "bossNoRes": true,
+ "base": {
+  "ali_baba/sand_scorpion": {
+   "hp": 308,
+   "atk": 70,
+   "def": 29,
+   "spd": 14
+  },
+  "ali_baba/dust_devil": {
+   "hp": 277,
+   "atk": 70,
+   "def": 27,
+   "spd": 20
+  },
+  "ali_baba/date_monkey": {
+   "hp": 308,
+   "atk": 74,
+   "def": 27,
+   "spd": 21
+  },
+  "ali_baba/sun_lizard": {
+   "hp": 324,
+   "atk": 74,
+   "def": 28,
+   "spd": 17
+  },
+  "ali_baba/gem_beetle": {
+   "hp": 324,
+   "atk": 74,
+   "def": 34,
+   "spd": 12
+  },
+  "ali_baba/angry_camel": {
+   "hp": 356,
+   "atk": 78,
+   "def": 28,
+   "spd": 11
+  },
+  "ali_baba/jackal_thief": {
+   "hp": 340,
+   "atk": 78,
+   "def": 30,
+   "spd": 20
+  },
+  "ali_baba/cave_golem": {
+   "hp": 989,
+   "atk": 86,
+   "def": 35,
+   "spd": 10
+  },
+  "ali_baba/oil_jar": {
+   "hp": 989,
+   "atk": 86,
+   "def": 33,
+   "spd": 12
+  },
+  "ali_baba/jackal_chief": {
+   "hp": 4431,
+   "atk": 86,
+   "def": 38,
+   "spd": 17
+  },
+  "ugly_duckling/pond_frog": {
+   "hp": 356,
+   "atk": 82,
+   "def": 31,
+   "spd": 15
+  },
+  "ugly_duckling/bully_turkey": {
+   "hp": 356,
+   "atk": 86,
+   "def": 31,
+   "spd": 13
+  },
+  "ugly_duckling/mud_eel": {
+   "hp": 338,
+   "atk": 82,
+   "def": 31,
+   "spd": 19
+  },
+  "ugly_duckling/marsh_crane": {
+   "hp": 372,
+   "atk": 86,
+   "def": 33,
+   "spd": 18
+  },
+  "ugly_duckling/autumn_leaf": {
+   "hp": 334,
+   "atk": 86,
+   "def": 33,
+   "spd": 21
+  },
+  "ugly_duckling/rain_cloud": {
+   "hp": 372,
+   "atk": 86,
+   "def": 33,
+   "spd": 16
+  },
+  "ugly_duckling/frost_fox": {
+   "hp": 388,
+   "atk": 94,
+   "def": 34,
+   "spd": 20
+  },
+  "ugly_duckling/big_hound": {
+   "hp": 1082,
+   "atk": 94,
+   "def": 37,
+   "spd": 17
+  },
+  "ugly_duckling/frozen_pike": {
+   "hp": 1129,
+   "atk": 99,
+   "def": 39,
+   "spd": 13
+  },
+  "ugly_duckling/blizzard_spirit": {
+   "hp": 5055,
+   "atk": 99,
+   "def": 44,
+   "spd": 17
+  },
+  "houyi_suns/cinder_sprite": {
+   "hp": 363,
+   "atk": 94,
+   "def": 35,
+   "spd": 20
+  },
+  "houyi_suns/crack_turtle": {
+   "hp": 404,
+   "atk": 94,
+   "def": 43,
+   "spd": 10
+  },
+  "houyi_suns/dust_mole": {
+   "hp": 404,
+   "atk": 98,
+   "def": 35,
+   "spd": 16
+  },
+  "houyi_suns/heat_mirage": {
+   "hp": 378,
+   "atk": 98,
+   "def": 37,
+   "spd": 19
+  },
+  "houyi_suns/flame_bird": {
+   "hp": 420,
+   "atk": 102,
+   "def": 37,
+   "spd": 21
+  },
+  "houyi_suns/storm_ox": {
+   "hp": 461,
+   "atk": 98,
+   "def": 37,
+   "spd": 12
+  },
+  "houyi_suns/thirst_bat": {
+   "hp": 435,
+   "atk": 101,
+   "def": 38,
+   "spd": 20
+  },
+  "houyi_suns/kunlun_tiger": {
+   "hp": 1175,
+   "atk": 103,
+   "def": 40,
+   "spd": 18
+  },
+  "houyi_suns/gold_crow": {
+   "hp": 1268,
+   "atk": 111,
+   "def": 44,
+   "spd": 15
+  },
+  "houyi_suns/big_sun": {
+   "hp": 5680,
+   "atk": 112,
+   "def": 50,
+   "spd": 15
+  },
+  "pinocchio/wood_termite": {
+   "hp": 451,
+   "atk": 105,
+   "def": 40,
+   "spd": 15
+  },
+  "pinocchio/ink_blot": {
+   "hp": 406,
+   "atk": 105,
+   "def": 40,
+   "spd": 19
+  },
+  "pinocchio/coin_magpie": {
+   "hp": 451,
+   "atk": 111,
+   "def": 40,
+   "spd": 21
+  },
+  "pinocchio/wind_mouse": {
+   "hp": 467,
+   "atk": 109,
+   "def": 41,
+   "spd": 20
+  },
+  "pinocchio/candy_imp": {
+   "hp": 421,
+   "atk": 109,
+   "def": 41,
+   "spd": 18
+  },
+  "pinocchio/sea_crab": {
+   "hp": 467,
+   "atk": 109,
+   "def": 50,
+   "spd": 12
+  },
+  "pinocchio/jelly_glow": {
+   "hp": 483,
+   "atk": 113,
+   "def": 43,
+   "spd": 17
+  },
+  "pinocchio/show_marionette": {
+   "hp": 1315,
+   "atk": 116,
+   "def": 45,
+   "spd": 16
+  },
+  "pinocchio/candy_coach": {
+   "hp": 1361,
+   "atk": 120,
+   "def": 47,
+   "spd": 14
+  },
+  "pinocchio/great_shark": {
+   "hp": 6304,
+   "atk": 124,
+   "def": 56,
+   "spd": 15
+  },
+  "wizard_oz/tornado_imp": {
+   "hp": 499,
+   "atk": 117,
+   "def": 44,
+   "spd": 21
+  },
+  "wizard_oz/field_crow": {
+   "hp": 499,
+   "atk": 123,
+   "def": 44,
+   "spd": 20
+  },
+  "wizard_oz/poppy_sprite": {
+   "hp": 449,
+   "atk": 117,
+   "def": 44,
+   "spd": 18
+  },
+  "wizard_oz/grey_wolf": {
+   "hp": 515,
+   "atk": 127,
+   "def": 46,
+   "spd": 19
+  },
+  "wizard_oz/black_bee": {
+   "hp": 438,
+   "atk": 121,
+   "def": 46,
+   "spd": 22
+  },
+  "wizard_oz/river_sprite": {
+   "hp": 515,
+   "atk": 121,
+   "def": 51,
+   "spd": 15
+  },
+  "wizard_oz/fighting_tree": {
+   "hp": 531,
+   "atk": 125,
+   "def": 57,
+   "spd": 12
+  },
+  "wizard_oz/kalidah": {
+   "hp": 1454,
+   "atk": 128,
+   "def": 50,
+   "spd": 16
+  },
+  "wizard_oz/winged_monkey": {
+   "hp": 1501,
+   "atk": 133,
+   "def": 50,
+   "spd": 20
+  },
+  "wizard_oz/west_witch": {
+   "hp": 6928,
+   "atk": 137,
+   "def": 61,
+   "spd": 15
+  },
+  "ali_baba/sand_scorpion#res": {
+   "res_earth": 0.3
+  },
+  "ali_baba/dust_devil#res": {
+   "res_wind": 0.3
+  },
+  "ali_baba/date_monkey#res": {},
+  "ali_baba/sun_lizard#res": {
+   "res_fire": 0.3
+  },
+  "ali_baba/gem_beetle#res": {
+   "res_light": 0.3
+  },
+  "ali_baba/angry_camel#res": {
+   "res_earth": 0.3
+  },
+  "ali_baba/jackal_thief#res": {},
+  "ali_baba/cave_golem#res": {
+   "res_earth": 0.3
+  },
+  "ali_baba/oil_jar#res": {
+   "res_fire": 0.3
+  },
+  "ali_baba/jackal_chief#res": {
+   "res_dark": 0.4,
+   "res_earth": 0.2
+  },
+  "ugly_duckling/pond_frog#res": {
+   "res_water": 0.3
+  },
+  "ugly_duckling/bully_turkey#res": {
+   "res_fire": 0.3
+  },
+  "ugly_duckling/mud_eel#res": {
+   "res_earth": 0.3
+  },
+  "ugly_duckling/marsh_crane#res": {
+   "res_wind": 0.3
+  },
+  "ugly_duckling/autumn_leaf#res": {
+   "res_wind": 0.3
+  },
+  "ugly_duckling/rain_cloud#res": {
+   "res_thunder": 0.3
+  },
+  "ugly_duckling/frost_fox#res": {
+   "res_water": 0.3
+  },
+  "ugly_duckling/big_hound#res": {
+   "res_earth": 0.3
+  },
+  "ugly_duckling/frozen_pike#res": {
+   "res_water": 0.3
+  },
+  "ugly_duckling/blizzard_spirit#res": {
+   "res_wind": 0.4,
+   "res_water": 0.2
+  },
+  "houyi_suns/cinder_sprite#res": {
+   "res_fire": 0.3
+  },
+  "houyi_suns/crack_turtle#res": {
+   "res_earth": 0.3
+  },
+  "houyi_suns/dust_mole#res": {},
+  "houyi_suns/heat_mirage#res": {
+   "res_light": 0.3
+  },
+  "houyi_suns/flame_bird#res": {
+   "res_fire": 0.3
+  },
+  "houyi_suns/storm_ox#res": {
+   "res_thunder": 0.3
+  },
+  "houyi_suns/thirst_bat#res": {},
+  "houyi_suns/kunlun_tiger#res": {
+   "res_wind": 0.3
+  },
+  "houyi_suns/gold_crow#res": {
+   "res_fire": 0.3
+  },
+  "houyi_suns/big_sun#res": {
+   "res_fire": 0.4,
+   "res_light": 0.2
+  },
+  "pinocchio/wood_termite#res": {
+   "res_earth": 0.3
+  },
+  "pinocchio/ink_blot#res": {
+   "res_dark": 0.3
+  },
+  "pinocchio/coin_magpie#res": {
+   "res_wind": 0.3
+  },
+  "pinocchio/wind_mouse#res": {
+   "res_thunder": 0.3
+  },
+  "pinocchio/candy_imp#res": {
+   "res_light": 0.3
+  },
+  "pinocchio/sea_crab#res": {
+   "res_water": 0.3
+  },
+  "pinocchio/jelly_glow#res": {
+   "res_thunder": 0.3,
+   "res_water": 0.2
+  },
+  "pinocchio/show_marionette#res": {
+   "res_dark": 0.3
+  },
+  "pinocchio/candy_coach#res": {
+   "res_fire": 0.3
+  },
+  "pinocchio/great_shark#res": {
+   "res_water": 0.4,
+   "res_fire": 0.2
+  },
+  "wizard_oz/tornado_imp#res": {
+   "res_wind": 0.3
+  },
+  "wizard_oz/field_crow#res": {
+   "res_dark": 0.3
+  },
+  "wizard_oz/poppy_sprite#res": {
+   "res_light": 0.3
+  },
+  "wizard_oz/grey_wolf#res": {
+   "res_earth": 0.3
+  },
+  "wizard_oz/black_bee#res": {
+   "res_thunder": 0.3
+  },
+  "wizard_oz/river_sprite#res": {
+   "res_water": 0.3
+  },
+  "wizard_oz/fighting_tree#res": {
+   "res_earth": 0.3,
+   "res_water": 0.2
+  },
+  "wizard_oz/kalidah#res": {
+   "res_earth": 0.3
+  },
+  "wizard_oz/winged_monkey#res": {
+   "res_wind": 0.3
+  },
+  "wizard_oz/west_witch#res": {
+   "res_fire": 0.4,
+   "res_dark": 0.2
+  }
+ }
+}
