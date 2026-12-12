@@ -262,5 +262,10 @@ function grammar(g: GrammarDef, stage: number, rng: Rng, b: Base): Question {
   }
 }
 
-/** checks an arrange answer: tiles may contain extras, so only the order of the picked ones matters */
-export const checkArrange = (q: Question, picked: string[]) => picked.join(q.joiner ?? ' ') === q.answer;
+/** two tiles count as the same word when they differ only in capitals: "The" at the start and "the" in the middle
+    are the same tile to a child, so swapping them is not a mistake. e.g. sameTile('The', 'the') === true */
+export const sameTile = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** checks an arrange answer: tiles may contain extras, so only the order of the picked ones matters.
+    Capitals are ignored, so two tiles that differ only in case (The / the) may be placed either way round. */
+export const checkArrange = (q: Question, picked: string[]) => sameTile(picked.join(q.joiner ?? ' '), q.answer);

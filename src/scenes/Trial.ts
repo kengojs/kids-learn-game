@@ -14,7 +14,7 @@ import { lookOf, type Look } from '../ui/scenery';
 import { G, cfg, region } from '../core/data/content';
 import { S } from '../core/progress/save';
 import { nextQuestion } from '../core/learn/engine';
-import type { Question } from '../core/learn/questions';
+import { sameTile, type Question } from '../core/learn/questions';
 import { askQuestion } from '../ui/question';
 import { recordAnswer } from './learning';
 import { rng, day, now } from '../app';
@@ -246,7 +246,7 @@ export class TrialScene extends Phaser.Scene {
         L.add(c);
         c.on('pointerup', () => {
           if (finished || !c.input?.enabled) return;
-          if (t === want[next]) {
+          if (sameTile(t, want[next])) {
             const at = slot[next]; next++;
             c.disableInteractive(); bob.stop(); glowRing.setVisible(false); sfx.tap();
             this.tweens.add({ targets: c, x: at.x, y: at.y, duration: 320, ease: 'Back.out' });
@@ -275,7 +275,7 @@ export class TrialScene extends Phaser.Scene {
     const left = L.list.filter(o => o instanceof Phaser.GameObjects.Container && (o as Phaser.GameObjects.Container).input?.enabled) as Phaser.GameObjects.Container[];
     const used = new Set<Phaser.GameObjects.Container>();
     want.forEach((w, i) => {
-      const c = left.find(x => !used.has(x) && (x.list[2] as Phaser.GameObjects.Text).text === w);
+      const c = left.find(x => !used.has(x) && sameTile((x.list[2] as Phaser.GameObjects.Text).text, w));
       if (!c) return;
       used.add(c); c.disableInteractive(); this.tweens.killTweensOf(c);
       this.tweens.add({ targets: c, x: slot[i].x, y: slot[i].y, duration: 400, delay: i * 120 });

@@ -32,6 +32,15 @@ describe('question builder', () => {
       }
     }
   }, 120000);
+
+  it('accepts "The" and "the" placed either way round in a sentence', () => {
+    // arrange: a sentence whose tiles hold the same word twice, once capitalised
+    const q = { mode: 'arrange', joiner: ' ', answer: 'The cat sees the dog' } as Parameters<typeof checkArrange>[0];
+    // act + assert: the two "the" tiles swapped is still right; a real order mistake is still wrong
+    expect(checkArrange(q, ['the', 'cat', 'sees', 'The', 'dog'])).toBe(true);
+    expect(checkArrange(q, ['The', 'cat', 'sees', 'the', 'dog'])).toBe(true);
+    expect(checkArrange(q, ['The', 'dog', 'sees', 'the', 'cat'])).toBe(false);
+  });
 });
 
 describe('learning rules', () => {
