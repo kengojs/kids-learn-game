@@ -124,6 +124,9 @@ const SK = (id: string) => G().common.skills[id];
 const C = cfg;
 const blank = () => ({ shield: 0, shieldTurns: 0, stun: 0, defUp: 0, defUpTurns: 0, defBuff: 0, guard: false, atkDown: 0, atkDownTurns: 0, burn: 0, burnTurns: 0, spdUp: 0, spdUpTurns: 0, resUp: 0, resUpTurns: 0, sleep: 0, confuse: 0, charged: 0, intent: null, aim: '', phase: 1, alive: true, cd: 0 });
 
+/** 小怪 tuning (config battleHelpers), with defaults for older tables */
+export const helperCfg = () => ({ midFight: false, start: 1, soloMax: 5, partyMul: 0.8, partyMax: 10, supportChance: 0.3, healPower: 0.12, rallyChance: 0.15, rallyValue: 0.2, ...(C().battleHelpers ?? {}) });
+
 /** the monster as it fights here: in the dungeon lifted to the floor's level (summoned helpers too) */
 export const battleMonster = (b: Pick<Battle, 'dungeon' | 'challenge'>, id: string): MonsterDef => (b.dungeon ? floorMonster(id, b.dungeon.floor, b.dungeon.level, b.dungeon.boost ?? 0)
   : b.challenge ? challengeMonster(findMonster(id), b.challenge.tier, scaleMonster) : findMonster(id));
@@ -189,8 +192,39 @@ export function createBattle(save: SaveData, battleId: string, rng: Rng, friends
   }
   if (battle.challenge) { b.challenge = { ...battle.challenge }; b.bossId = battle.waves[0].find(id => findMonster(id).boss); b.helpers = 0; }
   b.enemies = battle.waves[0].map(id => enemy(b, id, rng));
+  addStartHelpers(b, friends.length + 1, rng);
   b.enemies.forEach(e => rollIntent(b, e, rng));
   return b;
+}
+
+/** 2026-12-12 (user: no calling for help mid-fight, more little monsters from the start; a party meets more monsters):
+    every monster that could call a helper brings battleHelpers.start of them now (up to soloMax monsters, a boss
+    challenge's cap, or partyMax in a party); a party fight outside the dungeon (the dungeon has its own count,
+    partyDungeonBattle) also gets partyMul more of each non-boss monster per extra player. The table's monsters stay first. */
+function addStartHelpers(b: Battle, players: number, rng: Rng) {
+  if (b.dungeon || b.pvp) return;
+  const h = helperCfg(), cap = b.challenge ? enemyCap(b.challenge) : players > 1 ? h.partyMax : Math.max(h.soloMax, C().enemyMax);
+  const add = (id: string) => { if (b.enemies.length >= cap) return false; b.enemies.push(enemy(b, id, rng)); return true; };
+  if (!h.midFight) {
+    for (const e of [...b.enemies]) {
+      const id = e.monster?.intents.find(x => x.summon)?.summon;
+      if (!id) continue;
+      // a boss challenge tier that used to call every few rounds brings one more per tier step instead;
+      // a story boss fought alone keeps its old balance (it used to call helpers later, so it starts bare)
+      const n = b.challenge ? h.start + Math.max(0, b.challenge.tier) : e.monster?.boss && players < 2 ? 0 : h.start;
+      for (let i = 0; i < n; i++) if (!add(id)) break;
+    }
+  }
+  if (players > 1) {
+    const plain = b.enemies.filter(e => !e.monster?.boss).map(e => e.id);
+    const extra = Math.round(plain.length * (players - 1) * h.partyMul);
+    for (let i = 0; i < extra && plain.length; i++) if (!add(plain[i % plain.length])) break;
+    // a lone boss with nobody beside it: its helper, if it has one
+    if (!plain.length) {
+      const id = b.enemies.find(e => e.monster?.boss)?.monster?.intents.find(x => x.summon)?.summon;
+      if (id) for (let i = 0; i < players - 1; i++) if (!add(id)) break;
+    }
+  }
 }
 
 /* ---- lookups ---- */
@@ -243,7 +277,20 @@ function rollIntent(b: Battle, e: Unit, rng: Rng) {
   const phase2 = m.intents.some(i => i.phase === 2);
   let pool = m.intents.filter(i => (e.phase === 2 && phase2 ? i.phase === 2 : !i.phase || i.phase === 1));
   if (!pool.length) pool = m.intents;
+  // no calls for help mid-fight (the helpers came at the start)
+  const h = helperCfg();
+  if (!h.midFight && pool.some(i => i.kind !== 'summon')) pool = pool.filter(i => i.kind !== 'summon');
   if (!e.script?.length) e.intent = rng.weighted(pool);
+  // a helper looks after its team (user, 2026-12-12: little monsters heal more): heal the most hurt one, or rally one
+  if (!e.script?.length && !m.boss && !b.pvp) {
+    const mates = living(b), hurt = mates.filter(x => x.hp < x.maxHp * 0.75).sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)[0];
+    if (hurt && rng.chance(h.supportChance)) { e.intent = { kind: 'heal', power: h.healPower, weight: 1, ally: true }; e.aim = hurt.key; return; }
+    const others = mates.filter(x => x.key !== e.key && x.atkDown >= 0);
+    if (others.length && rng.chance(h.rallyChance)) {
+      const t = others.find(x => x.monster?.boss) ?? rng.pick(others);
+      e.intent = { kind: 'howl', power: 0, weight: 1, ally: true, value: h.rallyValue }; e.aim = t.key; return;
+    }
+  }
   const allies = livingAllies(b), pets = allies.filter(a => a.role === 'pet'), heroes = allies.filter(a => a.role === 'hero');
   const pick = pets.length && (!heroes.length || rng.chance(C().petAimChance)) ? rng.pick(pets) : heroes.length ? rng.pick(heroes) : undefined;
   e.aim = pick?.key ?? '';
@@ -253,10 +300,10 @@ export function intentText(i: Intent | null) {
   switch (i.kind) {
     case 'attack': return i.skill === 'heavy' ? `重击 ×${i.power}` : '攻击';
     case 'charge': return '蓄力（下回合重击）';
-    case 'howl': return '嚎叫（下回合重击）';
+    case 'howl': return i.ally ? '鼓舞同伴（攻击提高）' : '嚎叫（下回合重击）';
     case 'defend': return '防御（防御翻倍）';
     case 'status': return '削弱（降低攻击）';
-    case 'heal': return '回血';
+    case 'heal': return i.ally ? '治疗同伴' : '回血';
     case 'summon': return '召唤帮手';
     case 'sweep': return '横扫（打所有人）';
     case 'drain': return '吸血攻击（打一个人，自己回血）';
@@ -271,7 +318,7 @@ export function skillWords(i: Intent) {
 }
 export const intentEmoji = (i: Intent | null) => !i ? '' : i.kind === 'skill' ? (i.all ? '🌪️' : '💥') : i.kind === 'attack' ? (i.skill === 'heavy' ? '💢' : '⚔️') : ({ charge: '⏫', howl: '📣', defend: '🛡️', status: '🌀', heal: '💚', summon: '📯', sweep: '🌪️', drain: '🩸' } as Record<string, string>)[i.kind];
 /** does this intent hit someone on our side? (the screen shows "→ name") */
-export const intentAims = (i: Intent | null) => !!i && (i.kind === 'attack' || i.kind === 'status' || i.kind === 'charge' || i.kind === 'howl' || i.kind === 'drain' || (i.kind === 'skill' && !i.all));
+export const intentAims = (i: Intent | null) => !!i && (!!i.ally || i.kind === 'attack' || i.kind === 'status' || i.kind === 'charge' || i.kind === 'howl' || i.kind === 'drain' || (i.kind === 'skill' && !i.all));
 function aimOf(b: Battle, e: Unit, rng: Rng) {
   const a = b.allies.find(u => u.key === e.aim && u.alive);
   if (a) return a;
@@ -372,7 +419,7 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
     else if (!from.alive) break; // 反震 brought the attacker down: no more combo attacks from it
     else if (to.monster?.boss && to.phase === 1 && to.monster.phase2At && to.hp <= to.maxHp * to.monster.phase2At) {
       to.phase = 2; out.push({ k: 'phase', who: to.key });
-      out.push(...callHelpers(b, to, rng)); // a hurt boss calls a helper straight away
+      if (helperCfg().midFight) out.push(...callHelpers(b, to, rng)); // a hurt boss called a helper straight away (off since 2026-12-12)
       // 首领挑战 狂暴: past half HP the boss hits harder at the top tiers
       const rage = b.challenge ? tierOf(b.challenge.tier).enrage : 0;
       if (rage > 0) { to.stats = { ...to.stats, atk: Math.round(to.stats.atk * (1 + rage)) }; out.push({ k: 'status', to: to.key, what: 'atkUp' }); }
@@ -470,7 +517,7 @@ function challengeRound(b: Battle, rng: Rng): BEvent[] {
     }
     if (h.mechs?.includes('rally')) { boss.atkDown = Math.min(boss.atkDown, -bossCfg().mech.rally); boss.atkDownTurns = 2; ev.push({ k: 'status', to: boss.key, what: 'atkUp', turns: 2 }); }
   }
-  if (callsThisRound(ch, b.round)) ev.push(...callHelpers(b, boss, rng));
+  if (helperCfg().midFight && callsThisRound(ch, b.round)) ev.push(...callHelpers(b, boss, rng));
   return ev;
 }
 
@@ -791,6 +838,22 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
   if (e.sleep > 0) { e.sleep--; ev.push({ k: 'asleep', who: e.key }); rollIntent(b, e, rng); return ev; } // a hit wakes it up early
   if (e.confuse > 0) { e.confuse--; ev.push(...confusedAct(b, e, rng)); if (e.alive) rollIntent(b, e, rng); return ev; }
   const i = e.intent ?? { kind: 'attack', power: 1, weight: 1 };
+  if (i.ally) {
+    // a helper's support move: its aim is a teammate (the most hurt one when it chose; itself if that one fell)
+    const mate = b.enemies.find(x => x.key === e.aim && x.alive) ?? e;
+    ev.push({ k: 'turn', who: e.key });
+    if (i.kind === 'heal') {
+      ev.push({ k: 'cast', who: e.key, fx: 'heal', element: e.element, targets: [mate.key] });
+      const amt = Math.min(mate.maxHp - mate.hp, Math.max(1, Math.round(mate.maxHp * i.power)));
+      mate.hp += amt; ev.push({ k: 'heal', to: mate.key, amount: amt });
+    } else if (mate.atkDown <= 0) {
+      // a rally lifts a mate's attack, but does not wipe a weakening a player put on it this round
+      mate.atkDown = Math.min(mate.atkDown, -(i.value ?? 0.2)); mate.atkDownTurns = 2;
+      ev.push({ k: 'status', to: mate.key, what: 'atkUp', turns: 2 });
+    }
+    if (e.alive) rollIntent(b, e, rng);
+    return ev;
+  }
   const t = aimOf(b, e, rng);
   if (!t) return ev;
   ev.push({ k: 'turn', who: e.key });

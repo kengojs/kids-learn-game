@@ -38,7 +38,9 @@ export class PasswordError extends Error {
 }
 
 /** online social: a player's public card (no phone / secrets) */
-export interface PlayerCard { playerId: string; name: string; avatar: string; level: number; online: boolean }
+export interface PlayerCard { playerId: string; name: string; avatar: string; level: number; online: boolean;
+  /** 头像 (2026-12-12): the portrait they picked (config faces id), if any */
+  face?: string }
 export interface FriendList { friends: PlayerCard[]; incoming: PlayerCard[]; outgoing: PlayerCard[] }
 /** the leaderboards: 地宫闯关 (highest floor cleared) and, since 2026-12-04, 无尽 ranked floor by floor (a run on floor 1
     and one on floor 50 are not the same thing, so each floor is its own board and shows its top 3) */
@@ -61,7 +63,15 @@ export type PartyBattle =
   /** floor = chosen (lobby) or locked fight floor; maxFloor = min member topFloor (party-dungeon-spec §7) */
   | { kind: 'dungeon'; floor: number; maxFloor: number; name: string; recLevel: number; fight: number; fights: number }
   /** 首领挑战 (GDD §10.1.1): the story boss battle and the difficulty tier, fixed when the party is made */
-  | { kind: 'boss'; regionId: string; battleId: string; tier: number; name: string; recLevel: number };
+  | { kind: 'boss'; regionId: string; battleId: string; tier: number; name: string; recLevel: number }
+  /** 统一组队 (2026-12-12): a team made first, before the host picks where to fight (野外 / 地宫 / 首领) */
+  | { kind: 'open'; name: string; recLevel: number };
+/** where the host takes the team (POST /api/party/target): a 野外 field battle, a 地宫 floor, or a boss at a tier.
+    Story battles are never team fights. */
+export type PartyTarget =
+  | { kind: 'region'; regionId: string; battleId: string }
+  | { kind: 'dungeon'; floor?: number }
+  | { kind: 'boss'; battleId: string; tier: number };
 export interface PartyView {
   id: string; hostId: string; battle: PartyBattle;
   members: PartyMember[]; state: 'lobby' | 'fighting' | 'over';
@@ -169,6 +179,10 @@ export interface Api {
   createDungeonParty(): Promise<PartyView>;
   /** 首领挑战 party: every member must have that boss's tier open (GDD §10.1.1) */
   createBossParty(battleId: string, tier: number): Promise<PartyView>;
+  /** 统一组队 (2026-12-12): a team with no target yet; the host picks it with setPartyTarget */
+  createOpenParty(): Promise<PartyView>;
+  /** host, lobby only: where the team fights next (every member must have it open) */
+  setPartyTarget(partyId: string, target: PartyTarget): Promise<PartyView>;
   /** host, lobby only: pick dungeon floor 1..maxFloor (party-dungeon-spec §7) */
   setPartyFloor(partyId: string, floor: number): Promise<PartyView>;
   inviteToParty(partyId: string, playerId: string): Promise<{ ok: true }>;

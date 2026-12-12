@@ -81,18 +81,22 @@ describe('首领挑战', () => {
     expect(party.waves[0].length).toBeLessThanOrEqual(bossCfg().partyEnemyMax);
   });
 
-  it('runs a 地狱 fight: the boss calls helpers on its rounds and never more than the cap stand', () => {
+  it('runs a 地狱 fight: the boss brings its helpers at the start, calls none later, never more than the cap stand', () => {
     const { s, c } = beaten();
     const top = tierCount() - 1, rng = makeRng(11);
     const b = createBattle(s, c.battle.id, rng, [], undefined, undefined, challengeBattle(c.battle.id, { tier: top, size: 1 }));
     const h = heroOf(b); h.hp = h.maxHp = 1e9;
+    if (c.helper) expect(b.enemies.length).toBeGreaterThan(1);
+    expect(b.enemies.length).toBeLessThanOrEqual(bossCfg().enemyMax);
+    const start = b.enemies.length;
     const ev: BEvent[] = [];
     for (let r = 0; r < 8 && !b.result; r++) {
       ev.push(...beginRound(b, rng));
       ev.push(...runRound(b, { [h.key]: { kind: 'defend' } }, {}, rng));
       expect(living(b).length).toBeLessThanOrEqual(bossCfg().enemyMax);
     }
-    if (c.helper) expect(ev.filter(e => e.k === 'summon').length).toBeGreaterThan(0);
+    expect(ev.filter(e => e.k === 'summon').length).toBe(0);
+    expect(b.enemies.length).toBe(start);
     expect(b.enemies.some(e => e.mechs?.length)).toBe(true);
   });
 

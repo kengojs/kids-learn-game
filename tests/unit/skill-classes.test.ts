@@ -28,7 +28,9 @@ const sure = () => { const r = makeRng(3); r.chance = () => true; return r; };
 
 describe('the tables', () => {
   it('warriors have the four weapon schools, mages the five element schools, each with tiers 1–4', () => {
-    expect(schoolsOf('warrior').map(s => s.weapon)).toEqual(['sword', 'blade', 'hammer', 'bow']);
+    // 2026-12-12: schools keep their ids and traits but ask for no weapon any more
+    expect(schoolsOf('warrior').map(s => s.id)).toEqual(['sword', 'blade', 'hammer', 'bow']);
+    expect(schoolsOf('warrior').map(s => s.name)).toEqual(['裂甲', '疾影', '震岳', '流星']);
     expect(schoolsOf('mage').map(s => s.element).sort()).toEqual(['earth', 'fire', 'thunder', 'water', 'wind']);
     for (const sc of [...schoolsOf('warrior'), ...schoolsOf('mage')]) {
       const k = schoolSkills(sc.id);
@@ -38,7 +40,7 @@ describe('the tables', () => {
       expect(k[0].power).toBeGreaterThan(k[1].power); // one enemy > several
       expect(k[2].power).toBeGreaterThan(k[0].power); // high > small
       expect(k[3].power).toBeGreaterThan(k[1].power);
-      expect(k.every(x => x.weapon === sc.weapon), sc.id).toBe(true); // mages: staff
+      expect(k.every(x => !x.weapon), sc.id).toBe(true); // no weapon needed (2026-12-12)
       expect(k.map(x => x.unlockLevel), sc.id).toEqual([10, 20, 30, 40]); // level only (2026-12-03)
       expect(k.every(x => !x.words), sc.id).toBe(true);
       for (let i = 1; i < 4; i++) expect(k[i].learnPoints).toBeGreaterThan(k[i - 1].learnPoints);
@@ -150,12 +152,12 @@ describe('learning a tier', () => {
 });
 
 describe('in battle', () => {
-  it('only the picked schools\' skills (and 通用) go into battle; a mage skill needs a staff', () => {
+  it('only the picked schools\' skills (and 通用) go into battle; any weapon will do', () => {
     const s = ready(12); pickSchools(s, MAGE); words(s, 30); learnSkill(s, 'm_fire1');
     s.skills.loadout = ['strike', 'm_fire1'];
     wear(s, 'wood_sword');
     let b = createBattle(s, 'f_grass', makeRng(1));
-    expect(canUse(b, SK('m_fire1'))).toBe(false); // a sword is not a staff (empty hands count as a staff)
+    expect(canUse(b, SK('m_fire1'))).toBe(true); // no weapon needed any more (2026-12-12)
     wear(s, 'wood_wand');
     b = createBattle(s, 'f_grass', makeRng(1));
     expect(canUse(b, SK('m_fire1'))).toBe(true);

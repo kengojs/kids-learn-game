@@ -8,7 +8,7 @@ import type { AffixDef, Quality, Slot, Stats } from '../data/types';
 import { addItem, itemCount, nextUid, type EquipInstance, type SaveData } from '../progress/save';
 import type { Rng } from '../rng';
 import { featureOpen, featureLockText } from '../progress/features';
-import { SLOTS } from '../stats/stats';
+import { SLOTS, weaponType } from '../stats/stats';
 
 export const QUALITIES: Quality[] = ['white', 'green', 'blue', 'purple', 'orange', 'red', 'set'];
 const qIndex = (q: Quality) => QUALITIES.indexOf(q);
@@ -29,6 +29,7 @@ export function rollStats(stats: Stats, [lo, hi]: [number, number], rng: Rng) {
 export function newEquip(save: SaveData, base: string, quality: Quality, rng: Rng, opts: { plain?: boolean } = {}): EquipInstance {
   const def = G().common.equipment[base], noAffix = quality === 'set' || !!def.effectId;
   const e: EquipInstance = { uid: nextUid('e'), base, quality, enhance: 0, affixes: [], roll: rollStats(def.stats, cfg().equipRoll, rng) };
+  if (!opts.plain && !isFixed(base)) e.lean = def.slot === 'weapon' ? weaponLean(base) : rng.chance(cfg().equipLeanOwn ?? 0.7) ? heroLean(save) : otherLean(heroLean(save));
   if (!opts.plain && quality !== 'set' && !isFixed(base)) rollShape(e, rng);
   if (!opts.plain && !noAffix) e.affixes = rollAffixes(e, rng);
   if (!def.effectId) e.sockets = rollSockets(quality, rng);
@@ -39,6 +40,28 @@ export function rollSockets(quality: Quality, rng: Rng) {
   if (!rule || !rng.chance(rule.chance)) return [];
   return Array.from({ length: rng.int(rule.min, rule.max) }, () => null);
 }
+/* ---- 物理 / 魔法 (2026-12-12, user: physical pieces roll physical stats, magic ones magic stats) ---- */
+export type Lean = 'phys' | 'spell';
+/** a weapon's side: a staff is magic, every other weapon physical */
+export const weaponLean = (base: string): Lean => ((G().common.equipment[base]?.wtype || 'staff') === 'staff' ? 'spell' : 'phys');
+/** the hero's side, by the weapon in hand (no weapon = a little mage) */
+export const heroLean = (save: SaveData): Lean => (weaponType(save) === 'staff' ? 'spell' : 'phys');
+const otherLean = (l: Lean): Lean => (l === 'phys' ? 'spell' : 'phys');
+/** a piece's side: its own, else a weapon's type; undefined = an older armour piece (rolls both) */
+export function pieceLean(e: Pick<EquipInstance, 'base' | 'lean'>): Lean | undefined {
+  if (e.lean) return e.lean;
+  return G().common.equipment[e.base]?.slot === 'weapon' ? weaponLean(e.base) : undefined;
+}
+/** the attributes that make each side strong: weighed affixLeanCoreMul when a piece of that side rolls */
+const LEAN_CORE: Record<Lean, string[]> = {
+  phys: ['patk', 'crit_rate', 'crit_dmg', 'combo_rate', 'pierce_rate', 'pierce_depth', 'splash_rate', 'splash_dmg', 'lifesteal', 'counter_rate'],
+  spell: ['matk', 'mp', 'spell_crit_rate', 'spell_crit_dmg', 'spell_combo_rate', 'mp_regen', 'dmg_fire', 'dmg_water', 'dmg_thunder', 'dmg_wind', 'dmg_earth', 'dmg_light', 'dmg_dark'],
+};
+/** the shown name of a side */
+export const LEAN_NAME: Record<Lean, string> = { phys: '物理', spell: '魔法' };
+/** the element families: seven attributes that count as one when affixes are drawn */
+const familyOf = (attr: string) => (/^(dmg|res|pen)_(fire|water|thunder|wind|earth|light|dark)$/.test(attr) ? attr.split('_')[0] : null);
+
 /** a base whose stats never change: a boss legendary (effect or special), or a PvP piece */
 const isFixed = (base: string) => { const d = G().common.equipment[base]; return !!d.effectId || !!d.pvp || Object.keys(d.special ?? {}).length > 0; };
 /** the random base-stat shape (GDD §7.1): equipShapeCut of the piece's main-stat budget (points × equipShapeWeights) goes
@@ -48,7 +71,7 @@ export function rollShape(e: EquipInstance, rng: Rng) {
   const main = Object.keys(def.stats).filter(k => W[k] !== undefined && def.stats[k] > 0);
   if (!main.length) return;
   const budget = main.reduce((sum, k) => sum + def.stats[k] * (e.roll?.[k] ?? 1) * W[k], 0);
-  const off = offUseAttrs(e.base), pool = Object.keys(W).filter(k => !main.includes(k) && !off.includes(k));
+  const off = offUseAttrs(e.base, pieceLean(e)), pool = Object.keys(W).filter(k => !main.includes(k) && !off.includes(k));
   // never 物攻 and 魔攻 together: a piece's extra attack is one kind
   const ATK = ['patk', 'matk'], order = rng.shuffle(pool), first = order[0];
   const picks = first === undefined ? [] : [first, ...(rng.chance(c.equipShapeSecondChance) ? order.slice(1).filter(k => !(ATK.includes(k) && ATK.includes(first))).slice(0, 1) : [])];
@@ -70,26 +93,36 @@ export function dropEquip(save: SaveData, base: string, quality: Quality, rng: R
 /* ---- affixes ---- */
 /** the attributes a base never rolls as affixes (GDD §5.3): a staff skips the physical-only ones (物理暴击 …), every other
  *  weapon the spell-only ones (法术暴击, 穿透 …); armour and accessories roll both. Read from the attributes table's `use`. */
-export function offUseAttrs(base?: string): string[] {
+export function offUseAttrs(base?: string, lean?: Lean): string[] {
   const d = base ? G().common.equipment[base] : undefined;
-  if (!d || d.slot !== 'weapon') return [];
-  const skip = (d.wtype || 'staff') === 'staff' ? 'phys' : 'spell';
-  return G().common.attributes.filter(a => a.use === skip).map(a => a.id);
+  const side = lean ?? (d?.slot === 'weapon' ? weaponLean(base!) : undefined);
+  if (!side) return [];
+  const skip = side === 'spell' ? 'phys' : 'spell';
+  // a physical piece also never rolls 魔力 / 魔力回复 / 元素伤害 / 穿透; a magic one never 物理攻击
+  const extra = side === 'phys' ? ['mp', 'mp_regen', 'dmg_fire', 'dmg_water', 'dmg_thunder', 'dmg_wind', 'dmg_earth', 'dmg_light', 'dmg_dark'] : ['patk'];
+  return [...G().common.attributes.filter(a => a.use === skip).map(a => a.id), ...extra];
 }
 /** one random affix (GDD §7.1): any attribute on any slot — the slot's own ones (affix slots) weigh 1, the rest
  *  cfg.affixOffSlotWeight; only the top cfg.affixTierWindow tiers the level reaches, except an elite affix (from
  *  cfg.affixEliteFrom, chance affixEliteChance) one tier above them (at the top tier already: its best number);
  *  the name words are one random pick of the attribute's 10 prefixes and 10 suffixes (affix_names) */
-export function rollAffix(slot: Slot, quality: Quality, rng: Rng, exclude: string[] = [], level = 1, base?: string) {
+export function rollAffix(slot: Slot, quality: Quality, rng: Rng, exclude: string[] = [], level = 1, base?: string, lean?: Lean) {
   const c = cfg();
-  exclude = [...exclude, ...offUseAttrs(base)];
+  const side = lean ?? (base && G().common.equipment[base]?.slot === 'weapon' ? weaponLean(base) : undefined);
+  exclude = [...exclude, ...offUseAttrs(base, side)];
+  // an element family counts as one attribute (so 7 kinds of 火…暗 伤害 do not crowd out the rest), and a piece's own
+  // side's core attributes weigh more: fewer odd pieces nobody can use
+  const famN: Record<string, number> = {};
+  for (const a of G().common.affixes) { const f = familyOf(a.attr); if (f) famN[f + ':' + a.tier] = (famN[f + ':' + a.tier] ?? 0) + 1; }
+  const attrW = (a: AffixDef) => { const f = familyOf(a.attr); return f ? (c.affixFamilyWeight ?? 1.5) / Math.max(1, famN[f + ':' + a.tier] ?? 7) : 1; };
+  const coreW = (attr: string) => (side && LEAN_CORE[side].includes(attr) ? c.affixLeanCoreMul ?? 2.5 : 1);
   const top = c.affixTierLevels.length;
   const reached = c.affixTierLevels.filter(L => L <= level).length || 1, low = reached - (c.affixTierWindow ?? 2) + 1;
   const canElite = quality !== 'set' && qIndex(quality) >= qIndex(c.affixEliteFrom ?? 'purple');
   const elite = canElite && rng.chance(c.affixEliteChance ?? 0), eliteTier = Math.min(top, reached + 1);
   const tierOk = (a: AffixDef) => elite ? Number(a.tier ?? 1) === eliteTier : Number(a.levelMin ?? 1) <= level && Number(a.tier ?? 1) >= low;
   const pool = G().common.affixes.filter(a => !exclude.includes(a.attr) && tierOk(a)).map(a => ({ a,
-    weight: a.weight * (a.slots.includes('*') || a.slots.includes(slot) ? 1 : c.affixOffSlotWeight ?? 0) })).filter(x => x.weight > 0);
+    weight: a.weight * attrW(a) * coreW(a.attr) * (a.slots.includes('*') || a.slots.includes(slot) ? 1 : c.affixOffSlotWeight ?? 0) })).filter(x => x.weight > 0);
   if (!pool.length) return null;
   const { a } = rng.weighted(pool);
   const roll = elite && reached >= top ? a.max : a.min + rng() * (a.max - a.min);
@@ -103,7 +136,7 @@ export function rollAffix(slot: Slot, quality: Quality, rng: Rng, exclude: strin
 export function rollAffixes(e: EquipInstance, rng: Rng) {
   const slot = G().common.equipment[e.base].slot, out: EquipInstance['affixes'] = [], q = qDef(e.quality);
   const n = rng.int(Number(q.affixes), affixCap(e.quality));
-  for (let i = 0; i < n; i++) { const a = rollAffix(slot, e.quality, rng, out.map(x => x.attr), G().common.equipment[e.base].level, e.base); if (a) out.push(a); }
+  for (let i = 0; i < n; i++) { const a = rollAffix(slot, e.quality, rng, out.map(x => x.attr), G().common.equipment[e.base].level, e.base, pieceLean(e)); if (a) out.push(a); }
   return out;
 }
 /** a piece's shown name (GDD §7): set pieces and legendaries keep their own; other pieces are 前缀 + base + ·后缀, from
@@ -232,11 +265,13 @@ export function reroll(save: SaveData, uid: string, rng: Rng) {
   if (itemCount('reroll_stone') < cost.stones) return { ok: false as const, why: '洗练石不够' };
   save.currencies.gold -= cost.gold; addItem('reroll_stone', -cost.stones);
   const slot = G().common.equipment[e.base].slot;
+  // an older armour piece without a side takes the hero's side now (物理 / 魔法)
+  if (!pieceLean(e)) e.lean = heroLean(save);
   // every affix on a piece is a different attribute: new ones avoid the locked ones and each other
   const taken = e.affixes.filter(x => x.locked).map(x => x.attr);
   e.affixes = e.affixes.map(a => {
     if (a.locked) return a;
-    const n = rollAffix(slot, e.quality, rng, taken, G().common.equipment[e.base].level, e.base) ?? a;
+    const n = rollAffix(slot, e.quality, rng, taken, G().common.equipment[e.base].level, e.base, pieceLean(e)) ?? a;
     taken.push(n.attr);
     return n;
   });

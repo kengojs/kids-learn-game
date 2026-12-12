@@ -306,23 +306,22 @@ describe('server party dungeon', () => {
     }
   });
 
-  it('HTTP refuses region create (party_kind) and accepts empty / dungeon body + floor', async () => {
+  it('HTTP create makes an open team (统一组队); the host then targets the dungeon and picks a floor', async () => {
     const a = await login('13830000071');
     seedPlayer(a.userId, '网选', { cleared: 4 });
     hub.attach(a.userId, { write: () => true, end: () => {} });
-    const bad = await fetch(base + '/api/party', {
-      method: 'POST', headers: headers(a.token),
-      body: JSON.stringify({ regionId: G().regions[0].id, battleId: 'x' }),
-    });
-    expect(bad.status).toBe(422);
-    const badBody = await bad.json() as { error: string };
-    expect(badBody.error).toBe('party_kind');
-
     const empty = await fetch(base + '/api/party', {
-      method: 'POST', headers: headers(a.token), body: JSON.stringify({}),
+      method: 'POST', headers: headers(a.token), body: JSON.stringify({ regionId: G().regions[0].id, battleId: 'x' }),
     });
     expect(empty.status).toBe(200);
-    const created = await empty.json() as any;
+    const open = await empty.json() as any;
+    expect(open.battle.kind).toBe('open');
+
+    const targeted = await fetch(base + '/api/party/target', {
+      method: 'POST', headers: headers(a.token), body: JSON.stringify({ partyId: open.id, target: { kind: 'dungeon' } }),
+    });
+    expect(targeted.status).toBe(200);
+    const created = await targeted.json() as any;
     expect(created.battle.kind).toBe('dungeon');
     expect(created.battle.floor).toBe(5);
     expect(created.battle.maxFloor).toBe(5);

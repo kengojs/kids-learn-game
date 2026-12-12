@@ -69,7 +69,11 @@ describe('affixes', () => {
     const rng = makeRng(21), seen = new Set<string>(), n = 20000;
     let off = 0, offW = 0, onW = 0;
     const pool = G().common.affixes.filter(a => Number(a.tier) === 1);
-    for (const a of pool) (a.slots.includes('*') || a.slots.includes('hands') ? (onW += a.weight) : (offW += a.weight * cfg().affixOffSlotWeight));
+    // 2026-12-12: the 7 elements of one family (dmg_/res_/pen_) share affixFamilyWeight between them
+    const fam = (attr: string) => /^(dmg|res|pen)_(fire|water|thunder|wind|earth|light|dark)$/.test(attr) ? attr.split('_')[0] : null;
+    const famN = (f: string) => pool.filter(a => fam(a.attr) === f).length;
+    const w = (a: typeof pool[number]) => a.weight * (fam(a.attr) ? (cfg().affixFamilyWeight ?? 1.5) / famN(fam(a.attr)!) : 1);
+    for (const a of pool) (a.slots.includes('*') || a.slots.includes('hands') ? (onW += w(a)) : (offW += w(a) * cfg().affixOffSlotWeight));
     for (let i = 0; i < n; i++) {
       const a = rollAffix('hands', 'green', rng, [], 1)!;
       seen.add(a.attr);

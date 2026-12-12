@@ -51,7 +51,14 @@ export function enter(scene: Phaser.Scene, opts: { region?: boolean; stage?: boo
   if (opts.backdrop === false) { /* the scene draws its own */ } else if (opts.region !== false) regionBackdrop(scene, opts.stage); else backdrop(scene);
   scene.cameras.main.fadeIn(220, 0xff, 0xff, 0xff);
 }
+/** 统一组队: a hook that may take over a go('Battle') while in a team (ui/partyplay.ts registers it at boot) */
+let battleGate: ((scene: Phaser.Scene, data: Record<string, unknown>, proceed: () => void) => boolean) | null = null;
+export const setBattleGate = (f: typeof battleGate) => { battleGate = f; };
 export function go(scene: Phaser.Scene, key: string, data?: object) {
+  if (key === 'Battle' && battleGate?.(scene, (data ?? {}) as Record<string, unknown>, () => goNow(scene, key, data))) return;
+  goNow(scene, key, data);
+}
+function goNow(scene: Phaser.Scene, key: string, data?: object) {
   stopVoice();
   commit();
   // an expired trial sends every move to the paywall (the save itself is kept)

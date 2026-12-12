@@ -513,7 +513,9 @@ export class BattleScene extends Phaser.Scene {
   private drawEnemies() {
     for (const k of Object.keys(this.views)) if (!this.b.allies.some(a => a.key === k)) { this.views[k].c.destroy(); delete this.views[k]; }
     this.enemyLayer.removeAll(true);
-    const list = living(this.b);
+    // 2026-12-12 (user: the monsters' formation stays the same all fight): every monster keeps the spot it started on;
+    // a fallen one leaves its spot empty instead of the others moving up
+    const list = this.b.enemies;
     this.aim();
     const col = Math.min(list.length, FORMATION.oneColumnMax);
     // more than 3 monsters (endless, party dungeon): the tight layout — name under the feet, bar on the head, one-line bubble
@@ -522,6 +524,7 @@ export class BattleScene extends Phaser.Scene {
     const crowd = list.length > FORMATION.oneColumnMax, compact = isCompact(col) || isCompact(this.b.parties.length);
     const barW = tight ? TT.barW : compact ? FORMATION.compactBarW : 130;
     list.forEach((e, i) => {
+      if (!e.alive) return;
       const { x, y } = spots[i];
       const c = this.add.container(x, y);
       const ring = this.add.graphics();
@@ -616,7 +619,7 @@ export class BattleScene extends Phaser.Scene {
           if (st.length) v.c.add(text(this, 0, (v.top ?? -52) - 58, st.join(' '), 14, { color: C.blue, weight: 800 }).setStroke(halo('#ffffff'), 4).setName('intent'));
         } else if (u.alive) {
           const aim = intentAims(u.intent) ? unit(b, u.aim) : undefined;
-          const enemyN = living(b).length, tight = isTight(enemyN), TT = FORMATION.tight;
+          const enemyN = b.enemies.length, tight = isTight(enemyN), TT = FORMATION.tight;
           const compact = tight || isCompact(Math.min(enemyN, FORMATION.oneColumnMax)) || isCompact(b.parties.length);
           // a skill attack: its name and target on top, what it does in small letters under (so 2–3 bubbles fit side by side)
           // compact (party dungeon): one short line only — icon + target, no skillWords subtitle

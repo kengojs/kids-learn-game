@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fail, json, readBody } from '../http';
 import type { AuthenticatedUser } from './auth';
 import { PartyError, type PartyService } from '../party';
+import type { PartyTarget } from '../../src/core/api/api';
 
 export interface PartyRouteDeps { party: PartyService; bodyMax: number }
 
@@ -25,11 +26,15 @@ export async function handleParty(req: IncomingMessage, res: ServerResponse, pat
         json(res, 200, party.createBossParty(me, String(body.battleId ?? ''), Number(body.tier)));
         return true;
       }
-      // party-dungeon-spec §7: parties are dungeon-only at the HTTP entry; region createParty stays for unit tests
-      if (body.regionId != null && String(body.regionId) !== '') {
-        throw new PartyError('party_kind', '组队现在只能挑战地宫');
-      }
-      json(res, 200, party.createDungeonParty(me));
+      if (body.kind === 'dungeon') { json(res, 200, party.createDungeonParty(me)); return true; }
+      // 统一组队 (2026-12-12): any other body makes a team with no target; the host picks it with /api/party/target
+      json(res, 200, party.createOpenParty(me));
+      return true;
+    }
+    if (req.method === 'POST' && path === '/api/party/target') {
+      const body = await readBody(req, bodyMax);
+      const t = (body.target && typeof body.target === 'object' ? body.target : {}) as PartyTarget;
+      json(res, 200, party.setPartyTarget(me, String(body.partyId ?? ''), t));
       return true;
     }
     if (req.method === 'POST' && path === '/api/party/floor') {

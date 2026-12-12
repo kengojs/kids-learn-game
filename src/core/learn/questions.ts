@@ -29,6 +29,9 @@ export interface Question {
   whyOf?: Record<string, string>;
   /** the 📖 讲解 card behind the question */
   lesson?: { title: string; lines: string[] };
+  /** 详解 (2026-12-12, grammar and tense questions): shown after every answer, right or wrong — the right sentence,
+      why, what is wrong with the other options, then the rule. Lines starting ✔ / ✘ / 口诀 are styled in the card. */
+  detail?: { title: string; lines: string[] };
 }
 
 const PUNCT = /[.,?!]+$/;
@@ -56,6 +59,99 @@ function otherWords(w: WordDef, needEmoji = false) {
   return near.length >= 3 ? near : all;
 }
 const choice = (answer: string, others: string[], rng: Rng) => shuffled([answer, ...others], rng, false);
+
+/* ---- 迷惑选项 (2026-12-12, user: the options were too easy to tell apart) ----
+   A decoy is scored on how easily it is mixed up with the answer: a word that looks alike in English (same start,
+   one or two letters off), the same topic and part of speech, a Chinese meaning of the same length or sharing a
+   character, a nearby band. The best-scored few are shuffled and `n` taken, so the child has to read the word. */
+function editDistance(a: string, b: string): number {
+  if (Math.abs(a.length - b.length) > 2) return 9;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+/** the word bank indexed for decoys (rebuilt when the content changes): band positions, words by their first two
+    letters, by topic tag, and by part of speech + band */
+let deck: { of: unknown; band: Map<string, number>; pre: Map<string, WordDef[]>; tag: Map<string, WordDef[]>; posBand: Map<string, WordDef[]>; top: Map<string, WordDef[]> } | null = null;
+function decoyDeck() {
+  if (deck?.of === G()) return deck;
+  const band = new Map(G().knowledge.bands.map((x, i) => [x.id, i] as const)), pre = new Map<string, WordDef[]>(), tag = new Map<string, WordDef[]>(), posBand = new Map<string, WordDef[]>();
+  const push = (m: Map<string, WordDef[]>, k: string, w: WordDef) => { const l = m.get(k); if (l) l.push(w); else m.set(k, [w]); };
+  for (const w of G().knowledge.words) {
+    if (w.pos === 'func') continue;
+    push(pre, w.en.slice(0, 2).toLowerCase(), w);
+    for (const t of w.tags) push(tag, t, w);
+    push(posBand, w.pos + ':' + w.band, w);
+  }
+  return (deck = { of: G(), band, pre, tag, posBand, top: new Map() });
+}
+/** the most confusing words for `w`, best first (worked out once per word, then kept) */
+function confusable(w: WordDef): WordDef[] {
+  const d = decoyDeck(), hit = d.top.get(w.id);
+  if (hit) return hit;
+  const cand = new Set<WordDef>([...(d.pre.get(w.en.slice(0, 2).toLowerCase()) ?? []), ...w.tags.flatMap(t => d.tag.get(t) ?? []), ...(d.posBand.get(w.pos + ':' + w.band) ?? [])]);
+  cand.delete(w);
+  const top = [...cand].map(o => ({ o, sc: confusion(w, o) })).sort((x, y) => y.sc - x.sc).slice(0, 16).map(x => x.o);
+  d.top.set(w.id, top);
+  return top;
+}
+/** how easily `o` is mixed up with `w` (higher = more confusing) */
+export function confusion(w: WordDef, o: WordDef): number {
+  const a = w.en.toLowerCase(), b = o.en.toLowerCase(), za = firstSense(w.zh), zb = firstSense(o.zh);
+  let sc = 0;
+  const d = editDistance(a, b);
+  if (d <= 2) sc += 4 - d; // look-alike spelling: though / through / thought
+  let pre = 0; while (pre < a.length && a[pre] === b[pre]) pre++;
+  if (pre >= 2) sc += Math.min(3, pre - 1);
+  if (o.tags.some(t => w.tags.includes(t))) sc += 3;
+  if (o.pos === w.pos) sc += 2;
+  if ([...zb].some(ch => za.includes(ch))) sc += 2;
+  if (zb.length === za.length) sc += 1;
+  const bd = decoyDeck().band;
+  if (Math.abs((bd.get(o.band) ?? 0) - (bd.get(w.band) ?? 0)) <= 1) sc += 1;
+  return sc;
+}
+/** `n` confusing meaning decoys for word `w` (first senses, never the answer's), from the best-scored words */
+export function meaningDecoys(w: WordDef, n: number, rng: Rng, pool?: WordDef[]): string[] {
+  const ans = firstSense(w.zh);
+  const ok = (o: WordDef) => { const z = firstSense(o.zh); return z !== ans && !z.includes(ans) && !ans.includes(z); };
+  const best = (pool ? [...pool].map(o => ({ o, sc: confusion(w, o) })).sort((x, y) => y.sc - x.sc).map(x => x.o) : confusable(w)).filter(ok).slice(0, Math.max(6, n * 3));
+  const out = distinct(ans, best.map(o => firstSense(o.zh)), n, rng);
+  // too few confusing ones (a rare word): fill up with the topic's words
+  return out.length >= n ? out : [...out, ...distinct(ans, otherWords(w).filter(ok).map(o => firstSense(o.zh)).filter(z => !out.includes(z)), n - out.length, rng)];
+}
+/** `n` confusing English decoys for word `w` (look-alike spellings first) */
+export function wordDecoys(w: WordDef, n: number, rng: Rng): string[] {
+  const best = confusable(w).filter(o => o.en.toLowerCase() !== w.en.toLowerCase()).slice(0, Math.max(6, n * 3));
+  const out = distinct(w.en, best.map(o => o.en), n, rng);
+  return out.length >= n ? out : [...out, ...distinct(w.en, otherWords(w).map(o => o.en).filter(e => !out.includes(e)), n - out.length, rng)];
+}
+const sentWords = (x: string) => [...new Set(x.toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(t => t.length > 2))];
+/** `n` decoy sentence meanings close to `en`: sentences sharing the most (longer) words with it come first, from
+    every example sentence (indexed once by word) */
+function sentenceDecoys(en: string, zh: string, n: number, rng: Rng): string[] {
+  const { list, inv } = sentenceIndex(), mine = sentWords(en), shared = new Map<number, number>();
+  for (const t of mine) for (const i of inv.get(t) ?? []) shared.set(i, (shared.get(i) ?? 0) + 1);
+  const scored = [...shared].filter(([i]) => list[i].zh !== zh && list[i].en !== en)
+    .map(([i, k]) => ({ zh: list[i].zh, sc: k * 2 + (Math.abs(list[i].zh.length - zh.length) <= 3 ? 1 : 0) + rng() }))
+    .sort((x, y) => y.sc - x.sc).slice(0, Math.max(6, n * 3));
+  const out = distinct(zh, scored.map(x => x.zh), n, rng);
+  return out.length >= n ? out : [...out, ...distinct(zh, list.map(x => x.zh).filter(z => !out.includes(z)), n - out.length, rng)];
+}
+/** how many decoys an English → Chinese meaning question gets after the first meeting (4 options in all) */
+const MEANING_DECOYS = 3;
+/** every example sentence (words' examples and the sentence bank) and an index word → sentences, for sentence-meaning decoys */
+let sentIdx: { of: unknown; list: { en: string; zh: string }[]; inv: Map<string, number[]> } | null = null;
+function sentenceIndex() {
+  if (sentIdx?.of === G()) return sentIdx;
+  const list = [...G().knowledge.words.map(w => ({ en: w.example.en, zh: w.example.zh })), ...G().knowledge.sentences.map(x => ({ en: x.en, zh: x.zh }))], inv = new Map<string, number[]>();
+  list.forEach((s, i) => { for (const t of sentWords(s.en)) { const l = inv.get(t); if (l) l.push(i); else inv.set(t, [i]); } });
+  return (sentIdx = { of: G(), list, inv });
+}
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 
 /** whether `text` can be heard here (a voice clip or the device voice, with the sound on). Listening questions are
@@ -111,9 +207,10 @@ function sameForm(form: string, w: WordDef, other: string) {
   return o + tail;
 }
 
-export function buildQuestion(item: KnowledgeDef, stage: number, source: Source, rng: Rng): Question {
+/** `spell`: ask a word as a spelling question whatever its stage (拼写穿插, engine.ts spellDue) */
+export function buildQuestion(item: KnowledgeDef, stage: number, source: Source, rng: Rng, opts: { spell?: boolean } = {}): Question {
   const base = { itemId: item.id, kind: item.kind, stage, source };
-  const q = item.kind === 'word' ? word(item, stage, rng, base) : item.kind === 'sentence' ? sentence(item, stage, rng, base) : grammar(item, stage, rng, base);
+  const q = item.kind === 'word' ? word(item, stage, rng, base, opts.spell) : item.kind === 'sentence' ? sentence(item, stage, rng, base) : grammar(item, stage, rng, base);
   if (q.mode === 'arrange') q.need = q.joiner === '' ? q.answer.length : q.answer.split(' ').length;
   return q;
 }
@@ -123,10 +220,14 @@ type Base = Pick<Question, 'itemId' | 'kind' | 'stage' | 'source'>;
    sentence. Other words: meet → fill the blank → meaning in the sentence (GDD §4.2). */
 const CORE_STEPS = ['meet', 'pick', 'spell', 'cloze', 'context', 'compose'] as const;
 const SHORT_STEPS = ['meet', 'cloze', 'context'] as const;
+/** the question types that are spelling (拼写穿插 counts the questions since the last one of these) */
+export const SPELL_TYPES = ['word.spell_seen', 'word.spell_meaning', 'word.listen_spell'];
+/** a word that can be spelt with tiles: letters only, not too long */
+export const spellable = (w: KnowledgeDef) => w.kind === 'word' && /^[a-zA-Z]+$/.test(w.en) && w.en.length <= 12;
 type Step = (typeof CORE_STEPS)[number];
 
-function word(w: WordDef, stage: number, rng: Rng, b: Base): Question {
-  const step: Step = (w.core ? CORE_STEPS : SHORT_STEPS)[Math.max(0, Math.min(stage, w.core ? 6 : 3) - 1)];
+function word(w: WordDef, stage: number, rng: Rng, b: Base, spell = false): Question {
+  const step: Step = spell ? 'spell' : (w.core ? CORE_STEPS : SHORT_STEPS)[Math.max(0, Math.min(stage, w.core ? 6 : 3) - 1)];
   const others = otherWords(w), em = w.emoji || undefined;
   switch (step) {
     case 'meet': {
@@ -134,7 +235,7 @@ function word(w: WordDef, stage: number, rng: Rng, b: Base): Question {
       if (w.en.length <= 8) return { ...b, type: 'word.spell_seen', mode: 'arrange', title: '认识新咒语：照着拼出来', prompt: { en: w.en, zh: w.zh, emoji: em, speak: w.en },
         tiles: shuffled([...w.en], rng), joiner: '', answer: w.en, reveal: w.en, say: w.en };
       return { ...b, type: 'word.meet', mode: 'choice', title: `认识新咒语「${w.en}」：它是什么意思？`, prompt: { en: w.example.en, zh: `${w.en} = ${w.zh}`, focus: w.en, speak: w.en },
-        options: choice(firstSense(w.zh), distinct(firstSense(w.zh), others.map(o => firstSense(o.zh)), 2, rng), rng), answer: firstSense(w.zh), reveal: `${w.en} · ${w.zh}`, say: w.en };
+        options: choice(firstSense(w.zh), meaningDecoys(w, 2, rng, others), rng), answer: firstSense(w.zh), reveal: `${w.en} · ${w.zh}`, say: w.en };
     }
     case 'pick': {
       const withPic = otherWords(w, true);
@@ -142,12 +243,12 @@ function word(w: WordDef, stage: number, rng: Rng, b: Base): Question {
       const subs = [0, 1, ...(em && withPic.length >= 2 && hearable(w.en) ? [2] : []), ...(hearable(w.en) ? [3] : [])];
       const sub = rng.pick(subs);
       if (sub === 3) return { ...b, type: 'word.listen_meaning', mode: 'choice', title: '听一听，它是什么意思？', prompt: { speak: w.en, listen: true },
-        options: choice(firstSense(w.zh), distinct(firstSense(w.zh), others.map(o => firstSense(o.zh)), 2, rng), rng), answer: firstSense(w.zh), reveal: `${w.en} · ${w.zh}`, say: w.en };
+        options: choice(firstSense(w.zh), meaningDecoys(w, MEANING_DECOYS, rng), rng), answer: firstSense(w.zh), reveal: `${w.en} · ${w.zh}`, say: w.en };
       if (sub === 0) return { ...b, type: 'word.pick_meaning', mode: 'choice', title: '它是什么意思？', prompt: { en: w.en, speak: w.en },
-        options: choice(firstSense(w.zh), distinct(firstSense(w.zh), others.map(o => firstSense(o.zh)), 2, rng), rng), answer: firstSense(w.zh), reveal: `${w.en} · ${w.zh}`, say: w.en };
+        options: choice(firstSense(w.zh), meaningDecoys(w, MEANING_DECOYS, rng), rng), answer: firstSense(w.zh), reveal: `${w.en} · ${w.zh}`, say: w.en };
       // a picture never stands alone: its Chinese meaning goes with it
       if (sub === 1) return { ...b, type: 'word.pick_word', mode: 'choice', title: '这是哪个单词？', prompt: em ? { emoji: em, zh: firstSense(w.zh) } : { zh: w.zh },
-        options: choice(w.en, distinct(w.en, others.map(o => o.en), 2, rng), rng), answer: w.en, reveal: `${w.en} · ${w.zh}`, say: w.en };
+        options: choice(w.en, wordDecoys(w, 2, rng), rng), answer: w.en, reveal: `${w.en} · ${w.zh}`, say: w.en };
       const pics = choice(w.emoji, distinct(w.emoji, withPic.map(o => o.emoji), 2, rng), rng);
       const zhOf = (e: string) => firstSense((e === w.emoji ? w : withPic.find(o => o.emoji === e))?.zh ?? '');
       return { ...b, type: 'word.listen', mode: 'choice', title: '听一听，选出图片', prompt: { speak: w.en, listen: true },
@@ -180,8 +281,12 @@ function word(w: WordDef, stage: number, rng: Rng, b: Base): Question {
       const pool = [others.filter(o => o.pos === w.pos), all.filter(o => o.pos === w.pos && o.band === w.band), all.filter(o => o.pos === w.pos), all].find(p => p.length >= 2)!;
       // 词形选择 (2026-12-12): a third of the time, when the word has other forms: which form goes in the blank
       const forms = formChoices(w, at.form);
-      if (forms && rng.chance(1 / 3)) return { ...b, type: 'word.form', mode: 'choice', title: `选出「${w.en}」的正确形式`, prompt: { en: shown, zh: ex.zh },
-        options: choice(at.form, forms, rng), answer: at.form, reveal: ex.en, say: ex.en };
+      if (forms && rng.chance(1 / 3)) {
+        const why = formWhy(w, at.form, ex.en);
+        return { ...b, type: 'word.form', mode: 'choice', title: `选出「${w.en}」的正确形式`, prompt: { en: shown, zh: ex.zh },
+          options: choice(at.form, forms, rng), answer: at.form, reveal: ex.en, say: ex.en, why: why?.why,
+          detail: why ? { title: `词形详解：${w.en}`, lines: [`✔ ${ex.en}`, `　${ex.zh}`, `为什么：${why.why}`, ...forms.map(f => `✘ ${f}：${formKindText(w, f) ?? '这里不用这个形式'}`), ...why.rule] } : undefined };
+      }
       const decoys = distinct(at.form, pool.map(o => sameForm(at.form, w, o.en)), 2, rng);
       // 听句子补全 (2026-12-12): a third of the time, when it can be heard: the sentence is read out, the Chinese is not shown
       if (hearable(ex.en) && rng.chance(1 / 3)) return { ...b, type: 'word.listen_cloze', mode: 'choice', title: '听句子，选出空里的词', prompt: { en: shown, speak: ex.en, listen: true },
@@ -193,11 +298,11 @@ function word(w: WordDef, stage: number, rng: Rng, b: Base): Question {
       const ex = contextOf(w, rng), at = findIn(w, ex.chunks);
       // a third of the time (when it can be heard): hear the sentence without seeing it, pick what it means
       if (hearable(ex.en) && rng.chance(1 / 3)) return { ...b, type: 'word.listen_sentence', mode: 'choice', title: '听句子，选出它的意思', prompt: { speak: ex.en, listen: true },
-        options: choice(ex.zh, distinct(ex.zh, others.map(o => o.example.zh), 2, rng), rng), answer: ex.zh, reveal: `${ex.en} · ${ex.zh}`, say: ex.en };
+        options: choice(ex.zh, sentenceDecoys(ex.en, ex.zh, 2, rng), rng), answer: ex.zh, reveal: `${ex.en} · ${ex.zh}`, say: ex.en };
       if (at && rng.chance(0.5)) return { ...b, type: 'word.in_context', mode: 'choice', title: `句子里的「${at.form}」是什么意思？`, prompt: { en: ex.en, focus: at.form, speak: ex.en },
-        options: choice(firstSense(w.zh), distinct(firstSense(w.zh), others.map(o => firstSense(o.zh)), 2, rng), rng), answer: firstSense(w.zh), reveal: `${w.en} · ${w.zh}`, say: ex.en };
+        options: choice(firstSense(w.zh), meaningDecoys(w, MEANING_DECOYS, rng), rng), answer: firstSense(w.zh), reveal: `${w.en} · ${w.zh}`, say: ex.en };
       return { ...b, type: 'word.sentence_meaning', mode: 'choice', title: '这句话是什么意思？', prompt: { en: ex.en, focus: at?.form, speak: ex.en },
-        options: choice(ex.zh, distinct(ex.zh, others.map(o => o.example.zh), 2, rng), rng), answer: ex.zh, reveal: `${ex.en} · ${ex.zh}`, say: ex.en };
+        options: choice(ex.zh, sentenceDecoys(ex.en, ex.zh, 2, rng), rng), answer: ex.zh, reveal: `${ex.en} · ${ex.zh}`, say: ex.en };
     }
     default: {
       const ex = w.example;
@@ -221,7 +326,7 @@ function sentence(s: SentenceDef, stage: number, rng: Rng, b: Base): Question {
       // half the time (when it can be heard) the sentence is only heard, not shown
       const ear = hearable(s.en) && rng.chance(0.5);
       return { ...b, type: ear ? 'sent.listen_meaning' : 'sent.meaning', mode: 'choice', title: ear ? '听句子，选出它的意思' : '这句话是什么意思？', prompt: ear ? { speak: s.en, listen: true } : { en: s.en, speak: s.en },
-        options: choice(s.zh, distinct(s.zh, [...others.map(o => o.zh), ...G().knowledge.words.map(w => w.example.zh)], 2, rng), rng), answer: s.zh, reveal: `${s.en} · ${s.zh}`, say: s.en };
+        options: choice(s.zh, sentenceDecoys(s.en, s.zh, 2, rng), rng), answer: s.zh, reveal: `${s.en} · ${s.zh}`, say: s.en };
     }
     case 3: {
       const chunk = s.chunks[s.blank], ans = core(chunk), tail = chunk.slice(ans.length);
@@ -245,21 +350,73 @@ function grammar(g: GrammarDef, stage: number, rng: Rng, b: Base): Question {
       const right = rng.pick(g.examples), wrongs = distinct(right, g.wrongs, 2, rng);
       const whyOf = Object.fromEntries(wrongs.map(w => [w, g.wrongWhy[g.wrongs.indexOf(w)] ?? ''] as const).filter(([, y]) => y));
       return { ...b, type: 'gram.pick_right', mode: 'choice', title: `古语法则：${g.title}　选出正确的句子`, prompt: { explain: tip },
-        options: choice(right, wrongs, rng), answer: right, reveal: right, say: right, whyOf, why: g.tip, lesson };
+        options: choice(right, wrongs, rng), answer: right, reveal: right, say: right, whyOf, why: g.tip, lesson,
+        detail: gramDetail(g, right, g.tip, wrongs.map(x => `✘ ${x}${whyOf[x] ? `\n　${whyOf[x]}` : ''}`)) };
     }
     case 2: {
       const c = rng.pick(g.choices), full = c.q.replace('___', c.answer);
       // the voice reads only the English (a question may carry a Chinese hint: 「鱼在水里：…」「(近处几个)」)
       const spoken = full.replace(/[（(][^)）]*[)）]/g, '').replace(/^[^A-Za-z—]*：/, '').trim();
       return { ...b, type: 'gram.choice', mode: 'choice', title: `古语法则：${g.title}　选出正确的形式`, prompt: { en: c.q, explain: tip },
-        options: shuffled(c.options, rng, false), answer: c.answer, reveal: full, say: spoken, why: c.why || g.tip, lesson };
+        options: shuffled(c.options, rng, false), answer: c.answer, reveal: full, say: spoken, why: c.why || g.tip, lesson,
+        detail: gramDetail(g, full, c.why || g.tip, c.options.filter(o => o !== c.answer).map(o => `✘ ${c.q.replace('___', o)}（填 ${o} 不对）`)) };
     }
     default: {
       const m = rng.pick(g.make);
       return { ...b, type: 'gram.make', mode: 'arrange', title: `古语法则：${g.title}　用它造句`, prompt: { zh: m.zh, explain: tip },
-        tiles: shuffled([...m.chunks, ...m.extra], rng), joiner: ' ', answer: m.chunks.join(' '), reveal: m.chunks.join(' '), say: m.chunks.join(' '), why: m.why || g.tip, lesson };
+        tiles: shuffled([...m.chunks, ...m.extra], rng), joiner: ' ', answer: m.chunks.join(' '), reveal: m.chunks.join(' '), say: m.chunks.join(' '), why: m.why || g.tip, lesson,
+        detail: gramDetail(g, `${m.chunks.join(' ')}　${m.zh}`, m.why || g.tip, m.extra.length ? [`✘ 多出来的「${m.extra.join('」「')}」这句用不上`] : []) };
     }
   }
+}
+
+/** a grammar point's 详解 card: the right sentence, why, the wrong options, then the rule (the 讲解 lines) */
+function gramDetail(g: GrammarDef, right: string, why: string, wrong: string[]): { title: string; lines: string[] } {
+  return { title: `详解：${g.title}`, lines: [`✔ ${right}`, `为什么：${why}`, ...wrong, '【规则】', ...g.lesson] };
+}
+
+/* ---- 词形详解 (word.form): what each form is for, and the clue in the sentence that picks the right one ---- */
+const FORM_NAME: Record<string, string> = { p: '过去式', d: '过去分词', i: '-ing 形式', '3': '第三人称单数（加 -s）', b: '原形', s: '复数', r: '比较级', t: '最高级' };
+const FORM_USE: Record<string, string> = {
+  p: '说已经过去的事（yesterday、last week、ago……）', d: '跟在 have / has / had 后面（完成时），或 be 后面表示「被……」',
+  i: '跟在 am / is / are / was / were 后面表示「正在……」，或跟在 like、enjoy 等后面', '3': '主语是 he / she / it 或一个人、一样东西，说经常、现在的事',
+  b: '跟在 can / will / do / does / did / to 后面，或主语是 I / you / we / they 时说现在的事', s: '两个或更多（two、many、some、these……）',
+  r: '两个比较，常带 than', t: '三个或更多里「最……」，常带 the', nb: '一个（a、an、one、this、that……）', ab: '只说样子，不做比较',
+};
+/** the name of a form: the base of a noun is its 单数, of an adjective its 原级 */
+const formName = (w: WordDef, k: string) => (k === 'b' && w.pos === 'n' ? '单数' : k === 'b' && w.pos === 'adj' ? '原级' : FORM_NAME[k] ?? '这个形式');
+/** which form `form` is of word `w` ('b' = the base), or undefined */
+function formKey(w: WordDef, form: string): string | undefined {
+  const at = form.toLowerCase(), all: Record<string, string> = { b: w.en.toLowerCase(), ...(w.forms ?? {}) } as Record<string, string>;
+  const k = Object.keys(all).find(x => all[x] === at);
+  return k === 'd' && all.p === at ? 'p' : k;
+}
+/** "goes 是第三人称单数（加 -s）：用于…" for an option of a word-form question */
+function formKindText(w: WordDef, form: string): string | undefined {
+  const k = formKey(w, form);
+  if (!k) return undefined;
+  const use = k === 'b' ? (w.pos === 'n' ? FORM_USE.nb : w.pos === 'adj' ? FORM_USE.ab : FORM_USE.b) : FORM_USE[k];
+  return `${formName(w, k)}，用在${use}`;
+}
+const CLUES: Record<string, RegExp> = {
+  p: /\b(yesterday|last|ago|just now|once upon a time|in (19|20)\d\d|this morning|then)\b/i,
+  d: /\b(have|has|had|been|is|are|was|were|be)\b/i,
+  i: /\b(am|is|are|was|were|be|like|likes|love|loves|enjoy|enjoys|keep|keeps|stop|stops|finish|finishes|now|look)\b/i,
+  '3': /\b(he|she|it|my|his|her|the|every|always|usually|often)\b/i,
+  b: /\b(can|could|will|would|must|should|may|might|do|does|did|don't|doesn't|didn't|to|let's|please|i|you|we|they)\b/i,
+  s: /\b(two|three|four|five|six|seven|eight|nine|ten|many|some|these|those|lots of|a lot of|all|both|several)\b/i,
+  r: /\bthan\b/i, t: /\b(the)\b/i,
+};
+/** why `form` is the right form in `sentence`, with the clue word when one is there, and the rule for that form.
+    @example formWhy(go, 'went', 'I went to school yesterday.') // { why: '句子里有「yesterday」→ …过去式 went', rule: [...] } */
+export function formWhy(w: WordDef, form: string, sentence: string): { why: string; rule: string[] } | null {
+  const k = formKey(w, form);
+  if (!k) return null;
+  const re = k === 'b' && w.pos === 'n' ? /\b(a|an|one|this|that|every|each)\b/i : k === 'b' && w.pos === 'adj' ? null : CLUES[k];
+  const clue = re ? sentence.replace(new RegExp(`\\b${form}\\b`, 'i'), ' ').match(re)?.[0] : undefined;
+  const name = formName(w, k), use = formKindText(w, form) ?? name;
+  const why = clue ? `句子里有「${clue}」→ 这里要用${name}：${form}` : `这里要用${name}：${form}`;
+  return { why, rule: ['【规则】', `${form} 是 ${w.en} 的${use}。`, ...(w.forms ? [`${w.en} 的各种形式：${Object.entries({ b: w.en, ...w.forms }).filter(([, v], i, a) => v && a.findIndex(y => y[1] === v) === i).map(([x, v]) => `${formName(w, x)} ${v}`).join('，')}`] : [])] };
 }
 
 /** two tiles count as the same word when they differ only in capitals: "The" at the start and "the" in the middle

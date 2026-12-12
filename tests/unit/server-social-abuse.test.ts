@@ -214,7 +214,7 @@ describe('server social abuse checks', () => {
     (party as any).invites.set('full', { id: 'full', partyId: p.id, fromId: host.userId, toId: guests[4].userId, expiresAt: now + 60000 });
     expect(direct(() => party.answerInvite(guests[4].userId, 'full', true))?.code).toBe('party_full');
   });
-  it('does not start until every member is ready', async () => {
+  it('a joiner is ready at once (统一组队), but one who 取消准备 holds the start', async () => {
     const a = await login('13830000025'); const b = await login('13830000026');
     const { regionId, battleId } = seed(a.userId, '准备甲'); seed(b.userId, '准备乙');
     message(a.userId, []); message(b.userId, []);
@@ -222,6 +222,7 @@ describe('server social abuse checks', () => {
     const p = party.createParty(a.userId, regionId, battleId);
     (party as any).invites.set('x', { id: 'x', partyId: p.id, fromId: a.userId, toId: b.userId, expiresAt: now + 60000 });
     party.answerInvite(b.userId, 'x', true);
+    party.setReady(b.userId, p.id, false);
     expect(direct(() => party.startParty(a.userId, p.id))?.code).toBe('not_ready');
   });
   it('rejects other unit, stale round, duplicate command, and missing answer', async () => {

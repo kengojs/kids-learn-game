@@ -32,7 +32,10 @@ export interface EquipInstance { uid: string; base: string; quality: Quality; en
       it got instead (before quality and enhance); missing = the base's own shape (older saves, sets, legendaries, shop) */
   cut?: number; extra?: Record<string, number>;
   /** bought in a shop: the standard piece, base stats exactly ×1 (never rolled) */
-  shop?: boolean; sockets?: (string | null)[] }
+  shop?: boolean; sockets?: (string | null)[];
+  /** 物理 or 魔法 piece (2026-12-12): its affixes and extra base stats come only from that side (forge.ts pieceLean);
+      missing = a weapon goes by its type, an older armour piece rolls both */
+  lean?: 'phys' | 'spell' }
 /** apt = this pet's own aptitude (pets.ts): stats = share of the species' starting stats (cfg.petStatRoll), rate = growth rate
    (cfg.petGrowthRoll; old saves have one multiplier per stat in `growth` instead); story pets have none (full). name = its own name */
 export interface PetInstance { uid: string; base: string; level: number; exp: number; apt?: { stats: Record<string, number>; rate?: number; growth?: Record<string, number> }; name?: string; /** HP/MP left after the last battle; missing = full */ vit?: { hp: number; mp: number };
@@ -46,7 +49,9 @@ export interface SaveData {
   savedAt: number;
   /** the hero: name and look (changeable later for gold, GDD §5.0); playerId = who this player is, for online play later */
   /** colors: the hero's [hair, clothes, cape] swatch slots (common.heroColors; 0 = the picture's own colour) */
-  profile: { heroName: string; avatar: string; createdAt: number; playerId: string; colors?: number[] } | null;
+  profile: { heroName: string; avatar: string; createdAt: number; playerId: string; colors?: number[];
+    /** 头像 (2026-12-12): the chosen portrait (config faces id); missing = the hero's pixel head */
+    face?: string } | null;
   adventure: { level: number; exp: number; rebirth: number; awakened: boolean; bonus: Stats; bestLevel: number;
     /** hero HP/MP left after the last battle (null = full); pool = 回春葫芦 points stored for refills */
     vit: { hp: number; mp: number } | null; pool: number;

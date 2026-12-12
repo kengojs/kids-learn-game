@@ -142,6 +142,8 @@ export function createHttpApi(o: HttpApiOptions): Api {
     createParty: (regionId, battleId) => req<PartyView>('POST', '/party', { regionId, battleId }),
     createDungeonParty: () => req<PartyView>('POST', '/party', { kind: 'dungeon' }),
     createBossParty: (battleId, tier) => req<PartyView>('POST', '/party', { kind: 'boss', battleId, tier }),
+    createOpenParty: () => req<PartyView>('POST', '/party', { kind: 'open' }),
+    setPartyTarget: (partyId, target) => req<PartyView>('POST', '/party/target', { partyId, target }),
     setPartyFloor: (partyId, floor) => req<PartyView>('POST', '/party/floor', { partyId, floor }),
     inviteToParty: (partyId, playerId) => req<{ ok: true }>('POST', '/party/invite', { partyId, playerId }),
     answerInvite: (inviteId, accept) => req<PartyView | null>('POST', '/party/invite/answer', { inviteId, accept }),

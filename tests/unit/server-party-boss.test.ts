@@ -116,7 +116,7 @@ describe('server boss challenge party', () => {
     expect(() => invite(view.id, a.userId, b.userId, 1)).toThrow(/首乙/); // 首乙 has not even beaten the story boss
   });
 
-  it('fights the same boss with one more helper per extra player, and records the tier for everyone on a win', async () => {
+  it('fights the same boss with more helpers for the extra player, and records the tier for everyone on a win', async () => {
     const a = await login('13840000011'), b = await login('13840000012');
     seedPlayer(a.userId, '首丙'); seedPlayer(b.userId, '首丁');
     attach(a.userId, b.userId);
@@ -129,7 +129,9 @@ describe('server boss challenge party', () => {
     const live = p.battleLive;
     expect(live.challenge).toEqual({ tier: 1, size: 2 });
     expect(live.enemies.filter((e: any) => e.monster?.boss)).toHaveLength(1);
-    if (c.helper) expect(live.enemies.length).toBe(c.battle.waves.flat().length + 1);
+    // 2026-12-12: helpers stand from the start (tier steps + extra players), never past the party cap
+    if (c.helper) expect(live.enemies.length).toBeGreaterThan(c.battle.waves.flat().length + 1);
+    expect(live.enemies.length).toBeLessThanOrEqual(Math.max(cfg().bossChallenge.partyEnemyMax, cfg().bossChallenge.enemyMax));
     const gold0 = store.getSave(a.userId)!.data.currencies.gold;
     live.enemies.forEach((e: any) => { e.alive = false; e.hp = 0; });
     live.result = 'win';

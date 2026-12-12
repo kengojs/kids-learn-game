@@ -20,7 +20,7 @@ import { cfg, G, allKnowledge, knowledgeItem, bandIdx } from '../data/content';
 import type { Kind, KnowledgeDef, KnowledgeGate } from '../data/types';
 import type { ItemState, SaveData } from '../progress/save';
 import { cardDueMs, reviewCard, startCard } from './fsrs';
-import { buildQuestion, type Question } from './questions';
+import { buildQuestion, spellable, SPELL_TYPES, type Question } from './questions';
 import type { Rng } from '../rng';
 
 export type Source = 'review' | 'longterm' | 'learning' | 'check' | 'new' | 'practice' | 'extra' | 'drill';
@@ -162,17 +162,31 @@ export function nextQuestion(save: SaveData, day: number, nowMs: number, rng: Rn
     const item = rng.pick(known.filter(k => k.id !== avoid).length ? known.filter(k => k.id !== avoid) : known);
     pick = { item, state: save.knowledge[item.id], source: 'extra' };
   }
+  // 拼写穿插: every cfg.spellEvery questions, a word already met comes back as a spelling question
+  if (spellDue(save)) {
+    const sp = pick.item.kind === 'word' && pick.state && spellable(pick.item) ? pick
+      : q.slice(0, 12).find(p => p.item.id !== avoid && p.item.kind === 'word' && p.state && p.source !== 'check' && spellable(p.item));
+    if (sp) return questionFor(sp, rng, { spell: true });
+  }
   return questionFor(pick, rng);
 }
+/** 拼写穿插 (2026-12-12, user: spelling should come back every few questions): true when the last cfg.spellEvery (4)
+    answers had no spelling question in them */
+export function spellDue(save: SaveData): boolean {
+  const every = cfg().spellEvery ?? 4, ev = save.stats.events;
+  if (every <= 0 || ev.length < every) return false;
+  for (let i = ev.length - 1; i >= ev.length - every; i--) if (SPELL_TYPES.includes(ev[i].questionType)) return false;
+  return true;
+}
 /** the question for one pick (also used by the trials, which pick their own items) */
-export function questionFor(pick: Pick, rng: Rng): Question {
+export function questionFor(pick: Pick, rng: Rng, opts: { spell?: boolean } = {}): Question {
   const st = pick.state, L = ladderOf(pick.item);
   // a check asks one mid-ladder question; reviews rotate over the upper stages
   // a drill takes the word's sentence steps (core: fill the blank / meaning in the sentence / build it; short: the last two)
   const stage = pick.source === 'check' ? Math.min(L, 2) : !st ? 1 : pick.source === 'learning' ? st.stage
     : pick.source === 'drill' ? (L >= 6 ? 4 + (st.seen % 3) : 2 + (st.seen % 2))
     : Math.max(1, L - 2) + (st.seen % Math.min(3, L));
-  return buildQuestion(pick.item, Math.min(L, stage), pick.source, rng);
+  return buildQuestion(pick.item, Math.min(L, stage), pick.source, rng, opts);
 }
 
 export interface AnswerResult {

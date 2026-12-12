@@ -7,6 +7,7 @@ import type { ServerEvent } from '../core/api/api';
 import { api } from '../app';
 import { go, toast } from '../scenes/common';
 import { ActionError } from '../core/api/api';
+import { faceArt } from './faces';
 
 export interface OnlineUiHandle { destroy(): void }
 
@@ -44,7 +45,9 @@ class OnlineOverlayScene extends Phaser.Scene {
   create() {
     if (RES !== 1) this.cameras.main.setZoom(RES).centerOn(W / 2, H / 2);
     this.unsub = this.session.subscribe(s => this.paint(s));
+    this.paintPartyStrip();
     this.unsubEv = this.session.onEvent(e => {
+      if (e.type === 'party') this.paintPartyStrip();
       if (e.type === 'invite') {
         this.inviteQueue.push(e);
         void this.showNextInvite();
@@ -98,6 +101,35 @@ class OnlineOverlayScene extends Phaser.Scene {
   }
 
   private activeScene() { return this.game.scene.getScenes(true).find(s => s.scene.key !== 'OnlineOverlay'); }
+
+  /** 统一组队 (2026-12-12): while in a team, a small bar at the top of every screen — where the team goes, and each
+      member's 头像 (👑 = host, faded = offline). Tapping it opens the team page (not during a fight). */
+  private partyStrip: Phaser.GameObjects.Container | null = null;
+  private paintPartyStrip() {
+    this.partyStrip?.destroy(true); this.partyStrip = null;
+    const p = this.session.getParty();
+    if (!p) return;
+    const name = p.battle.kind === 'open' ? '等队长选地方' : p.battle.name.replace(/^👥\s*/, '');
+    const label = text(this, 0, 0, `👥 ${name.length > 14 ? name.slice(0, 13) + '…' : name}${p.state === 'fighting' ? ' · 战斗中' : ''}`, 15, { weight: 900 }).setOrigin(0, 0.5);
+    const n = p.members.length, step = 40, w = 24 + label.width + 14 + n * step;
+    const c = this.add.container(W / 2, 22).setDepth(9000);
+    const bg = cardShape(this, w, 40, 20, C.surface, C.leaf, { shadow: 4, strokeW: 3 });
+    c.add(bg);
+    label.setX(-w / 2 + 14); c.add(label);
+    p.members.forEach((m, i) => {
+      const x = -w / 2 + 14 + label.width + 14 + i * step + step / 2;
+      const f = faceArt(this, x, 0, m.player.face, 32, m.player.avatar).setAlpha(m.connected ? 1 : 0.45);
+      c.add(f);
+      if (m.player.playerId === p.hostId) c.add(text(this, x + 12, -14, '👑', 12));
+    });
+    const hit = this.add.rectangle(0, 0, w, 40, 0xffffff, 0.001).setInteractive({ useHandCursor: true });
+    hit.on('pointerup', () => {
+      const a = this.activeScene();
+      if (a && a.scene.key !== 'Battle' && a.scene.key !== 'Social') go(a, 'Social', { tab: 'party' });
+    });
+    c.add(hit);
+    this.partyStrip = c;
+  }
 
   /** 实时 PK pushes (GDD §12.3.5): the invite card, 找到对手 → the arena's 开始 card, the first round → the fight,
       and a result while not in the fight → the arena */

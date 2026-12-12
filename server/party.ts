@@ -17,7 +17,7 @@ import {
 import { featureLockText } from '../src/core/progress/features';
 import { challengeBattle, challengeBoss, recordTierWin, tierCount, tierOf, tierOpen } from '../src/core/battle/challenge';
 import { grant } from '../src/core/progress/adventure';
-import type { ActResult, PartyBattle, PartyView, ServerEvent, SaveEnvelope } from '../src/core/api/api';
+import type { ActResult, PartyBattle, PartyTarget, PartyView, ServerEvent, SaveEnvelope } from '../src/core/api/api';
 import type { Store } from './store/types';
 import type { Hub } from './hub';
 import { playerCard } from './social/cards';
@@ -263,6 +263,70 @@ export class PartyService {
     return this.view(p);
   }
 
+  /** 统一组队 (2026-12-12, user: one place to make a team; only the host picks where to fight): a team with no target
+      yet. The host then picks 野外 / 地宫 / 首领 with setPartyTarget (or by starting such a fight while in the team). */
+  createOpenParty(hostId: string): PartyView {
+    if (this.byPlayer.has(hostId)) throw new PartyError('already_in_party', '你已经在一支队伍里了', 409);
+    this.loadSave(hostId);
+    const now = this.deps.clock();
+    const id = 'pty_' + randomBytes(8).toString('hex');
+    const p: PartyState = {
+      id, hostId,
+      battle: { kind: 'open', name: '👥 队长还没选去哪里', recLevel: 0 },
+      members: [{ playerId: hostId, ready: true, connected: this.deps.hub.online(hostId), droppedAt: null, leftFight: false, noReward: false, submitted: false, cmds: {}, answerOk: true }],
+      state: 'lobby', battleLive: null, chosenFloor: null, fightFloor: null, fightIndex: 0, round: 0, deadline: 0, lastActivity: now, correct: {},
+    };
+    this.parties.set(id, p);
+    this.byPlayer.set(hostId, id);
+    this.armIdle(p);
+    this.pushParty(p);
+    return this.view(p);
+  }
+
+  /** host, lobby only: where the team fights next. Every member must have it open (a 野外 field battle in their
+      story, the 地宫, or that boss tier); story battles are never team fights. */
+  setPartyTarget(playerId: string, partyId: string, t: PartyTarget): PartyView {
+    const p = this.needParty(partyId);
+    if (p.hostId !== playerId) throw new PartyError('not_host', '只有队长才能选去哪里打', 403);
+    if (p.state !== 'lobby') throw new PartyError('not_lobby', '战斗中不能换地方', 409);
+    const saves = p.members.map(m => this.loadSave(m.playerId));
+    if (t?.kind === 'region') {
+      const regionId = String(t.regionId ?? ''), battleId = String(t.battleId ?? '');
+      const def = G().regions.find(r => r.id === regionId)?.battles[battleId];
+      if (!def) throw new PartyError('bad_battle', '没有这场战斗', 404);
+      if (!def.field) throw new PartyError('story_battle', '故事里的战斗不能组队，只能组队打野外');
+      for (const s of saves) this.requireField(s, regionId, battleId);
+      p.battle = { kind: 'region', regionId, battleId, name: `🌲 ${def.name}`, recLevel: def.recLevel };
+      p.chosenFloor = null;
+    } else if (t?.kind === 'dungeon') {
+      for (const s of saves) this.requireDungeon(s);
+      const fights = cfg().dungeon.party?.fights ?? 3;
+      p.battle = { kind: 'dungeon', floor: 1, maxFloor: 1, name: '', recLevel: 1, fight: 0, fights };
+      const maxFloor = this.dungeonFloor(p), f = Number(t.floor);
+      p.chosenFloor = Number.isInteger(f) && f >= 1 ? Math.min(f, maxFloor) : maxFloor;
+    } else if (t?.kind === 'boss') {
+      const c = challengeBoss(String(t.battleId ?? ''));
+      if (!c) throw new PartyError('bad_battle', '这不是首领战');
+      const tier = Number(t.tier);
+      if (!Number.isInteger(tier) || tier < 0 || tier >= tierCount()) throw new PartyError('bad_tier', '没有这个难度');
+      for (const s of saves) this.requireTier(s, c.battle.id, tier);
+      const tt = tierOf(tier);
+      p.battle = { kind: 'boss', regionId: c.region.id, battleId: c.battle.id, tier, name: `👑 ${c.boss.name} · ${tt.emoji}${tt.name}`, recLevel: c.battle.recLevel + tt.levelAdd };
+      p.chosenFloor = null;
+    } else throw new PartyError('bad_target', '不知道要去哪里');
+    p.lastActivity = this.deps.clock();
+    this.armIdle(p);
+    this.pushParty(p);
+    return this.view(p);
+  }
+  /** a 野外 field battle a member can fight: its book open and the battle open in their story */
+  private requireField(save: SaveData, regionId: string, battleId: string) {
+    const ok = withLiveSave(save, () => regionOpen(save, regionId) && battleAllowed(regionId, battleId));
+    if (ok) return;
+    const who = save.profile?.heroName?.trim() || '你';
+    throw new PartyError('battle_locked', `${who} 的故事还没走到这里，不能一起打这场`);
+  }
+
   /** 首领挑战 party (GDD §10.1.1): the boss and tier are fixed here; the host must have that tier open */
   createBossParty(hostId: string, battleId: string, tier: number): PartyView {
     if (this.byPlayer.has(hostId)) throw new PartyError('already_in_party', '你已经在一支队伍里了', 409);
@@ -351,8 +415,10 @@ export class PartyService {
     if (p.members.length >= (cfg().partyMax ?? 3)) throw new PartyError('party_full', '队伍满了');
     if (p.battle.kind === 'dungeon') this.requireDungeon(this.loadSave(playerId));
     if (p.battle.kind === 'boss') this.requireTier(this.loadSave(playerId), p.battle.battleId, p.battle.tier);
+    if (p.battle.kind === 'region') this.requireField(this.loadSave(playerId), p.battle.regionId, p.battle.battleId);
+    // 统一组队: joining is being ready (the host decides when to go; 取消准备 still holds the start)
     p.members.push({
-      playerId, ready: false, connected: this.deps.hub.online(playerId), droppedAt: null,
+      playerId, ready: true, connected: this.deps.hub.online(playerId), droppedAt: null,
       leftFight: false, noReward: false, submitted: false, cmds: {}, answerOk: true,
     });
     this.byPlayer.set(playerId, p.id);
@@ -378,6 +444,8 @@ export class PartyService {
     if (p.hostId !== hostId) throw new PartyError('not_host', '只有队长才能开打', 403);
     if (p.state !== 'lobby') throw new PartyError('busy', '已经在打了');
     if (!p.members.every(m => m.ready)) throw new PartyError('not_ready', '还有人没准备好');
+    if (p.battle.kind === 'open') throw new PartyError('no_target', '队长先选去哪里打：野外、地宫或首领');
+    if (p.battle.kind === 'region') { const rb = p.battle; for (const m of p.members) this.requireField(this.loadSave(m.playerId), rb.regionId, rb.battleId); }
     if (p.battle.kind === 'dungeon') {
       for (const m of p.members) this.requireDungeon(this.loadSave(m.playerId));
       const maxFloor = this.dungeonFloor(p);
@@ -608,9 +676,9 @@ export class PartyService {
       // the boss is the same as alone; the party size only brings more helpers (battle/challenge.ts)
       const def = challengeBattle(p.battle.battleId, { tier: p.battle.tier, size: active.length });
       p.battleLive = createBattle(hostSave, def.id, rng, others, undefined, p.hostId, def);
-    } else {
+    } else if (p.battle.kind === 'region') {
       p.battleLive = createBattle(hostSave, p.battle.battleId, rng, others, undefined, p.hostId);
-    }
+    } else { this.returnToLobby(p); return; }
     p.round = 0;
     p.deadline = 0;
     p.correct = {};
@@ -898,7 +966,7 @@ export class PartyService {
     p.deadline = 0;
     for (const m of p.members) {
       if (m.leftFight) continue;
-      m.ready = m.playerId === p.hostId;
+      m.ready = true; // 统一组队: everyone stays ready for the host's next pick
       m.submitted = false;
       m.noReward = false;
     }

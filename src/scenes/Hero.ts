@@ -34,6 +34,7 @@ import { charArt, equipArt } from '../ui/actor';
 import { heroAura } from '../ui/aura';
 import { wornAura } from '../core/forge/aura';
 import { gearFrame } from '../ui/gearframe';
+import { petDetail } from '../ui/petdetail';
 import type { EquipSlot, Element, PetDef, SkillDef } from '../core/data/types';
 
 const SLOT_NAME: Record<EquipSlot, string> = { weapon: '武器', head: '头', body: '身体', hands: '手', feet: '脚', acc1: '饰品', acc2: '饰品' };
@@ -513,7 +514,8 @@ export class PetsScene extends Phaser.Scene {
         for (const sk of petSkillIds(p.base).map(id => G().common.skills[id])) lines.push('', `宠物技能「${sk.emoji}${sk.name}」${sk.tier > 1 ? `（${sk.tier} 级，进化学会）` : ''}：`, ...skillLines(sk, 1, me, vs));
         const nextEvo = evolutionsFrom(p.base).map(e => G().common.pets[e.to]).filter(Boolean);
         if (nextEvo.length) lines.push('', `再进化一次会多学一个技能：${nextEvo.map(n => `${n.name} →「${G().common.skills[n.skill]?.name}」`).join('、')}`);
-        void showInfo(this, `${d.emoji} ${petName(p)}  Lv ${p.level} · ${petMainRoleTag(d)}`, lines.join('\n'));
+        // 宠物详情 (2026-12-12): a card that takes every stat apart; the old text is behind 技能详情
+        petDetail(this, s, p, { title: '技能详情', open: () => void showInfo(this, `${d.emoji} ${petName(p)}  Lv ${p.level} · ${petMainRoleTag(d)}`, lines.join('\n')) });
       });
       const pf = petPointsFree(p); // shown only while there are free points
       if (pf > 0) c.add(new Button(this, -220, 70, { label: `✨ 加点（${pf}）`, kind: 'go', w: 128, h: 48, size: 18, pulse: true, onClick: async () => { // the server's answer replaces the save's pets with new objects: look the pet up again on every read

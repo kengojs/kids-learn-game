@@ -1,0 +1,66 @@
+[
+ {
+  "id": "star_mage",
+  "name": "小星法师"
+ },
+ {
+  "id": "wood_sword",
+  "name": "木剑小勇者"
+ },
+ {
+  "id": "red_scarf",
+  "name": "红围巾"
+ },
+ {
+  "id": "goggles",
+  "name": "小发明家"
+ },
+ {
+  "id": "fox_hood",
+  "name": "狐狸兜帽"
+ },
+ {
+  "id": "panda_hat",
+  "name": "熊猫帽"
+ },
+ {
+  "id": "knight",
+  "name": "小骑士"
+ },
+ {
+  "id": "flower_crown",
+  "name": "花冠"
+ },
+ {
+  "id": "pirate",
+  "name": "小海盗"
+ },
+ {
+  "id": "snow_beanie",
+  "name": "雪人毛线帽"
+ },
+ {
+  "id": "cat_phones",
+  "name": "猫耳耳机"
+ },
+ {
+  "id": "scholar",
+  "name": "小学者"
+ },
+ {
+  "id": "dragon_hoodie",
+  "name": "小龙连帽衫"
+ },
+ {
+  "id": "bunny_band",
+  "name": "兔耳发箍"
+ },
+ {
+  "id": "sun_hat",
+  "name": "小探险家"
+ },
+ {
+  "id": "moon_clip",
+  "name": "月亮发卡"
+ }
+]

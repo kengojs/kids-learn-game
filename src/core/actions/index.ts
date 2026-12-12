@@ -15,7 +15,7 @@ import {
   shopBuy, shopSell, itemSell, itemUse, equipWear, equipRemove, forgeEnhance, forgeReroll, forgeSalvage, forgeSynthesize,
   forgeLock, gemSocket, gemRemove, gemMerge, eggHatch, petEvolve, petRename, petRelease, petSetActive, pointsAlloc,
   pointsReset, heroRebirth, skillLearn, schoolAdd, schoolForget, skillUpgrade, vitalsDrink, vitalsFillAll, profileCreate, profileEdit,
-  debugGrant,
+  debugGrant, profileFace,
 } from './items';
 
 export { ActError, type Action, type ActCtx } from './core';
@@ -68,6 +68,7 @@ export const ACTIONS: Record<string, Action> = {
   'vitals.fillAll': vitalsFillAll,
   'profile.create': profileCreate,
   'profile.edit': profileEdit,
+  'profile.face': profileFace,
   'tale.finish': taleFinish,
   'title.wear': titleWear,
   'pvp.buy': pvpBuyAction,

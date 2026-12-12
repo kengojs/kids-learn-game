@@ -9,6 +9,7 @@ import { C, W, Button, text, cardShape, art } from '../ui/kit';
 import { flash, confetti } from '../ui/fx';
 import { enter, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName, tryAct } from './common';
 import { showEquipCard } from '../ui/equipcard';
+import { synthFx } from '../ui/synthfx';
 import { equipName } from './Hero';
 import { statText } from './Npc';
 import { G, cfg } from '../core/data/content';
@@ -105,9 +106,12 @@ export class ForgeScene extends Phaser.Scene {
       R.add(text(this, 0, -160, `做出来的装备不会比放进去的 3 件好（按 3 件的平均等级）。失败会失去其中 ${synthLost()} 件，碎片也会用掉。`, 15, { color: C.coral, wrap: 600 }));
       R.add(new Button(this, 0, -100, { label: '⚗️ 合成', kind: chk.ok ? 'go' : 'ghost', w: 240, h: 64, onClick: async () => {
         if (!chk.ok) { toast(this, this.picks.length === 3 ? chk.why! : '先选 3 件装备', 'bad'); return; }
+        const pieces = this.picks.map(uid => s.inventory.equipment.find(x => x.uid === uid)).filter((x): x is EquipInstance => !!x).map(x => ({ ...x }));
         const r = await tryAct<{ success: boolean; item?: EquipInstance; lost?: number }>(this, 'forge.synthesize', { uids: this.picks });
         if (!r) return;
         let msg = '';
+        // 合成特效 (2026-12-12): the pieces spin into a magic circle; success = light pillar, failure = smoke and broken bits
+        await synthFx(this, pieces, r.success ? { success: true, made: r.item!.quality, name: `${equipName(r.item!)}（${qualityLabel(r.item!.quality)}）` } : { success: false, lost: r.lost ?? 1 });
         if (r.success) { confetti(this); if (await showEquipCard(this, s, r.item!, `⚗️ 合成成功！得到 ${equipName(r.item!)}（${qualityLabel(r.item!.quality)} · ${SLOT_ZH[G().common.equipment[r.item!.base].slot]}）`, { quiet: true })) msg = `穿上了 ${equipName(r.item!)}`; }
         else toast(this, `合成失败，失去了 ${r.lost} 件`, 'bad');
         restart({ picks: [], msg });

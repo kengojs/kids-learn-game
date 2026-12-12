@@ -201,7 +201,24 @@ export function askQuestion(scene: Phaser.Scene, q0: Question, area = { cx: W / 
     const finish = (correct: boolean, at?: { x: number; y: number }, picked?: string) => {
       if (done) return; done = true;
       const ms = Date.now() - t0;
-      if (correct) {
+      if (correct && q.detail) {
+        // 详解 (grammar / tense): a right answer also gets the reason, and the full explanation one tap away
+        sfx.good(); if (at) burst(scene, at.x, at.y, 12);
+        if (q.say) say(q.say);
+        const textW = w - 100 - 300 - 30;
+        const msg = text(scene, 0, 0, `✔ 答对了！${q.reveal}`, 22, { weight: 800, wrap: textW, color: C.ink, align: 'left' }).setOrigin(0, 0);
+        if (msg.height > 64) msg.setFontSize(18);
+        const whyT = q.why ? text(scene, 0, 0, `💡 为什么：${q.why}`, 19, { weight: 800, wrap: textW, color: C.blue, align: 'left' }).setOrigin(0, 0) : undefined;
+        if (whyT && whyT.height > 56) whyT.setFontSize(16);
+        const boxH = Math.max(80, msg.height + (whyT ? whyT.height + 8 : 0) + 26);
+        const box = scene.add.container(cx, top + h - 12 - boxH / 2).setDepth(501);
+        msg.setPosition(-w / 2 + 50, -boxH / 2 + 13);
+        whyT?.setPosition(-w / 2 + 50, -boxH / 2 + 13 + msg.height + 8);
+        box.add([roundRect(scene, w - 50, boxH, 20, C.leafSoft, C.leaf, 3), msg, ...(whyT ? [whyT] : [])]);
+        box.add(new Button(scene, w / 2 - 125, 0, { label: '继续', kind: 'go', w: 160, h: 56, size: 24, onClick: () => { box.destroy(); layer.destroy(); resolve({ correct, ms }); } }));
+        box.add(new Button(scene, w / 2 - 270, 0, { label: '详解', emoji: '📖', kind: 'alt', w: 130, h: 56, size: 20, onClick: () => lessonCard(scene, q.detail!) }));
+        layer.add(box);
+      } else if (correct) {
         sfx.good(); if (at) burst(scene, at.x, at.y, 12);
         if (q.say) say(q.say);
         scene.time.delayedCall(700 + winMs, () => { layer.destroy(); resolve({ correct, ms }); });
@@ -210,7 +227,7 @@ export function askQuestion(scene: Phaser.Scene, q0: Question, area = { cx: W / 
         // the right answer, and (grammar) why: what was wrong with the picked sentence, or the reason for the answer
         const wrongWhy = picked !== undefined ? q.whyOf?.[picked] : undefined;
         const why = wrongWhy ? `❌ 你选的句子：${wrongWhy}` : q.why ? `💡 为什么：${q.why}` : '';
-        const btnW = q.lesson ? 300 : 160, textW = w - 100 - btnW - 30;
+        const btnW = q.lesson || q.detail ? 300 : 160, textW = w - 100 - btnW - 30;
         const msg = text(scene, 0, 0, `${unknown ? '没关系，记住它：' : '正确答案：'}${q.reveal}`, 22, { weight: 800, wrap: textW, color: C.ink, align: 'left' }).setOrigin(0, 0);
         if (msg.height > 64) msg.setFontSize(18);
         const whyT = why ? text(scene, 0, 0, why, 19, { weight: 800, wrap: textW, color: C.blue, align: 'left' }).setOrigin(0, 0) : undefined;
@@ -221,7 +238,8 @@ export function askQuestion(scene: Phaser.Scene, q0: Question, area = { cx: W / 
         whyT?.setPosition(-w / 2 + 50, -boxH / 2 + 13 + msg.height + 8);
         box.add([roundRect(scene, w - 50, boxH, 20, C.coralSoft, C.coral, 3), msg, ...(whyT ? [whyT] : [])]);
         box.add(new Button(scene, w / 2 - 125, 0, { label: '知道了', w: 160, h: 56, size: 24, onClick: () => { box.destroy(); layer.destroy(); resolve({ correct, ms, unknown }); } }));
-        if (q.lesson) box.add(new Button(scene, w / 2 - 270, 0, { label: '讲解', emoji: '📖', kind: 'alt', w: 130, h: 56, size: 20, onClick: () => lessonCard(scene, q.lesson!) }));
+        const card = q.detail ?? q.lesson;
+        if (card) box.add(new Button(scene, w / 2 - 270, 0, { label: q.detail ? '详解' : '讲解', emoji: '📖', kind: 'alt', w: 130, h: 56, size: 20, onClick: () => lessonCard(scene, card) }));
         layer.add(box);
         if (q.say) say(q.say);
       }
@@ -370,9 +388,9 @@ function lessonCard(scene: Phaser.Scene, lesson: { title: string; lines: string[
   for (let size = 22; size >= 14; size -= 1) {
     objs.forEach(o => o.destroy()); objs = []; used = 0;
     for (const line of lesson.lines) {
-      const key = line.startsWith('口诀'), ex = /^[✔✘]/.test(line);
-      const t = text(scene, -inner / 2, used, (key || ex ? '' : '• ') + line, key ? size + 1 : size,
-        { wrap: inner, align: 'left', weight: key ? 900 : 700, color: key ? C.coral : ex ? C.leaf : C.ink }).setOrigin(0, 0);
+      const key = line.startsWith('口诀'), ok = line.startsWith('✔'), bad = line.startsWith('✘'), head = line.startsWith('【'), why = line.startsWith('为什么'), plain = key || ok || bad || head || why || line.startsWith('　');
+      const t = text(scene, -inner / 2, used, (plain ? '' : '• ') + line, key || head ? size + 1 : size,
+        { wrap: inner, align: 'left', weight: key || head || why ? 900 : 700, color: key ? C.coral : ok ? C.leaf : bad ? C.coral : why || head ? C.blue : C.ink }).setOrigin(0, 0);
       objs.push(t); used += t.height + Math.round(size * 0.55);
     }
     if (used <= maxH - head - foot) break;

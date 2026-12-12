@@ -107,15 +107,16 @@ describe('boss moves', () => {
     const ev = runRound(b, {}, {}, rng);
     expect(ev.some(e => e.k === 'heal' && (e as { to: string }).to === boss.key)).toBe(true);
   });
-  it('a boss calls a helper the moment phase 2 starts', () => {
+  it('a boss reaching phase 2 calls no helper mid-fight (2026-12-12: helpers come at the start), so the line-up stays put', () => {
     const { b, rng, boss } = bossFight();
     boss.hp = Math.round(boss.maxHp * boss.monster!.phase2At) + 5;
     boss.intent = { kind: 'attack', power: 1, weight: 1 };
     const h = heroOf(b, 'me');
     h.stats.atk = 999; // one hit takes it under the line
+    const before = b.enemies.length;
     runRound(b, { [h.key]: { kind: 'attack', target: boss.key } }, { me: true }, rng);
     expect(boss.phase).toBe(2);
-    expect(b.enemies.length).toBeGreaterThan(1);
+    expect(b.enemies.length).toBe(before);
     void partyOf;
   });
 });

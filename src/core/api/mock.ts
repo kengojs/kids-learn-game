@@ -189,6 +189,8 @@ export function createMockApi(o: MockOptions): Api {
     createParty: () => authed(() => offline('单机模式不能组队')),
     createDungeonParty: () => authed(() => offline('单机模式不能组队')),
     createBossParty: () => authed(() => offline('单机模式不能组队')),
+    createOpenParty: () => authed(() => offline('单机模式不能组队')),
+    setPartyTarget: () => authed(() => offline('单机模式不能组队')),
     setPartyFloor: () => authed(() => offline('单机模式不能组队')),
     inviteToParty: () => authed(() => offline('单机模式不能组队')),
     answerInvite: () => authed(() => offline('单机模式不能组队')),

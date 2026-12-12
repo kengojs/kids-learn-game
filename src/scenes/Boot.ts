@@ -21,8 +21,9 @@ import { G } from '../core/data/content';
 import { loadPackArt } from '../ui/packart';
 import { loadHdArt } from '../ui/hdart';
 import { PIXEL } from '../ui/pixel';
-import { dialog, toast, go } from './common';
+import { dialog, toast, go, setBattleGate } from './common';
 import { mountOnlineUi, type OnlineUiHandle } from '../ui/online';
+import { partyBattleGate } from '../ui/partyplay';
 import type { OnlineSession } from '../core/progress/online';
 
 let liveSession: OnlineSession | null = null;
@@ -108,6 +109,7 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
       onRelogin: () => logoutToLogin(scene.game),
     });
   }
+  setBattleGate(partyBattleGate); // 统一组队: in a team, fights start as team fights (ui/partyplay.ts)
 
   const s = S();
   usePixelEmoji(scene);

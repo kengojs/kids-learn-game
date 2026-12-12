@@ -222,6 +222,17 @@ export interface Config {
   checkPerDay: number;
   /** new words a day by start band id (engine newWordCap) */
   newWordCap?: Record<string, number>;
+  /** 拼写穿插 (2026-12-12): after this many other questions, a word already met is asked as a spelling question (engine spellDue) */
+  spellEvery?: number;
+  /** 头像 (2026-12-12, ui/faces.ts): the portraits a child can pick; picture = public/assets/faces/<id>.png */
+  faces?: { id: string; name: string }[];
+  /** 小怪 (2026-12-12, battle.ts): calls for help mid-fight (off: helpers stand there from the start), helpers per caller
+      at the start, the most monsters a solo fight starts with, party fights' extra monsters, helpers' heal / rally */
+  battleHelpers?: { midFight: boolean; start: number; soloMax: number; partyMul: number; partyMax: number; supportChance: number; healPower: number; rallyChance: number; rallyValue: number };
+  /** 装备分物理 / 魔法 (2026-12-12, forge.ts): a new armour piece takes the hero's side (by weapon) with chance equipLeanOwn;
+      the side's core attributes weigh affixLeanCoreMul; a family of seven element affixes (火…暗 伤害 / 抗性 / 穿透) shares
+      one attribute's weight × affixFamilyWeight */
+  equipLeanOwn?: number; affixLeanCoreMul?: number; affixFamilyWeight?: number;
   blessLevel: number; petMpBase: number; petMpPerLevel: number; faintHp: number;
   /** exp: no cut while the receiver is at most expGrace levels above the source, then ×expDecay per level, floor expFloor */
   expGrace: number; expDecay: number; expFloor: number; petExpRate: number;
@@ -437,6 +448,8 @@ export interface Intent {
   /** a PK copy's skill touches (battle/pk.ts): extra crit / combo chance, the chance its 降攻 lands (missing = always),
       and a shield of that share of its own max HP for shieldTurns rounds */
   crit?: number; combo?: number; weakenChance?: number; shield?: number; shieldTurns?: number;
+  /** a helper's support move (2026-12-12): heal / rally the teammate named by the unit's `aim` (an enemy) instead of itself */
+  ally?: boolean;
 }
 /** a 地宫 monster row (common.dungeonMonsters, GDD §5.8): stats come from the floor's level (progress/dungeon.ts) */
 export interface DungeonMonsterDef {

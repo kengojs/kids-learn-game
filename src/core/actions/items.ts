@@ -224,6 +224,17 @@ export function profileEdit(s: SaveData, raw: unknown, ctx: ActCtx) {
   return { gold: cost.gold, profile: s.profile };
 }
 
+/** 头像 (2026-12-12): pick one of the config `faces` portraits (free, any time); '' goes back to the hero's head */
+export function profileFace(s: SaveData, raw: unknown) {
+  const p = s.profile;
+  need(p, 'no_profile');
+  const v = argsOf(raw).face;
+  const face = v === undefined || v === null || v === '' ? '' : str(v, 'face', 40);
+  need(!face || (cfg().faces ?? []).some(f => f.id === face), 'bad_face', '没有这个头像');
+  s.profile = { ...p, face: face || undefined };
+  return { profile: s.profile };
+}
+
 /* ---- debug (DEV_CHEATS=1 only) ---- */
 export function debugGrant(s: SaveData, raw: unknown, ctx: ActCtx) {
   if (!ctx.dev) throw new ActError('not_dev', '只有开发服务器能用');

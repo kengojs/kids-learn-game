@@ -15,6 +15,7 @@ import { equipLevel } from '../core/progress/adventure';
 import { C, W, H, Button, text } from './kit';
 import { refMonster, monsterCombatant, rollGrade } from './info';
 import { qualityColor, qualityLabel, tryAct, toast } from '../scenes/common';
+import { pieceLean, LEAN_NAME } from '../core/forge/forge';
 import { equipCheck } from '../core/progress/shop';
 import { sfx } from '../core/audio';
 import { equipArt } from './actor';
@@ -37,7 +38,7 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   box.add(equipArt(scene, L + 43, y + 45, e, 58));
   const name = text(scene, L + 100, y + 18, `${equipmentName(e)}${e.enhance ? ` +${e.enhance}` : ''}`, 24, { display: true, color: qc, align: 'left', wrap: w - 140 }).setOrigin(0, 0.5);
   box.add(name);
-  box.add(text(scene, L + 100, y + 50, `${qualityLabel(e.quality)}${def.effectId || (def.special && Object.keys(def.special).length) ? ' · 传说' : ''} · ${SLOT[def.slot]}${def.wtype ? `（${WTYPE_ZH[def.wtype]}）` : ''}`, 15, { color: C.muted, align: 'left' }).setOrigin(0, 0.5));
+  box.add(text(scene, L + 100, y + 50, `${qualityLabel(e.quality)}${def.effectId || (def.special && Object.keys(def.special).length) ? ' · 传说' : ''} · ${SLOT[def.slot]}${def.wtype ? `（${WTYPE_ZH[def.wtype]}）` : ''}${pieceLean(e) ? ` · ${LEAN_NAME[pieceLean(e)!]}装备` : ''}`, 15, { color: C.muted, align: 'left' }).setOrigin(0, 0.5));
   const need = equipLevel(e.base), ok = save.adventure.level >= need;
   box.add(text(scene, L + 100, y + 76, ok ? `Lv${need} 可穿 ✓` : `要 Lv${need} 才能穿（你 Lv${save.adventure.level}）`, 15, { color: ok ? C.leaf : C.coral, weight: 800, align: 'left' }).setOrigin(0, 0.5));
   y += 104;

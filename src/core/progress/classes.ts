@@ -22,7 +22,7 @@ export const schoolOf = (sk: SkillDef) => cfg().skillSchools.find(s => s.id === 
 export const schoolName = (id: string) => cfg().skillSchools.find(s => s.id === id)?.name ?? id;
 /** the four skills of a school, tier 1 → 4 */
 export const schoolSkills = (school: string) => Object.values(G().common.skills).filter(k => k.school === school && k.cls !== 'pet').sort((a, b) => a.tier - b.tier);
-/** 通用 skills: the hero's own, whatever the schools (武器敲击, 火球术, 岩石护盾, 圣光). The fairy-tale partners' skills
+/** 通用 skills: the hero's own, whatever the schools (普通攻击, 火球术, 岩石护盾, 圣光). The fairy-tale partners' skills
    are school-less too but have no tier, so they are not the hero's. */
 export const commonSkills = () => Object.values(G().common.skills).filter(k => k.cls === '' && (k.tier as unknown) !== '');
 /** the most schools a hero can ever have (one per cfg.schoolSlotLevels entry) */

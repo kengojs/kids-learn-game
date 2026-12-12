@@ -134,8 +134,12 @@ export class BossChallengeScene extends Phaser.Scene {
   private async team(c: ChallengeBoss) {
     if (!getLiveSession()) { toast(this, '要连上网络才能组队', 'info'); return; }
     try {
-      await api.createBossParty(c.battle.id, this.tier);
-      toast(this, '首领挑战队伍建好了，邀请好友吧', 'ok');
+      // 统一组队 (2026-12-12): the one team; a host already in a team just points it at this boss
+      const s = getLiveSession()!, cur = s.getParty();
+      if (cur && cur.hostId !== s.getUserId()) { toast(this, '你在别人的队伍里：只有队长能选去哪里打', 'info'); return; }
+      const p = cur ?? await api.createOpenParty();
+      await api.setPartyTarget(p.id, { kind: 'boss', battleId: c.battle.id, tier: this.tier });
+      toast(this, cur ? '队伍的目标换成了这个首领' : '队伍建好了，邀请好友吧', 'ok');
       go(this, 'Social', { tab: 'party' });
     } catch (e) {
       toast(this, e instanceof ActionError ? (e.detail ?? e.code) : '没有连上服务器', 'bad');

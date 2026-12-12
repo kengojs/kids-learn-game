@@ -14,6 +14,7 @@ export function cardFromSave(playerId: string, data: unknown, online: boolean): 
     avatar: save?.profile?.avatar ?? 'boy1',
     level: save?.adventure?.level ?? 1,
     online,
+    ...(save?.profile?.face ? { face: save.profile.face } : {}),
   };
 }
 
