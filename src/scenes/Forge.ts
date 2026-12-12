@@ -5,7 +5,7 @@
 import Phaser from 'phaser';
 import { equipArt } from '../ui/actor';
 import { gearFrame } from '../ui/gearframe';
-import { C, W, Button, text, cardShape } from '../ui/kit';
+import { C, W, Button, text, cardShape, art } from '../ui/kit';
 import { flash, confetti } from '../ui/fx';
 import { enter, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName, tryAct } from './common';
 import { showEquipCard } from '../ui/equipcard';
@@ -139,6 +139,7 @@ export class ForgeScene extends Phaser.Scene {
         slots.forEach((gemId, i) => {
           const gem = gemId ? G().common.gems[gemId] : undefined;
           const y = -100 + i * 78;
+          if (gemId) R.add(art(this, -280, y, 'gem:' + gemId, 44));
           R.add(text(this, -250, y, `孔 ${i+1}：${gem?.name ?? '空孔'}`, 18, { align: 'left', color: gem ? C.leaf : C.muted }).setOrigin(0, 0.5));
           if (gemId) R.add(new Button(this, 180, y, { label: '拆下（不损坏）', kind: 'alt', w: 180, h: 48, size: 15, onClick: async () => { if (await tryAct(this, 'gem.remove', { uid: e.uid, socket: i })) restart(); } }));
           else {

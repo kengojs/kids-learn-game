@@ -550,7 +550,7 @@ def colour_hist(im: Image.Image) -> np.ndarray:
 def cmd_monster(a) -> None:
     """Action keyframes for an existing still: upload, edit, pick, assemble (review only, nothing goes to public/)."""
     mid = a.id
-    still = Image.open(a.still or f"public/assets/chars/{mid}.png").convert("RGBA")
+    still = Image.open(a.still or still_path(mid)).convert("RGBA")
     if still.size != (128, 128):
         sys.exit(f"{mid}: expected a 128x128 still, got {still.size}")
     out = Path(a.out or f"tools/art-gen/out/comfyui/monsters/{mid}")
@@ -658,9 +658,21 @@ def hd_entry(mid: str) -> tuple[float, bool]:
     """(height relative to the hero, faces left) of a still, from src/ui/chars-hd.ts"""
     import re
     m = re.search(rf"'{mid}': \['[^']+', ([0-9.]+)(, true)?\]", Path("src/ui/chars-hd.ts").read_text(encoding="utf-8"))
+    if not m and mid.startswith("dm_"):
+        # a 地宫 monster (src/ui/dmon-hd.ts): one height for all, its own facing
+        dm = Path("src/ui/dmon-hd.ts").read_text(encoding="utf-8")
+        rel, face = re.search(r"DMON_REL = ([0-9.]+)", dm), re.search(rf"'{mid}': (true|false)", dm)
+        if rel and face:
+            return float(rel.group(1)), face.group(1) == "true"
     if not m:
         sys.exit(f"{mid}: not in src/ui/chars-hd.ts")
     return float(m.group(1)), bool(m.group(2))
+
+
+def still_path(mid: str) -> str:
+    """a character's 128 px still: public/assets/chars/<id>.png, or a 地宫 monster's public/assets/dmon/<id>.png"""
+    p = Path(f"public/assets/chars/{mid}.png")
+    return str(p if p.exists() or not mid.startswith("dm_") else Path(f"public/assets/dmon/{mid}.png"))
 
 
 def cmd_export(a) -> None:
@@ -676,7 +688,7 @@ def cmd_export(a) -> None:
             continue
         rel, left = hd_entry(mid)
         out = Path(f"tools/art-gen/out/comfyui/monsters/{mid}")
-        still = Image.open(f"public/assets/chars/{mid}.png").convert("RGBA")
+        still = Image.open(still_path(mid)).convert("RGBA")
         build_monster(mid, still, out, -1 if left else 1)
         canvas = 192
         up = (canvas - 128) // 2 - (canvas - 6 - 128)  # build_monster puts the still's top at y 58; the game wants 32
@@ -778,7 +790,7 @@ def main() -> None:
         return
     if a.cmd == "monster" and a.build_only:
         out = Path(a.out or f"tools/art-gen/out/comfyui/monsters/{a.id}")
-        build_monster(a.id, Image.open(a.still or f"public/assets/chars/{a.id}.png").convert("RGBA"), out, a.facing)
+        build_monster(a.id, Image.open(a.still or still_path(a.id)).convert("RGBA"), out, a.facing)
         return
     if a.host:
         HOST = a.host.rstrip("/")

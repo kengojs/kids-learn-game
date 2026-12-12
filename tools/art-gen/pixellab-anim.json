@@ -3280,5 +3280,905 @@
       ]
     },
     "src": "tools/art-gen/out/comfyui/monsters/wood_termite"
+  },
+  "dm_light_ghostcat": {
+    "rel": 0.7,
+    "left": true,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_light_ghostcat"
+  },
+  "dm_water_frog": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_water_frog"
+  },
+  "dm_thunder_spider": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_thunder_spider"
+  },
+  "dm_fire_shroom": {
+    "rel": 0.7,
+    "left": true,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_fire_shroom"
+  },
+  "dm_wind_moth": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_wind_moth"
+  },
+  "dm_water_cactus": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_water_cactus"
+  },
+  "dm_light_shroom": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_light_shroom"
+  },
+  "dm_thunder_bearcub": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_thunder_bearcub"
+  },
+  "dm_dark_book": {
+    "rel": 0.7,
+    "left": true,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_dark_book"
+  },
+  "dm_light_scarecrow": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_light_scarecrow"
+  },
+  "dm_water_penguin": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_water_penguin"
+  },
+  "dm_fire_bearcub": {
+    "rel": 0.7,
+    "left": true,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_fire_bearcub"
+  },
+  "dm_dark_dino": {
+    "rel": 0.7,
+    "left": true,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_dark_dino"
+  },
+  "dm_earth_penguin": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_earth_penguin"
+  },
+  "dm_light_mole": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_light_mole"
+  },
+  "dm_earth_dino": {
+    "rel": 0.7,
+    "left": true,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_earth_dino"
+  },
+  "dm_thunder_mole": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_thunder_mole"
+  },
+  "dm_dark_parrot": {
+    "rel": 0.7,
+    "left": true,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_dark_parrot"
+  },
+  "dm_earth_bat": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_earth_bat"
+  },
+  "dm_dark_scorpion": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_dark_scorpion"
+  },
+  "dm_thunder_raccoon": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_thunder_raccoon"
+  },
+  "dm_fire_octopus": {
+    "rel": 0.7,
+    "left": true,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_fire_octopus"
+  },
+  "dm_light_squirrel": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_light_squirrel"
+  },
+  "dm_water_wolfpup": {
+    "rel": 0.7,
+    "left": true,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_water_wolfpup"
+  },
+  "dm_fire_drake": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_fire_drake"
+  },
+  "dm_dark_kiwi": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_dark_kiwi"
+  },
+  "dm_water_golem": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_water_golem"
+  },
+  "dm_fire_rabbit": {
+    "rel": 0.7,
+    "left": true,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_fire_rabbit"
+  },
+  "dm_water_crab": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_water_crab"
+  },
+  "dm_light_scorpion": {
+    "rel": 0.7,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/dm_light_scorpion"
   }
 }

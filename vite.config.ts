@@ -4,6 +4,9 @@ import { defineConfig } from 'vitest/config';
 // the server bundle (npm run server:build, an SSR build) needs no copy of public/ (art, audio)
 export default defineConfig(({ isSsrBuild }) => ({
   base: './',
+  // a dev server of its own can keep its own package cache (VITE_CACHE_DIR), so servers started side by side do not
+  // clear each other's node_modules/.vite while scanning
+  cacheDir: process.env.VITE_CACHE_DIR || 'node_modules/.vite',
   build: { chunkSizeWarningLimit: 2500, copyPublicDir: !isSsrBuild },
   // the server bundle carries its packages (ts-fsrs and what it uses) inside, so a server needs only Node, no
   // node_modules (deploy/)

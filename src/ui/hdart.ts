@@ -9,6 +9,7 @@ import { queueDungeonArt } from './dungeonbg';
 import { DUNGEON_ART } from './dungeon-art';
 import { queueGearArt, gearArtKeys } from './gear-load';
 import { bgRegion } from './bg-region';
+import { G } from '../core/data/content';
 
 /** how many canvas pixels one game pixel gets (main.ts renders the 1280 x 800 game at this many times its size on
    sharp screens, so pictures with more pixels than their game size show them) */
@@ -72,6 +73,8 @@ export function loadHdArt(scene: Phaser.Scene): Promise<void> {
   queueDungeonArt(scene.load); // the 地宫 pieces (dungeonbg.ts builds each floor from them)
   scene.load.image('chest:closed', 'assets/hd/chest/magic_chest.png'); // the magic chest (loot.ts chestArt)
   scene.load.image('chest:open', 'assets/hd/chest/magic_chest_open.png');
+  // the 12 gem pictures (tela, 2026-12-12; kit art('gem:<id>'), loot.ts gemArt); a missing one falls back to the emoji
+  for (const id of Object.keys(G().common.gems)) scene.load.image('gem:' + id, 'assets/gems/' + id + '.png');
   queueGearArt(scene.load); // the equipment frame pieces (gearframe.ts splices every equipment frame from them)
   return new Promise<void>(res => {
     scene.load.once('complete', () => {

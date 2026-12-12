@@ -23,7 +23,8 @@ describe('PixelLab animated characters', () => {
   it('each has a 128 x 128 still and a sheet holding all its pose frames', () => {
     for (const [id, a] of Object.entries(CHARS_ANIM)) {
       const file = id.replace(':', '_'); // 'hero:avatar_02' -> hero_avatar_02.png (ui/pixel.ts artFile)
-      expect(pngSize(`public/assets/chars/${file}.png`)).toEqual({ w: 128, h: 128 });
+      // a 地宫 monster's still is in assets/dmon (dmon-hd.ts), the others' in assets/chars
+      expect(pngSize(`public/assets/${id.startsWith('dm_') ? 'dmon' : 'chars'}/${file}.png`)).toEqual({ w: 128, h: 128 });
       const { w, h } = pngSize(`public/assets/chars/anim/${file}.png`);
       expect(w).toBe(a.cols * a.frame);
       const cells = (w / a.frame) * Math.floor(h / a.frame);

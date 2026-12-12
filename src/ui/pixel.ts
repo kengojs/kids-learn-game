@@ -23,6 +23,7 @@ export const artFile = (id: string) => id.replace(':', '_');
 // are drawn facing the way chars-anim.ts says (right), and the strikes go that way, so that facing wins over the
 // still's own entry (an older still may be marked as looking left); its size stays.
 for (const [id, a] of Object.entries(CHARS_ANIM)) {
+  if (id in DMON_HD) continue; // a 地宫 monster's still is in assets/dmon, loaded per floor (adoptDmonArt); its frames load at boot
   const hd = CHARS_HD[id];
   CHARS_HD[id] = hd ? [hd[0], hd[1], a.left] : [artFile(id) + '.png', a.rel, a.left];
 }

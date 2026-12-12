@@ -308,7 +308,7 @@ export class BagScene extends Phaser.Scene {
         if (wornIds.includes(b.e.uid)) c.add(chip(this, -SLOT / 2 + 28, -SLOT / 2 + 18, '穿着', 'full').setScale(0.72));
       } else {
         c.add(this.add.rectangle(0, SLOT / 2 - 12, SLOT - 28, 6, qualityColor(G().common.items[b.id].quality))); // same colour bar as equipment
-        c.add(art(this, 0, -4, G().common.items[b.id].emoji, 56));
+        c.add(art(this, 0, -4, G().common.items[b.id].kind === 'gem' ? 'gem:' + b.id : G().common.items[b.id].emoji, 56));
         c.add(text(this, SLOT / 2 - 14, SLOT / 2 - 20, String(b.n), 20, { weight: 900 }).setOrigin(1, 0.5).setStroke(halo('#ffffff'), 5));
       }
       c.setSize(SLOT, SLOT).setInteractive({ useHandCursor: true }).on('pointerup', () => {
@@ -405,7 +405,7 @@ export class BagScene extends Phaser.Scene {
       }
     } else {
       const it = G().common.items[b.id];
-      emoji = it.emoji; title = it.name; sub = `拥有 ${b.n} 个`; body = itemText(s, it, b.n);
+      emoji = it.kind === 'gem' ? 'gem:' + b.id : it.emoji; title = it.name; sub = `拥有 ${b.n} 个`; body = itemText(s, it, b.n);
       // selling: a 卖 button next to the item's own button (or alone); more than one asks how many
       const each = itemSellPrice(b.id), hasUse = it.kind === 'book' || it.kind === 'egg' || it.kind === 'potion' || it.kind === 'refill';
       const useX = each ? -w / 4 - 5 : 0, useW = each ? w / 2 - 40 : 200;

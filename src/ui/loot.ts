@@ -202,6 +202,15 @@ function revealOne(scene: Phaser.Scene, e: EquipInstance, from: { x: number; y: 
 /** a socket gem drawn in code: a cut stone in the gem's colour with a lighter top facet, a glint, and a dot per grade
     above 1; ~size px wide */
 export function gemArt(scene: Phaser.Scene, x: number, y: number, gemId: string, size = 90) {
+  // the drawn picture when it is loaded (tela, 2026-12-12), with the same twinkle
+  if (scene.textures.exists('gem:' + gemId)) {
+    const c = scene.add.container(x, y), img = scene.add.image(0, 0, 'gem:' + gemId);
+    img.setScale(size * 1.3 / img.height);
+    const glint = scene.add.image(size * 0.22, -size * 0.3, 'fx:star').setScale(0.6).setAlpha(0);
+    c.add([img, glint]);
+    scene.tweens.add({ targets: glint, alpha: { from: 0, to: 1 }, scale: { from: 0.2, to: 0.8 }, angle: 90, duration: 500, yoyo: true, repeat: -1, repeatDelay: 700 });
+    return c;
+  }
   const g = G().common.gems[gemId], col = Phaser.Display.Color.IntegerToColor(g?.color ?? 0x4ea8ff);
   const light = col.clone().lighten(28).color, dark = col.clone().darken(25).color, r = size / 2;
   const pts = (a: number[][]) => a.map(([px, py]) => new Phaser.Math.Vector2(px * r, py * r));

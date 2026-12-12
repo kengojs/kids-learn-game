@@ -68,6 +68,14 @@ const graphemes = (s: string) => (seg ? [...seg.segment(s)].map(x => x.segment) 
 /** a row of pictures for an emoji string, `size` px tall, centred on (x, y) */
 export function art(scene: Phaser.Scene, x: number, y: number, emoji: string, size: number) {
   const box = scene.add.container(x, y);
+  // a drawn picture by texture key ('gem:gear_gem_ruby_1', the tela gem pictures, GDD §5.8): when it is loaded
+  if (/^gem:/.test(emoji) && scene.textures.exists(emoji)) {
+    const img = scene.add.image(0, 0, emoji);
+    img.setScale(size * 1.15 / img.height);
+    box.add(img); box.setSize(size, size);
+    return box;
+  }
+  if (/^gem:/.test(emoji)) emoji = '💎'; // the picture is not there (yet): a plain gem
   const parts = graphemes(emoji).map(g => {
     const key = EMO[g];
     if (key && scene.textures.exists(key)) {
