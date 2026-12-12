@@ -22,7 +22,7 @@ export class BossChallengeScene extends Phaser.Scene {
   private pick = 0;
   private tier = 0;
   private card!: Phaser.GameObjects.Container;
-  private list?: { destroy(): void };
+  private list?: { destroy(): void; offset(): number };
   constructor() { super('BossChallenge'); }
 
   create(d: { battle?: string } = {}) {
@@ -36,6 +36,7 @@ export class BossChallengeScene extends Phaser.Scene {
     this.pick = at >= 0 ? at : lastBeaten;
     this.tier = this.highestOpen(all[this.pick]);
     this.card = this.add.container(0, 0);
+    this.list = undefined; // the scene object is reused: last visit's list is already gone
     this.paintList();
     this.paintCard();
   }
@@ -48,6 +49,8 @@ export class BossChallengeScene extends Phaser.Scene {
   }
 
   private paintList() {
+    // repainting after a pick keeps the list where it was, so the row just tapped stays under the finger
+    const keep = this.list?.offset();
     this.list?.destroy();
     const all = challengeBosses(), s = S();
     this.list = scrollList(this, all, LIST, (c, i, layer) => {
@@ -68,13 +71,20 @@ export class BossChallengeScene extends Phaser.Scene {
           row.add(text(this, 112 + t * 92, 88, `${won ? '✅' : open ? T.emoji : '🔒'}${T.name}`, 15, { weight: 800, color: won ? C.leaf : open ? C.ink : C.muted }).setOrigin(0, 0.5));
         }
       } else row.add(text(this, 112, 88, `读完《${c.region.name}》的故事就能挑战`, 15, { color: C.muted }).setOrigin(0, 0.5));
-      row.setSize(LIST.w - 20, ROW - 10).setInteractive({ useHandCursor: true, hitArea: new Phaser.Geom.Rectangle(0, 0, LIST.w - 20, ROW - 10), hitAreaCallback: Phaser.Geom.Rectangle.Contains });
+      // the whole card is the tap target. A container's hit area is measured from its centre shifted by half its size,
+      // so the rectangle starts at (w/2, h/2) to cover the card drawn from (0, 0) — (0, 0) covered only its top-left quarter
+      const rw = LIST.w - 20, rh = ROW - 10;
+      row.setSize(rw, rh).setInteractive({ useHandCursor: true, hitArea: new Phaser.Geom.Rectangle(rw / 2, rh / 2, rw, rh), hitAreaCallback: Phaser.Geom.Rectangle.Contains });
+      const bg = row.list[0] as Phaser.GameObjects.Components.Alpha & Phaser.GameObjects.GameObject;
+      row.on('pointerover', () => { if (!on) bg.setAlpha(0.8); });
+      row.on('pointerout', () => bg.setAlpha(1));
       row.on('pointerup', (p: Phaser.Input.Pointer) => {
-        if (p.getDistance() > 12) return; // a drag scrolls the list, a tap picks
+        if (p.getDistance() > 16) return; // a drag scrolls the list, a tap picks
+        if (on) return;
         this.pick = i; this.tier = this.highestOpen(c);
         this.paintList(); this.paintCard();
       });
-    }, { key: 'bosses', start: Math.max(0, this.pick - 2) * ROW });
+    }, { key: 'bosses', start: keep ?? Math.max(0, this.pick - 2) * ROW });
   }
 
   private paintCard() {
