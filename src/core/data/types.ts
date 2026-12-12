@@ -208,6 +208,10 @@ export interface Config {
   gemRefund: Record<string, number>;
   /** a skill's power +this per skill level */
   skillLevelPower: number;
+  /** the highest skill level before a rebirth, and how many more levels each rebirth allows (2026-12-12) */
+  skillLevelCap: number; skillLevelCapPerRebirth: number;
+  /** the levels that open the 1st, 2nd, 3rd school slot, and what forgetting a school costs (2026-12-12) */
+  schoolSlotLevels: number[]; schoolForgetCost: { points: number; gold: number };
   mpRegen: number; potionHeal: number;
   /** how many "probably known" items (below the start band) are checked a day */
   checkPerDay: number;

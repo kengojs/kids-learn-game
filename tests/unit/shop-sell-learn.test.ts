@@ -49,7 +49,7 @@ describe('learning skills from 书爷爷', () => {
   });
   it('learning costs study points and puts the skill on the hero, nothing in the bag', () => {
     const s = freshSave(), need = G().common.skills.w_sword1.learnPoints;
-    s.adventure.level = 10; s.skills.cls = 'warrior';
+    s.adventure.level = 10; s.skills.schools = ['sword', 'blade', 'hammer', 'bow'];
     expect(priceOf('skill:w_sword1')).toEqual({ gold: 0, points: need });
     s.currencies.points = need;
     expect(buy(s, 'skill:w_sword1', 'points', makeRng(1)).ok).toBe(true);
@@ -58,7 +58,7 @@ describe('learning skills from 书爷爷', () => {
     expect(Object.keys(s.inventory.items).some(k => k.startsWith('book_') && s.inventory.items[k] > 0)).toBe(false);
   });
   it('a skill already learned is not charged again', () => {
-    const s = freshSave(); s.adventure.level = 10; s.skills.cls = 'warrior'; s.skills.owned.w_sword1 = 1; s.currencies.points = 1000;
+    const s = freshSave(); s.adventure.level = 10; s.skills.schools = ['sword', 'blade', 'hammer', 'bow']; s.skills.owned.w_sword1 = 1; s.currencies.points = 1000;
     expect(buy(s, 'skill:w_sword1', 'points', makeRng(1)).ok).toBe(false);
     expect(s.currencies.points).toBe(1000);
   });
@@ -80,7 +80,7 @@ describe('set gear comes from monsters', () => {
     const sets = Object.values(G().common.sets).filter(s => s.school);
     expect(sets).toHaveLength(90);
     expect(new Set(sets.flatMap(s => s.pieces)).size).toBe(450);
-    const s = freshSave(); s.skills.cls = 'warrior';
+    const s = freshSave(); s.skills.schools = ['sword', 'blade', 'hammer', 'bow'];
     let found = null;
     for (let seed=1;seed<500&&!found;seed++) found = dropSetEquip(s, 23, 'weapon', makeRng(seed));
     expect(found).not.toBeNull();

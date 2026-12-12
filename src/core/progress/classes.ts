@@ -1,61 +1,56 @@
-/* Hero classes and skill learning (GDD §5 职业与技能). Up to cfg.classLevel everyone has the 通用 skills only; then
-   the hero picks 战士 or 魔法师 (free the first time, cfg.classChangePoints study points to change later; skills of
-   the other class stay learnt but cannot be used). Each school has four tiers, learnt in order, each needing only an
-   adventure level (10 / 20 / 30 / 40, 2026-12-03: no words-learnt gate any more) and study points.
-   Pets know the skill of every form on their evolution path: one more skill per evolution. */
+/* Hero skill schools (GDD §5 技能). 2026-12-12: there are no classes and no class change any more. From
+   level 10 a hero picks one of the 15 schools (4 战士, 5 魔法师, 6 辅助), a second from 15 and a third from 25
+   (cfg.schoolSlotLevels, by the best level reached, so a rebirth keeps them). Taking a school into a free slot is free;
+   forgetting one costs cfg.schoolForgetCost (study points and gold) and wipes that school's learnt skills and levels.
+   Only the chosen schools' skills are learnt and used. A rebirth gives no schools of its own; it raises the skill
+   level cap instead (shop.ts skillLevelCap). Each school has four tiers, learnt in order, each needing an adventure level (10 / 20 / 30 / 40) and study
+   points. Pets know the skill of every form on their evolution path: one more skill per evolution. */
 import { cfg, G } from '../data/content';
 import type { HeroClass, SkillDef, SkillSchool } from '../data/types';
 import type { SaveData } from './save';
 
-export const classOf = (save: SaveData): HeroClass => save.skills.cls ?? '';
 export const classDef = (id: HeroClass) => cfg().classes.find(c => c.id === id);
-/** 2026-12-12: after a rebirth the hero may learn any 3 schools (including the 辅助 ones), whatever the class */
+/** the hero was reborn at least once */
 export const rebirthed = (save: SaveData) => (save.adventure.rebirth ?? 0) > 0;
-/** the 3 schools a reborn hero picked (empty until picked) */
+/** the 3 schools the hero picked (empty until picked) */
 export const chosenSchools = (save: SaveData) => save.skills.schools ?? [];
 export const schoolsOf = (cls: HeroClass | 'support'): SkillSchool[] => cfg().skillSchools.filter(s => s.cls === cls);
 export const allSchools = (): SkillSchool[] => cfg().skillSchools;
+/** the schools a hero may pick: every one (辅助 too, 2026-12-12) */
+export const pickableSchools = (_save?: SaveData): SkillSchool[] => cfg().skillSchools;
 export const schoolOf = (sk: SkillDef) => cfg().skillSchools.find(s => s.id === sk.school);
 export const schoolName = (id: string) => cfg().skillSchools.find(s => s.id === id)?.name ?? id;
 /** the four skills of a school, tier 1 → 4 */
 export const schoolSkills = (school: string) => Object.values(G().common.skills).filter(k => k.school === school && k.cls !== 'pet').sort((a, b) => a.tier - b.tier);
-/** 通用 skills: the hero's own, whatever the class (武器敲击, 火球术, 岩石护盾, 圣光). The fairy-tale partners' skills
-   are class-less too but have no tier, so they are not the hero's. */
+/** 通用 skills: the hero's own, whatever the schools (武器敲击, 火球术, 岩石护盾, 圣光). The fairy-tale partners' skills
+   are school-less too but have no tier, so they are not the hero's. */
 export const commonSkills = () => Object.values(G().common.skills).filter(k => k.cls === '' && (k.tier as unknown) !== '');
-/** the hero may pick a class now (level reached, none picked yet) */
-export const classDue = (save: SaveData) => !classOf(save) && save.adventure.level >= cfg().classLevel;
+/** the most schools a hero can ever have (one per cfg.schoolSlotLevels entry) */
+export const schoolSlotsMax = () => cfg().schoolSlotLevels.length;
+/** how many schools this hero may have now: one per cfg.schoolSlotLevels level reached (best level, kept by a rebirth) */
+export const schoolSlots = (save: SaveData) => {
+  const lv = Math.max(save.adventure.level, save.adventure.bestLevel ?? 0);
+  return cfg().schoolSlotLevels.filter(l => lv >= l).length;
+};
+/** the level that opens the next school slot (undefined when all are open) */
+export const nextSlotLevel = (save: SaveData) => cfg().schoolSlotLevels[schoolSlots(save)];
+/** the hero may pick a school at all (the first slot is open) */
+export const schoolsOpen = (save: SaveData) => schoolSlots(save) > 0;
+/** a slot is free: the hero should pick a school now */
+export const schoolsDue = (save: SaveData) => chosenSchools(save).length < schoolSlots(save);
 
-/** pick (or change) the class. The first pick is free; a change costs cfg.classChangePoints. Skills of the other
-   class leave the loadout (they stay learnt for a change back). */
-export function chooseClass(save: SaveData, cls: 'warrior' | 'mage') {
-  const cur = classOf(save);
-  if (save.adventure.level < cfg().classLevel) return { ok: false, why: `${cfg().classLevel} 级才能选职业` };
-  if (cur === cls) return { ok: false, why: '已经是这个职业了' };
-  const cost = cur ? cfg().classChangePoints : 0;
-  if (save.currencies.points < cost) return { ok: false, why: `转职要 ${cost} 学识积分` };
-  save.currencies.points -= cost;
-  save.skills.cls = cls;
-  save.skills.loadout = save.skills.loadout.filter(id => usableClass(save, G().common.skills[id]));
-  if (!save.skills.loadout.length) save.skills.loadout = ['strike'];
-  return { ok: true, why: `成为了${classDef(cls)?.name}！`, cost };
-}
-
-/** this skill belongs to the hero's class (or to everyone). A reborn hero instead uses the 3 schools they picked;
- *  the 辅助 schools are only open after a rebirth (2026-12-12). */
+/** this skill may be used: a 通用 skill always, a school skill only when its school is one of the 3 picked */
 export function usableClass(save: SaveData, sk?: SkillDef) {
   if (!sk || sk.cls === 'pet') return false;
   if (!sk.cls) return true;
-  if (rebirthed(save)) return !!sk.school && chosenSchools(save).includes(sk.school);
-  return sk.cls === classOf(save);
+  return !!sk.school && chosenSchools(save).includes(sk.school);
 }
 
 /** the gates of one skill, each with whether it is met (for the skills page) */
 export function skillNeeds(save: SaveData, sk: SkillDef) {
   const out: { what: string; ok: boolean }[] = [];
   if (sk.cls && sk.cls !== 'pet') {
-    if (rebirthed(save)) out.push({ what: `转生后选的「${schoolName(sk.school)}」系（最多 3 个）`, ok: chosenSchools(save).includes(sk.school) });
-    else if (sk.cls === 'support') out.push({ what: '转生后才能学辅助系', ok: false });
-    else out.push({ what: `${classDef(sk.cls)?.name}`, ok: classOf(save) === sk.cls });
+    out.push({ what: `选了「${schoolName(sk.school)}」系`, ok: chosenSchools(save).includes(sk.school) });
   }
   if (sk.tier > 1) {
     const prev = schoolSkills(sk.school).find(k => k.tier === sk.tier - 1);
@@ -74,7 +69,7 @@ export function learnCheck(save: SaveData, id: string) {
   if (miss) return { ok: false, why: `还需要：${miss.what}` };
   return { ok: true, why: '' };
 }
-/** learn a class skill on the skills page: the gates, then its study points */
+/** learn a school skill on the skills page: the gates, then its study points */
 export function learnSkill(save: SaveData, id: string) {
   const chk = learnCheck(save, id);
   if (!chk.ok) return chk;
@@ -84,17 +79,36 @@ export function learnSkill(save: SaveData, id: string) {
   return { ok: true, why: `学会了「${G().common.skills[id].name}」！` };
 }
 
-/** 转生后重选 3 个系（免费，随时可改）：必须是 3 个已知的系；换掉某个系时，它已经学会的技能留在记录里，
- *  但只有选中的系能在战斗里用（loadout 会被重新过滤） */
-export function pickSchools(save: SaveData, ids: string[]) {
-  if (!rebirthed(save)) return { ok: false as const, why: '转生后才能自己选系' };
-  const all = new Set(cfg().skillSchools.map(s => s.id));
-  const list = [...new Set(ids)].filter(x => all.has(x));
-  if (list.length !== 3) return { ok: false as const, why: '要选 3 个系' };
-  save.skills.schools = list;
-  save.skills.loadout = save.skills.loadout.filter(id => usableClass(save, G().common.skills[id]));
+/** take a school into a free slot (free of charge) */
+export function addSchool(save: SaveData, id: string) {
+  const sc = allSchools().find(x => x.id === id);
+  if (!sc) return { ok: false as const, why: '没有这个系' };
+  const have = chosenSchools(save), slots = schoolSlots(save);
+  if (have.includes(id)) return { ok: false as const, why: '已经选了这个系' };
+  if (have.length >= slots) {
+    const next = nextSlotLevel(save);
+    return { ok: false as const, why: slots === 0 ? `${cfg().schoolSlotLevels[0]} 级才能选系` : next ? `${next} 级才能再选一个系，或者先遗忘一个` : '系选满了，先遗忘一个' };
+  }
+  save.skills.schools = [...have, id];
+  return { ok: true as const, why: `选了「${sc.name}」系！` };
+}
+
+/** what forgetting a school costs (cfg.schoolForgetCost) */
+export const forgetCost = () => cfg().schoolForgetCost;
+/** forget a school: pay study points and gold; its learnt skills (and their levels) are gone and leave the loadout,
+ *  and the slot is free for another school */
+export function forgetSchool(save: SaveData, id: string) {
+  if (!chosenSchools(save).includes(id)) return { ok: false as const, why: '没有选这个系' };
+  const c = forgetCost();
+  if (save.currencies.points < c.points) return { ok: false as const, why: `学识积分不够（要 ${c.points}）` };
+  if (save.currencies.gold < c.gold) return { ok: false as const, why: `金币不够（要 ${c.gold}）` };
+  save.currencies.points -= c.points; save.currencies.gold -= c.gold;
+  save.skills.schools = chosenSchools(save).filter(x => x !== id);
+  const gone = schoolSkills(id).map(k => k.id);
+  for (const k of gone) delete save.skills.owned[k];
+  save.skills.loadout = save.skills.loadout.filter(k => !gone.includes(k));
   if (!save.skills.loadout.length) save.skills.loadout = ['strike'];
-  return { ok: true as const, why: `已选：${list.map(schoolName).join('、')}` };
+  return { ok: true as const, why: `遗忘了「${schoolName(id)}」系，可以再选一个新系` };
 }
 
 /** a pet's skills: the skill of every form from its first form to this one (one more per evolution) */

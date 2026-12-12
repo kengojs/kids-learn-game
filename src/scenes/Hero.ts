@@ -20,10 +20,10 @@ import { S, commit, heroAvatar, heroLook, itemCount, type EquipInstance } from '
 import { heroStats, equipStats, SLOTS, fmt, ELEMENTS, petInstStats, attr, setProgress, wornBases, weaponType, physAtk, magicAtk, atkLine } from '../core/stats/stats';
 import { expNeed, levelCap, rebirthCheck, eggFor } from '../core/progress/adventure';
 import { blessed, heroNow, petNow, petMaxMp, vitLine } from '../core/progress/vitals';
-import { equipCheck, sellPrice, itemSellPrice, hatchCheck, toggleLoadout, loadoutMax, skillUpCost } from '../core/progress/shop';
+import { equipCheck, sellPrice, itemSellPrice, hatchCheck, toggleLoadout, loadoutMax, skillUpCost, skillLevelCap } from '../core/progress/shop';
 import { rankName, gateText } from '../core/learn/engine';
-import { allSchools, chosenSchools, classOf, classDef, commonSkills, learnCheck, rebirthed, schoolsOf, schoolSkills, skillNeeds, usableClass } from '../core/progress/classes';
-import { chooseClassDialog } from '../ui/classpick';
+import { chosenSchools, classDef, commonSkills, learnCheck, nextSlotLevel, rebirthed, schoolsDue, schoolsOf, schoolsOpen, schoolSkills, schoolSlots, skillNeeds, usableClass } from '../core/progress/classes';
+import { pickSchoolsDialog } from '../ui/schoolpick';
 import { petSkillIds } from '../core/progress/classes';
 import { equipCard } from '../ui/equipcard';
 import { equipmentName } from '../core/forge/forge';
@@ -146,8 +146,8 @@ export class HeroScene extends Phaser.Scene {
   }
 }
 
-/* 技能 page (GDD §5): the class line on top (pick or change it), then 通用 skills, then each school of the class with
-   its four tiers in a row (before a class is picked, both classes' schools show as a preview). A card shows what the
+/* 技能 page (GDD §5): the schools line on top (pick or change the 3 schools, from level 10), then 通用 skills, then
+   every school (战士 / 法师 / 辅助) with its four tiers in a row, the picked ones first. A card shows what the
    skill does; learnt ones go in or out of the loadout and level up; the others show their first missing gate, or a
    学习 button once every gate is met. */
 export class SkillsScene extends Phaser.Scene {
@@ -158,15 +158,12 @@ export class SkillsScene extends Phaser.Scene {
     enter(this);
     topBar(this, { label: '← 村子', to: 'Hub' });
     this.guided = {};
-    const s = S(), cls = classOf(s), cd = classDef(cls);
-    const reborn = rebirthed(s), chosen = chosenSchools(s);
-    this.guided.line = text(this, 40, 122, `${cd ? `${cd.emoji} ${cd.name}` : '🎓 还没选职业'}${reborn ? `　·　🌀 转生 ${s.adventure.rebirth} 次 · 已选 ${chosen.length}/3 系` : ''}　·　出战技能 ${s.skills.loadout.length} / ${loadoutMax(s)}　·　📖 ${s.currencies.points}`, 19, { weight: 800, align: 'left' }).setOrigin(0, 0.5);
-    const canPick = s.adventure.level >= cfg().classLevel;
-    new Button(this, reborn ? W - 410 : W - 150, 124, { label: cls ? '🎓 转职' : canPick ? '🎓 选职业' : `🔒 ${cfg().classLevel} 级选职业`, kind: !cls && canPick ? 'go' : 'alt', w: 200, h: 44, size: 18, pulse: !cls && canPick,
-      onClick: async () => { if (!canPick) { toast(this, `${cfg().classLevel} 级才能选职业，先去冒险升级吧`, 'info'); return; } if (await chooseClassDialog(this)) this.scene.restart(); } });
-    // 转生后：从全部系里选 3 个（含辅助系），随时可换
-    if (reborn) new Button(this, W - 160, 124, { label: chosen.length === 3 ? '🎯 换 3 个系' : '🎯 选 3 个系', kind: chosen.length === 3 ? 'alt' : 'go', w: 220, h: 44, size: 18, pulse: chosen.length < 3,
-      onClick: () => this.schoolPicker() });
+    const s = S(), reborn = rebirthed(s), chosen = chosenSchools(s), open = schoolsOpen(s), slots = schoolSlots(s), next = nextSlotLevel(s);
+    this.guided.line = text(this, 40, 122, `🎯 系 ${chosen.length}/${slots}${next ? `（${next} 级再开一个）` : ''}　·　技能最高 Lv${skillLevelCap(s)}${reborn ? `（转生 ${s.adventure.rebirth} 次）` : ''}　·　出战 ${s.skills.loadout.length} / ${loadoutMax(s)}　·　📖 ${s.currencies.points}`, 19, { weight: 800, align: 'left' }).setOrigin(0, 0.5);
+    // 2026-12-12: no classes; a school slot opens at level 10, 15 and 25; forgetting one costs points and gold
+    const due = schoolsDue(s);
+    new Button(this, W - 160, 124, { label: !open ? `🔒 ${next} 级选系` : due ? '🎯 选系' : '🎯 换系', kind: due ? 'go' : 'alt', w: 200, h: 44, size: 18, pulse: due,
+      onClick: async () => { if (!open) { toast(this, `${next} 级才能选系，先去冒险升级吧`, 'info'); return; } if (await pickSchoolsDialog(this)) this.scene.restart(); } });
     // the page as rows: section heads and cards (four a row)
     type Row = { kind: 'head'; label: string; sub: string; y: number } | { kind: 'card'; k: SkillDef; x: number; y: number };
     const rows: Row[] = [];
@@ -177,16 +174,12 @@ export class SkillsScene extends Phaser.Scene {
       y += Math.ceil(skills.length / 4) * 168 + 4;
     };
     section('通用技能', '谁都能用，拿什么武器都行（在故事里学会）', commonSkills());
-    if (reborn) {
-      // 转生后：战士 / 法师 / 辅助全列出来，选中的 3 个系才能学
-      for (const c of ['warrior', 'mage', 'support'] as const) {
-        const group = c === 'support' ? '辅助' : classDef(c)?.name ?? '';
-        for (const sc of schoolsOf(c)) section(`${sc.emoji} ${group} · ${sc.name}${chosen.includes(sc.id) ? ' ✓' : ''}`,
-          `${sc.weapon ? `要拿${WEAPON_ZH[sc.weapon]}` : '任意武器'} · ${sc.trait}${chosen.includes(sc.id) ? '' : '（没选这个系）'}`, schoolSkills(sc.id));
-      }
-    } else {
-      for (const c of cls ? [cls] : (['warrior', 'mage'] as const)) for (const sc of schoolsOf(c))
-        section(`${sc.emoji} ${classDef(c)?.name} · ${sc.name}`, `要拿${sc.weapon ? WEAPON_ZH[sc.weapon] : '任意武器'} · ${sc.trait}${cls ? '' : '（选了职业才能学）'}`, schoolSkills(sc.id));
+    // the picked schools first, then the rest
+    const groups = (['warrior', 'mage', 'support'] as const).flatMap(c => schoolsOf(c).map(sc => ({ c, sc })));
+    groups.sort((p, q) => Number(chosen.includes(q.sc.id)) - Number(chosen.includes(p.sc.id)));
+    for (const { c, sc } of groups) {
+      const on = chosen.includes(sc.id), group = c === 'support' ? '辅助' : classDef(c)?.name ?? '';
+      section(`${sc.emoji} ${group} · ${sc.name}${on ? ' ✓' : ''}`, `${sc.weapon ? `要拿${WEAPON_ZH[sc.weapon]}` : '任意武器'} · ${sc.trait}${on ? '' : '（没选这个系）'}`, schoolSkills(sc.id));
     }
     scrollList(this, rows, { x: 20, y: 148, w: 1250, h: 640 }, (r, _i, layer) => {
       if (r.kind === 'head') {
@@ -198,36 +191,6 @@ export class SkillsScene extends Phaser.Scene {
     });
     if (skillPageGuideDue(s, guideSeen)) this.time.delayedCall(450, () => void this.skillGuides());
   }
-  /** 转生后选 3 个系（2026-12-12）：15 个系（战士 4 / 法师 5 / 辅助 6）里挑 3 个，选中的才能学、能用。
-      点一个系就重开这个弹窗，带着新的选择（简单、不会留下半截状态）。 */
-  private schoolPicker(picked: string[] = chosenSchools(S()), first = true) {
-    const cur = new Set(picked), all = allSchools();
-    // a re-open after a tap keeps the shade and the box still (no fade, zoom or sound again)
-    const shade = this.add.rectangle(W / 2, H / 2, W, H, 0x17323a, first ? 0 : 0.45).setInteractive().setDepth(1500);
-    if (first) this.tweens.add({ targets: shade, fillAlpha: 0.45, duration: 160 });
-    const box = this.add.container(W / 2, H / 2).setDepth(1501);
-    const close = () => { shade.destroy(); box.destroy(); };
-    box.add(cardShape(this, 1120, 780, 30, C.surface, C.line, { shadow: 14, wood: true }));
-    box.add(text(this, 0, -340, `🎯 选 3 个系（已选 ${cur.size}/3）`, 30, { display: true }));
-    box.add(text(this, 0, -300, '转生以后可以自己挑 3 个系学习：战士、法师、辅助都能混搭。选中的系才能在战斗里用，随时可以回来换。', 16, { color: C.muted, wrap: 1040 }));
-    all.forEach((sc, i) => {
-      const x = (i % 5 - 2) * 214, y = -230 + Math.floor(i / 5) * 74, on = cur.has(sc.id);
-      box.add(new Button(this, x, y, { label: `${sc.emoji} ${sc.name}`, kind: on ? 'go' : 'alt', w: 200, h: 58, size: 17, onClick: () => {
-        const next = new Set(cur);
-        if (next.has(sc.id)) next.delete(sc.id); else if (next.size < 3) next.add(sc.id);
-        close(); this.schoolPicker([...next], false);
-      } }));
-    });
-    const ok = cur.size === 3;
-    box.add(new Button(this, -130, 300, { label: ok ? '确定' : `还差 ${3 - cur.size} 个`, kind: ok ? 'go' : 'ghost', w: 240, h: 60, size: 20, onClick: async () => {
-      if (!ok) return;
-      const r = await tryAct<{ why?: string }>(this, 'skill.schools', { schools: [...cur] });
-      if (r) { close(); toast(this, r.why ?? '选好了', 'ok'); this.scene.restart(); }
-    } }));
-    box.add(new Button(this, 130, 300, { label: '不改了', kind: 'alt', w: 200, h: 60, size: 20, onClick: close }));
-    if (first) { box.setScale(0.85); this.tweens.add({ targets: box, scale: 1, duration: 180, ease: 'Back.out' }); sfx.open(); }
-  }
-
   /** 换技能 and 技能升级 guides (GDD §5), each once, after the story gives 圣光: the card (tap → 出战 / 拿下), the loadout's
       size, then the 升级 button and what a level gives. The skill is in the 通用技能 row at the top, so it is on screen. */
   private async skillGuides() {
@@ -264,7 +227,9 @@ export class SkillsScene extends Phaser.Scene {
     });
     if (k.id === SKILL_GUIDE_SKILL) this.guided.card = c;
     if (own && mine) {
-      const up = new Button(this, 70, 56, { label: `升级 📖${skillUpCost(s, k.id)}`, kind: 'ghost', w: 140, h: 36, size: 15, onClick: async () => {
+      const full = own >= skillLevelCap(s);
+      const up = new Button(this, 70, 56, { label: full ? '已满级' : `升级 📖${skillUpCost(s, k.id)}`, kind: 'ghost', w: 140, h: 36, size: 15, onClick: async () => {
+        if (full) { toast(this, `技能最高 Lv${skillLevelCap(s)}，每转生一次能多升 ${cfg().skillLevelCapPerRebirth} 级`, 'info'); return; }
         const r = await tryAct<{ level: number }>(this, 'skill.upgrade', { id: k.id });
         if (r) { toast(this, `${k.name} 升到 Lv${r.level}`, 'ok'); this.scene.restart(); }
       } });
@@ -272,9 +237,9 @@ export class SkillsScene extends Phaser.Scene {
       if (k.id === SKILL_GUIDE_SKILL) this.guided.up = up;
       c.add(text(this, -70, 56, inL ? '✅ 出战中' : '点一下看详情', 15, { color: inL ? C.leaf : C.muted, weight: 800 }));
     } else if (own) {
-      c.add(text(this, 0, 56, `转成${classDef(k.cls as 'warrior' | 'mage')?.name}才能用`, 15, { color: C.muted, weight: 800 }));
+      c.add(text(this, 0, 56, '选了这个系才能用', 15, { color: C.muted, weight: 800 }));
       c.setAlpha(0.6);
-    } else if (chk.ok && k.learnPoints && (k.cls === 'warrior' || k.cls === 'mage')) {
+    } else if (chk.ok && k.learnPoints && k.school) {
       c.add(text(this, -70, 56, '可以学了！', 15, { color: C.leaf, weight: 800 }));
       c.add(new Button(this, 70, 56, { label: `学习 📖${k.learnPoints}`, kind: 'go', w: 140, h: 36, size: 15, pulse: s.currencies.points >= k.learnPoints,
         onClick: async () => { const r = await tryAct<{ why: string }>(this, 'skill.learn', { id: k.id }); if (r) { toast(this, r.why, 'ok'); sfx.levelUp(); this.scene.restart(); } } }));

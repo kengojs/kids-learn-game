@@ -22,7 +22,7 @@ const sk = wb.getWorksheet('skills'), sh = head(sk);
 const col = name => { const i = sh.indexOf(name); if (i < 0) throw new Error('skills: no column ' + name); return i; };
 const [cPow, cMp, cFx, cCls, cSch, cTier] = ['power', 'mpCost', 'effects{}', 'cls', 'school', 'tier'].map(col);
 const EARTH = { 1: 0.05, 2: 0.04, 3: 0.07, 4: 0.06 };
-const MAGE = { 3: { power: 2.75, mp: 15 }, 4: { power: 1.85, mp: 22 } };
+const MAGE = { 3: { power: 3.8, mp: 15 }, 4: { power: 2.55, mp: 22 } }; // 2026-12-12: raised again, patch-skill-power-up.mjs
 let n = 0;
 sk.eachRow((r, i) => {
   if (i === 1) return;

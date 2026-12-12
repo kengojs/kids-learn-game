@@ -1,4 +1,5 @@
-/* The 2026-11-21 skill redesign (GDD §5 职业与技能, §8.1): two classes from cfg.classLevel, four warrior weapon schools
+/* The 2026-11-21 skill redesign (GDD §5 职业与技能, §8.1; since 2026-12-12 no classes: from cfg.classLevel every hero
+   picks 3 schools):  four warrior weapon schools
    and five mage element schools of four tiers each (1 单体小, 2 全体小, 3 单体高, 4 全体高), learnt in order with a
    level (10 / 20 / 30 / 40 since 2026-12-03, words learnt no longer count) and study points; pets add one skill per
    evolution; old saves keep their skills as the class skills that replaced them. */
@@ -6,7 +7,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
 import { cfg, G, allKnowledge } from '../../src/core/data/content';
 import { commonSkills } from '../../src/core/progress/classes';
-import { chooseClass, learnCheck, learnSkill, petSkillIds, schoolSkills, schoolsOf, usableClass } from '../../src/core/progress/classes';
+import { addSchool, forgetSchool, learnCheck, learnSkill, petSkillIds, schoolSkills, schoolSlots, schoolsDue, schoolsOf, usableClass } from '../../src/core/progress/classes';
 import { createBattle, partyOf, canUse, runRound, beginRound, heroOf, petOf, living, type BEvent } from '../../src/core/battle/battle';
 import { newEquip, givePet } from '../../src/core/progress/adventure';
 import { migrate, SAVE_VERSION, type ItemState, type SaveData } from '../../src/core/progress/save';
@@ -51,36 +52,78 @@ describe('the tables', () => {
   });
 });
 
-describe('picking a class', () => {
-  it('not before cfg.classLevel; the first pick is free, a change costs study points', () => {
-    const s = ready(cfg().classLevel - 1);
-    expect(chooseClass(s, 'mage').ok).toBe(false);
-    s.adventure.level = cfg().classLevel; s.currencies.points = 0;
-    expect(chooseClass(s, 'mage').ok).toBe(true);
-    expect(s.skills.cls).toBe('mage');
-    expect(chooseClass(s, 'warrior').ok).toBe(false); // no points for the change
-    s.currencies.points = cfg().classChangePoints;
-    expect(chooseClass(s, 'warrior').ok).toBe(true);
-    expect(s.currencies.points).toBe(0);
+const WAR = ['sword', 'blade', 'hammer'], MAGE = ['fire', 'water', 'wind'];
+/** test setup: give the hero these schools directly (the slot rules are tested on their own below) */
+const pickSchools = (s: SaveData, list: string[]) => { s.skills.schools = [...list]; s.skills.loadout = s.skills.loadout.filter(id => usableClass(s, SK(id))); if (!s.skills.loadout.length) s.skills.loadout = ['strike']; };
+describe('school slots (2026-12-12, no classes): 1 at level 10, 2 at 15, 3 at 25', () => {
+  it('opens one slot at each of cfg.schoolSlotLevels, by the best level reached', () => {
+    expect(cfg().schoolSlotLevels).toEqual([10, 15, 25]);
+    const s = ready(9);
+    expect([schoolSlots(s), schoolsDue(s)]).toEqual([0, false]);
+    expect(addSchool(s, 'sword').ok).toBe(false);
+    s.adventure.level = 10;
+    expect([schoolSlots(s), schoolsDue(s)]).toEqual([1, true]);
+    expect(addSchool(s, 'sword').ok).toBe(true);
+    expect(schoolsDue(s)).toBe(false);
+    expect(addSchool(s, 'fire').ok).toBe(false); // the second slot opens at 15
+    s.adventure.level = 15;
+    expect(addSchool(s, 'sleep').ok).toBe(true); // physical and support mix
+    s.adventure.level = 24;
+    expect(addSchool(s, 'fire').ok).toBe(false);
+    s.adventure.level = 25;
+    expect(addSchool(s, 'nope').ok).toBe(false); // no such school
+    expect(addSchool(s, 'sword').ok).toBe(false); // already picked
+    expect(addSchool(s, 'fire').ok).toBe(true);
+    expect(s.skills.schools).toEqual(['sword', 'sleep', 'fire']);
+    // a rebirth sends the level back to 1, the best level keeps the slots
+    s.adventure.bestLevel = 25; s.adventure.level = 1;
+    expect(schoolSlots(s)).toBe(3);
   });
-  it('a change keeps the other class skills learnt but takes them out of the loadout', () => {
-    const s = ready(12); chooseClass(s, 'mage'); words(s, 30);
+  it('taking a school into a free slot is free', () => {
+    const s = ready(10); s.currencies.points = 0; s.currencies.gold = 0;
+    expect(addSchool(s, 'fire').ok).toBe(true);
+  });
+  it('forgetting costs study points and gold, wipes the school\'s skills and levels, and frees the slot', () => {
+    const s = ready(20); s.currencies.gold = 99999;
+    addSchool(s, 'fire');
+    learnSkill(s, 'm_fire1'); learnSkill(s, 'm_fire2'); s.skills.owned.m_fire1 = 5;
+    s.skills.loadout = ['strike', 'm_fire1', 'm_fire2'];
+    const c = cfg().schoolForgetCost, p0 = s.currencies.points, g0 = s.currencies.gold;
+    expect(forgetSchool(s, 'fire').ok).toBe(true);
+    expect([p0 - s.currencies.points, g0 - s.currencies.gold]).toEqual([c.points, c.gold]);
+    expect(s.skills.schools).toEqual([]);
+    expect(s.skills.owned.m_fire1).toBeUndefined();
+    expect(s.skills.owned.m_fire2).toBeUndefined();
+    expect(s.skills.loadout).toEqual(['strike']);
+    expect(addSchool(s, 'water').ok).toBe(true); // the slot is free again
+    expect(addSchool(s, 'fire').ok).toBe(true); // level 20: two slots; the old school starts again from nothing
+    expect(s.skills.owned.m_fire1).toBeUndefined();
+    expect(addSchool(s, 'wind').ok).toBe(false); // the third slot opens at 25
+  });
+  it('forgetting is refused without enough study points or gold, and changes nothing', () => {
+    const s = ready(10); addSchool(s, 'fire'); s.skills.owned.m_fire1 = 3;
+    s.currencies.points = cfg().schoolForgetCost.points; s.currencies.gold = cfg().schoolForgetCost.gold - 1;
+    expect(forgetSchool(s, 'fire').ok).toBe(false);
+    s.currencies.points = cfg().schoolForgetCost.points - 1; s.currencies.gold = cfg().schoolForgetCost.gold;
+    expect(forgetSchool(s, 'fire').ok).toBe(false);
+    expect(forgetSchool(s, 'water').ok).toBe(false); // not picked
+    expect([s.skills.schools, s.skills.owned.m_fire1]).toEqual([['fire'], 3]);
+  });
+  it('the other schools\' skills stay out of the loadout and battle', () => {
+    const s = ready(12); pickSchools(s, ['fire']);
     expect(learnSkill(s, 'm_fire1').ok).toBe(true);
     expect(toggleLoadout(s, 'm_fire1')).toBe(true);
-    chooseClass(s, 'warrior');
-    expect(s.skills.owned.m_fire1).toBe(1);
-    expect(s.skills.loadout).not.toContain('m_fire1');
-    expect(toggleLoadout(s, 'm_fire1')).toBe(false);
-    expect(usableClass(s, SK('m_fire1'))).toBe(false);
+    expect(toggleLoadout(s, 'w_sword1')).toBe(false);
+    expect(usableClass(s, SK('w_sword1'))).toBe(false);
     expect(usableClass(s, SK('fireball'))).toBe(true); // 通用
   });
 });
 
 describe('learning a tier', () => {
-  it('needs the class, the tier before it and the level, no learnt words; then costs study points', () => {
+  it('needs the school picked, the tier before it and the level, no learnt words; then costs study points', () => {
     const s = ready(30);
-    expect(learnCheck(s, 'w_sword1').ok).toBe(false); // no class
-    chooseClass(s, 'warrior');
+    expect(learnCheck(s, 'w_sword1').ok).toBe(false); // no school picked
+    pickSchools(s, WAR);
     const p0 = s.currencies.points;
     expect(learnSkill(s, 'w_sword1').ok).toBe(true); // no words learnt at all
     expect(p0 - s.currencies.points).toBe(SK('w_sword1').learnPoints);
@@ -90,10 +133,10 @@ describe('learning a tier', () => {
     expect(learnCheck(s, 'w_sword3').ok).toBe(false); // level
     s.adventure.level = SK('w_sword3').unlockLevel;
     expect(learnSkill(s, 'w_sword3').ok).toBe(true);
-    expect(learnCheck(s, 'm_fire1').ok).toBe(false); // the other class
+    expect(learnCheck(s, 'm_fire1').ok).toBe(false); // a school not picked
   });
   it('tier n needs level 10n: 19 cannot learn tier 2, 20 can', () => {
-    const s = ready(19); chooseClass(s, 'mage');
+    const s = ready(19); pickSchools(s, MAGE);
     expect(learnSkill(s, 'm_wind1').ok).toBe(true);
     expect(learnCheck(s, 'm_wind2').ok).toBe(false);
     s.adventure.level = 20;
@@ -107,8 +150,8 @@ describe('learning a tier', () => {
 });
 
 describe('in battle', () => {
-  it('only the class skills (and 通用) go into battle; a mage skill needs a staff', () => {
-    const s = ready(12); chooseClass(s, 'mage'); words(s, 30); learnSkill(s, 'm_fire1');
+  it('only the picked schools\' skills (and 通用) go into battle; a mage skill needs a staff', () => {
+    const s = ready(12); pickSchools(s, MAGE); words(s, 30); learnSkill(s, 'm_fire1');
     s.skills.loadout = ['strike', 'm_fire1'];
     wear(s, 'wood_sword');
     let b = createBattle(s, 'f_grass', makeRng(1));
@@ -116,12 +159,12 @@ describe('in battle', () => {
     wear(s, 'wood_wand');
     b = createBattle(s, 'f_grass', makeRng(1));
     expect(canUse(b, SK('m_fire1'))).toBe(true);
-    s.skills.cls = 'warrior';
+    pickSchools(s, WAR);
     b = createBattle(s, 'f_grass', makeRng(1));
     expect(partyOf(b).skills.map(k => k.id)).toEqual(['strike']);
   });
   const cast = (skill: string, weapon: string, cls: 'warrior' | 'mage') => {
-    const s = ready(30); s.skills.cls = cls; s.skills.owned[skill] = 1; s.skills.loadout = [skill]; wear(s, weapon);
+    const s = ready(30); s.skills.schools = schoolsOf(cls).map(x => x.id); s.skills.owned[skill] = 1; s.skills.loadout = [skill]; wear(s, weapon);
     s.pets = []; s.activePet = null;
     const b = createBattle(s, 'f_grass', makeRng(1)), rng = sure();
     beginRound(b, rng);
@@ -169,6 +212,32 @@ describe('pets: one more skill per evolution', () => {
     const third = pet.skills![2], mp0 = pet.mp;
     runRound(b, { [pet.key]: { kind: 'petSkill', skill: third.id, target: living(b)[0].key } }, { me: true }, rng);
     expect(mp0 - pet.mp).toBeGreaterThanOrEqual(third.mpCost - cfg().mpRegen);
+  });
+});
+
+describe('save migration 11: classes are gone (2026-12-12)', () => {
+  it('a level-25 hero with a class gets up to 3 schools from the school skills learnt, loadout first', () => {
+    const v = JSON.parse(JSON.stringify(freshSave())) as Record<string, any>;
+    v.version = 11; v.skills.cls = 'warrior'; v.adventure.level = 25; v.adventure.bestLevel = 25;
+    v.skills.owned = { strike: 1, w_sword1: 2, w_blade1: 1, w_blade2: 1, w_hammer1: 1, w_bow1: 1 };
+    v.skills.loadout = ['strike', 'w_bow1'];
+    const s = migrate(v);
+    expect(s.skills.cls).toBe('');
+    expect(s.skills.schools).toEqual(['bow', 'blade', 'sword']); // the loadout's, then the highest tier, then table order
+    expect(s.skills.loadout).toEqual(['strike', 'w_bow1']);
+  });
+  it('only as many schools as the best level opens slots for', () => {
+    const v = JSON.parse(JSON.stringify(freshSave())) as Record<string, any>;
+    v.version = 11; v.skills.cls = 'mage'; v.adventure.level = 16; v.adventure.bestLevel = 16;
+    v.skills.owned = { strike: 1, m_fire1: 1, m_water1: 1, m_wind1: 1 }; v.skills.loadout = ['m_wind1', 'm_fire1', 'm_water1'];
+    expect(migrate(v).skills.schools).toEqual(['wind', 'fire']);
+  });
+  it('a hero who already picked schools (a rebirth) keeps the ones that fit', () => {
+    const v = JSON.parse(JSON.stringify(freshSave())) as Record<string, any>;
+    v.version = 11; v.skills.schools = ['sleep', 'fire', 'bow']; v.adventure.level = 3; v.adventure.bestLevel = 30;
+    expect(migrate(v).skills.schools).toEqual(['sleep', 'fire', 'bow']);
+    v.version = 11; v.adventure.bestLevel = 12; v.skills.schools = ['sleep', 'fire', 'bow'];
+    expect(migrate(v).skills.schools).toEqual(['sleep']);
   });
 });
 

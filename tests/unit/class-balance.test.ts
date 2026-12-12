@@ -14,7 +14,7 @@ const EQ = (id: string) => G().common.equipment[id];
 
 function mage(skill: string, level = 30): SaveData {
   const s = freshSave();
-  s.adventure.level = level; s.skills.cls = 'mage'; s.skills.owned[skill] = 1; s.skills.loadout = [skill];
+  s.adventure.level = level; s.skills.schools = ['fire', 'water', 'wind', 'earth', 'thunder']; s.skills.owned[skill] = 1; s.skills.loadout = [skill];
   s.pets = []; s.activePet = null;
   return s;
 }
@@ -35,12 +35,24 @@ describe('the tables', () => {
   it('a 魔力 point gives 魔力 +4 and 魔法攻击 +1; an 攻击 point 物理攻击 +2', () => {
     expect(cfg().heroPointStats).toMatchObject({ mp: { mp: 4, matk: 1 }, atk: { patk: 2 } });
   });
-  it('大地 shields are 5/4/7/6% of max HP; mage tiers 3 and 4 cost 15 / 22 mana at power 2.75 / 1.85', () => {
+  it('大地 shields are 5/4/7/6% of max HP; mage tiers 3 and 4 cost 15 / 22 mana at power 3.8 / 2.55', () => {
     expect([1, 2, 3, 4].map(t => SK(`m_earth${t}`).effects.find(e => e.kind === 'shield')?.value)).toEqual([0.05, 0.04, 0.07, 0.06]);
     for (const el of ['fire', 'water', 'wind', 'earth', 'thunder']) {
-      expect([SK(`m_${el}3`).power, SK(`m_${el}3`).mpCost]).toEqual([2.75, 15]);
-      expect([SK(`m_${el}4`).power, SK(`m_${el}4`).mpCost]).toEqual([1.85, 22]);
+      expect([SK(`m_${el}3`).power, SK(`m_${el}3`).mpCost]).toEqual([3.8, 15]);
+      expect([SK(`m_${el}4`).power, SK(`m_${el}4`).mpCost]).toEqual([2.55, 22]);
     }
+  });
+});
+
+describe('school skill power (2026-12-12)', () => {
+  it('every tier-1 school skill hits harder than every 通用 skill, and each tier beats the one before', () => {
+    const common = ['strike', 'fireball', 'light_beam'].map(id => SK(id).power);
+    for (const [cls, schools] of [['w', ['sword', 'blade', 'hammer', 'bow']], ['m', ['fire', 'water', 'wind', 'earth', 'thunder']]] as const)
+      for (const sc of schools) {
+        const p = [1, 2, 3, 4].map(t => SK(`${cls}_${sc}${t}`).power);
+        expect(p[0]).toBeGreaterThan(Math.max(...common));
+        expect(p).toEqual(cls === 'w' ? [2.2, 2.0, 3.7, 3.2] : [2.1, 1.4, 3.8, 2.55]);
+      }
   });
 });
 
@@ -60,7 +72,7 @@ describe('shields never stack', () => {
 describe('PK copies keep every school\'s touch', () => {
   const copy = (skill: string) => pkFighter(mage(skill), 'x').hero.move;
   it('刀术 combo, 疾风 crit, 大地 shield and 潮汐\'s 降攻 chance go into the move', () => {
-    const blade = freshSave(); blade.adventure.level = 30; blade.skills.cls = 'warrior'; blade.skills.owned.w_blade3 = 1; blade.skills.loadout = ['w_blade3'];
+    const blade = freshSave(); blade.adventure.level = 30; blade.skills.schools = ['sword', 'blade', 'hammer', 'bow']; blade.skills.owned.w_blade3 = 1; blade.skills.loadout = ['w_blade3'];
     blade.inventory.equipment.push({ uid: 'w', base: 'set_03_blade_weapon', quality: 'set', enhance: 0, affixes: [] }); blade.inventory.equipped = { weapon: 'w' };
     expect(pkFighter(blade, 'x').hero.move.combo).toBe(0.5);
     expect(copy('m_wind3').crit).toBe(0.35);

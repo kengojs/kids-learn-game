@@ -67,7 +67,7 @@ describe('economy and quests', () => {
   it('buys with gold or points and refuses what it cannot pay', () => {
     const s = freshSave(), rng = makeRng(2);
     // a class skill taught through the shop entry form (no NPC teaches one now, but the entry still works)
-    s.adventure.level = 10; s.skills.cls = 'warrior';
+    s.adventure.level = 10; s.skills.schools = ['sword', 'blade', 'hammer', 'bow'];
     s.currencies.gold = 400; s.currencies.points = G().common.skills.w_sword1.learnPoints;
     expect(buy(s, 'skill:w_sword1', 'points', rng).ok).toBe(true);
     expect(s.currencies.points).toBe(0);

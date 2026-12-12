@@ -9,15 +9,15 @@ import { hasPetLine } from '../core/progress/evolve';
 import { lookOf } from '../ui/scenery';
 import { villageTexture, NPC_SPOTS, SIGN_Y, signX } from '../ui/village';
 import { showCheckin } from '../ui/checkin';
-import { chooseClassDialog } from '../ui/classpick';
-import { classDue } from '../core/progress/classes';
+import { pickSchoolsDialog } from '../ui/schoolpick';
+import { schoolsDue } from '../core/progress/classes';
 import { showReview } from '../ui/review';
 import { showSettings } from '../ui/settings';
 import { canCheckIn } from '../core/progress/checkin';
 import { dungeonUnlocked, topFloor } from '../core/progress/dungeon';
 import { today } from '../core/progress/save';
 
-let classAsked = false; // the class choice pops up at most once per run of the game
+let classAsked = false; // the 选系 picker (a school slot is free) pops up at most once per run of the game
 let autoCheckinDay = -1; // the sign-in panel opens by itself once a day, the first time the village is shown
 import { G, region, findBattle, cfg } from '../core/data/content';
 import { S, regionState, commit, nowMs, type PetInstance } from '../core/progress/save';
@@ -239,7 +239,7 @@ export class HubScene extends Phaser.Scene {
     else if (s.profile && talesToAnnounce(s, guideSeen).length) this.time.delayedCall(700, () => void this.announceTales());
     else if (s.profile && heroPointsFree(s) > 0 && !guideSeen('points')) this.time.delayedCall(700, () => void this.pointsGuide());
     // the class choice opens by itself once per visit to the game when the level is reached and none is picked (GDD §5)
-    else if (s.profile && classDue(s) && !classAsked) this.time.delayedCall(700, async () => { classAsked = true; if (await chooseClassDialog(this)) this.scene.restart({}); }); // marked only once it really shows
+    else if (s.profile && schoolsDue(s) && !classAsked) this.time.delayedCall(700, async () => { classAsked = true; if (await pickSchoolsDialog(this)) this.scene.restart({}); }); // marked only once it really shows
     else if (can && s.profile && autoCheckinDay !== today()) { autoCheckinDay = today(); this.time.delayedCall(500, () => showCheckin(this, () => this.scene.restart({}))); }
 
     // menu

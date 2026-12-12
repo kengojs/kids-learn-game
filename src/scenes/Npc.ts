@@ -5,9 +5,7 @@ import Phaser from 'phaser';
 import { C, Button, Bar, art, text, cardShape } from '../ui/kit';
 import { enter, go, topBar, toast, gainsText, scrollList, tryAct } from './common';
 import type { QuestDef } from '../core/data/types';
-import { region, G, cfg } from '../core/data/content';
-import { classOf } from '../core/progress/classes';
-import { chooseClassDialog } from '../ui/classpick';
+import { region, G } from '../core/data/content';
 import { S, itemCount, type EquipInstance } from '../core/progress/save';
 import { questStatus, questProgress, bond, bondLevel } from '../core/progress/quests';
 import { priceOf, learnCheck } from '../core/progress/shop';
@@ -35,9 +33,6 @@ export class NpcScene extends Phaser.Scene {
       left.add(new Bar(this, 0, 130, 260, 18, C.dust).set((v % 30) / 30, false));
     }
     if (n.knot) left.add(new Button(this, 0, 175, { label: '💬 聊天', w: 220, h: 60, onClick: () => go(this, 'Story', { knot: n.knot, back: 'Npc', backData: { npc: n.id } }) }));
-    // 书爷爷 (the first region's teacher) also picks and changes the class (GDD §5)
-    if (n.id === 'chief' && !n.companion) left.add(new Button(this, 0, 110, { label: classOf(s) ? '🎓 转职' : '🎓 选职业', kind: 'alt', w: 220, h: 52, size: 20,
-      onClick: async () => { if (s.adventure.level < cfg().classLevel) { toast(this, `${cfg().classLevel} 级才能选职业`, 'info'); return; } if (await chooseClassDialog(this)) this.scene.restart(d); } }));
 
     // the right column (quests, then the shop) scrolls when it is longer than the screen
     const quests = Object.values(r.quests).filter(q => q.giver === n.id);

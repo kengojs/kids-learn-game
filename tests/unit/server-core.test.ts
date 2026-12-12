@@ -119,15 +119,15 @@ describe('server password login', () => {
 
 describe('server save routes', () => {
   it('returns no-content when a user has no save', async () => { const session = await login(); expect((await request('/api/save', { headers: headers(session.token) })).status).toBe(204); });
-  it('stores and returns a save', async () => { const session = await login(); const data = { version: 11, profile: { heroName: '小明' } }; expect((await putSave(session.token, data)).status).toBe(200); expect((await (await request('/api/save', { headers: headers(session.token) })).json() as any).data.profile.heroName).toBe('小明'); });
-  it('returns a conflict with the current server save', async () => { const session = await login(); const data = { version: 11, profile: null }; await putSave(session.token, data); const response = await putSave(session.token, { version: 11, profile: { heroName: '��һ��' } }); expect(response.status).toBe(409); expect((await response.json() as any).server.data.profile).toBeNull(); });
-  it('rejects a save larger than one mebibyte', async () => { const session = await login(); expect((await putSave(session.token, { version: 11, large: 'x'.repeat(1024 * 1024) })).status).toBe(413); });
+  it('stores and returns a save', async () => { const session = await login(); const data = { version: 12, profile: { heroName: '小明' } }; expect((await putSave(session.token, data)).status).toBe(200); expect((await (await request('/api/save', { headers: headers(session.token) })).json() as any).data.profile.heroName).toBe('小明'); });
+  it('returns a conflict with the current server save', async () => { const session = await login(); const data = { version: 12, profile: null }; await putSave(session.token, data); const response = await putSave(session.token, { version: 12, profile: { heroName: '��һ��' } }); expect(response.status).toBe(409); expect((await response.json() as any).server.data.profile).toBeNull(); });
+  it('rejects a save larger than one mebibyte', async () => { const session = await login(); expect((await putSave(session.token, { version: 12, large: 'x'.repeat(1024 * 1024) })).status).toBe(413); });
   it('rejects a save from a newer version', async () => { const session = await login(); expect((await putSave(session.token, { version: 1199 })).status).toBe(422); });
   it('rejects a save older than version six without writing it', async () => { const session = await login(); const response = await putSave(session.token, { version: 5, profile: { heroName: '保留进度' } }); expect(response.status).toBe(422); expect((await response.json() as any).error).toBe('bad_save'); expect(store.getSave(session.userId)).toBeUndefined(); });
-  it('restores a selected revision as a new write', async () => { const session = await login(); const old = { version: 11, rev: 1, updatedAt: now, data: { version: 11 } }; store.putSave(session.userId, old); store.addSaveHistory(session.userId, old, now); const restored = restoreRevision(store, session.userId, 1, now); expect(restored.rev).toBe(2); expect(store.getSave(session.userId)?.rev).toBe(2); });
+  it('restores a selected revision as a new write', async () => { const session = await login(); const old = { version: 12, rev: 1, updatedAt: now, data: { version: 12 } }; store.putSave(session.userId, old); store.addSaveHistory(session.userId, old, now); const restored = restoreRevision(store, session.userId, 1, now); expect(restored.rev).toBe(2); expect(store.getSave(session.userId)?.rev).toBe(2); });
   it('reads a Chinese hero name when UTF-8 bytes arrive in separate chunks', async () => {
     const session = await login();
-    const source = JSON.stringify({ baseRev: 0, data: { version: 11, profile: { heroName: '小勇者' } } });
+    const source = JSON.stringify({ baseRev: 0, data: { version: 12, profile: { heroName: '小勇者' } } });
     const req = new PassThrough() as PassThrough & IncomingMessage;
     const result = readBody(req, 10_000);
     for (const byte of Buffer.from(source, 'utf8')) req.write(Buffer.from([byte]));

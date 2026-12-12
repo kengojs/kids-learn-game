@@ -151,10 +151,12 @@ export function toggleLoadout(save: SaveData, skill: string) {
   l.push(skill); return true;
 }
 export const skillUpCost = (save: SaveData, skill: string) => G().common.skills[skill].pointsPerLevel * (save.skills.owned[skill] ?? 1);
-/** skill levels: +cfg.skillLevelPower power each (applied in battle) */
+/** the highest level a skill can be raised to: cfg.skillLevelCap (10), +cfg.skillLevelCapPerRebirth (10) per rebirth */
+export const skillLevelCap = (save: SaveData) => cfg().skillLevelCap + cfg().skillLevelCapPerRebirth * (save.adventure.rebirth ?? 0);
+/** skill levels: +cfg.skillLevelPower power each (applied in battle), up to skillLevelCap */
 export function upgradeSkill(save: SaveData, skill: string) {
   const cost = skillUpCost(save, skill);
-  if (!save.skills.owned[skill] || save.currencies.points < cost) return false;
+  if (!save.skills.owned[skill] || save.skills.owned[skill] >= skillLevelCap(save) || save.currencies.points < cost) return false;
   save.currencies.points -= cost; save.skills.owned[skill]++;
   return true;
 }

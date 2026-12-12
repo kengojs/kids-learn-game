@@ -3,13 +3,13 @@
 import { G, cfg } from '../data/content';
 import { WEAPON_TYPES, type Element, type WeaponType } from '../data/types';
 import { addItem, itemCount, cleanColors, type SaveData } from '../progress/save';
-import { buy, sell, sellItem, useItem, equip, unequip, hatchEgg, upgradeSkill, type Currency } from '../progress/shop';
+import { buy, sell, sellItem, useItem, equip, unequip, hatchEgg, upgradeSkill, skillLevelCap, type Currency } from '../progress/shop';
 import { newEquip, enhance, reroll, salvage, synthesize, socketGem, removeGem, mergeGems } from '../forge/forge';
 import { evolve } from '../progress/evolve';
 import { renamePet, releasePet } from '../progress/pets';
 import { allocHero, allocPet, resetPoints } from '../progress/points';
 import { rebirth, givePet, gainExp, expNeed, levelCap } from '../progress/adventure';
-import { chooseClass, learnSkill, pickSchools } from '../progress/classes';
+import { addSchool, forgetSchool, learnSkill } from '../progress/classes';
 import { battleOnly, blessed, drinkOutside, fillAll } from '../progress/vitals';
 import { cleanName, nameKey, nameProblem, profileChangeCost } from '../progress/names';
 import { regionOpen } from '../progress/quests';
@@ -135,18 +135,16 @@ export function heroRebirth(s: SaveData, raw: unknown) {
   need(rebirth(s, el as Element), 'refused', '还不能转生');
   return { rebirth: s.adventure.rebirth };
 }
-export function classChoose(s: SaveData, raw: unknown) {
-  return okOr(chooseClass(s, oneOf(argsOf(raw).cls, 'cls', ['warrior', 'mage'] as const)));
-}
 export function skillLearn(s: SaveData, raw: unknown) { return okOr(learnSkill(s, str(argsOf(raw).id, 'id'))); }
-/** 转生后重选 3 个系（2026-12-12）：`schools` = 3 个系 id，服务器校验转生和系名 */
-export function skillSchools(s: SaveData, raw: unknown) {
-  const list = argsOf(raw).schools;
-  return okOr(pickSchools(s, Array.isArray(list) ? list.map((x: unknown) => str(x, 'school')) : []));
-}
+/** take a school into a free slot (10 / 15 / 25 级 each open one; free) */
+export function schoolAdd(s: SaveData, raw: unknown) { return okOr(addSchool(s, str(argsOf(raw).school, 'school', 20))); }
+/** forget a school: study points + gold, its skills and their levels are gone */
+export function schoolForget(s: SaveData, raw: unknown) { return okOr(forgetSchool(s, str(argsOf(raw).school, 'school', 20))); }
 export function skillUpgrade(s: SaveData, raw: unknown) {
   const id = str(argsOf(raw).id, 'id');
   need(G().common.skills[id], 'bad_args', 'id');
+  const cap = skillLevelCap(s);
+  need((s.skills.owned[id] ?? 0) < cap, 'refused', `技能最高 ${cap} 级${s.adventure.rebirth ? '' : '，转生后能再升 ' + cfg().skillLevelCapPerRebirth + ' 级'}`);
   need(upgradeSkill(s, id), 'refused', '学识积分不够');
   return { level: s.skills.owned[id] };
 }

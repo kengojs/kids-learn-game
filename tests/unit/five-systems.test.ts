@@ -101,7 +101,7 @@ describe('weapon types (§5.5, §7.1)', () => {
     expect(weaponType(freshSave())).toBe('staff');
   });
   it('a weapon skill needs the matching weapon; 通用 magic works with any', () => {
-    const s = freshSave(); s.adventure.level = 12; s.skills.cls = 'warrior';
+    const s = freshSave(); s.adventure.level = 12; s.skills.schools = ['sword', 'blade', 'hammer', 'bow'];
     s.skills.owned.w_sword1 = 1; s.skills.owned.fireball = 1; s.skills.loadout = ['w_sword1', 'fireball'];
     let b = createBattle(s, 'f_grass', makeRng(1));
     const slash = G().common.skills.w_sword1, fire = G().common.skills.fireball;

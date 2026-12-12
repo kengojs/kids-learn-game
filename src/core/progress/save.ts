@@ -7,7 +7,7 @@ import type { PvpRecord } from '../battle/pvp';
 import { cfg, G } from '../data/content';
 import { newPlayerId } from './names';
 
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 /** 迷雾森林 (misty_forest) was retired in save version 3; its gear moved to three_pigs, so owned pieces stay valid */
 const RETIRED_REGION = 'misty_forest', RETIRED_COMMISSIONS = ['c_shroom', 'c_bat', 'c_turtle'];
@@ -59,7 +59,8 @@ export interface SaveData {
   rank: number;
   inventory: { items: Record<string, number>; equipment: EquipInstance[]; equipped: Partial<Record<EquipSlot, string>> };
   /** cls: the class picked at cfg.classLevel ('' = not yet; GDD §5 职业);
-   *  schools: after a rebirth (adventure.rebirth > 0) the 3 schools the hero chose to learn (2026-12-12) */
+   *  schools: the schools the hero chose to learn, one each at level 10 / 15 / 25 (2026-12-12; there are no classes any
+   *  more, `cls` is kept empty for old saves) */
   skills: { owned: Record<string, number>; loadout: string[]; slots: number; cls: HeroClass; schools?: string[] };
   pets: PetInstance[];
   activePet: string | null;
@@ -273,7 +274,33 @@ const migrations: Record<number, (d: Record<string, unknown>) => void> = {
     const st = (d.settings ??= {}) as { guides?: string[] };
     st.guides = [...new Set([...(st.guides ?? []), ...had.map(f => 'feature:' + f)])];
   },
+  // 11 → 12, 2026-12-12: no classes any more; a hero picks one school at level 10, a second at 15 and a third at 25
+  // (config schoolSlotLevels, GDD §5.5). A hero without picked schools gets as many as their best level allows from
+  // the school skills they learnt (those in the loadout first, then the highest tier), so what they used keeps working;
+  // a hero who picked more (a rebirth under the old rule) keeps the first ones that fit
+  11: d => {
+    const sk = d.skills as { owned?: Record<string, number>; loadout?: string[]; cls?: string; schools?: string[] } | undefined;
+    if (!sk) return;
+    sk.cls = '';
+    const a = d.adventure as { level?: number; bestLevel?: number } | undefined, lv = Math.max(a?.level ?? 1, a?.bestLevel ?? 1);
+    const slots = slotLevels().filter(l => lv >= l).length;
+    if (sk.schools?.length) { sk.schools = sk.schools.slice(0, slots); return; }
+    const ids = [...(sk.loadout ?? []), ...Object.keys(sk.owned ?? {}).filter(id => sk.owned?.[id]).sort((x, y) => schoolTier(y) - schoolTier(x))];
+    const picked: string[] = [];
+    for (const id of ids) { const sc = schoolOfId(id); if (sc && !picked.includes(sc) && picked.length < slots) picked.push(sc); }
+    sk.schools = picked;
+  },
 };
+/** a school skill id → its school (w_sword2 → sword, m_fire1 → fire, atk_buff3 → atk_buff); '' for other skills */
+export function schoolOfId(id: string) {
+  const m = /^(?:[wm]_)?([a-z_]+?)([1-4])$/.exec(id);
+  return m && SCHOOL_IDS.includes(m[1]) ? m[1] : '';
+}
+/** config schoolSlotLevels when the content is loaded (it always is in the game), else the values it was made with */
+function slotLevels(): number[] { try { return cfg().schoolSlotLevels ?? [10, 15, 25]; } catch { return [10, 15, 25]; } }
+const schoolTier = (id: string) => (schoolOfId(id) ? Number(id.slice(-1)) : 0);
+/** every skill school id (config skillSchools), for save migration 11 which runs before content may be read */
+const SCHOOL_IDS = ['sword', 'blade', 'hammer', 'bow', 'fire', 'water', 'wind', 'earth', 'thunder', 'sleep', 'confuse', 'atk_buff', 'spd_buff', 'def_buff', 'res_buff'];
 /** the levels that opened features before the books did (save migration 10 keeps what they had opened) */
 export const LEGACY_OPEN = { dungeon: 5, pk: 5, forge: 10 };
 /** what a 复苏铃 cost in the shops: refunded per bell by save migration 9 */

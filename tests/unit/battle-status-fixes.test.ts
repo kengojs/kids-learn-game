@@ -180,7 +180,7 @@ describe('battle status fixes (2026-12-12)', () => {
   it('a warrior 打两个 skill hits the chosen enemy and one other, and just the one when it stands alone', () => {
     const cast = (keep: number) => {
       const s = freshSave();
-      s.adventure.level = 30; s.skills.cls = 'warrior'; s.skills.owned.w_sword2 = 1; s.skills.loadout = ['w_sword2']; s.pets = []; s.activePet = null;
+      s.adventure.level = 30; s.skills.schools = ['sword', 'blade', 'hammer', 'bow']; s.skills.owned.w_sword2 = 1; s.skills.loadout = ['w_sword2']; s.pets = []; s.activePet = null;
       const rng = makeRng(3), def = dungeonBattle({ mode: 'endless', floor: 1, wins: 0 }, rng);
       const b = createBattle(s, def.id, rng, [], { def, floor: 1 }), hero = heroOf(b);
       partyOf(b).weapon = 'sword'; hero.mp = 999;

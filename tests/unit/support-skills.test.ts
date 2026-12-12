@@ -1,9 +1,11 @@
 /* 2026-12-12 用户要求：人物技能增加辅助系（每系 4 级）：
-   昏睡、迷惑、加攻、加速、加防、加抗性；转生以后从全部系里选 3 个学习（含辅助系）。 */
+   昏睡、迷惑、加攻、加速、加防、加抗性；同日改：10 级起所有人从全部 15 个系里选 3 个学习（含辅助系，不要转生）；
+   转生只提高技能强化上限（未转生 10 级，每转生一次 +10 级）。 */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
 import { G, cfg } from '../../src/core/data/content';
-import { chooseClass, learnCheck, pickSchools, schoolSkills, schoolsOf, usableClass, rebirthed } from '../../src/core/progress/classes';
+import { addSchool, learnCheck, schoolSkills, schoolsOf, usableClass } from '../../src/core/progress/classes';
+import { skillLevelCap, upgradeSkill } from '../../src/core/progress/shop';
 import { createBattle, beginRound, runRound, heroOf, living, type Commands } from '../../src/core/battle/battle';
 import { dungeonBattle } from '../../src/core/progress/dungeon';
 import { makeRng } from '../../src/core/rng';
@@ -29,6 +31,20 @@ function battleWith(skills: string[], schools?: string[], seed = 1) {
   return { s, b, rng, hero };
 }
 
+describe('the skill level cap: 10 before a rebirth, +10 per rebirth', () => {
+  it('stops at the cap and a rebirth lifts it', () => {
+    const s = freshSave(); s.currencies.points = 1e9; s.skills.owned.strike = 1;
+    expect(skillLevelCap(s)).toBe(cfg().skillLevelCap);
+    expect(cfg().skillLevelCap).toBe(10); expect(cfg().skillLevelCapPerRebirth).toBe(10);
+    while (upgradeSkill(s, 'strike')) { /* raise it as far as it goes */ }
+    expect(s.skills.owned.strike).toBe(10);
+    s.adventure.rebirth = 1;
+    expect(skillLevelCap(s)).toBe(20);
+    while (upgradeSkill(s, 'strike')) { /* again */ }
+    expect(s.skills.owned.strike).toBe(20);
+  });
+});
+
 describe('six support schools, four tiers each', () => {
   it('each support school has 4 tiers and its skills are free of weapon requirements', () => {
     expect(schoolsOf('support').map(s => s.id).sort()).toEqual([...SUPPORT].sort());
@@ -49,29 +65,19 @@ describe('six support schools, four tiers each', () => {
   });
 });
 
-describe('a support school is only open after a rebirth', () => {
-  it('before a rebirth the class rules still apply and support schools are locked', () => {
-    const s = freshSave(); s.adventure.level = 20; chooseClass(s, 'warrior');
-    expect(rebirthed(s)).toBe(false);
-    expect(usableClass(s, SK('sleep1'))).toBe(false);
-    expect(learnCheck(s, 'sleep1').ok).toBe(false);
-    expect(usableClass(s, SK('w_sword1'))).toBe(true);
-  });
-  it('after a rebirth the hero picks exactly 3 schools, and only those can be learnt / used', () => {
-    const s = freshSave(); s.adventure.level = 20; s.adventure.rebirth = 1;
-    expect(pickSchools(s, ['sleep', 'atk_buff']).ok).toBe(false);
-    expect(pickSchools(s, ['sleep', 'atk_buff', 'def_buff', 'res_buff']).ok).toBe(false);
-    expect(pickSchools(s, ['sleep', 'atk_buff', 'nope']).ok).toBe(false);
-    expect(pickSchools(s, ['sleep', 'atk_buff', 'def_buff']).ok).toBe(true);
-    expect(s.skills.schools).toEqual(['sleep', 'atk_buff', 'def_buff']);
+describe('support schools are open from level 10, like every school', () => {
+  it('a level-10 hero who never was reborn may pick and learn a support school', () => {
+    const s = freshSave(); s.adventure.level = 10; s.currencies.points = 1e6;
+    expect(learnCheck(s, 'sleep1').ok).toBe(false); // not picked yet
+    expect(addSchool(s, 'sleep').ok).toBe(true);
     expect(usableClass(s, SK('sleep1'))).toBe(true);
-    expect(usableClass(s, SK('def_buff1'))).toBe(true);
     expect(usableClass(s, SK('m_fire1'))).toBe(false);
     expect(learnCheck(s, 'sleep1').ok).toBe(true);
+    expect(learnCheck(s, 'sleep2').ok).toBe(false); // tier 2: learn tier 1 first and reach level 20
   });
-  it('a reborn hero may mix warrior, mage and support schools', () => {
-    const s = freshSave(); s.adventure.level = 20; s.adventure.rebirth = 1;
-    expect(pickSchools(s, ['sword', 'fire', 'sleep']).ok).toBe(true);
+  it('warrior, mage and support schools mix in the three slots', () => {
+    const s = freshSave(); s.adventure.level = 25;
+    for (const id of ['sword', 'fire', 'sleep']) expect(addSchool(s, id).ok).toBe(true);
     expect(usableClass(s, SK('w_sword1'))).toBe(true);
     expect(usableClass(s, SK('m_fire1'))).toBe(true);
     expect(usableClass(s, SK('sleep1'))).toBe(true);

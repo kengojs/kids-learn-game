@@ -243,19 +243,21 @@ export function reroll(save: SaveData, uid: string, rng: Rng) {
   return { ok: true as const };
 }
 
-/** Return a class-prioritized, level-matched set item when the source roll succeeds. */
+/** Return a school-prioritized, level-matched set item when the source roll succeeds. */
 export function dropSetEquip(save: SaveData, level: number, slot: Slot, rng: Rng, boss = false): EquipInstance | null {
   if (!rng.chance(cfg().setDropRate * (boss ? cfg().setBossDropRate / cfg().setDropRate : 1))) return null;
   const span = cfg().setSeriesLevelSpan || 10;
   const series = Math.max(1, Math.min(10, Math.ceil(Math.max(1, level) / span)));
   const eligible = Object.values(G().common.sets).filter(s => s.level === (series - 1) * span + 1);
-  const cls = save.skills.cls;
+  // 2026-12-12 (no classes): the school in the loadout first, else the hero's picked schools, else the weapon's
+  // school; a hero who picked no school yet gets any set
+  const picked = save.skills.schools ?? [];
   const trained = save.skills.loadout.map(id => G().common.skills[id]?.school).filter(Boolean);
   const chosenSchool = trained.find(id => eligible.some(s => s.school === id));
   const weapon = G().common.equipment[save.inventory.equipment.find(e => e.uid === save.inventory.equipped.weapon)?.base ?? '']?.wtype;
   const weaponSchool = ({ sword:'sword', blade:'blade', hammer:'hammer', bow:'bow' } as Record<string,string>)[weapon ?? ''];
-  const selected = cls ? (chosenSchool ?? weaponSchool) : undefined;
-  const preferred = eligible.filter(s => selected ? s.school === selected : cls ? s.cls === cls : true);
+  const selected = picked.length ? chosenSchool : undefined;
+  const preferred = eligible.filter(s => selected ? s.school === selected : picked.length ? picked.includes(s.school ?? '') : weaponSchool ? s.school === weaponSchool : true);
   const pool = preferred.length ? preferred : eligible;
   if (!pool.length) return null;
   const set = rng.pick(pool), base = rng.pick(set.pieces.filter(id => G().common.equipment[id]?.slot === slot));

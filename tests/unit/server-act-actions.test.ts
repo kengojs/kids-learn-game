@@ -42,7 +42,7 @@ describe('runAction', () => {
     for (const n of ['battle.start', 'battle.finish', 'learn.answer', 'explore.chest', 'explore.finish', 'story.tags', 'story.finish', 'village.rest', 'storyPet.claim',
       'checkin.claim', 'checkin.makeup', 'checkin.chest', 'quest.accept', 'quest.turnIn', 'commission.claim', 'shop.buy', 'shop.sell', 'item.sell', 'item.use', 'equip.wear', 'equip.remove',
       'forge.enhance', 'forge.reroll', 'forge.salvage', 'forge.synthesize', 'gem.socket', 'gem.remove', 'gem.merge', 'egg.hatch', 'pet.evolve',
-      'pet.rename', 'pet.release', 'pet.setActive', 'points.alloc', 'points.reset', 'hero.rebirth', 'class.choose', 'skill.learn', 'skill.upgrade',
+      'pet.rename', 'pet.release', 'pet.setActive', 'points.alloc', 'points.reset', 'hero.rebirth', 'school.add', 'school.forget', 'skill.learn', 'skill.upgrade',
       'vitals.drink', 'vitals.fillAll', 'profile.create', 'profile.edit', 'debug.grant'])
       expect(ACTIONS[n], n).toBeTypeOf('function');
   });
@@ -293,16 +293,20 @@ describe('bag, gear and pet actions', () => {
     const { s: s2 } = run(s1, 'points.reset', { target: 'hero' });
     expect(s2.adventure.alloc).toEqual({});
   });
-  it('hero.rebirth, class.choose, skill.learn, skill.upgrade', () => {
+  it('hero.rebirth, school.add, school.forget, skill.learn, skill.upgrade', () => {
     const s = freshSave();
     s.adventure.level = levelCap(s.adventure);
     const { s: s1 } = run(s, 'hero.rebirth', { element: 'fire' });
     expect(s1.adventure.rebirth).toBe(1);
     const t = freshSave();
     t.adventure.level = 40; t.currencies.points = 1e5;
-    const { s: t1 } = run(t, 'class.choose', { cls: 'warrior' });
-    expect(t1.skills.cls).toBe('warrior');
-    const id = Object.values(G().common.skills).find(k => k.cls === 'warrior' && k.tier === 1 && learnCheck(t1, k.id).ok)?.id;
+    const { s: t0 } = run(t, 'school.add', { school: 'fire' });
+    t0.currencies.gold = 1e5;
+    const { s: tf } = run(t0, 'school.forget', { school: 'fire' });
+    expect(tf.skills.schools).toEqual([]);
+    const { s: t1 } = run(tf, 'school.add', { school: 'sword' });
+    expect(t1.skills.schools).toEqual(['sword']);
+    const id = Object.values(G().common.skills).find(k => k.school === 'sword' && k.tier === 1 && learnCheck(t1, k.id).ok)?.id;
     if (id) expect(run(t1, 'skill.learn', { id }).s.skills.owned[id]).toBe(1);
     const { s: t2 } = run(t1, 'skill.upgrade', { id: 'strike' });
     expect(t2.skills.owned.strike).toBe(2);

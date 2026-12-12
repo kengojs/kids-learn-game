@@ -34,7 +34,7 @@ describe('equipment v2 content and rolls', () => {
     expect(sets).toHaveLength(90);
     expect(new Set(sets.flatMap(x => x.pieces)).size).toBe(450);
     expect(sets.every(x => x.pieces.length === 5)).toBe(true);
-    const s = freshSave(); s.skills.cls = 'mage';
+    const s = freshSave(); s.skills.schools = ['fire', 'water', 'wind', 'earth', 'thunder'];
     let e = null;
     for (let seed=1;seed<500&&!e;seed++) e = dropSetEquip(s, 23, 'weapon', makeRng(seed));
     expect(e).not.toBeNull();
@@ -70,8 +70,8 @@ describe('equipment v2 sockets and reset', () => {
 
   it('clears all pre-v6 saves and keeps the new save version', () => {
     const s = migrate({ version:5, adventure:{ level:87 }, currencies:{ gold:9999 }, inventory:{ equipment:[], items:{} } });
-    expect(SAVE_VERSION).toBe(11);
-    expect(s.version).toBe(11);
+    expect(SAVE_VERSION).toBe(12);
+    expect(s.version).toBe(12);
     expect(s.adventure.level).toBe(1);
     expect(s.currencies.gold).toBe(cfg().startGold);
   });
