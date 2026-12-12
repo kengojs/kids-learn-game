@@ -32,7 +32,7 @@ export class SocialScene extends Phaser.Scene {
     this.tab = d.tab ?? 'friends';
     if (d.board) this.board = d.board;
     // 组队 opens with 地宫 and the PK board with PK (GDD §2.4): a closed one is not shown
-    if (this.tab === 'party' && !dungeonUnlocked(S())) this.tab = 'friends';
+    if (this.tab === 'party' && !dungeonUnlocked(S()) && !getLiveSession()?.getParty()) this.tab = 'friends'; // a 首领挑战 team shows even before 地宫
     if (this.board === 'pk' && !pkOpen(S())) this.board = 'dungeon';
     this.party = getLiveSession()?.getParty() ?? null;
     text(this, W / 2, 100, '👥 伙伴', 34, { display: true });
@@ -56,7 +56,7 @@ export class SocialScene extends Phaser.Scene {
     for (const l of this.lists.splice(0)) l.destroy();
     this.tabsLayer.removeAll(true);
     const tabs: [Tab, string][] = [['friends', '好友'], ['rank', '排行榜'], ['party', '组队']];
-    if (!dungeonUnlocked(S())) tabs.pop(); // 组队 opens with 地宫 (GDD §2.4)
+    if (!dungeonUnlocked(S()) && !this.party) tabs.pop(); // 组队 opens with 地宫 (GDD §2.4); a 首领挑战 team (GDD §10.1.1) shows it too
     tabs.forEach(([id, label], i) => {
       this.tabsLayer.add(new Button(this, W / 2 - 220 + i * 220, 160, {
         label, kind: this.tab === id ? 'go' : 'ghost', w: 200, h: 48, size: 20,
@@ -317,6 +317,10 @@ export class SocialScene extends Phaser.Scene {
         const tip = host ? '' : '（队长选）';
         this.body.add(text(this, W / 2, 278, `挑战：第 ${floor} 层${tip}`, 18, { color: C.muted }));
       }
+    }
+    if (p.battle.kind === 'boss') {
+      // 首领挑战 (GDD §10.1.1): the boss and tier were picked on the 首领挑战 page; every member needs that tier open
+      this.body.add(text(this, W / 2, 278, '每个队员都要已经打开这个难度 · 首领和单人一样强，人越多帮手越多', 16, { color: C.muted }));
     }
     const max = cfg().partyMax ?? 5;
     this.body.add(text(this, W / 2, 312, `人数 ${p.members.length}/${max}`, 16, { color: C.muted }));

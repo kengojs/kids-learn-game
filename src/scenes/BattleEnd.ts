@@ -10,6 +10,7 @@ import { S } from '../core/progress/save';
 import { chapterStep, chapterScene } from '../story/story';
 import { heroMax, heroNow, type AfterBattle } from '../core/progress/vitals';
 import { cfg } from '../core/data/content';
+import { tierOf } from '../core/battle/challenge';
 import type { DungeonRun } from '../core/progress/dungeon';
 import { revealEquip, revealGems } from '../ui/loot';
 
@@ -28,6 +29,8 @@ export class BattleEndScene extends Phaser.Scene {
     partyFloor?: number; partyFight?: number; partyFights?: number;
     partyNext?: { fight: number; fights: number } | null;
     partyFloorReward?: { name: string; emoji: string; gains: Gains } | null;
+    /** 首领挑战 (GDD §10.1.1): the tier fought, its first win (gift given), the next tier opened; party = a team fight */
+    boss?: { battle: string; tier: number; first: boolean; nextOpen: boolean; party?: boolean };
   }) {
     enter(this);
     music.stop();
@@ -107,6 +110,11 @@ export class BattleEndScene extends Phaser.Scene {
           line(text(this, 0, 0, `${d.partyFloorReward.emoji} 通关奖励：${gainsText(d.partyFloorReward.gains)}`, 22, { weight: 800, color: C.sunInk, wrap: 820 }));
         }
         buttons.push(new Button(this, 0, 0, { label: '回组队大厅', w: 280, h: 74, pulse: true, onClick: () => go(this, 'Social', { tab: 'party' }) }));
+      } else if (d.boss) {
+        const t = tierOf(d.boss.tier);
+        line(text(this, 0, 0, `👑 ${t.emoji}「${t.name}」难度胜利！` + (d.boss.first ? `　首次通过，奖励：${gainsText({ exp: 0, gold: t.first.gold ?? 0, points: 0, items: t.first.items ?? {}, equip: [], skills: [], pet: null, levelUp: null, first: false })}` : ''), 22, { display: true, color: C.leaf, wrap: 820 }));
+        if (d.boss.nextOpen) line(text(this, 0, 0, `🔓「${tierOf(d.boss.tier + 1).emoji}${tierOf(d.boss.tier + 1).name}」难度开放了！`, 22, { weight: 800, color: C.sunInk }));
+        this.bossButtons(d.boss, buttons);
       } else {
       const story = d.advanced && chapterStep(S().currentRegion) !== 'done';
       const next = chapterScene(S().currentRegion);
@@ -128,6 +136,12 @@ export class BattleEndScene extends Phaser.Scene {
       if (vitLine) line(vitLine);
       line(text(this, 0, 0, '这一层没过，回大厅再来。\n不会损失金币和物品，前面赢过的场次奖励已经拿到。', 22, { wrap: 800 }));
       buttons.push(new Button(this, 0, 0, { label: '回组队大厅', w: 280, h: 74, onClick: () => go(this, 'Social', { tab: 'party' }) }));
+    } else if (d.boss) {
+      if (vitLine) line(vitLine);
+      if (d.refused) line(text(this, 0, 0, `原因：${d.refused}。`, 22, { wrap: 800 }));
+      else if (d.win) line(text(this, 0, 0, '你离开了队伍，这一场没有奖励。', 22, { wrap: 800 }));
+      else line(text(this, 0, 0, `「${tierOf(d.boss.tier).name}」难度的首领很强！不会损失金币和物品。\n看清首领和帮手头上的标记：🛡️护主、💚治疗、📣鼓舞要先打掉，\n💣自爆的帮手倒下时会打全队，🔁复活的要再打一次。`, 21, { wrap: 820 }));
+      this.bossButtons(d.boss, buttons);
     } else {
       if (vitLine) line(vitLine);
       if (d.refused) line(text(this, 0, 0, `原因：${d.refused}。\n不会损失金币和物品，再打一次就好！`, 22, { wrap: 800 }));
@@ -156,6 +170,13 @@ export class BattleEndScene extends Phaser.Scene {
     });
   }
 
+  /** 首领挑战: back to the boss list, and fight again (alone) or back to the team lobby */
+  private bossButtons(boss: { battle: string; tier: number; party?: boolean }, buttons: Button[]) {
+    buttons.push(new Button(this, -170, 0, { label: '👑 首领挑战', w: 260, h: 74, pulse: true, onClick: () => go(this, 'BossChallenge', { battle: boss.battle }) }));
+    buttons.push(boss.party
+      ? new Button(this, 170, 0, { label: '回组队大厅', kind: 'alt', w: 240, h: 74, onClick: () => go(this, 'Social', { tab: 'party' }) })
+      : new Button(this, 170, 0, { label: '再打一次', kind: 'alt', w: 240, h: 74, onClick: () => go(this, 'Battle', { boss: { battle: boss.battle, tier: boss.tier } }) }));
+  }
   /** after a won 地宫 fight: the run's progress, then 下一战 / 撤退 (or the next floor once a floor is cleared) */
   private dungeonButtons(run: DungeonRun, res: DungeonResult, line: (t: Phaser.GameObjects.Text) => void, buttons: Button[]) {
     const dc = cfg().dungeon, f = run.floor;

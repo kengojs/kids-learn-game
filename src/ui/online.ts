@@ -69,7 +69,9 @@ class OnlineOverlayScene extends Phaser.Scene {
             floor?: number; fight?: number; fights?: number;
             next?: { fight: number; fights: number } | null;
             floorReward?: { name: string; emoji: string; gains: unknown } | null;
+            boss?: { tier: number; first: boolean; nextOpen: boolean };
           };
+          const party = this.session.getParty();
           if (!r?.next) this.session.setPartyLocked(false);
           go(this, 'BattleEnd', {
             win: e.result === 'win',
@@ -84,6 +86,7 @@ class OnlineOverlayScene extends Phaser.Scene {
             partyFights: r?.fights,
             partyNext: r?.next ?? null,
             partyFloorReward: r?.floorReward ?? null,
+            boss: party?.battle.kind === 'boss' ? { ...(r?.boss ?? { tier: party.battle.tier, first: false, nextOpen: false }), battle: party.battle.battleId, party: true } : undefined,
           });
         }
       }

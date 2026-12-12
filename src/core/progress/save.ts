@@ -84,6 +84,8 @@ export interface SaveData {
   features?: string[];
   /** 故事屋 record (GDD §10.17; talesOf() fills it in): endings read per book, titles, the worn title, the story exp buff */
   tales?: TaleSave;
+  /** 首领挑战 (GDD §10.1.1): the highest difficulty tier won, by the story's boss battle id (0 = 普通 … 3 = 地狱) */
+  bossChallenge?: Record<string, number>;
   /** written only by the server's actions (online-server-spec §2.3); a client PUT never changes it */
   online?: OnlineRecord;
 }
@@ -100,7 +102,9 @@ export interface TaleSave {
 
 /** a battle the server has let start (battle.start); battle.finish must name it */
 export interface BattleTicket {
-  id: string; kind: 'region' | 'dungeon' | 'pk'; regionId?: string; battleId?: string;
+  id: string; kind: 'region' | 'dungeon' | 'pk' | 'boss'; regionId?: string; battleId?: string;
+  /** 首领挑战: the difficulty tier */
+  tier?: number;
   /** a PK fight (battle/pk.ts): the opponent as the server built it */
   pk?: PkFighter;
   /** the dungeon fight's floor, its run (mode and wins before this fight) and the battle the server rolled */

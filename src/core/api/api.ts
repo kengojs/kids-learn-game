@@ -59,7 +59,9 @@ export interface PartyMember { player: PlayerCard; ready: boolean; connected: bo
 export type PartyBattle =
   | { kind: 'region'; regionId: string; battleId: string; name: string; recLevel: number }
   /** floor = chosen (lobby) or locked fight floor; maxFloor = min member topFloor (party-dungeon-spec §7) */
-  | { kind: 'dungeon'; floor: number; maxFloor: number; name: string; recLevel: number; fight: number; fights: number };
+  | { kind: 'dungeon'; floor: number; maxFloor: number; name: string; recLevel: number; fight: number; fights: number }
+  /** 首领挑战 (GDD §10.1.1): the story boss battle and the difficulty tier, fixed when the party is made */
+  | { kind: 'boss'; regionId: string; battleId: string; tier: number; name: string; recLevel: number };
 export interface PartyView {
   id: string; hostId: string; battle: PartyBattle;
   members: PartyMember[]; state: 'lobby' | 'fighting' | 'over';
@@ -165,6 +167,8 @@ export interface Api {
   createParty(regionId: string, battleId: string): Promise<PartyView>;
   /** 组队挑战地宫（party-dungeon-spec）；mock 同 createParty 一样拒绝 */
   createDungeonParty(): Promise<PartyView>;
+  /** 首领挑战 party: every member must have that boss's tier open (GDD §10.1.1) */
+  createBossParty(battleId: string, tier: number): Promise<PartyView>;
   /** host, lobby only: pick dungeon floor 1..maxFloor (party-dungeon-spec §7) */
   setPartyFloor(partyId: string, floor: number): Promise<PartyView>;
   inviteToParty(partyId: string, playerId: string): Promise<{ ok: true }>;

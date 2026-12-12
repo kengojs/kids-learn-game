@@ -21,6 +21,7 @@ let classAsked = false; // the 选系 picker (a school slot is free) pops up at 
 let autoCheckinDay = -1; // the sign-in panel opens by itself once a day, the first time the village is shown
 import { G, region, findBattle, cfg } from '../core/data/content';
 import { S, regionState, commit, nowMs, type PetInstance } from '../core/progress/save';
+import { challengeBosses, storyBossBeaten } from '../core/battle/challenge';
 import { currentChapter, chapterStep, chapterScene, reviewable, fieldOpen, fieldUnlockChapter, bossRematch, restOpen, prepPhase } from '../story/story';
 import { coach, spotOf, guideSeen, markGuide, type GuideStep } from '../ui/guide';
 import { skillGuideDue, SKILL_GUIDE_SKILL } from '../core/progress/guides';
@@ -121,18 +122,12 @@ export class HubScene extends Phaser.Scene {
     // 地宫挑战 (GDD §5.8): floors 1..999 of ordinary battles; shown once its book is finished (GDD §2.4)
     if (dungeonUnlocked(s))
       this.featureBtns.dungeon = new Button(this, 232, 384, { label: `🏰 地宫挑战 · 第 ${topFloor(s)} 层`, kind: 'go', w: 405, h: 46, size: 19, onClick: () => go(this, 'Dungeon') });
-    // the boss again (GDD §10.1): once the story's boss is beaten it can be fought here as often as the child likes;
-    // a boss drops better colours than other monsters
-    const fb = r.battles[r.finalBattle];
-    if (fb) {
-      const again = bossRematch(r.id);
-      new Button(this, 125, 328, { label: again ? `👑 再战首领` : '👑 再战首领 🔒', kind: again ? 'alt' : 'ghost', w: 190, h: 46, size: 19, onClick: async () => {
-        if (!again) { toast(this, `先在故事里打赢「${fb.name.replace(/^Boss：/, '')}」，之后就能在这里一次次再挑战`, 'bad'); return; }
-        const boss = fb.waves.flat().map(id => r.monsters[id]).find(m => m?.boss);
-        const k = await dialog(this, `再挑战 ${boss?.emoji ?? ''} ${boss?.name ?? fb.name}（推荐 ${fb.recLevel} 级）
-首领会横扫、吸血、叫帮手，和故事里那次一样难。
-首领掉的装备更容易是蓝色、紫色，还有机会掉它的传说装备。`, ['开打', '算了'], { title: '👑 再战首领' });
-        if (k === 0) go(this, 'Battle', { battle: fb.id });
+    // 👑 首领挑战 (GDD §10.1.1): one entry for every storybook boss beaten so far, at four difficulties
+    {
+      const any = challengeBosses().some(c => storyBossBeaten(S(), c.region.id));
+      new Button(this, 125, 328, { label: any ? '👑 首领挑战' : '👑 首领挑战 🔒', kind: any ? 'alt' : 'ghost', w: 190, h: 46, size: 19, onClick: () => {
+        if (!any) { toast(this, '在故事里打赢第一个首领，之后就能在这里一次次挑战所有打赢过的首领', 'bad'); return; }
+        go(this, 'BossChallenge', { battle: bossRematch(r.id)?.id });
       } });
     }
 

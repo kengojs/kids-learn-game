@@ -145,6 +145,19 @@ const common = {
   const pv = config.pvp;
   if (pv && (!Array.isArray(pv.tiers) || !Array.isArray(pv.series) || pv.series.some(s => !pv.tiers.some(t => t.id === s.tier)))) fail('config pvp: tiers / series missing or a series names an unknown tier');
 }
+// 首领挑战 (GDD §10.1.1): four tiers, each harder and paying more than the one before; first-clear items must exist
+{ const bc = config.bossChallenge;
+  if (!bc || !Array.isArray(bc.tiers) || bc.tiers.length < 2 || !(bc.enemyMax >= 1) || !(bc.partyEnemyMax >= bc.enemyMax)) fail('config bossChallenge: tiers / enemyMax / partyEnemyMax missing');
+  else {
+    for (const k of ['guard', 'heal', 'rally', 'blast', 'revive']) if (!(bc.mech?.[k] >= 0)) fail(`config bossChallenge.mech.${k} missing`);
+    bc.tiers.forEach((t, i) => {
+      const p = bc.tiers[i - 1];
+      for (const k of ['levelAdd', 'hp', 'atk', 'res', 'every', 'open', 'enrage', 'mechs', 'mechKinds', 'minionRes', 'exp', 'gold', 'drop', 'legend']) if (typeof t[k] !== 'number') fail(`config bossChallenge tier ${t.id}: ${k} missing`);
+      if (p && (t.hp < p.hp || t.atk < p.atk || t.exp <= p.exp || t.drop < p.drop || t.legend < p.legend)) fail(`config bossChallenge tier ${t.id}: must be at least as hard and pay more than ${p.id}`);
+      for (const id of Object.keys(t.first?.items ?? {})) if (!common.items[id]) fail(`config bossChallenge tier ${t.id}: unknown first-clear item ${id}`);
+    });
+  }
+}
 for (const k of ['adj', 'noun']) if (!common.names[k].length) fail(`names: no ${k} rows (random names need both)`);
 for (const [part, list] of Object.entries(common.heroColors)) if (!list.length || list[0].color || list.slice(1).some(c => !/^#[0-9a-f]{6}$/i.test(c.color))) fail(`heroColors ${part}: slot 0 is the own colour (empty), the others #rrggbb`);
 if (common.checkinDays.length !== 31) fail(`checkin: needs 31 days (one per date), has ${common.checkinDays.length}`);

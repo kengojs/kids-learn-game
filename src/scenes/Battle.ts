@@ -113,9 +113,12 @@ export class BattleScene extends Phaser.Scene {
     const run = (this.sys.settings.data as { run?: DungeonRun } | undefined)?.run;
     if (run) queueDmonArt(this, floorRoster(run.floor).monsters);
   }
-  create(d: { battle?: string; run?: DungeonRun; party?: boolean; partyId?: string; pk?: string; pvp?: string; pvpRound?: Extract<ServerEvent, { type: 'pvpRound' }> }) {
+  /** 首领挑战 (GDD §10.1.1): the boss battle and tier of this fight (solo) */
+  private boss: { battle: string; tier: number } | null = null;
+  create(d: { battle?: string; run?: DungeonRun; boss?: { battle: string; tier: number }; party?: boolean; partyId?: string; pk?: string; pvp?: string; pvpRound?: Extract<ServerEvent, { type: 'pvpRound' }> }) {
     adoptDmonArt(this);
     this.run = d.run;
+    this.boss = d.boss ?? null;
     this.ticket = '';
     this.pk = null;
     this.ending = false;
@@ -305,6 +308,7 @@ export class BattleScene extends Phaser.Scene {
         floor?: number; fight?: number; fights?: number;
         next?: { fight: number; fights: number } | null;
         floorReward?: { name: string; emoji: string; gains: Gains } | null;
+        boss?: { tier: number; first: boolean; nextOpen: boolean };
       };
       // more fights coming: stay locked so the child cannot wander; round push returns to Battle
       if (!r?.next) getLiveSession()?.setPartyLocked(false);
@@ -321,6 +325,7 @@ export class BattleScene extends Phaser.Scene {
         partyFights: r?.fights,
         partyNext: r?.next ?? null,
         partyFloorReward: r?.floorReward ?? null,
+        boss: this.b?.challenge ? { ...(r?.boss ?? { tier: this.b.challenge.tier, first: false, nextOpen: false }), battle: this.b.def.id, party: true } : undefined,
       });
     }
   }
@@ -363,30 +368,34 @@ export class BattleScene extends Phaser.Scene {
     this.heroPanel();
   }
   /** the server hands out the ticket for this fight (and rolls a 地宫 line-up) before anything is drawn */
-  private async start(d: { battle?: string; run?: DungeonRun; pk?: string }) {
+  private async start(d: { battle?: string; run?: DungeonRun; pk?: string; boss?: { battle: string; tier: number } }) {
     const wait = text(this, W / 2, H / 2, '准备战斗…', 26, { color: C.muted });
-    const args = d.pk ? { kind: 'pk', opponent: d.pk } : d.run ? { kind: 'dungeon', run: d.run } : { kind: 'region', regionId: findBattle(d.battle!).region.id, battleId: d.battle };
+    const args = d.pk ? { kind: 'pk', opponent: d.pk } : d.run ? { kind: 'dungeon', run: d.run } : d.boss ? { kind: 'boss', battleId: d.boss.battle, tier: d.boss.tier }
+      : { kind: 'region', regionId: findBattle(d.battle!).region.id, battleId: d.battle };
     const r = await tryAct<BattleStartResult>(this, 'battle.start', args);
     if (!this.sys.isActive()) return;
     wait.destroy();
-    if (!r) { if (d.pk) go(this, 'Social', { tab: 'rank', board: 'pk' }); else go(this, d.run ? 'Dungeon' : 'Hub', d.run ? { floor: d.run.floor } : undefined); return; }
+    if (!r) { if (d.pk) go(this, 'Social', { tab: 'rank', board: 'pk' }); else if (d.boss) go(this, 'BossChallenge', { battle: d.boss.battle }); else go(this, d.run ? 'Dungeon' : 'Hub', d.run ? { floor: d.run.floor } : undefined); return; }
     this.ticket = r.ticket.id;
     this.pk = r.pk ?? null;
+    // a 首领挑战 fight: the server's BattleDef (tier, helpers) is the fight's own, not a dungeon line-up
+    if (d.boss && r.def) { this.build({ battle: d.boss.battle }, null, r.def); return; }
     this.build(d, r.def ?? null);
   }
-  private build(d: { battle?: string; run?: DungeonRun }, ddef: BattleDef | null) {
+  private build(d: { battle?: string; run?: DungeonRun }, ddef: BattleDef | null, bossDef?: BattleDef) {
     const battleId = this.pk ? 'pk' : ddef?.id ?? d.battle!;
-    // the dungeon is the boss den's dark tiles; elsewhere the painted field (hdart.ts) first
-    const painted = PIXEL && !ddef ? hdBg(this, S().currentRegion + '_battle') : '';
+    // the dungeon is the boss den's dark tiles; elsewhere the painted field (hdart.ts) first — a boss fight in its own book's field
+    const fieldRegion = bossDef ? findBattle(bossDef.id).region.id : S().currentRegion;
+    const painted = PIXEL && !ddef ? hdBg(this, fieldRegion + '_battle') : '';
     const cave = ddef && PIXEL && dungeonArtReady(this); // the floor's own dungeon, built from the GPT pieces (dungeonbg.ts)
     const field = painted || cave || !PIXEL ? '' : tileFieldTexture(this, ddef ? 'den' : battleKind(battleId, lookOf(region(S().currentRegion).themeTags)), 'battle');
     enter(this, field || painted || cave ? { backdrop: false } : { stage: true });
     if (cave) dungeonBackground(this, d.run!.floor, { wallH: 230, keepClear: [[FORMATION.heroX - 80, FORMATION.heroX + FORMATION.petAhead + 2 * FORMATION.stepX + 70]] });
-    if (painted) this.add.image(W / 2, H / 2, painted).setScale(bgScale(S().currentRegion + '_battle')).setDepth(-8);
+    if (painted) this.add.image(W / 2, H / 2, painted).setScale(bgScale(fieldRegion + '_battle')).setDepth(-8);
     else if (field) this.add.image(0, 0, field).setOrigin(0, 0).setScale(TILE_K).setDepth(-8);
     this.heroDownSaid = false;
     this.views = {}; this.busy = false; this.lastItem = undefined; this.cmds = {}; this.step = 'wait';
-    this.b = this.pk ? pkBattle(S(), this.pk, rng) : createBattle(S(), battleId, rng, [], ddef ? { def: ddef, floor: d.run!.floor } : undefined);
+    this.b = this.pk ? pkBattle(S(), this.pk, rng) : createBattle(S(), battleId, rng, [], ddef ? { def: ddef, floor: d.run!.floor } : undefined, undefined, bossDef);
     if (ddef && !cave) this.add.rectangle(W / 2, H / 2, W, H, 0x140c26, 0.45).setDepth(-7); // no pieces: dim den tiles
     music.play(this.b.enemies.some(e => e.monster?.boss) ? 'boss' : 'battle');
     this.titleTxt = text(this, W / 2, 28, this.b.def.name, 28, { display: true }).setStroke(halo('#ffffff'), 6);
@@ -1108,6 +1117,13 @@ export class BattleScene extends Phaser.Scene {
         case 'item': sfx.heal(); break;
         case 'cure': { const p = posOf(e.to); floatText(this, p.x, p.y - 40, '🍵 清醒了', C.leaf); sfx.heal(); ms = 300; break; }
         case 'revive': {
+          // 首领挑战: a helper with 复活 stands up again
+          if (unit(this.b, e.to)?.side === 'enemy') {
+            sfx.heal(); this.drawEnemies();
+            const p = posOf(e.to); floatText(this, p.x, p.y - 40, `🔁 复活了 +${e.amount}`, C.coral);
+            toast(this, `${unit(this.b, e.to)?.name ?? '帮手'} 又站起来了！`, 'bad');
+            ms = 420; break;
+          }
           // the pet woke the fallen hero with a 回复药: the hero stands up again (drawn fresh)
           sfx.heal();
           delete this.shown[e.to]; this.drawAllies(); this.heroDownSaid = false;
@@ -1244,10 +1260,12 @@ PK 积分 +${r.pk?.gain ?? 0}，现在 ${r.pk?.score ?? 0} 分。`
     }
     if (!this.sys.isActive()) return;
     if (r?.won) {
-      this.time.delayedCall(600, () => go(this, 'BattleEnd', { win: true, gains: r.gains, vit: r.vit, battle: b.def.id, advanced: r.advanced, answered: b.answered, correct: b.correct, run: r.run, dungeon: r.dungeon }));
+      this.time.delayedCall(600, () => go(this, 'BattleEnd', { win: true, gains: r.gains, vit: r.vit, battle: b.def.id, advanced: r.advanced, answered: b.answered, correct: b.correct, run: r.run, dungeon: r.dungeon,
+        boss: this.boss && r.boss ? { ...r.boss, battle: this.boss.battle } : undefined }));
     } else {
       // a loss (or a win the server did not count): the 地宫 run starts over
-      this.time.delayedCall(400, () => go(this, 'BattleEnd', { win: false, refused, vit: r?.vit, battle: b.def.id, answered: b.answered, correct: b.correct, run: this.run }));
+      this.time.delayedCall(400, () => go(this, 'BattleEnd', { win: false, refused, vit: r?.vit, battle: b.def.id, answered: b.answered, correct: b.correct, run: this.run,
+        boss: this.boss ? { tier: this.boss.tier, first: false, nextOpen: false, battle: this.boss.battle } : undefined }));
     }
   }
 }

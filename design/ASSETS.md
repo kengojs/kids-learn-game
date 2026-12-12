@@ -85,6 +85,10 @@
 - 段位图标是表情（🪵🥉🥈🥇⭐🌈，`config › pvp.tiers`），竞技场页、邀请框都只用现有的卡片 / 按钮 UI，没有新的背景图。PK 战斗背景用勇者所在区域的战斗背景。
 - 以后要给 PvP 装备画专属图，按 `tools/art-gen/pixellab-workflow.md` 走，先给用户看提示词和费用。
 
+## 首领挑战（2026-12-12，没有新图）
+
+`src/scenes/BossChallenge.ts`（GDD §10.1.1）全部用已有素材：首领和帮手的像素图（`actorBody`，没打赢的首领用同一张图染成黑影）、各书的战斗背景（打哪本书的首领就用那本书的 `<区域>_battle`）、奶油 UI 套件的卡片和按钮。难度和帮手本领只用 emoji 图标（🟢🟡🟣🔥、🛡️💚📣💣🔁），没有新美术、新音效。
+
 ## ComfyUI 试用（2026-12-10，未接入游戏）
 - 用户局域网里的 ComfyUI（`http://192.168.11.144:8188`，RTX 5070 Ti 16 GB；只装了 MiniMax H3 Image 一个文生图模型）。当时只是试用；2026-12-12 起出图改用下面的 tela 服务（规则 1），这台 ComfyUI 只作备用（`--backend comfyui`）。没有下载或安装任何模型。
 - 脚本 `tools/art-gen/comfyui_gen.py`：`stats` 查看服务器；`draft` 用 1024 尺寸文生图，一次抽多个种子；`edit` 把选中的草图当作 `<Picture 1>` 改姿势，做动作关键帧；`anim` 把所有帧对齐到同一个像素格和同一套调色板，输出 192 尺寸的帧、帧条和 GIF；`snap` 输出单张 128 尺寸透明静止图；`refine` 是图生图（会让像素边变糊，默认不用）。每张图旁边写一份同名 `.json` 记录。输出放 `tools/art-gen/out/comfyui/`（不进 git）。

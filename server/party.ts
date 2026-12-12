@@ -15,6 +15,8 @@ import {
   dungeonUnlocked, dungeonOf, topFloor, floorLevel, partyDungeonBattle, claimFloorReward,
 } from '../src/core/progress/dungeon';
 import { featureLockText } from '../src/core/progress/features';
+import { challengeBattle, challengeBoss, recordTierWin, tierCount, tierOf, tierOpen } from '../src/core/battle/challenge';
+import { grant } from '../src/core/progress/adventure';
 import type { ActResult, PartyBattle, PartyView, ServerEvent, SaveEnvelope } from '../src/core/api/api';
 import type { Store } from './store/types';
 import type { Hub } from './hub';
@@ -251,6 +253,44 @@ export class PartyService {
     return this.view(p);
   }
 
+  /** 首领挑战 party (GDD §10.1.1): the boss and tier are fixed here; the host must have that tier open */
+  createBossParty(hostId: string, battleId: string, tier: number): PartyView {
+    if (this.byPlayer.has(hostId)) throw new PartyError('already_in_party', '你已经在一支队伍里了', 409);
+    const c = challengeBoss(battleId);
+    if (!c) throw new PartyError('bad_battle', '这不是首领战');
+    if (!Number.isInteger(tier) || tier < 0 || tier >= tierCount()) throw new PartyError('bad_tier', '没有这个难度');
+    this.requireTier(this.loadSave(hostId), battleId, tier);
+    const now = this.deps.clock();
+    const id = 'pty_' + randomBytes(8).toString('hex');
+    const t = tierOf(tier);
+    const p: PartyState = {
+      id,
+      hostId,
+      battle: { kind: 'boss', regionId: c.region.id, battleId, tier, name: `👑 ${c.boss.name} · ${t.emoji}${t.name}`, recLevel: c.battle.recLevel + t.levelAdd },
+      members: [{ playerId: hostId, ready: true, connected: this.deps.hub.online(hostId), droppedAt: null, leftFight: false, noReward: false, submitted: false, cmds: {}, answerOk: true }],
+      state: 'lobby',
+      battleLive: null,
+      chosenFloor: null,
+      fightFloor: null,
+      fightIndex: 0,
+      round: 0,
+      deadline: 0,
+      lastActivity: now,
+      correct: {},
+    };
+    this.parties.set(id, p);
+    this.byPlayer.set(hostId, id);
+    this.armIdle(p);
+    this.pushParty(p);
+    return this.view(p);
+  }
+  /** every member of a boss party needs the tier open: the story boss beaten and every lower tier won */
+  private requireTier(save: SaveData, battleId: string, tier: number) {
+    if (tierOpen(save, battleId, tier)) return;
+    const who = save.profile?.heroName?.trim() || '你';
+    throw new PartyError('tier_locked', tier ? `${who} 还没打赢「${tierOf(tier - 1).name}」难度，不能一起挑战「${tierOf(tier).name}」` : `${who} 还没在故事里打赢这个首领`);
+  }
+
   /** host, lobby only: set dungeon challenge floor to 1..maxFloor */
   setPartyFloor(playerId: string, partyId: string, floor: number): PartyView {
     const p = this.needParty(partyId);
@@ -300,6 +340,7 @@ export class PartyService {
     if (!p || p.state !== 'lobby') throw new PartyError('no_party', '队伍已经散了', 404);
     if (p.members.length >= (cfg().partyMax ?? 3)) throw new PartyError('party_full', '队伍满了');
     if (p.battle.kind === 'dungeon') this.requireDungeon(this.loadSave(playerId));
+    if (p.battle.kind === 'boss') this.requireTier(this.loadSave(playerId), p.battle.battleId, p.battle.tier);
     p.members.push({
       playerId, ready: false, connected: this.deps.hub.online(playerId), droppedAt: null,
       leftFight: false, noReward: false, submitted: false, cmds: {}, answerOk: true,
@@ -337,6 +378,11 @@ export class PartyService {
       }
       p.fightFloor = p.chosenFloor;
       p.fightIndex = 1;
+    } else if (p.battle.kind === 'boss') {
+      const bb = p.battle;
+      for (const m of p.members) this.requireTier(this.loadSave(m.playerId), bb.battleId, bb.tier);
+      p.fightFloor = null;
+      p.fightIndex = 0;
     } else {
       p.fightFloor = null;
       p.fightIndex = 0;
@@ -548,6 +594,10 @@ export class PartyService {
       p.fightFloor = floor;
       const def = partyDungeonBattle(floor, active.length, p.fightIndex, rng);
       p.battleLive = createBattle(hostSave, def.id, rng, others, { def, floor }, p.hostId);
+    } else if (p.battle.kind === 'boss') {
+      // the boss is the same as alone; the party size only brings more helpers (battle/challenge.ts)
+      const def = challengeBattle(p.battle.battleId, { tier: p.battle.tier, size: active.length });
+      p.battleLive = createBattle(hostSave, def.id, rng, others, undefined, p.hostId, def);
     } else {
       p.battleLive = createBattle(hostSave, p.battle.battleId, rng, others, undefined, p.hostId);
     }
@@ -725,7 +775,7 @@ export class PartyService {
       try { data = migrate(env.data); } catch { continue; }
       const ctx = serverCtx(data, time, this.deps.actDeps);
       upkeep(data, { userId: m.playerId, phone: '', token: '', time }, ctx, this.deps.actDeps);
-      const { vit, gains, advanced, floor, floorReward } = withLiveSave(data, () => {
+      const { vit, gains, advanced, floor, floorReward, boss } = withLiveSave(data, () => {
         // potions drunk this fight: bag started from the save, battle party.items is what's left (server counts, never trusts the client)
         try {
           const bag = partyOf(b, m.playerId);
@@ -741,11 +791,17 @@ export class PartyService {
         let advanced = false;
         let floor: number | undefined;
         let floorReward: ReturnType<typeof claimFloorReward> = null;
+        let boss: { tier: number; first: boolean; nextOpen: boolean } | undefined;
         const giveReward = result === 'win' && !m.noReward;
         if (giveReward) {
           gains = battleRewards(data, b, ctx.rng, m.playerId);
           recordBattle(data, b);
-          if (p.battle.kind === 'region') {
+          if (p.battle.kind === 'boss') {
+            // 首领挑战: the tier is recorded for each member; its first win gives the tier's gift
+            const first = recordTierWin(data, p.battle.battleId, p.battle.tier);
+            if (first) { grant(data, tierOf(p.battle.tier).first, ctx.rng, gains); gains.first = true; }
+            boss = { tier: p.battle.tier, first, nextOpen: first && p.battle.tier + 1 < tierCount() };
+          } else if (p.battle.kind === 'region') {
             // storyBattleWon only advances when this fight is their current chapter battle (no skipping)
             advanced = storyBattleWon(p.battle.regionId, p.battle.battleId);
           } else if (!moreFights) {
@@ -762,7 +818,7 @@ export class PartyService {
         } else if (dungeon) {
           floor = p.fightFloor ?? b.dungeon?.floor ?? undefined;
         }
-        return { vit, gains, advanced, floor, floorReward };
+        return { vit, gains, advanced, floor, floorReward, boss };
       });
       const updatedAt = Math.max(time, (env.updatedAt ?? 0) + 1);
       const nextEnv: SaveEnvelope = { version: SAVE_VERSION, rev: env.rev + 1, updatedAt, data };
@@ -772,7 +828,7 @@ export class PartyService {
       const next = moreFights && !m.leftFight ? { fight: fight + 1, fights } : undefined;
       const mine: ActResult = {
         rev: nextEnv.rev, updatedAt, save: data,
-        result: { won: result === 'win', vit, gains, advanced, floor, fight: dungeon ? fight : undefined, fights: dungeon ? fights : undefined, next, floorReward },
+        result: { won: result === 'win', vit, gains, advanced, floor, fight: dungeon ? fight : undefined, fights: dungeon ? fights : undefined, next, floorReward, boss },
       };
       this.deps.hub.push(m.playerId, { type: 'end', partyId: p.id, result, mine });
     }

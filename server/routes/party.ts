@@ -20,6 +20,11 @@ export async function handleParty(req: IncomingMessage, res: ServerResponse, pat
     }
     if (req.method === 'POST' && path === '/api/party') {
       const body = await readBody(req, bodyMax);
+      // 首领挑战 (GDD §10.1.1): a boss party names the boss battle and the tier
+      if (body.kind === 'boss') {
+        json(res, 200, party.createBossParty(me, String(body.battleId ?? ''), Number(body.tier)));
+        return true;
+      }
       // party-dungeon-spec §7: parties are dungeon-only at the HTTP entry; region createParty stays for unit tests
       if (body.regionId != null && String(body.regionId) !== '') {
         throw new PartyError('party_kind', '组队现在只能挑战地宫');

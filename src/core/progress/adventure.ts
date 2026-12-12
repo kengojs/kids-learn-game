@@ -9,7 +9,8 @@ import { newEquip, rollStats, dropEquip, dropSetEquip } from '../forge/forge';
 import { hasPetLine } from './evolve';
 import { rollApt } from './pets';
 import { rebirthPoints } from './points';
-import { floorMonster } from './dungeon';
+import { floorMonster, scaleMonster } from './dungeon';
+import { challengeMonster, tierOf } from '../battle/challenge';
 export { newEquip, rollStats };
 import { heroStats } from '../stats/stats';
 
@@ -99,7 +100,7 @@ export function rebirth(save: SaveData, resElement: Element) {
 
 /* ---- rewards ---- */
 /** quality weights of a dropped piece from cfg.dropQuality */
-const qualityRoll = (boss = false) => Object.entries(boss ? cfg().bossDropQuality : cfg().dropQuality).map(([q, weight]) => ({ q: q as Quality, weight: weight ?? 0 }));
+const qualityRoll = (boss = false, table?: Partial<Record<Quality, number>>) => Object.entries(table ?? (boss ? cfg().bossDropQuality : cfg().dropQuality)).map(([q, weight]) => ({ q: q as Quality, weight: weight ?? 0 }));
 
 export interface PetGain { uid: string; base: string; exp: number; full: number; from: number; to: number }
 export interface Gains {
@@ -189,8 +190,10 @@ export function levelEggFor(save: SaveData, level: number): string | null {
    The battle's own exp: first clear in full; repeats × expMul(receiver level − recommended level). */
 export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME): Gains {
   // a dungeon fight (GDD §5.8) has no battle reward of its own and no region record: only the kills pay
-  const battle = b.dungeon ? b.def : findBattle(b.def.id).battle;
-  const rs = b.dungeon ? null : regionState(b.regionId);
+  // a 首领挑战 fight (battle/challenge.ts) neither: its tier multiplies what the kills give
+  const battle = b.dungeon || b.challenge ? b.def : findBattle(b.def.id).battle;
+  const rs = b.dungeon || b.challenge ? null : regionState(b.regionId);
+  const tier = b.challenge ? tierOf(b.challenge.tier) : null;
   const first = !!rs && !rs.wins[battle.id];
   if (rs) rs.wins[battle.id] = (rs.wins[battle.id] ?? 0) + 1;
   save.stats.battlesWon++;
@@ -212,18 +215,21 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME): 
   if (useFirst) { g.exp += bonus; g.expFull = (g.expFull ?? 0) + bonus; for (const x of pets) { x.exp += bonus * c.petExpRate; x.full += bonus * c.petExpRate; } }
   else give(bonus, battle.recLevel);
   for (const [id, n] of Object.entries(b.kills)) {
-    const m = b.dungeon ? floorMonster(id, b.dungeon.floor, b.dungeon.level) : G().regions.flatMap(r => Object.values(r.monsters)).find(x => x.id === id)!;
+    const plain = b.dungeon ? floorMonster(id, b.dungeon.floor, b.dungeon.level) : G().regions.flatMap(r => Object.values(r.monsters)).find(x => x.id === id)!;
+    const m = b.challenge ? challengeMonster(plain, b.challenge.tier, scaleMonster) : plain;
     for (let i = 0; i < n; i++) {
-      give(m.exp, m.level, true);
-      const gold = Math.round(m.gold * goldMul);
+      give(m.exp * (tier?.exp ?? 1), m.level, true);
+      const gold = Math.round(m.gold * goldMul * (tier?.gold ?? 1));
       g.gold += gold; save.currencies.gold += gold;
       for (const d of m.drops) {
-        if (!rng.chance(d.rate)) continue;
+        // 首领挑战: every drop more likely by the tier (legendaries by their own multiplier)
+        const legend = d.item.startsWith('equip:') && !!G().common.equipment[d.item.slice(6)]?.effectId;
+        if (!rng.chance(Math.min(1, d.rate * (tier ? (legend ? tier.legend : tier.drop) : 1)))) continue;
         const count = d.min !== undefined ? rng.int(d.min, d.max ?? d.min) : 1;
         if (d.item === 'gold') { g.gold += count; save.currencies.gold += count; }
         else if (d.item.startsWith('equip:')) {
           const base = d.item.slice(6), fixed = G().common.equipment[base].quality; // legendaries always drop as themselves
-          const q = fixed === 'white' ? rng.weighted(qualityRoll(m.boss)).q : fixed; // bosses drop better colours
+          const q = fixed === 'white' ? rng.weighted(qualityRoll(m.boss, m.boss ? tier?.quality : undefined)).q : fixed; // bosses drop better colours
           const e = dropEquip(save, base, q, rng); save.inventory.equipment.push(e); g.equip.push(e); // with a random +N and extra affixes
         } else { addItem(d.item, count); g.items[d.item] = (g.items[d.item] ?? 0) + count; }
       }

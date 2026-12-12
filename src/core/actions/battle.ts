@@ -14,6 +14,8 @@ import {
   type DungeonMode, type DungeonRun,
 } from '../progress/dungeon';
 import { argsOf, bool, int, isObj, need, num, oneOf, onlineOf, str, type ActCtx } from './core';
+import { challengeBattle, challengeBoss, recordTierWin, tierOf, tierOpen, tierCount } from '../battle/challenge';
+import { grant } from '../progress/adventure';
 import { pkFighter, pkGain, pkLeft, pkOf, pkOpen, pkCfg, type PkFighter } from '../battle/pk';
 import { featureLockText } from '../progress/features';
 import { aiPkHonor } from '../battle/pvp';
@@ -24,6 +26,8 @@ export interface BattleFinishResult {
   /** 地宫: the run after this fight, the floor cleared / record, the first-clear prize */
   run?: DungeonRun;
   dungeon?: { run: DungeonRun; cleared: boolean; firstClear: boolean; record: boolean; prize: ReturnType<typeof claimFloorReward> };
+  /** 首领挑战: the tier fought, whether it was its first win (and the gift), the next tier now open */
+  boss?: { tier: number; first: boolean; nextOpen: boolean };
   /** PK: points won this fight (0 for a loss) and the points now */
   pk?: { gain: number; score: number; opponent: string; /** 实时 PK 竞技场 honor for this win (GDD §12.3.5) */ honor?: number };
 }
@@ -40,7 +44,7 @@ export function battleAllowed(regionId: string, battleId: string) {
 }
 
 export function battleStart(s: SaveData, raw: unknown, ctx: ActCtx): BattleStartResult {
-  const a = argsOf(raw), kind = oneOf(a.kind, 'kind', ['region', 'dungeon', 'pk'] as const);
+  const a = argsOf(raw), kind = oneOf(a.kind, 'kind', ['region', 'dungeon', 'pk', 'boss'] as const);
   const base = { id: `t${ctx.now.toString(36)}${ctx.rng.int(0, 2 ** 30).toString(36)}`, startedAt: ctx.now, answersAtStart: s.stats.answered };
   const on = onlineOf(s);
   if (kind === 'pk') {
@@ -54,6 +58,18 @@ export function battleStart(s: SaveData, raw: unknown, ctx: ActCtx): BattleStart
     on.pk = { ...rec, day: ctx.day, today: (rec.day === ctx.day ? rec.today : 0) + 1 };
     on.ticket = { ...base, kind, pk, roster: ['pk_hero', ...(pk.pet ? ['pk_pet'] : [])], recLevel: 0 };
     return { ticket: on.ticket, pk };
+  }
+  if (kind === 'boss') {
+    // 首领挑战 (battle/challenge.ts): a story boss beaten before, at a tier whose lower tiers are all won
+    const battleId = str(a.battleId, 'battleId'), tier = int(a.tier, 'tier', 0, Math.max(0, tierCount() - 1));
+    const c = challengeBoss(battleId);
+    need(!!c, 'bad_battle', '这不是首领战');
+    need(regionOpen(s, c!.region.id), 'region_locked', '这个故事还没开放');
+    need(tierOpen(s, battleId, tier), 'tier_locked', tier ? `先打赢「${tierOf(tier - 1).name}」难度，才能挑战「${tierOf(tier).name}」` : '先在故事里打赢这个首领');
+    const def = challengeBattle(battleId, { tier, size: 1 });
+    // the story's level counts for the level check: a harder tier is meant to be above the child
+    on.ticket = { ...base, kind, regionId: c!.region.id, battleId, tier, def, roster: def.waves.flat(), recLevel: c!.battle.recLevel };
+    return { ticket: on.ticket, def };
   }
   if (kind === 'region') {
     const regionId = str(a.regionId, 'regionId'), battleId = str(a.battleId, 'battleId');
@@ -113,6 +129,7 @@ function settle(s: SaveData, raw: unknown, ctx: ActCtx, goesOn: boolean): Battle
 
   const b: Battle = t.kind === 'dungeon'
     ? createBattle(s, t.def!.id, ctx.rng, [], { def: t.def!, floor: t.floor! })
+    : t.kind === 'boss' ? createBattle(s, t.battleId!, ctx.rng, [], undefined, undefined, t.def)
     : createBattle(s, t.battleId!, ctx.rng);
   const party = partyOf(b);
   // pets that went onto the field: the player's own, no more than a party can bring out
@@ -154,7 +171,11 @@ function settle(s: SaveData, raw: unknown, ctx: ActCtx, goesOn: boolean): Battle
     out.gains = battleRewards(s, b, ctx.rng);
     recordBattle(s, b);
     if (t.kind === 'region') out.advanced = storyBattleWon(t.regionId!, t.battleId!);
-    else {
+    else if (t.kind === 'boss') {
+      const first = recordTierWin(s, t.battleId!, t.tier!);
+      if (first) { grant(s, tierOf(t.tier!).first, ctx.rng, out.gains); out.gains.first = true; }
+      out.boss = { tier: t.tier!, first, nextOpen: first && t.tier! + 1 < tierCount() };
+    } else {
       const dg = dungeonWin(s, { mode: t.mode!, floor: t.floor!, wins: t.wins! });
       const prize = dg.firstClear ? claimFloorReward(s, t.floor!, ctx.rng) : null;
       on.run = dg.run;

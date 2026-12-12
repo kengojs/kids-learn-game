@@ -22,7 +22,8 @@
    Parties are keyed by owner, so friends can join later as extra parties without changing the rules. */
 import { cfg, G, findBattle, findMonster } from '../data/content';
 import type { BattleDef, Element, Intent, MonsterDef, SkillDef, Stats, WeaponType } from '../data/types';
-import { floorMonster } from '../progress/dungeon';
+import { floorMonster, scaleMonster } from '../progress/dungeon';
+import { challengeMonster, helperMechs, helpersPerCall, enemyCap, callsThisRound, bossCfg, tierOf, MECH_INFO, type Challenge, type MechId } from './challenge';
 import { counter, heroStats, monsterStats, petInstStats, setSkillBonus, wornBases, weaponType } from '../stats/stats';
 import { heroAvatar, heroLook, type SaveData } from '../progress/save';
 import { heroNow, petMaxMp, petNow, potionOf } from '../progress/vitals';
@@ -54,6 +55,8 @@ export interface Unit {
   avatar?: string;
   /** a 陪练勇者 unit (battle/pvp.ts): its moves in a fixed order, repeated; `scriptAt` = the next one */
   script?: Intent[]; scriptAt?: number;
+  /** 首领挑战 (battle/challenge.ts): a helper's tricks; `revived` once its 复活 is used, `reviveAt` = the round it stands up */
+  mechs?: MechId[]; revived?: boolean; reviveAt?: number;
 }
 /** kept for older imports */
 export type Fighter = Unit;
@@ -103,6 +106,8 @@ export interface Battle {
   pvp?: { a: string; b: string };
   /** a PK fight where both sides fell at once (result is then 'lose' but nobody won) */
   draw?: boolean;
+  /** 首领挑战 (battle/challenge.ts): the tier and players, the boss's monster id, helpers made so far (for their tricks) */
+  challenge?: Challenge; bossId?: string; helpers?: number;
 }
 export type Command =
   | { kind: 'skill'; skill: string; target?: string }
@@ -120,14 +125,18 @@ const C = cfg;
 const blank = () => ({ shield: 0, shieldTurns: 0, stun: 0, defUp: 0, defUpTurns: 0, defBuff: 0, guard: false, atkDown: 0, atkDownTurns: 0, burn: 0, burnTurns: 0, spdUp: 0, spdUpTurns: 0, resUp: 0, resUpTurns: 0, sleep: 0, confuse: 0, charged: 0, intent: null, aim: '', phase: 1, alive: true, cd: 0 });
 
 /** the monster as it fights here: in the dungeon lifted to the floor's level (summoned helpers too) */
-export const battleMonster = (b: Pick<Battle, 'dungeon'>, id: string): MonsterDef => (b.dungeon ? floorMonster(id, b.dungeon.floor, b.dungeon.level, b.dungeon.boost ?? 0) : findMonster(id));
+export const battleMonster = (b: Pick<Battle, 'dungeon' | 'challenge'>, id: string): MonsterDef => (b.dungeon ? floorMonster(id, b.dungeon.floor, b.dungeon.level, b.dungeon.boost ?? 0)
+  : b.challenge ? challengeMonster(findMonster(id), b.challenge.tier, scaleMonster) : findMonster(id));
 function enemy(b: Battle, id: string, rng: Rng): Unit {
   const m = battleMonster(b, id);
   // monsterStats(m, rng): the table row + the shared base + this fight's random level points (GDD §5.8);
   // the same monster can be attack-heavy one fight and HP-heavy the next, so pass the battle's rng
   const stats = monsterStats(m, () => rng());
-  return { ...blank(), key: `${id}#${b.seq++}`, id, side: 'enemy', role: 'monster', owner: 'enemy', name: m.name, emoji: m.emoji, element: m.element, level: m.level,
-    maxHp: stats.hp, hp: stats.hp, maxMp: 0, mp: 0, stats, monster: m };
+  // 首领挑战: a helper gets its tricks, shown after its name
+  const mechs = b.challenge && !m.boss && b.bossId ? helperMechs(b.bossId, b.challenge.tier, b.helpers = (b.helpers ?? 0) + 1) : [];
+  const name = mechs.length ? `${m.name}${mechs.map(x => MECH_INFO[x].emoji).join('')}` : m.name;
+  return { ...blank(), key: `${id}#${b.seq++}`, id, side: 'enemy', role: 'monster', owner: 'enemy', name, emoji: m.emoji, element: m.element, level: m.level,
+    maxHp: stats.hp, hp: stats.hp, maxMp: 0, mp: 0, stats, monster: m, ...(mechs.length ? { mechs } : {}) };
 }
 
 /** a player's party from their save; `owner` keys it (ME for this device, a friend's id later) */
@@ -165,8 +174,9 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
 
 /** `friends` are extra parties (co-op); the battle itself does not care how many there are.
  *  `hostOwner` defaults to ME (solo); party battles pass the host's playerId so every party is keyed by playerId. */
-export function createBattle(save: SaveData, battleId: string, rng: Rng, friends: { save: SaveData; owner: string }[] = [], dungeon?: { def: BattleDef; floor: number }, hostOwner = ME): Battle {
-  const found = dungeon ? { battle: dungeon.def, region: { id: save.currentRegion } } : findBattle(battleId);
+export function createBattle(save: SaveData, battleId: string, rng: Rng, friends: { save: SaveData; owner: string }[] = [], dungeon?: { def: BattleDef; floor: number }, hostOwner = ME,
+  /** 首领挑战: the fight's own BattleDef (challenge.challengeBattle), in place of the table's */ custom?: BattleDef): Battle {
+  const found = dungeon ? { battle: dungeon.def, region: { id: save.currentRegion } } : custom ? { battle: custom, region: findBattle(custom.id).region } : findBattle(battleId);
   const { region } = found;
   // every monster of the fight is on the field from the start (2026-12-03, user: no 第 1 波 / 第 2 波): the table's waves
   // are put together into one (at most 3 monsters in today's tables)
@@ -177,6 +187,7 @@ export function createBattle(save: SaveData, battleId: string, rng: Rng, friends
     b.parties.push(party); b.allies.push(hero);
     if (pet) b.allies.push(pet);
   }
+  if (battle.challenge) { b.challenge = { ...battle.challenge }; b.bossId = battle.waves[0].find(id => findMonster(id).boss); b.helpers = 0; }
   b.enemies = battle.waves[0].map(id => enemy(b, id, rng));
   b.enemies.forEach(e => rollIntent(b, e, rng));
   return b;
@@ -335,6 +346,8 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
     // 受伤减免 (GDD §8): a defensive pet takes a smaller share before the shield soaks it
     const dr = Math.min(0.8, to.stats.dmg_reduce ?? 0);
     if (dr > 0) amount = Math.max(1, Math.round(amount * (1 - dr)));
+    // 首领挑战 护主: while a guarding helper stands, the boss takes less
+    if (to.monster?.boss && b.challenge && b.enemies.some(e => e.alive && e.mechs?.includes('guard'))) amount = Math.max(1, Math.round(amount * (1 - bossCfg().mech.guard)));
     let absorbed = 0;
     if (to.shield > 0) { absorbed = Math.min(to.shield, amount); to.shield -= absorbed; amount -= absorbed; }
     to.hp = Math.max(0, to.hp - amount); dealt += amount;
@@ -353,7 +366,10 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
     else if (!from.alive) break; // 反震 brought the attacker down: no more combo attacks from it
     else if (to.monster?.boss && to.phase === 1 && to.monster.phase2At && to.hp <= to.maxHp * to.monster.phase2At) {
       to.phase = 2; out.push({ k: 'phase', who: to.key });
-      out.push(...callHelper(b, to, rng)); // a hurt boss calls a helper straight away
+      out.push(...callHelpers(b, to, rng)); // a hurt boss calls a helper straight away
+      // 首领挑战 狂暴: past half HP the boss hits harder at the top tiers
+      const rage = b.challenge ? tierOf(b.challenge.tier).enrage : 0;
+      if (rage > 0) { to.stats = { ...to.stats, atk: Math.round(to.stats.atk * (1 + rage)) }; out.push({ k: 'status', to: to.key, what: 'atkUp' }); }
       if (!to.charged) rollIntent(b, to, rng);
     }
   }
@@ -415,7 +431,41 @@ const sideB = (b: Battle) => (b.pvp ? b.enemies.filter(u => u.role !== 'monster'
 function kill(b: Battle, f: Unit): BEvent[] {
   f.alive = false; f.hp = 0; f.shield = 0; f.stun = 0; f.sleep = 0; f.confuse = 0; f.charged = 0;
   if (f.side === 'enemy') b.kills[f.id] = (b.kills[f.id] ?? 0) + 1;
-  return [{ k: 'die', who: f.key }];
+  const out: BEvent[] = [{ k: 'die', who: f.key }];
+  // 首领挑战 helpers: 复活 stands up again next round (once); 自爆 hits everyone of ours as it falls
+  if (f.mechs?.includes('revive') && !f.revived) f.reviveAt = b.round + 1;
+  if (f.mechs?.includes('blast')) {
+    for (const a of livingAllies(b)) {
+      const { base, elem } = damageCore(f, a, bossCfg().mech.blast, f.element, 0);
+      let amount = Math.max(1, Math.round(base * elem)), absorbed = 0;
+      if (a.shield > 0) { absorbed = Math.min(a.shield, amount); a.shield -= absorbed; amount -= absorbed; }
+      a.hp = Math.max(0, a.hp - amount);
+      out.push({ k: 'hit', from: f.key, to: a.key, amount, crit: false, combo: 0, counter: 1, pierce: false, absorbed, element: f.element, skill: 'blast' });
+      if (a.hp <= 0) out.push(...kill(b, a));
+    }
+  }
+  return out;
+}
+/** 首领挑战, round start: helpers due stand up (复活), healers heal the boss (治疗), rallies raise its attack (鼓舞), and
+    on its rounds the boss calls more helpers */
+function challengeRound(b: Battle, rng: Rng): BEvent[] {
+  const ch = b.challenge, ev: BEvent[] = [];
+  if (!ch) return ev;
+  for (const e of b.enemies) if (!e.alive && e.reviveAt !== undefined && e.reviveAt <= b.round && living(b).length < enemyCap(ch)) {
+    e.alive = true; e.revived = true; e.reviveAt = undefined; e.hp = Math.max(1, Math.round(e.maxHp * bossCfg().mech.revive));
+    rollIntent(b, e, rng); ev.push({ k: 'revive', to: e.key, amount: e.hp });
+  }
+  const boss = b.enemies.find(e => e.alive && e.monster?.boss);
+  if (!boss) return ev;
+  for (const h of living(b)) {
+    if (h.mechs?.includes('heal') && boss.hp < boss.maxHp) {
+      const amt = Math.min(boss.maxHp - boss.hp, Math.max(1, Math.round(boss.maxHp * bossCfg().mech.heal)));
+      boss.hp += amt; ev.push({ k: 'heal', to: boss.key, amount: amt });
+    }
+    if (h.mechs?.includes('rally')) { boss.atkDown = Math.min(boss.atkDown, -bossCfg().mech.rally); boss.atkDownTurns = 2; ev.push({ k: 'status', to: boss.key, what: 'atkUp', turns: 2 }); }
+  }
+  if (callsThisRound(ch, b.round)) ev.push(...callHelpers(b, boss, rng));
+  return ev;
 }
 
 /* ---- round ---- */
@@ -453,6 +503,7 @@ export function beginRound(b: Battle, rng: Rng): BEvent[] {
       ev.push({ k: 'burn', to: u.key, amount });
       if (u.hp <= 0) ev.push(...kill(b, u));
     }
+    ev.push(...challengeRound(b, rng));
     // 再生 (GDD §8): a health-type pet gets a share of its max HP back every round
     for (const u of [...livingAllies(b), ...sideB(b).filter(x => x.alive)]) {
       const rg = u.stats.regen ?? 0;
@@ -783,7 +834,7 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
       e.charged = 0; break;
     }
     case 'summon':
-      if (living(b).length < C().enemyMax && i.summon) ev.push(...callHelper(b, e, rng, i.summon));
+      if (living(b).length < capOf(b) && i.summon) ev.push(...callHelpers(b, e, rng, i.summon));
       else ev.push({ k: 'cast', who: e.key, fx: 'claw', element: e.element, targets: [t.key] }, ...hit(b, e, t, 1, e.element, 'attack', rng, { canCounter: true }));
       break;
   }
@@ -793,9 +844,17 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
 
 /** a monster calls a helper (its own `summon`, or the first move that names one: a boss's phase-2 helper) while fewer than cfg.enemyMax enemies stand */
 function callHelper(b: Battle, e: Unit, rng: Rng, id = e.monster?.intents.find(x => x.summon)?.summon): BEvent[] {
-  if (!id || living(b).length >= C().enemyMax) return [];
+  if (!id || living(b).length >= capOf(b)) return [];
   const n = enemy(b, id, rng); rollIntent(b, n, rng); b.enemies.push(n);
   return [{ k: 'summon', who: n.key, by: e.key }];
+}
+/** most enemies standing at once: cfg.enemyMax, or the 首领挑战 cap */
+const capOf = (b: Battle) => (b.challenge ? enemyCap(b.challenge) : C().enemyMax);
+/** a call for help: one helper, or in a 首领挑战 party one more for every extra player */
+function callHelpers(b: Battle, e: Unit, rng: Rng, id?: string): BEvent[] {
+  const n = b.challenge ? helpersPerCall(b.challenge) : 1, ev: BEvent[] = [];
+  for (let i = 0; i < n; i++) ev.push(...callHelper(b, e, rng, id ?? e.monster?.intents.find(x => x.summon)?.summon));
+  return ev;
 }
 
 /** 无尽 (地宫): the next wave joins the same fight at once — the won fight goes on with `def` (battle.next's stronger

@@ -124,6 +124,8 @@ export interface Config {
   salvageLevelStep: number; synthLevelStep: number; salvageQualityMul: Record<string, number>;
   /** quality weights of a plain piece a boss drops (better than dropQuality) */
   bossDropQuality: Partial<Record<Quality, number>>;
+  /** 首领挑战 (GDD §10.1.1): difficulties, helper tricks, enemy caps (battle/challenge.ts) */
+  bossChallenge: import('../battle/challenge').BossChallengeConfig;
   /** a pet point's gain per stat is pointStats × the pet's own starting-stat shape, kept inside [min, max] */
   petPointMul: [number, number];
   /** levels below expEarlyBelow need × expEarlyMul exp (GDD §2.2) */
@@ -482,7 +484,9 @@ export interface BattleDef { id: string; name: string; waves: string[][]; recLev
   /** a field battle: the chapter whose battle (or reading) opens it; empty = the first chapter at or above its level */
   opensAt?: string;
   /** 无尽 (地宫): the waves already cleared in this fight; each makes the monsters stronger (dungeon.endless statStep / skillStep) */
-  boost?: number }
+  boost?: number;
+  /** 首领挑战 (battle/challenge.ts): this boss fight's difficulty tier and number of players */
+  challenge?: { tier: number; size: number } }
 export interface NpcDef { id: string; name: string; emoji: string; role: string; shop: string[]; knot: string; companion: boolean }
 export interface QuestDef {
   id: string; type: 'main' | 'side' | 'daily'; giver: string; title: string; desc: string;
