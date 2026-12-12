@@ -115,6 +115,16 @@ export const sfx = {
     run([72, 76, 79, 84], 0.02, 1.2, { vol: 0.05 }, 1.0);
   },
   lose: () => { if (!can()) return; [67, 66, 65, 64].forEach((n, i) => note(hz(n), i * 0.28, 0.32, { type: 'triangle', vol: 0.11 })); note(hz(48), 1.1, 0.9, { type: 'triangle', vol: 0.1 }); },
+  /** 学识喷泉: a rising whoosh of water, a magic chime run and bright bubbles, then a held chord */
+  fountain: () => { if (!can()) return;
+    noise(0, 0.7, { vol: 0.1, type: 'bandpass', freq: 300, to: 3800, q: 1.2, attack: 0.12 });
+    run([67, 71, 74, 79, 83, 86, 91], 0.055, 0.35, { type: 'triangle', vol: 0.09 }, 0.1);
+    for (let i = 0; i < 7; i++) note(700 + Math.random() * 1100, 0.3 + i * 0.07, 0.07, { vol: 0.06, to: 1600 + Math.random() * 900 });
+    [79, 83, 86, 91].forEach(n => note(hz(n), 0.55, 1.1, { vol: 0.05, attack: 0.05 }));
+    noise(0.5, 0.9, { vol: 0.035, type: 'highpass', freq: 6500 });
+  },
+  /** one book of the fountain landing in the counter */
+  bookIn: (i: number) => { if (!can()) return; note(hz(84 + (i % 5) * 2), 0, 0.12, { type: 'triangle', vol: 0.06 }); },
   levelUp: () => { if (!can()) return; run([60, 64, 67, 72, 76, 79, 84], 0.06, 0.3, { type: 'triangle', vol: 0.1 }); run([84, 88, 91], 0, 0.9, { vol: 0.06 }, 0.45); noise(0.4, 0.6, { vol: 0.04, type: 'highpass', freq: 6000 }); },
   /* battle */
   swing: () => { if (!can()) return; noise(0, 0.16, { vol: 0.14, type: 'bandpass', freq: 600, to: 3000, q: 2 }); },

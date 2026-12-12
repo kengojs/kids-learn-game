@@ -55,7 +55,9 @@ export interface SaveData {
   currencies: { gold: number; points: number };
   knowledge: Record<string, ItemState>;
   /** where learning starts: the grade picked, the band the placement test found, today's checks of easier items */
-  learn: { grade: string; band: string; placed: boolean; checkDay: number; checks: number };
+  learn: { grade: string; band: string; placed: boolean; checkDay: number; checks: number;
+    /** question types answered right at least once (学识喷泉, GDD §4); absent in older saves (seeded from stats.events) */
+    types?: string[] };
   rank: number;
   inventory: { items: Record<string, number>; equipment: EquipInstance[]; equipped: Partial<Record<EquipSlot, string>> };
   /** cls: the class picked at cfg.classLevel ('' = not yet; GDD §5 职业);

@@ -89,6 +89,100 @@ export function hop(scene: Phaser.Scene, target: Phaser.GameObjects.Components.T
   scene.tweens.add({ targets: target, y: y - 24, duration: 160, yoyo: true, ease: 'Quad.out', onComplete: () => { target.y = y; } });
 }
 
+/** the study-book texture, drawn on first use: a blue cover, white pages and a gold star (pixel-crisp) */
+function bookTexture(scene: Phaser.Scene) {
+  if (scene.textures.exists('fx:book')) return;
+  const g = scene.add.graphics();
+  g.fillStyle(0x1d3f8a, 1).fillRect(0, 2, 30, 24);          // dark outline
+  g.fillStyle(0x3d7be0, 1).fillRect(2, 4, 26, 20);          // cover
+  g.fillStyle(0xffffff, 1).fillRect(4, 22, 24, 3);          // page edges
+  g.fillStyle(0xd6e4ff, 1).fillRect(4, 24, 24, 1);
+  g.fillStyle(0x24539f, 1).fillRect(14, 4, 2, 18);          // spine line
+  g.fillStyle(0xffd34d, 1).fillRect(20, 9, 4, 4).fillRect(21, 7, 2, 8).fillRect(19, 10, 6, 2); // star
+  g.fillStyle(0x9cc2ff, 1).fillRect(4, 6, 6, 2);            // shine
+  g.generateTexture('fx:book', 30, 28);
+  g.destroy();
+}
+
+/**
+ * 学识喷泉 (GDD §4, first right answer to a question type; effect only, no extra reward): a banner "新题型！" with the type's name, a jet of water
+ * sparkles and spinning study books shooting up from (x, y), raining down, then flying into a 📖 counter that pops up
+ * in the top-right corner and counts up to the new total (no counter when the answer earned no points). Taps pass
+ * through; it clears itself in about 3 s.
+ * Example: `knowledgeFountain(this, W / 2, H - 160, r.points, S().currencies.points, '听音选图片')`.
+ * @param amount the study points this answer earned (its usual reward)
+ * @param total the study points after the reward (the counter counts from total − amount up to it)
+ * @param typeName the question type's name shown on the banner
+ */
+export function knowledgeFountain(scene: Phaser.Scene, x: number, y: number, amount: number, total: number, typeName: string, depth = 1200) {
+  bookTexture(scene);
+  sfx.fountain();
+  // the banner: slides down from the top, holds, leaves
+  const ban = scene.add.container(W / 2, -90).setDepth(depth + 3);
+  const bw = 640, bh = 120;
+  const bbg = scene.add.graphics().fillStyle(0x1d3f8a, 1).fillRoundedRect(-bw / 2 - 5, -bh / 2 - 5, bw + 10, bh + 10, 26)
+    .fillStyle(0xeaf2ff, 1).fillRoundedRect(-bw / 2, -bh / 2, bw, bh, 22).fillStyle(0x3d7be0, 1).fillRoundedRect(-bw / 2, -bh / 2, bw, 44, { tl: 22, tr: 22, bl: 0, br: 0 });
+  const t1 = text(scene, 0, -bh / 2 + 22, '✨ 新题型首次答对！学识喷泉 ✨', 26, { weight: 800, color: 0xffffff });
+  const t2 = text(scene, 0, 20, amount > 0 ? `「${typeName}」  📖 +${amount}` : `「${typeName}」`, 34, { display: true, color: C.ink });
+  ban.add([bbg, t1, t2]);
+  scene.tweens.chain({ targets: ban, tweens: [
+    { y: 130, duration: 320, ease: 'Back.out' },
+    { scale: 1.06, duration: 160, yoyo: true, ease: 'Sine.inOut' },
+    { y: -90, duration: 280, ease: 'Back.in', delay: 1900 },
+  ], onComplete: () => ban.destroy() });
+  // the jet: a column of water sparkles rising from the spout
+  const jet = scene.add.particles(x, y, 'fx:drop', {
+    x: { min: -14, max: 14 }, speedY: { min: -900, max: -620 }, speedX: { min: -140, max: 140 }, gravityY: 1300,
+    lifespan: 1100, scale: { start: 1.2, end: 0.4 }, alpha: { start: 0.95, end: 0 }, tint: [0x7cc8ff, 0xb8e4ff, 0xffffff, 0x3d7be0],
+    quantity: 4, frequency: 22,
+  }).setDepth(depth);
+  const glitter = scene.add.particles(x, y, 'fx:star', {
+    x: { min: -20, max: 20 }, speedY: { min: -820, max: -520 }, speedX: { min: -220, max: 220 }, gravityY: 1000,
+    lifespan: 1300, scale: { start: 0.6, end: 0 }, rotate: { min: 0, max: 360 }, tint: [C.sun, 0xffffff, 0x9cc2ff],
+    quantity: 1, frequency: 45,
+  }).setDepth(depth + 1);
+  // a pool ring splashing at the spout
+  const ring = scene.add.ellipse(x, y + 8, 60, 18).setStrokeStyle(5, 0x7cc8ff, 1).setDepth(depth);
+  scene.tweens.add({ targets: ring, scaleX: 4, scaleY: 3, alpha: 0, duration: 700, repeat: 2 });
+  scene.time.delayedCall(1300, () => { jet.stop(); glitter.stop(); });
+  scene.time.delayedCall(2600, () => { jet.destroy(); glitter.destroy(); ring.destroy(); });
+  // the counter: a blue pill in the top-right corner
+  const px = W - 150;
+  const pill = scene.add.container(px, -60).setDepth(depth + 2).setVisible(amount > 0);
+  const bg = scene.add.graphics().fillStyle(0x1d3f8a, 1).fillRoundedRect(-112, -30, 224, 60, 30).fillStyle(0xeaf2ff, 1).fillRoundedRect(-108, -26, 216, 52, 26);
+  const icon = scene.add.image(-74, 0, 'fx:book').setScale(1.5);
+  const label = text(scene, 22, 0, String(total - amount), 30, { display: true, color: C.ink });
+  pill.add([bg, icon, label]);
+  scene.tweens.add({ targets: pill, y: 56, duration: 260, ease: 'Back.out' });
+  // the books: shoot up with the water, spin, fall, then fly into the counter
+  const n = Math.min(24, 10 + Math.round(amount / 3));
+  let landed = 0;
+  for (let i = 0; i < n; i++) {
+    scene.time.delayedCall(80 + i * Math.min(45, 1000 / n), () => {
+      if (!scene.sys.isActive()) return;
+      const b = scene.add.image(x + (Math.random() - 0.5) * 24, y, 'fx:book').setDepth(depth + 1).setScale(1.2 + Math.random() * 0.5);
+      scene.tweens.add({ targets: b, angle: (Math.random() < 0.5 ? -1 : 1) * 360, duration: 700 + Math.random() * 400, repeat: -1 });
+      const topY = y - 300 - Math.random() * 220, side = (Math.random() - 0.5) * 560, fallY = y - 20 + Math.random() * 60;
+      scene.tweens.chain({ targets: b, tweens: [
+        { x: b.x + side * 0.5, y: topY, duration: 460, ease: 'Quad.out' },
+        { x: b.x + side, y: fallY, duration: 480, ease: 'Quad.in' },
+        amount > 0 ? { x: px - 74, y: 56, scale: 0.9, duration: 420 + Math.random() * 160, ease: 'Cubic.in', delay: 40 } : { alpha: 0, scale: 0.4, duration: 300 },
+      ], onComplete: () => {
+        b.destroy();
+        landed++;
+        if (label.active) label.setText(String(total - amount + Math.round(amount * landed / n)));
+        if (amount <= 0) return;
+        if (icon.active) scene.tweens.add({ targets: icon, scale: 1.9, duration: 70, yoyo: true });
+        if (landed % 2) sfx.bookIn(landed);
+        if (landed === n) {
+          sfx.star(4);
+          scene.time.delayedCall(900, () => { if (pill.active) scene.tweens.add({ targets: pill, y: -60, duration: 260, ease: 'Back.in', onComplete: () => pill.destroy() }); });
+        }
+      } });
+    });
+  }
+}
+
 /** the coin texture, drawn on first use: a gold disc with a darker rim, a stamped star and a shine (pixel-crisp) */
 function coinTexture(scene: Phaser.Scene) {
   if (scene.textures.exists('fx:coin')) return;

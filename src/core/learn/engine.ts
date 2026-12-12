@@ -141,8 +141,10 @@ export function questionFor(pick: Pick, rng: Rng): Question {
 
 export interface AnswerResult {
   correct: boolean; points: number; source: Source;
-  events: ('stageUp' | 'ladderDone' | 'nodePassed' | 'nodeFailed' | 'mastered' | 'rankUp' | 'rusty' | 'new' | 'known')[];
+  events: ('stageUp' | 'ladderDone' | 'nodePassed' | 'nodeFailed' | 'mastered' | 'rankUp' | 'rusty' | 'new' | 'known' | 'firstType')[];
   stage: number; node: number; rank: number;
+  /** 学识喷泉: set (to the question type) when this was the first right answer to that type (shown with a fountain, no extra reward) */
+  firstType?: string;
 }
 
 export function answer(save: SaveData, q: Question, correct: boolean, day: number, nowMs: number): AnswerResult {

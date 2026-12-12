@@ -2,12 +2,14 @@
    log it, and tell the child what moved (points, stage, review node, mastery, rank). The crediting is the server's
    learn.answer action (online-server-spec §2.2); null when it was not credited (too fast, offline…). */
 import Phaser from 'phaser';
-import { C, W } from '../ui/kit';
-import { floatText, flash } from '../ui/fx';
+import { C, W, H } from '../ui/kit';
+import { floatText, flash, knowledgeFountain } from '../ui/fx';
 import { toast, tryAct } from './common';
 import { rankName, type AnswerResult } from '../core/learn/engine';
 import type { Question } from '../core/learn/questions';
 import { knowledgeItem } from '../core/data/content';
+import { questionTypeName } from '../core/learn/qtypes';
+import { S } from '../core/progress/save';
 
 export async function recordAnswer(scene: Phaser.Scene, q: Question, correct: boolean, ms: number, at = { x: W - 120, y: 100 }): Promise<AnswerResult | null> {
   // learn.answer also logs the answer for the parent report on the server (one request per answer)
@@ -15,7 +17,9 @@ export async function recordAnswer(scene: Phaser.Scene, q: Question, correct: bo
   if (!r || !scene.sys.isActive()) return r;
   const k = knowledgeItem(q.itemId)!;
   const nm = k.kind === 'word' ? k.en : k.kind === 'sentence' ? k.en : k.title;
-  if (r.points) floatText(scene, at.x, at.y, `📖 +${r.points}`, C.leaf);
+  // 学识喷泉 (GDD §4): the first right answer to a question type shows its points as a fountain instead of the small number
+  if (r.firstType) knowledgeFountain(scene, W / 2, H - 150, r.points, S().currencies.points, questionTypeName(r.firstType));
+  else if (r.points) floatText(scene, at.x, at.y, `📖 +${r.points}`, C.leaf);
   if (r.events.includes('known')) toast(scene, `「${nm}」你早就会了 ✔`, 'ok');
   else if (r.events.includes('mastered')) toast(scene, `🎉 「${nm}」真正掌握了！${k.core ? '（复习满 30 天）' : ''}`, 'ok');
   else if (r.events.includes('nodePassed')) toast(scene, `「${nm}」复习节点 ${r.node} 通过！`, 'ok');

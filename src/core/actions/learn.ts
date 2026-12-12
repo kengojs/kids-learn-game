@@ -5,6 +5,7 @@ import { cfg, knowledgeItem } from '../data/content';
 import type { SaveData } from '../progress/save';
 import { answer, queue, type AnswerResult, type Source } from '../learn/engine';
 import type { Question } from '../learn/questions';
+import { markTypeRight } from '../learn/qtypes';
 import { argsOf, bool, need, num, oneOf, onlineOf, str, type ActCtx } from './core';
 
 const SOURCES: Source[] = ['review', 'longterm', 'learning', 'check', 'new', 'practice', 'extra'];
@@ -22,6 +23,8 @@ export function learnAnswer(s: SaveData, raw: unknown, ctx: ActCtx): AnswerResul
   need(recent.filter(x => ctx.now - x.at < 60000).length < c.actMaxAnswersPerMin, 'too_many', '答题太频繁了，休息一下');
   const source: Source = claimed === 'extra' ? 'extra' : queue(s, ctx.day, ctx.now).find(p => p.item.id === itemId)?.source ?? 'extra';
   const r = answer(s, { itemId, source, type: questionType } as Question, correct, ctx.day, ctx.now);
+  // 学识喷泉 (GDD §4): the first right answer to a question type is celebrated, no extra reward (checked before this answer is logged)
+  if (correct && markTypeRight(s, questionType, knowledgeItem(itemId)!.kind)) { r.firstType = questionType; r.events.push('firstType'); }
   s.stats.learnMs += ms;
   s.stats.events.push({ itemId, questionType, correct, ms, at: ctx.now });
   if (s.stats.events.length > 300) s.stats.events.splice(0, s.stats.events.length - 300);
