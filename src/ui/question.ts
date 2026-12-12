@@ -23,13 +23,20 @@ import { burst } from './fx';
 import { letterLand, letterTap, slotPulse, spellWin, spellFail, choiceRight, choiceWrong, choiceReveal, wordLand } from './spellfx';
 
 /** unknown = the child tapped 不认识 (counts as a wrong answer, shown kindly) */
-export interface Answer { correct: boolean; ms: number; unknown?: boolean; /** the judge could not be reached (PK): nothing was judged */ failed?: boolean }
+export interface Answer { correct: boolean; ms: number; unknown?: boolean; /** the judge could not be reached (PK): nothing was judged */ failed?: boolean;
+  /** the round's clock ran out (or the round moved on) before an answer: the question was closed, nothing was answered */ timedOut?: boolean }
 /** the server's verdict on a picked answer (实时 PK: the phone is not told the answer before) */
 export interface Verdict { correct: boolean; answer: string; reveal: string; say?: string }
 /** askQuestion options: `judge` sends the pick away (a choice card, the tiles joined by q.joiner, '' for 不认识) */
-export interface AskOpts { judge?: (picked: string) => Promise<Verdict> }
+export interface AskOpts {
+  judge?: (picked: string) => Promise<Verdict>;
+  /** co-op / PK round end (epoch ms): the question closes by itself then, answered or not (resolves with timedOut) */
+  deadline?: number;
+  /** filled in by askQuestion: `close()` shuts the question at once (the round moved on), resolving with timedOut */
+  control?: { close?: () => void };
+}
 const SOURCE: Record<string, [string, number]> = {
-  new: ['新咒语', C.sun], check: ['老朋友？', C.leaf], learning: ['学习中', C.blue], review: ['复习节点', C.dust], longterm: ['长期复习', C.dust], practice: ['练习', C.muted], extra: ['加练', C.muted],
+  new: ['新咒语', C.sun], check: ['老朋友？', C.leaf], learning: ['学习中', C.blue], review: ['复习节点', C.dust], longterm: ['长期复习', C.dust], practice: ['练习', C.muted], extra: ['加练', C.muted], drill: ['句子加练', C.leaf],
 };
 
 /** width of a string in a body-font size, without keeping the text object */
@@ -66,9 +73,20 @@ export function askQuestion(scene: Phaser.Scene, q0: Question, area = { cx: W / 
     return opts.judge(pick).then(v => ({ correct: v.correct, ms: 1000 }), () => ({ correct: false, ms: 1000, failed: true }));
   }
   if (auto !== undefined) return new Promise(r => scene.time.delayedCall(150, () => r({ correct: auto, ms: 1000 })));
-  return new Promise(resolve => {
+  return new Promise(res => {
     const t0 = Date.now();
     const layer = scene.add.container(0, 0).setDepth(500);
+    // resolves once; the round clock (deadline) or the caller (control.close) can end the question early
+    let settled = false, clock: Phaser.Time.TimerEvent | undefined;
+    const resolve = (a: Answer) => { if (settled) return; settled = true; clock?.remove(false); if (opts.control) opts.control.close = undefined; res(a); };
+    const timeUp = () => {
+      if (settled) return;
+      done = true;
+      if (layer.active) layer.destroy();
+      resolve({ correct: false, ms: Date.now() - t0, timedOut: true });
+    };
+    if (opts.control) opts.control.close = timeUp;
+    if (opts.deadline) clock = scene.time.delayedCall(Math.max(0, opts.deadline - Date.now()), () => { if (!judging) timeUp(); });
     const { cx, top, w, h } = area;
     const side = h < 400 && w >= 1000;
     const left = cx - w / 2, bottom = top + h - 18;

@@ -80,6 +80,26 @@ function findIn(w: WordDef, chunks: string[]) {
   }
   return null;
 }
+/** 词形选择: the wrong forms to offer beside `form` (the form the sentence uses), chosen so that only one fits:
+    a verb in the past is offered with its -s and -ing forms (never another tense that could also fit), a participle
+    with the base and -ing, the base / -s / -ing with the other two; a noun with its singular / plural; an adjective with
+    its -er / -est / plain form. null when the word has no other forms or the sentence's form is none of them.
+    Example: "I ___ to school yesterday." (went) → goes, going */
+export function formChoices(w: WordDef, form: string): string[] | null {
+  const f = w.forms, base = w.en.toLowerCase(), at = form.toLowerCase();
+  if (!f) return null;
+  const all: Record<string, string> = { b: base, ...f } as Record<string, string>;
+  const key = Object.keys(all).find(k => all[k] === at);
+  if (!key) return null;
+  const pick: Record<string, string[]> = w.pos === 'n' ? { b: ['s'], s: ['b'] } : w.pos === 'adj' ? { b: ['r', 't'], r: ['b', 't'], t: ['b', 'r'] }
+    : { p: ['3', 'i'], d: ['b', 'i'], b: ['3', 'i'], '3': ['b', 'i'], i: ['b', '3'] };
+  // a regular verb's past and participle are the same word: treat it as the past
+  const k = key === 'd' && all.p === at ? 'p' : key;
+  const cap = /^[A-Z]/.test(form) ? (x: string) => x[0].toUpperCase() + x.slice(1) : (x: string) => x;
+  const out = [...new Set((pick[k] ?? []).map(x => all[x]).filter(x => x && x !== at))].map(cap);
+  return out.length ? out : null;
+}
+
 /** the decoy in the same form as the answer (apples → pears, visited → helped) */
 function sameForm(form: string, w: WordDef, other: string) {
   const tail = form.toLowerCase().startsWith(w.en.toLowerCase()) ? form.slice(w.en.length) : '';
@@ -158,7 +178,14 @@ function word(w: WordDef, stage: number, rng: Rng, b: Base): Question {
       // decoys of the same part of speech, so the blank tests meaning rather than grammar
       const all = G().knowledge.words.filter(o => o.id !== w.id && o.pos !== 'func');
       const pool = [others.filter(o => o.pos === w.pos), all.filter(o => o.pos === w.pos && o.band === w.band), all.filter(o => o.pos === w.pos), all].find(p => p.length >= 2)!;
+      // 词形选择 (2026-12-12): a third of the time, when the word has other forms: which form goes in the blank
+      const forms = formChoices(w, at.form);
+      if (forms && rng.chance(1 / 3)) return { ...b, type: 'word.form', mode: 'choice', title: `选出「${w.en}」的正确形式`, prompt: { en: shown, zh: ex.zh },
+        options: choice(at.form, forms, rng), answer: at.form, reveal: ex.en, say: ex.en };
       const decoys = distinct(at.form, pool.map(o => sameForm(at.form, w, o.en)), 2, rng);
+      // 听句子补全 (2026-12-12): a third of the time, when it can be heard: the sentence is read out, the Chinese is not shown
+      if (hearable(ex.en) && rng.chance(1 / 3)) return { ...b, type: 'word.listen_cloze', mode: 'choice', title: '听句子，选出空里的词', prompt: { en: shown, speak: ex.en, listen: true },
+        options: choice(at.form, decoys, rng), answer: at.form, reveal: `${ex.en} · ${ex.zh}`, say: ex.en };
       return { ...b, type: 'word.cloze', mode: 'choice', title: '选词填空：哪个词放进句子里？', prompt: { en: shown, zh: ex.zh },
         options: choice(at.form, decoys, rng), answer: at.form, reveal: ex.en, say: ex.en };
     }
@@ -186,6 +213,11 @@ function sentence(s: SentenceDef, stage: number, rng: Rng, b: Base): Question {
     case 1: return { ...b, type: 'sent.arrange_seen', mode: 'arrange', title: '先看每个词的意思，再排出这句话', prompt: { zh: s.zh, gloss: s.gloss, speak: s.en },
       tiles: shuffled(s.chunks, rng), joiner: ' ', answer: s.chunks.join(' '), reveal: s.en, say: s.en };
     case 2: {
+      // 补全对话 (2026-12-12): a question sentence with a reply (dialogues.json): half the time, pick the reply
+      const replies = s.reply ? G().knowledge.sentences.filter(x => x.id !== s.id && x.reply).map(x => x.reply!.en) : [];
+      if (s.reply && replies.length >= 2 && rng.chance(0.5)) return { ...b, type: 'sent.dialog', mode: 'choice', title: '补全对话：选出最合适的回答',
+        prompt: { en: `A: ${s.en}\nB: ___`, zh: s.zh, speak: s.en }, options: choice(s.reply.en, distinct(s.reply.en, replies, 2, rng), rng), answer: s.reply.en,
+        reveal: `${s.en} — ${s.reply.en}（${s.reply.zh}）`, say: s.reply.en };
       // half the time (when it can be heard) the sentence is only heard, not shown
       const ear = hearable(s.en) && rng.chance(0.5);
       return { ...b, type: ear ? 'sent.listen_meaning' : 'sent.meaning', mode: 'choice', title: ear ? '听句子，选出它的意思' : '这句话是什么意思？', prompt: ear ? { speak: s.en, listen: true } : { en: s.en, speak: s.en },
@@ -195,6 +227,9 @@ function sentence(s: SentenceDef, stage: number, rng: Rng, b: Base): Question {
       const chunk = s.chunks[s.blank], ans = core(chunk), tail = chunk.slice(ans.length);
       const shown = s.chunks.map((c, i) => (i === s.blank ? '___' + tail : c)).join(' ');
       const pool = [...others.flatMap(o => o.chunks), ...G().knowledge.words.map(w => w.en)].map(core).filter(x => x && x !== ans);
+      // 听句子补全 (2026-12-12): half the time, when it can be heard: the sentence is read out instead of translated
+      if (hearable(s.en) && rng.chance(0.5)) return { ...b, type: 'sent.listen_blank', mode: 'choice', title: '听句子，选出空里的词', prompt: { en: shown, speak: s.en, listen: true },
+        options: choice(ans, distinct(ans, pool, 2, rng), rng), answer: ans, reveal: `${s.en} · ${s.zh}`, say: s.en };
       return { ...b, type: 'sent.blank', mode: 'choice', title: '选词填空', prompt: { en: shown, zh: s.zh },
         options: choice(ans, distinct(ans, pool, 2, rng), rng), answer: ans, reveal: s.en, say: s.en };
     }

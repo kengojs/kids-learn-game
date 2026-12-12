@@ -220,8 +220,14 @@ export const petSkill = (u: Unit | undefined, id?: string) => (u?.skills ?? (u?.
 export const petSkillReady = (u?: Unit, id?: string) => { const s = petSkill(u, id); return !!u && u.alive && !!s && u.mp >= s.mpCost; };
 /** hero skills and potions (hero's or pet's) ask the learning question */
 export const needsQuestion = (c?: Command) => c?.kind === 'skill' || c?.kind === 'item';
-/** does this party's round ask the question? (the hero's command, or a potion for the pet) */
-export const roundAsks = (b: Battle, cmds: Commands, owner = ME) => { const p = partyOf(b, owner); return needsQuestion(cmds[p.hero]) || (!!p.pet && cmds[p.pet]?.kind === 'item'); };
+/** does this party's round ask the question? (the hero's command, or a potion for the pet; and while the hero is
+   stunned, any pet attack or skill: the pet never acts for free just because the hero cannot — GDD §5.1, 2026-12-12) */
+export const roundAsks = (b: Battle, cmds: Commands, owner = ME) => {
+  const p = partyOf(b, owner), pc = p.pet ? cmds[p.pet] : undefined;
+  if (needsQuestion(cmds[p.hero]) || pc?.kind === 'item') return true;
+  const h = heroOf(b, owner);
+  return h.alive && h.stun > 0 && (pc?.kind === 'attack' || pc?.kind === 'petSkill');
+};
 /** potions of `id` still free this round: the bag minus one already given to the hero or the pet */
 export const potionsLeft = (b: Battle, cmds: Commands, id: string, owner = ME, except?: string) => {
   const p = partyOf(b, owner);

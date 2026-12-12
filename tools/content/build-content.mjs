@@ -296,6 +296,23 @@ for (const s of knowledge.sentences) {
   s.requires = [...need];
 }
 if (noGloss.size) console.warn(`gloss missing (add to the gloss sheet): ${[...noGloss].join(', ')}`);
+// 词形选择 (GDD §4.2, 2026-12-12): each word's forms (gen-word-forms.mjs from ECDICT): p past, d past participle, i -ing,
+// 3 -s (verbs), s plural (nouns), r / t -er / -est (adjectives)
+if (existsSync('assets/content-src/knowledge/word-forms.json')) {
+  const wf = JSON.parse(readFileSync('assets/content-src/knowledge/word-forms.json', 'utf8'));
+  for (const w of knowledge.words) { const f = wf[w.en.toLowerCase()]; if (f) w.forms = f; }
+}
+// 补全对话 (GDD §4.2, 2026-12-12): the reply to a question sentence (dialogues.json, keyed by sentence id)
+if (existsSync('assets/content-src/knowledge/dialogues.json')) {
+  const dl = JSON.parse(readFileSync('assets/content-src/knowledge/dialogues.json', 'utf8'));
+  for (const [id, r] of Object.entries(dl)) {
+    if (id.startsWith('_')) continue;
+    const s = knowledge.sentences.find(x => x.id === id);
+    if (!s) fail(`dialogues.json: unknown sentence ${id}`);
+    else if (!r?.en || !r?.zh) fail(`dialogues.json: ${id} needs en and zh`);
+    else s.reply = { en: r.en, zh: r.zh };
+  }
+}
 for (const g of knowledge.grammar) {
   g.requires.forEach(r => kIds.has(r) || fail(`grammar ${g.id}: requires unknown ${r}`));
   if (g.examples.length < 1 || g.wrongs.length < 2) fail(`grammar ${g.id}: needs ≥1 example and ≥2 wrong sentences`);

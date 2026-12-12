@@ -76,7 +76,8 @@ describe('graded word bank', () => {
     expect(check.item.band).toBe('p1');
     expect(check.state).not.toBeNull(); // half-learnt ones before unseen ones of the same band
     answer(s, questionFor(check, rng), true, day, now + 10);
-    expect(s.knowledge[check.item.id]).toMatchObject({ mastered: true, assumed: true });
+    // it was learnt here before the band was raised: it stays counted as learnt (2026-12-12 重新定级 keeps records)
+    expect(s.knowledge[check.item.id]).toMatchObject({ mastered: true, assumed: false });
     // a missed check: learn it properly, after the start band's items
     const next = (() => { let p; for (let i = 0; i < 3; i++) { p = queue(s, day, now + 20 + i)[0]; answer(s, questionFor(p, rng), true, day, now + 20 + i); } return queue(s, day, now + 30)[0]; })();
     expect(next.source).toBe('check');
@@ -84,7 +85,7 @@ describe('graded word bank', () => {
     expect(s.knowledge[next.item.id]).toMatchObject({ mastered: false, relearn: true });
     const later = queue(s, day, now + 40);
     expect(later.findIndex(p => p.item.id === next.item.id)).toBeGreaterThan(later.findIndex(p => p.item.band === 'p2'));
-    expect(masteredCount(s, {}, true)).toBe(0);
+    expect(masteredCount(s, {}, true)).toBe(1); // the checked half-learnt word counts as learnt here
     // placed at 雅思 instead: the checks come from the band just below (六级), not from "cat"
     s.learn.band = 'ielts';
     for (let i = 0; i < 3; i++) { const p = queue(s, day + 1, now + DAY + i)[0]; answer(s, questionFor(p, rng), true, day + 1, now + DAY + i); }

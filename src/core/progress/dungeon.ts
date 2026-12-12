@@ -187,6 +187,21 @@ export function floorReward(floor: number) {
   if (!t) return null;
   return { tier: t, gold: Math.round(t.goldBase + t.goldPerFloor * floor), items: t.items, equip: (t.equip ?? null) as Quality | null };
 }
+/** a 地宫 drop never goes above the floor's own level (2026-12-12: a floor-10 boss from a later storybook dropped
+    Lv 20+ gear, and endless waves lifted the level too). A base above `cap` becomes the best white base of the same
+    slot (and weapon type) at or below it; a legendary above it, or nothing fitting, drops nothing (null).
+    Example: cap 15, a Lv 21 sword → the Lv 14 white sword */
+export function capDropBase(base: string, cap: number): string | null {
+  const d = G().common.equipment[base];
+  if (!d) return null;
+  if (d.level <= cap) return base;
+  if (d.effectId || d.setId) return null;
+  const fit = Object.values(G().common.equipment)
+    .filter(e => e.quality === 'white' && !e.setId && !e.effectId && e.slot === d.slot && (d.slot !== 'weapon' || e.wtype === d.wtype) && e.level <= cap)
+    .sort((a, b) => b.level - a.level || (a.id < b.id ? -1 : 1));
+  return fit[0]?.id ?? null;
+}
+
 /** the equipment base a floor's reward gives: one of the 3 highest-level bases not above the floor level */
 export function floorRewardBase(floor: number, rng: Rng): string | null {
   const L = floorLevel(floor), all = Object.values(G().common.equipment).filter(e => e.quality === 'white').sort((a, b) => b.level - a.level || (a.id < b.id ? -1 : 1));

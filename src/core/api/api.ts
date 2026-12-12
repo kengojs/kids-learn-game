@@ -111,7 +111,7 @@ export type ServerEvent =
   | { type: 'pvpInviteGone'; inviteId: string; why: 'declined' | 'expired' | 'cancelled' | 'accepted' | 'busy' }
   | { type: 'pvpMatch'; match: PvpMatchView | null }
   /** `battle` is the fight as I see it (my side = allies); `foeDone` = the other side has given its orders */
-  | { type: 'pvpRound'; matchId: string; round: number; battle: unknown; deadline: number; foeDone: boolean; afk: number }
+  | { type: 'pvpRound'; matchId: string; round: number; battle: unknown; deadline: number; foeDone: boolean; afk: number; /** my orders for this round are already in (sent, or the server guarded for me while I was away) */ meDone?: boolean }
   | { type: 'pvpSubmitted'; matchId: string; foeDone: boolean }
   | { type: 'pvpEvents'; matchId: string; events: unknown[]; battle: unknown }
   | { type: 'pvpEnd'; matchId: string; result: 'win' | 'lose' | 'draw'; why: PvpEndWhy; settle: PvpSettleView | null; mine: ActResult | null };

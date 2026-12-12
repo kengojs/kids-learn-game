@@ -2,9 +2,9 @@
 import { randomBytes } from 'node:crypto';
 import { G, cfg, region } from '../src/core/data/content';
 import { SAVE_VERSION, migrate, newSave, setSave, addItem, S, type SaveData } from '../src/core/progress/save';
-import { createBattle, beginRound, runRound, heroOf, needsQuestion, partyOf, canUse, canSummon, potionsLeft, type Battle, type Command, type Commands } from '../src/core/battle/battle';
+import { createBattle, beginRound, runRound, roundAsks, heroOf, partyOf, canUse, canSummon, potionsLeft, type Battle, type Command, type Commands } from '../src/core/battle/battle';
 import { afterBattle } from '../src/core/progress/vitals';
-import { battleRewards } from '../src/core/progress/adventure';
+import { battleRewards, answerRewardMul } from '../src/core/progress/adventure';
 import { recordBattle, regionOpen } from '../src/core/progress/quests';
 import { storyBattleWon } from '../src/story/story';
 import { battleAllowed } from '../src/core/actions/battle';
@@ -52,6 +52,9 @@ interface MemberState {
   submitted: boolean;
   cmds: Commands;
   answerOk: boolean;
+  /** this fight's questions and right answers (answerRewardMul cuts the reward of many wrong answers) */
+  asked?: number;
+  right?: number;
 }
 
 interface Invite {
@@ -93,6 +96,9 @@ export interface PartyDeps {
   setTimeout?: typeof setTimeout;
   clearTimeout?: typeof clearTimeout;
 }
+
+/** seconds offline in a fight before a member retreats (config partyRetreatSec) */
+const retreatSec = () => cfg().partyRetreatSec ?? 90;
 
 export class PartyService {
   private parties = new Map<string, PartyState>();
@@ -161,6 +167,10 @@ export class PartyService {
     this.setTimeoutFn(() => {
       if (this.parties.get(p.id) === p && p.state === 'fighting') this.maybeResolveRound(p);
     }, (cfg().partyDropSec ?? 30) * 1000 + 50);
+    // and once more after the retreat time: still away → they retreat from the fight (retreatLongDropped)
+    this.setTimeoutFn(() => {
+      if (this.parties.get(p.id) === p && p.state === 'fighting') this.maybeResolveRound(p);
+    }, retreatSec() * 1000 + 50);
   }
 
   /** snapshot for reconnect / late join: current party view + in-progress round push, if any */
@@ -409,8 +419,7 @@ export class PartyService {
     if (m.submitted) throw new PartyError('already_sent', '这一回合已经交过指令了');
     // validate the whole command set first (ownership, shape, skill / potion / summon) — before any save write
     const parsed = this.parseCommands(p.battleLive, playerId, cmds);
-    const party = partyOf(p.battleLive, playerId);
-    const needsQ = needsQuestion(parsed[party.hero]) || (!!party.pet && needsQuestion(parsed[party.pet]));
+    const needsQ = roundAsks(p.battleLive, parsed, playerId);
 
     let answerOk = true;
     if (needsQ) {
@@ -435,6 +444,7 @@ export class PartyService {
       }
     }
 
+    if (needsQ && answer) { m.asked = (m.asked ?? 0) + 1; if (answerOk) m.right = (m.right ?? 0) + 1; }
     m.cmds = parsed;
     m.answerOk = answerOk;
     m.submitted = true;
@@ -700,7 +710,34 @@ export class PartyService {
     if (!this.waitingIds(p).length) this.resolveRound(p);
   }
 
+  /** 2026-12-12: a member offline for partyRetreatSec in a fight retreats, like 撤退: their hero and pet leave the
+      field (the team no longer waits for or shields them), no reward, out of the party. Returns false when the fight
+      ended because of it. */
+  private retreatLongDropped(p: PartyState): boolean {
+    const now = this.deps.clock();
+    for (const m of p.members) {
+      if (m.leftFight || m.connected || m.droppedAt == null || now - m.droppedAt < retreatSec() * 1000) continue;
+      m.leftFight = true; m.noReward = true; m.submitted = true; m.cmds = {};
+      this.byPlayer.delete(m.playerId);
+      this.deps.hub.push(m.playerId, { type: 'party', party: null });
+      const b = p.battleLive;
+      if (b) {
+        const gone = new Set(b.allies.filter(u => u.owner === m.playerId).map(u => u.key));
+        b.allies = b.allies.filter(u => !gone.has(u.key));
+        b.order = b.order.filter(k => !gone.has(k));
+        b.parties = b.parties.filter(x => x.owner !== m.playerId);
+        for (const e of b.enemies) if (gone.has(e.aim)) e.aim = '';
+        // the others see them gone at once: the same round again, without them (an open question stays open)
+        if (b.parties.length) this.broadcast(p, { type: 'round', partyId: p.id, round: p.round, battle: this.snapBattle(b), deadline: p.deadline, waiting: this.waitingIds(p) });
+      }
+      this.pushParty(p);
+    }
+    if (p.battleLive && !p.battleLive.parties.length) { this.abortFight(p); return false; }
+    return true;
+  }
+
   private maybeResolveRound(p: PartyState) {
+    if (!this.retreatLongDropped(p)) return;
     // refresh dropped auto-defend
     for (const m of p.members) {
       if (m.leftFight || m.submitted) continue;
@@ -771,6 +808,8 @@ export class PartyService {
     for (const m of p.members) {
       const env = this.deps.store.getSave(m.playerId);
       if (!env) continue;
+      // retreated while offline (retreatLongDropped): out of the fight, nothing to settle
+      if (m.leftFight && !b.parties.some(x => x.owner === m.playerId)) continue;
       let data: SaveData;
       try { data = migrate(env.data); } catch { continue; }
       const ctx = serverCtx(data, time, this.deps.actDeps);
@@ -794,7 +833,8 @@ export class PartyService {
         let boss: { tier: number; first: boolean; nextOpen: boolean } | undefined;
         const giveReward = result === 'win' && !m.noReward;
         if (giveReward) {
-          gains = battleRewards(data, b, ctx.rng, m.playerId);
+          gains = battleRewards(data, b, ctx.rng, m.playerId, answerRewardMul(m.asked ?? 0, m.right ?? 0));
+          if (answerRewardMul(m.asked ?? 0, m.right ?? 0) < 1) gains.answerCut = { asked: m.asked ?? 0, right: m.right ?? 0, mul: answerRewardMul(m.asked ?? 0, m.right ?? 0) };
           recordBattle(data, b);
           if (p.battle.kind === 'boss') {
             // 首领挑战: the tier is recorded for each member; its first win gives the tier's gift
@@ -833,6 +873,7 @@ export class PartyService {
       this.deps.hub.push(m.playerId, { type: 'end', partyId: p.id, result, mine });
     }
     this.clearRound(p);
+    for (const m of p.members) { m.asked = 0; m.right = 0; } // each fight's answers count on their own
     p.battleLive = null;
     p.round = 0;
     p.deadline = 0;

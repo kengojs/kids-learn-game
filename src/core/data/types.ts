@@ -172,7 +172,10 @@ export interface Config {
   friendMax: number; friendReqPerDay: number; friendPendingMax: number; rankTop: number;
   /** the 无尽 leaderboard: how many players each floor shows (3) and how many floors at most (highest first) */
   endlessRankPerFloor?: number; endlessRankFloors?: number;
-  partyMax: number; partyRoundSec: number; partyDropSec: number; partyInviteMin: number; partyIdleMin: number;
+  partyMax: number; partyRoundSec: number; partyDropSec: number; /** offline this long in a fight: the member retreats (default 90) */ partyRetreatSec?: number;
+  /** co-op: a member's share of a won fight by their answers in it — the first step whose `acc` (right / asked) is met;
+      no cut below `minAsked` questions (default answerRewardMul) */
+  partyAnswerCut?: { minAsked: number; steps: { acc: number; mul: number }[] }; partyInviteMin: number; partyIdleMin: number;
   /** level at which the hero picks a class; study points to change it later */
   classLevel: number; classChangePoints: number;
   classes: { id: 'warrior' | 'mage'; name: string; emoji: string; desc: string }[];
@@ -217,6 +220,8 @@ export interface Config {
   mpRegen: number; potionHeal: number;
   /** how many "probably known" items (below the start band) are checked a day */
   checkPerDay: number;
+  /** new words a day by start band id (engine newWordCap) */
+  newWordCap?: Record<string, number>;
   blessLevel: number; petMpBase: number; petMpPerLevel: number; faintHp: number;
   /** exp: no cut while the receiver is at most expGrace levels above the source, then ×expDecay per level, floor expFloor */
   expGrace: number; expDecay: number; expFloor: number; petExpRate: number;
@@ -390,12 +395,16 @@ export interface WordDef {
   /** core: full ladder + 30-day review; otherwise a short ladder + one next-day check */
   core: boolean;
   example: { en: string; zh: string; chunks: string[] };
+  /** its other forms (词形选择, word-forms.json from ECDICT): p past, d past participle, i -ing, 3 -s, s plural, r -er, t -est */
+  forms?: Partial<Record<'p' | 'd' | 'i' | '3' | 's' | 'r' | 't', string>>;
   /** sentences from the bank that use this word (more contexts for the in-sentence questions) */
   ctx: string[];
 }
 /** one chunk of a sentence with its meaning, and the word-bank entry it belongs to ('' = none) */
 export interface Gloss { en: string; zh: string; word: string }
-export interface SentenceDef { id: string; kind: 'sentence'; en: string; zh: string; chunks: string[]; blank: number; requires: string[]; order: number; band: string; core: boolean; gloss: Gloss[] }
+export interface SentenceDef { id: string; kind: 'sentence'; en: string; zh: string; chunks: string[]; blank: number; requires: string[]; order: number; band: string; core: boolean; gloss: Gloss[];
+  /** a question sentence's reply (补全对话, dialogues.json) */
+  reply?: { en: string; zh: string } }
 export interface GrammarDef {
   id: string; kind: 'grammar'; title: string; explain: string;
   /** one-line rule shown on every question of the point (grammar-help.xlsx) */

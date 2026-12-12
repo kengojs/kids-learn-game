@@ -12,6 +12,7 @@ export const QUESTION_TYPE_NAMES: Record<string, string> = {
   'word.cloze': '选词填空', 'word.listen_sentence': '听句子选意思', 'word.in_context': '句中词义', 'word.sentence_meaning': '句子意思',
   'word.sentence_zh': '用单词造句', 'sent.arrange_seen': '看词义排句子', 'sent.meaning': '句意辨别', 'sent.listen_meaning': '听句意辨别',
   'sent.blank': '句子填空', 'sent.arrange_zh': '连词成句', 'gram.pick_right': '选出正确句子', 'gram.choice': '语法选择', 'gram.make': '语法造句',
+  'word.listen_cloze': '听句子补全', 'word.form': '词形选择', 'sent.listen_blank': '听句子补全', 'sent.dialog': '补全对话',
 };
 /** the child-facing name of a question type (the id itself when it is unknown) */
 export const questionTypeName = (type: string) => QUESTION_TYPE_NAMES[type] ?? type;

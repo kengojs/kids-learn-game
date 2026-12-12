@@ -10,7 +10,12 @@
    - Then FSRS keeps it; a lapse marks it "rusty" but the mastered count never drops.
    - A sentence waits until the words in it (its band or below) have reached `requireStage`.
    - Order: due nodes → due FSRS → learning (retry first) → today's checks → new (band by band) → practice.
-   - Daily cap: an item answered right `dailyCap` times today is rested until tomorrow; rewards decay 1/0.5/0.25. */
+   - Daily cap: an item answered right `dailyCap` times today is rested until tomorrow; rewards decay 1/0.5/0.25.
+   - New-word cap (2026-12-12): at most newWordCap(band) new words a day. Past it no new words come; new sentences
+     built on recently started words come first, and recently learnt words are drilled in their example sentences
+     (source 'drill': fill the blank / meaning in the sentence / build the sentence).
+   - Regrade (2026-12-12): records stay. A half-learnt item below a raised start band is still checked once, but a
+     right check keeps it counted as learnt here. */
 import { cfg, G, allKnowledge, knowledgeItem, bandIdx } from '../data/content';
 import type { Kind, KnowledgeDef, KnowledgeGate } from '../data/types';
 import type { ItemState, SaveData } from '../progress/save';
@@ -18,7 +23,22 @@ import { cardDueMs, reviewCard, startCard } from './fsrs';
 import { buildQuestion, type Question } from './questions';
 import type { Rng } from '../rng';
 
-export type Source = 'review' | 'longterm' | 'learning' | 'check' | 'new' | 'practice' | 'extra';
+export type Source = 'review' | 'longterm' | 'learning' | 'check' | 'new' | 'practice' | 'extra' | 'drill';
+
+/** new words a day by start band (config newWordCap; defaults: 小学低 8, 小学中 10, 小学高 12, 初中 15, 高中 20,
+    四级 / 六级 25, 雅思 30) */
+export function newWordCap(band: string): number {
+  const d: Record<string, number> = { p1: 8, p2: 10, p3: 12, m: 15, h: 20, c4: 25, c6: 25, ielts: 30 };
+  return cfg().newWordCap?.[band] ?? d[band] ?? 15;
+}
+/** words started (first met) today, not counting checks of easier items */
+export function newWordsToday(save: SaveData, day: number): number {
+  let n = 0;
+  for (const [id, st] of Object.entries(save.knowledge)) if (st.firstDay === day && !st.assumed && !st.relearn && knowledgeItem(id)?.kind === 'word') n++;
+  return n;
+}
+/** how many days back a word counts as "recent" for the sentence drill and for new sentences after the cap */
+const RECENT_DAYS = 7;
 export const LADDER: Record<Kind, number> = { word: 6, sentence: 4, grammar: 3 };
 export const STAGE_NAMES: Record<Kind, string[]> = {
   word: ['认识', '辨别', '拼写', '句中选词', '句中理解', '用它造句'],
@@ -108,8 +128,21 @@ export function queue(save: SaveData, day: number, nowMs: number): Pick[] {
   const checks = [...oldChecks, ...unseen.filter(k => bandIdx(k.band) < start).map(item => ({ item, state: null, source: 'check' as Source }))]
     .sort((a, b) => bandIdx(b.item.band) - bandIdx(a.item.band) || (a.state ? 0 : 1) - (b.state ? 0 : 1) || a.item.order - b.item.order)
     .slice(0, checksLeft(save, day));
-  const fresh = unseen.filter(k => bandIdx(k.band) >= start).sort(order).map(item => ({ item, state: null, source: 'new' as Source }));
+  // the day's new words are capped: past it, new sentences on recent words first, and no new words
+  const full = newWordsToday(save, day) >= newWordCap(save.learn.band);
+  const recent = new Set(Object.entries(save.knowledge).filter(([id, st]) => day - st.firstDay < RECENT_DAYS && knowledgeItem(id)?.kind === 'word').map(([id]) => id));
+  const near = (k: KnowledgeDef) => (k.kind !== 'word' && k.requires.some(r => recent.has(r)) ? 0 : 1);
+  const fresh = unseen.filter(k => bandIdx(k.band) >= start && !(full && k.kind === 'word'))
+    .sort((a, b) => (full ? near(a) - near(b) : 0) || order(a, b)).map(item => ({ item, state: null, source: 'new' as Source }));
   const picks = (a: [number, Pick][]) => a.sort(by).map(x => x[1]);
+  if (full) {
+    // past the cap: recently learnt words (ladder done, not due) are drilled in their sentences before the old practice
+    const drill: Pick[] = [], rest: [number, Pick][] = [];
+    for (const x of practice) (x[1].item.kind === 'word' && recent.has(x[1].item.id) ? drill.push({ ...x[1], source: 'drill' }) : rest.push(x));
+    practice.length = 0; practice.push(...rest);
+    const lead = [...picks(nodes), ...picks(longterm)];
+    return [...lead, ...picks(learning), ...fresh, ...drill.sort((a, b) => (a.state?.lastSeen ?? 0) - (b.state?.lastSeen ?? 0)), ...checks, ...picks(relearn), ...picks(practice)];
+  }
   // the start band leads; an easier check is mixed in once per cfg.checkEvery start-band items (and fills in when nothing else is left)
   const checkTurn = checksUsed(save, day) < Math.floor(startAnswersToday / cfg().checkEvery);
   const lead = [...picks(nodes), ...picks(longterm)];
@@ -135,7 +168,10 @@ export function nextQuestion(save: SaveData, day: number, nowMs: number, rng: Rn
 export function questionFor(pick: Pick, rng: Rng): Question {
   const st = pick.state, L = ladderOf(pick.item);
   // a check asks one mid-ladder question; reviews rotate over the upper stages
-  const stage = pick.source === 'check' ? Math.min(L, 2) : !st ? 1 : pick.source === 'learning' ? st.stage : Math.max(1, L - 2) + (st.seen % Math.min(3, L));
+  // a drill takes the word's sentence steps (core: fill the blank / meaning in the sentence / build it; short: the last two)
+  const stage = pick.source === 'check' ? Math.min(L, 2) : !st ? 1 : pick.source === 'learning' ? st.stage
+    : pick.source === 'drill' ? (L >= 6 ? 4 + (st.seen % 3) : 2 + (st.seen % 2))
+    : Math.max(1, L - 2) + (st.seen % Math.min(3, L));
   return buildQuestion(pick.item, Math.min(L, stage), pick.source, rng);
 }
 
@@ -177,7 +213,9 @@ export function answer(save: SaveData, q: Question, correct: boolean, day: numbe
     st.seen++; st.lastSeen = nowMs;
     let points = 0;
     if (correct) {
-      Object.assign(st, { assumed: true, mastered: true, masteredDay: day, ladderDone: true, review: null, stage: ladderOf(item), fsrs: startCard(nowMs) });
+      // learnt here before the start band was raised (right answers or a stage climbed): it still counts as learnt
+      const learnt = st.right > 0 || st.stage > 1 || st.ladderDone || !!st.review;
+      Object.assign(st, { assumed: !learnt, mastered: true, masteredDay: day, ladderDone: true, review: null, stage: ladderOf(item), fsrs: startCard(nowMs) });
       st.right++; st.today.correct++; ev.push('known'); points = c.points.review;
     } else { st.relearn = true; st.today.wrong++; st.today.retry = true; }
     save.currencies.points += points;

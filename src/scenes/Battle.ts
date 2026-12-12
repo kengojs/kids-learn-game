@@ -34,7 +34,7 @@ import type { Gains } from '../core/progress/adventure';
 import { api, day, now, rng } from '../app';
 import { music, sfx } from '../core/audio';
 import { weakTo, atkLine } from '../core/stats/stats';
-import { PIXEL, queueDmonArt, adoptDmonArt } from '../ui/pixel';
+import { PIXEL, queueDmonArt, adoptDmonArt, dmonMissing } from '../ui/pixel';
 import { lookOf } from '../ui/scenery';
 import { region } from '../core/data/content';
 import { tileFieldTexture, battleKind, TILE_K } from '../ui/tilemap';
@@ -114,6 +114,22 @@ export class BattleScene extends Phaser.Scene {
   preload() {
     const run = (this.sys.settings.data as { run?: DungeonRun } | undefined)?.run;
     if (run) queueDmonArt(this, floorRoster(run.floor).monsters);
+  }
+  /** the 地宫 monsters on the field whose pictures are not loaded yet (a team fight never went through preload, so they
+      showed another, borrowed picture than the floor list did — 2026-12-12): load them now, then draw the enemies again */
+  private dmonLoading = false;
+  private ensureDmonArt() {
+    if (!PIXEL || !this.b || this.dmonLoading) return;
+    const miss = dmonMissing(this.b.enemies.map(e => e.id));
+    if (!miss.length) return;
+    this.dmonLoading = true;
+    queueDmonArt(this, miss);
+    this.load.once('complete', () => {
+      this.dmonLoading = false;
+      adoptDmonArt(this);
+      if (this.sys.isActive() && this.b && !this.partyPlaying) { this.drawEnemies(); this.refresh(); }
+    });
+    this.load.start();
   }
   /** 首领挑战 (GDD §10.1.1): the boss battle and tier of this fight (solo) */
   private boss: { battle: string; tier: number } | null = null;
@@ -251,6 +267,7 @@ export class BattleScene extends Phaser.Scene {
     const ms = Math.max(0, deadline - Date.now());
     this.partyDeadlineEvt = this.time.delayedCall(ms, () => {
       if (!this.sys.isActive() || this.partySubmitted || this.ending) return;
+      this.qCtl?.close?.(); // a question still open closes with the round (the server guards for us)
       this.panel?.removeAll(true);
       this.step = 'wait';
       this.busy = false;
@@ -267,10 +284,16 @@ export class BattleScene extends Phaser.Scene {
     if (!this.sys.isActive() || !this.partyMode) return;
     // the server sends `events` and the next `round` (or `end`) back to back: let the animation finish first
     if (this.partyPlaying && (e.type === 'round' || e.type === 'end')) { this.partyDeferred.push(e); return; }
+    // the same round again (a reconnect snapshot) while my question is open: keep answering it
+    if (e.type === 'round' && e.partyId === this.partyId && this.qCtl && e.round === this.partyRound) return;
     if (e.type === 'round' && e.partyId === this.partyId) {
+      this.qCtl?.close?.(); // a newer round: last round's question is over
       this.b = e.battle as Battle;
       this.partyRound = e.round;
-      this.partySubmitted = false;
+      // not on the waiting list = my orders are in (sent before, or auto-guard while I was offline): a reconnect
+      // must not leave the old skill panel up, whose taps the server would refuse
+      this.partySubmitted = !e.waiting.includes(this.myOwner);
+      this.panel?.removeAll(true);
       this.cmds = {};
       this.busy = false;
       this.step = 'wait';
@@ -279,6 +302,7 @@ export class BattleScene extends Phaser.Scene {
       this.enemyLayer?.removeAll(true);
       this.drawAllies();
       this.drawEnemies();
+      this.ensureDmonArt();
       this.drawOrder();
       this.refresh();
       this.armPartyDeadline(e.deadline, e.waiting);
@@ -297,6 +321,7 @@ export class BattleScene extends Phaser.Scene {
       this.partyWaitTxt?.setText(this.partyWaitLabel(e.waiting.length));
     }
     if (e.type === 'events' && e.partyId === this.partyId) {
+      this.qCtl?.close?.(); // the round was settled without our answer (the clocks differ a little): drop the question
       this.clearPartyTimers();
       this.panel?.removeAll(true);
       this.step = 'wait';
@@ -366,7 +391,7 @@ export class BattleScene extends Phaser.Scene {
       this.toPet();
       return;
     }
-    if (h.stun > 0) { toast(this, `${h.name} 晕住了，这回合动不了`, 'info'); this.toPet(); return; }
+    if (h.stun > 0) { toast(this, `${h.name} 晕住了，这回合动不了——宠物出手也要先答对题`, 'info'); this.toPet(); return; }
     this.heroPanel();
   }
   /** the server hands out the ticket for this fight (and rolls a 地宫 line-up) before anything is drawn */
@@ -409,6 +434,7 @@ export class BattleScene extends Phaser.Scene {
     this.panel = this.add.container(0, 0);
     this.drawAllies();
     this.drawEnemies();
+    this.ensureDmonArt();
     this.refresh();
     this.time.delayedCall(300, () => this.round());
   }
@@ -628,7 +654,7 @@ export class BattleScene extends Phaser.Scene {
     const h = heroOf(this.b, this.own());
     // a fallen hero sits the rounds out; the pet fights on (the battle is lost only when both are down)
     if (!h.alive) { if (!this.heroDownSaid) { this.heroDownSaid = true; toast(this, `${h.name} 倒下了！宠物可以用回复药把勇者救醒——宠物也倒下就输了`, 'bad'); } this.toPet(); return; }
-    if (h.stun > 0) { toast(this, `${h.name} 晕住了，这回合动不了`, 'info'); this.toPet(); return; }
+    if (h.stun > 0) { toast(this, `${h.name} 晕住了，这回合动不了——宠物出手也要先答对题`, 'info'); this.toPet(); return; }
     this.heroPanel();
   }
 
@@ -894,13 +920,20 @@ export class BattleScene extends Phaser.Scene {
     if (!this.sys.isActive() || !this.pvpMode) return;
     if (!('matchId' in e) || e.matchId !== this.matchId) return;
     // a question on screen, or the last round still playing: wait for it
-    if ((this.pvpAsking && e.type !== 'pvpSubmitted') || (this.partyPlaying && (e.type === 'pvpRound' || e.type === 'pvpEnd'))) { this.partyDeferred.push(e); return; }
+    if ((this.pvpAsking && e.type !== 'pvpSubmitted') || (this.partyPlaying && (e.type === 'pvpRound' || e.type === 'pvpEnd'))) {
+      // the round moved on (or the match ended) while our question was open: close it, the push plays after
+      if (this.pvpAsking && !(e.type === 'pvpRound' && e.round <= this.partyRound)) this.qCtl?.close?.();
+      this.partyDeferred.push(e); return;
+    }
     if (e.type === 'pvpRound') {
       if (this.pvpRoundSeen && e.round < this.partyRound) return; // an older round (the snapshot after the push)
       this.pvpRoundSeen = true;
       this.b = e.battle as Battle;
       this.partyRound = e.round;
-      this.partySubmitted = false;
+      // a reconnect re-sends the round: orders already in (mine, or the server's guard while I was away) stay in —
+      // no command panel that would only be refused
+      this.partySubmitted = !!e.meDone;
+      this.panel?.removeAll(true);
       this.pvpFoeDone = e.foeDone;
       this.cmds = {};
       this.busy = false;
@@ -916,6 +949,7 @@ export class BattleScene extends Phaser.Scene {
       this.partyBackdrop();
       if (e.afk > 0) toast(this, `已经 ${e.afk} 回合没出招了，连续 3 回合不出招就算输`, 'bad');
       if (this.ending || Date.now() >= e.deadline) return;
+      if (this.partySubmitted) { this.partyWaitTxt?.setText(this.partyWaitLabel(0)); return; }
       // my side is down (only the pet / hero left counts): the server defends for me
       const h = heroOf(this.b, this.own()), pet = petOf(this.b, this.own());
       if (!h.alive && !pet?.alive) return;
@@ -948,6 +982,17 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /** PK: a hero skill asks the server for the question; the pick goes with the orders and the server judges it */
+  /** the open question (co-op / PK), so a round that ends without us can close it */
+  private qCtl: { close?: () => void } | null = null;
+  /** time ran out before the commands went: no question left on screen, the server guards for us this round */
+  private roundTimedOut() {
+    this.qCtl?.close?.();
+    this.qCtl = null;
+    this.panel?.removeAll(true);
+    this.step = 'wait';
+    this.busy = false;
+    this.partyWaitTxt?.setText('回合截止，按防御处理…');
+  }
   private async submitPvpCommands() {
     if (this.partySubmitted || this.ending) return;
     if (Date.now() >= this.partyDeadline) { this.panel.removeAll(true); this.step = 'wait'; this.partyWaitTxt?.setText('回合截止，按防御处理…'); return; }
@@ -961,7 +1006,9 @@ export class BattleScene extends Phaser.Scene {
         if (q && this.sys.isActive() && !this.ending) {
           this.pvpAsking = true;
           let failure: unknown = null;
+          this.qCtl = {};
           const res = await askQuestion(this, q as unknown as Parameters<typeof askQuestion>[1], QUESTION, {
+            deadline: this.partyDeadline, control: this.qCtl,
             judge: async picked => {
               try {
                 const r = await api.pvpCommand(this.matchId, round, cmds, picked);
@@ -971,6 +1018,8 @@ export class BattleScene extends Phaser.Scene {
             },
           });
           this.pvpAsking = false;
+          this.qCtl = null;
+          if (res.timedOut && !sent) { this.roundTimedOut(); return; }
           if (res.failed) throw failure ?? new Error('judge failed');
         }
       }
@@ -1001,8 +1050,14 @@ export class BattleScene extends Phaser.Scene {
     if (roundAsks(this.b, this.cmds, this.own())) {
       const q = nextQuestion(S(), day(), now(), rng, this.lastItem);
       if (q) {
-        const res = await askQuestion(this, q, QUESTION);
+        const round = this.partyRound;
+        this.qCtl = {};
+        const res = await askQuestion(this, q, QUESTION, { deadline: this.partyDeadline, control: this.qCtl });
+        this.qCtl = null;
         this.lastItem = q.itemId;
+        // the round clock ran out (or the round moved on) while the question was open: it is gone, the server
+        // guards for us this round, and the next round's commands open with the next push
+        if (res.timedOut || round !== this.partyRound) { this.roundTimedOut(); return; }
         // do NOT call recordAnswer / act — the server credits the answer inside partyCommand
         answer = { itemId: q.itemId, source: q.source, questionType: q.type, correct: res.correct, ms: Math.max(600, res.ms) };
       }

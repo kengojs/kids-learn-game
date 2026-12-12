@@ -8,7 +8,7 @@ import type { Question } from '../learn/questions';
 import { markTypeRight } from '../learn/qtypes';
 import { argsOf, bool, need, num, oneOf, onlineOf, str, type ActCtx } from './core';
 
-const SOURCES: Source[] = ['review', 'longterm', 'learning', 'check', 'new', 'practice', 'extra'];
+const SOURCES: Source[] = ['review', 'longterm', 'learning', 'check', 'new', 'practice', 'extra', 'drill'];
 /** answers further back than this are forgotten (the hatch check looks this far) */
 export const ANSWER_MEMORY_MS = 5 * 60000;
 

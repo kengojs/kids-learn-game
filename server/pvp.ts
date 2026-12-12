@@ -6,7 +6,7 @@
 import { randomBytes } from 'node:crypto';
 import { cfg } from '../src/core/data/content';
 import { SAVE_VERSION, migrate, newSave, setSave, S, withClock, type SaveData } from '../src/core/progress/save';
-import { beginRound, runRound, needsQuestion, partyOf, canUse, canSummon, unit, type Battle, type Command, type Commands } from '../src/core/battle/battle';
+import { beginRound, runRound, roundAsks, partyOf, canUse, canSummon, unit, type Battle, type Command, type Commands } from '../src/core/battle/battle';
 import { botWaitSec, flipBattle, judgeByHp, makeBot, pvpBattle, pvpCfg, pvpOf, settlePvp, tierOf, type PvpBot, type PvpOutcome, type PvpSettle } from '../src/core/battle/pvp';
 import { nextQuestion } from '../src/core/learn/engine';
 import type { Question } from '../src/core/learn/questions';
@@ -364,7 +364,7 @@ export class PvpService {
   private viewFor(m: Match, id: string) { return m.seats[1].id === id ? flipBattle(m.battle!) : structuredClone(m.battle!); }
   private roundEvent(m: Match, id: string): Extract<ServerEvent, { type: 'pvpRound' }> {
     const other = m.seats.find(s => s.id !== id)!, me = m.seats.find(s => s.id === id)!;
-    return { type: 'pvpRound', matchId: m.id, round: m.round, battle: this.hideScript(this.viewFor(m, id)), deadline: m.deadline, foeDone: other.submitted && !other.bot ? true : other.bot ? false : other.submitted, afk: me.afk };
+    return { type: 'pvpRound', matchId: m.id, round: m.round, battle: this.hideScript(this.viewFor(m, id)), deadline: m.deadline, foeDone: other.submitted && !other.bot ? true : other.bot ? false : other.submitted, afk: me.afk, meDone: me.submitted };
   }
   /** a 陪练's next move is not shown to its opponent (a real player's never is) */
   private hideScript(b: Battle) {
@@ -405,8 +405,7 @@ export class PvpService {
     const { m, seat } = this.needFight(me, matchId, round);
     if (seat.submitted) no('already_sent', '这一回合已经出招了');
     const cmds = this.parseCommands(m.battle!, me, raw);
-    const p = partyOf(m.battle!, me);
-    const asks = needsQuestion(cmds[p.hero]) || (!!p.pet && needsQuestion(cmds[p.pet]));
+    const asks = roundAsks(m.battle!, cmds, me);
     let judge: PvpJudge | null = null;
     if (asks && seat.noQuestion === round && seat.question?.round !== round) { /* nothing to ask this round: the skill goes */ }
     else if (asks) {

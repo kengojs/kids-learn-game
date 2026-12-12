@@ -272,6 +272,10 @@
   - **听句子选意思**（`word.listen_sentence`、`sent.listen_meaning`）：单词第 5 阶「句中理解」约 1/3、句型第 2 阶「句意辨别」约一半，只播例句不显示，选整句的中文。
   - **听句子拼单词**（`word.listen_spell`）：核心词第 3 阶「拼写」约一半，播例句，画面显示挖掉这个词的句子，用字母块拼出听到的那个词（按句中的形式，如 visited）。这个词在句子里出现两次时不出（另一处会泄露答案）。
   - 复习节点按已解锁的较高阶轮换出题，所以听力题也会出现在复习里。测试 `tests/unit/listening.test.ts`。
+- **新题型（2026-12-12，用户选定；不做看图选句子）**：同样不加阶数，作为现有阶的另一种出法（`src/core/learn/questions.ts`，测试 `tests/unit/question-types-new.test.ts`）。
+  - **听句子补全**（`word.listen_cloze`、`sent.listen_blank`）：单词第 4 阶「句中选词」约 1/3、句型第 3 阶「填空」约一半；播整句，画面是挖空的句子和 👂，不给中文，选空里的词。听不到时不出。
+  - **补全对话**（`sent.dialog`）：句型第 2 阶「句意辨别」约一半，只对问句出：画面是「A: 问句 / B: ___」，三个回答选一个，干扰项是别的问句的回答。回答写在 `assets/content-src/knowledge/dialogues.json`（按句子 id，content build 检查 id 存在；现有 63 个问句全都有回答）。
+  - **词形选择**（`word.form`）：单词第 4 阶「句中选词」约 1/3；例句挖空，三个选项是同一个词的不同形式，只有一个放得进去：过去式配 -s / -ing（不同时给过去分词，免得两个都对），名词单复数，形容词原级 / 比较级 / 最高级。词形来自 ECDICT 的 `exchange` 列：`node tools/content/gen-word-forms.mjs` → `assets/content-src/knowledge/word-forms.json`（3586 个词有词形），content build 并进 `words[].forms`。
 - 每阶升级条件：在该阶累计答对 `stageUp` 次（初值 2）。阶梯是**学习过程**，走完不等于掌握。
 - 答错：不降阶，该知识点今天优先再出一次。
 - 走完最后一阶 → 进入**艾宾浩斯复习**（§4.3）。复习节点出的题用该知识点已解锁的较高阶题型，轮换出。
@@ -316,6 +320,7 @@
 - 同一知识点**当天答对 `dailyCap` 次（初值 3）后，当天不再出现**。
 - 同一知识点当天的收益：第 1 次 100%，第 2 次 50%，第 3 次 25%。
 - 学习奖励**不设上限**：只要有新知识，收益就一直有。
+- **每日新单词上限（2026-12-12，用户要求）**：一天最多开始 `newWordCap` 个新单词，按起点学段：小学低 8、小学中 10、小学高 12、初中 15、高中 20、四级 / 六级 25、雅思 30（`common.xlsx › config › newWordCap` 可覆盖；抽查「早就会了」的不算）。到上限后不再出新单词，但学习不停：① 新句子优先选**最近 7 天学过的单词**组成的句子；② 最近 7 天学完阶梯的单词出「句子加练」（来源 `drill`：选词填空 / 句中词义 / 用它造句，按复习给分）；然后才是抽查、补学和练习。规则在 `engine.ts` 的 `newWordCap` / `newWordsToday` / `queue`，测试 `tests/unit/learn-new-cap.test.ts`。
 
 ### 4.6 奖励（每答对一题）
 
@@ -361,6 +366,7 @@
   - 第一档不会 → 往下一档测，直到某档会（从它上一档开始）或到最低档。
 - 结果页可以「简单一档 / 难一档」手动调整。小测**只决定起点**，不写入任何掌握记录。学习页可以「重新定级」。
 - 起点以下的知识点视为「大概会」，靠每天的抽查确认：答对 = 已掌握（标记为「早就会了」，**不计入魔法阶位**）；答错 = 正常从阶梯学起（标记为补学，不会再被抽查）。
+- **重新定级不丢记录（2026-12-12，用户要求）**：重新定级只改起点，学过的记录全部保留；在这里学过一部分的词（答对过、升过阶）在起点升高后被抽查答对，仍算「在这里学会的」，不会变成「早就会了」。（用户 2026-12-12 决定不加定级冷却和降档减分。）
 
 ### 4.9 魔法阶位只算「在这里学会的」
 
@@ -471,6 +477,8 @@
   - `battle.question` 第一次答题前：答对才放得出技能，答错这回合放不出来。
   - `battle.potion` 以后第一次体力低于一半、包里有药水时：框住「🧪 药水」，喝药也要先答对题。
   - 组队战（有倒计时）不出引导。原来第 1–3 战的一行教学提示（`TUTORIAL`）照旧。
+- **眩晕（2026-12-12 修复）**：宠物晕住时勇者照常选技能、答题、出手；勇者晕住时，宠物的普通攻击 / 技能也要先答题（`roundAsks`），答错宠物改为防御——宠物不会因为勇者动不了就免答题出手。服务器（组队、PK）用同一个 `roundAsks`。测试 `tests/unit/battle-stun-command.test.ts`。
+- **组队 / PK 超时（2026-12-12 修复）**：回合倒计时到点、或服务器已经结算这回合时，还开着的题目**立刻关掉**（`askQuestion` 的 `deadline` / `control.close`），本回合按防御处理，直接等下一回合；重连后重发的同一回合如果自己已经出过招（或掉线时被自动防御），不再显示会被拒绝的技能框（`round.waiting` / `pvpRound.meDone`）。
 
 ### 5.2 策略来源
 
@@ -582,6 +590,8 @@
 - **所有怪物只攻击（2026-11-24）**：童话书里的怪物也不再防御、蓄力、加血、召唤或只放减益（`tools/content/patch-attack-only.mjs` 一次性改表）：蓄力 / 嚎叫 → 「蓄力猛击」立刻打出原来的蓄力威力；防御 → 「X冲撞」（1.2 倍，破甲 30%）；减益 → 「X削弱击」；加血 → 吸血攻击；召唤 → 横扫（首领到半血时仍叫出原来的帮手）。构建会拒绝任何非攻击招式。
 - **数值都在表里**：`common.xlsx › config › dungeon`（`patch-dungeon.mjs` 写入），构建会检查缺项。规则在 `src/core/progress/dungeon.ts`，界面 `src/scenes/Dungeon.ts`，结算按钮在 `BattleEnd.ts`；存档 `dungeon: { cleared, endlessBest, endlessFloor }`（旧存档自动补上，不改版本号）。测试 `tests/unit/dungeon.test.ts`。
 - **边界**：第 999 层通关后显示「走到了地宫的最深处」，不再有下一层；一场战斗的进度（第几场）只在这次挑战里，不进存档——中途关掉游戏等于撤退，已赢场次的奖励已经拿到。
+- **掉落不超过本层（2026-12-12，用户要求）**：地宫战斗掉的装备（怪物掉落、套装件）等级**不超过本层等级** `floorLevel(层)`——无尽模式加的怪物等级、以及第 10、20… 层借来的童话书首领自带的高级掉落都不算；超出的换成同部位（武器同类型）不超过本层的最好白装，传说 / 套装超出就不掉（`capDropBase`）。测试 `tests/unit/dungeon-drop-cap.test.ts`。
+- **组队地宫的怪物图（2026-12-12 修复）**：组队战斗以前没加载本层怪物图，会显示另一张借来的图，和地宫页不一样；现在进战斗时缺图就加载后重画。
 - **组队挑战地宫**：见 §12.3.2「组队挑战地宫」——好友组队按队伍最低层连打三场（两场普通 + 一场 Boss），不占单人地宫的 run / ticket。
 
 ### 5.5 技能
@@ -1707,6 +1717,10 @@ assets/content-src/
 **客户端**：村子顶栏「👥 伙伴」→ `Social` 场景（好友 / 排行榜 / 组队，长列表 `scrollList`）；组队页大按钮建队，大厅队长用 ‹ › /「最高层」选层、队员只看「队长选」；邀请弹框在 `OnlineOverlay`；组队战斗复用 `Battle` + 推送驱动：开打的 `round` 推送由 `OnlineOverlay` 接，队员在任何画面（村子、结算页……）都会被带进战斗；上一回合动画还没放完时到的 `round` / `end` 等动画放完再处理；刷新页面后 `Boot` 用 `GET /api/party/current` 直接回到战斗。组队地宫用 `dungeonBackground`。`VITE_API=mock` 时好友/排行榜为空，组队接口返回 `ActionError('offline')`，`openEvents` 只发 `hello`。
 
 **调参**（`common.xlsx › config`，`tools/content/patch-social-config.mjs`）：`friendMax` 50、`friendReqPerDay` 20、`friendPendingMax` 20、`rankTop` 50、`partyMax` 5、`partyRoundSec` 60、`partyDropSec` 30、`partyInviteMin` 5、`partyIdleMin` 10；地宫组队见上表 `dungeon.party`。
+
+**长期掉线撤退（2026-12-12，用户要求）**：战斗中掉线超过 `partyDropSec` 先自动防御；超过 `partyRetreatSec`（默认 90 秒，表里没有时用默认）就**撤退**：勇者和宠物离开战场、退出队伍、这场没有奖励，其余队员收到同一回合的新画面接着打；全员都撤退则这场作废（`retreatLongDropped`）。
+
+**答错多扣收益（2026-12-12，用户要求）**：组队赢下一场后，每人按这场自己的答题算奖励比例（`answerRewardMul`，可在表里 `partyAnswerCut` 调）：答题少于 3 道不扣；答对 ≥ 60% 全拿；30%–60% 拿 60%；低于 30% 拿 30%。经验、金币按比例，各种掉落的概率也按比例；结算页提示「这场答对 x/y 题，奖励只拿到 z%」。测试 `tests/unit/party-answer-cut.test.ts`、`server-party.test.ts`。
 
 实现：`server/hub.ts`、`server/party.ts`、`server/social/*`、`server/routes/{friends,rank,events,party}.ts`、`src/core/api/{api,http,mock}.ts`、`src/core/progress/{online,dungeon}.ts`、`src/scenes/Social.ts`、`src/ui/{online,formation}.ts`；测试 `tests/unit/server-social*.test.ts`、`server-rank*.test.ts`、`server-party*.test.ts`、`server-party-dungeon.test.ts`、`party-dungeon-battle.test.ts`、`online-social*.test.ts`。
 

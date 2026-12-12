@@ -77,6 +77,8 @@ export class BattleEndScene extends Phaser.Scene {
       confetti(this);
       const gains = (g.first ? '首次通关！ ' : '') + gainsText(g);
       line(text(this, 0, 0, gains, gains.length > 60 ? 20 : 24, { wrap: 820, weight: 800 }));
+      // co-op: many wrong answers this fight cut the reward (answerRewardMul)
+      if (g.answerCut) line(text(this, 0, 0, `这场答对 ${g.answerCut.right}/${g.answerCut.asked} 题，奖励只拿到 ${Math.round(g.answerCut.mul * 100)}%——认真答题奖励更多！`, 17, { color: C.coral, weight: 800, wrap: 820 }));
       // exp is per receiver and drops when it is above the monsters' level
       const cut = (got: number, full: number) => (full > 0 && got < full * 0.995 ? `（等级比怪物高，只拿到 ${Math.round((got / full) * 100)}%）` : '');
       const heroCut = cut(g.exp, g.expFull ?? g.exp);

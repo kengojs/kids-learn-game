@@ -9,7 +9,7 @@ import { newEquip, rollStats, dropEquip, dropSetEquip } from '../forge/forge';
 import { hasPetLine } from './evolve';
 import { rollApt } from './pets';
 import { rebirthPoints } from './points';
-import { floorMonster, scaleMonster } from './dungeon';
+import { floorMonster, scaleMonster, floorLevel, capDropBase } from './dungeon';
 import { challengeMonster, tierOf } from '../battle/challenge';
 export { newEquip, rollStats };
 import { heroStats } from '../stats/stats';
@@ -107,6 +107,8 @@ export interface Gains {
   exp: number; gold: number; points: number; items: Record<string, number>; equip: EquipInstance[]; skills: string[]; pet: string | null; levelUp: LevelUp | null; first: boolean;
   /** battles only: exp before the level-gap cut, and each pet's own exp */
   expFull?: number; pets?: PetGain[];
+  /** co-op: the reward was cut for many wrong answers (answerRewardMul) */
+  answerCut?: { asked: number; right: number; mul: number };
 }
 
 /** exp multiplier for a receiver `gap` levels above the source: full up to cfg.expGrace levels above, then ×expDecay
@@ -188,7 +190,18 @@ export function levelEggFor(save: SaveData, level: number): string | null {
    Exp is worked out separately for the hero and for every pet that went onto the field, each by its
    own level: a kill gives monster.exp × expMul(receiver level − monster level) (pets × petExpRate).
    The battle's own exp: first clear in full; repeats × expMul(receiver level − recommended level). */
-export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME): Gains {
+/** co-op (2026-12-12): how much of a won fight's reward a member keeps by their answers in it. Fewer than minAsked
+    questions: all of it; else the first step whose accuracy is reached. Default: ≥ 60% right → 1, ≥ 30% → 0.6,
+    below → 0.3. Example: 1 right of 5 (20%) → 0.3 of the exp and gold, and each drop only at 30% of its chance */
+export function answerRewardMul(asked: number, right: number): number {
+  const c = cfg().partyAnswerCut ?? { minAsked: 3, steps: [{ acc: 0.6, mul: 1 }, { acc: 0.3, mul: 0.6 }, { acc: 0, mul: 0.3 }] };
+  if (asked < c.minAsked) return 1;
+  const acc = right / asked;
+  return [...c.steps].sort((x, y) => y.acc - x.acc).find(s => acc >= s.acc)?.mul ?? 1;
+}
+
+/** `mul` (co-op answer cut, answerRewardMul): exp, gold and every drop chance × mul */
+export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME, mul = 1): Gains {
   // a dungeon fight (GDD §5.8) has no battle reward of its own and no region record: only the kills pay
   // a 首领挑战 fight (battle/challenge.ts) neither: its tier multiplies what the kills give
   const battle = b.dungeon || b.challenge ? b.def : findBattle(b.def.id).battle;
@@ -214,28 +227,33 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME): 
   };
   if (useFirst) { g.exp += bonus; g.expFull = (g.expFull ?? 0) + bonus; for (const x of pets) { x.exp += bonus * c.petExpRate; x.full += bonus * c.petExpRate; } }
   else give(bonus, battle.recLevel);
+  // 地宫: no equipment above the floor's own level (endless waves and storybook bosses are higher)
+  const dropCap = b.dungeon ? floorLevel(b.dungeon.floor) : Infinity;
   for (const [id, n] of Object.entries(b.kills)) {
     const plain = b.dungeon ? floorMonster(id, b.dungeon.floor, b.dungeon.level) : G().regions.flatMap(r => Object.values(r.monsters)).find(x => x.id === id)!;
     const m = b.challenge ? challengeMonster(plain, b.challenge.tier, scaleMonster) : plain;
     for (let i = 0; i < n; i++) {
-      give(m.exp * (tier?.exp ?? 1), m.level, true);
-      const gold = Math.round(m.gold * goldMul * (tier?.gold ?? 1));
+      give(m.exp * (tier?.exp ?? 1) * mul, m.level, true);
+      const gold = Math.round(m.gold * goldMul * (tier?.gold ?? 1) * mul);
       g.gold += gold; save.currencies.gold += gold;
       for (const d of m.drops) {
         // 首领挑战: every drop more likely by the tier (legendaries by their own multiplier)
         const legend = d.item.startsWith('equip:') && !!G().common.equipment[d.item.slice(6)]?.effectId;
-        if (!rng.chance(Math.min(1, d.rate * (tier ? (legend ? tier.legend : tier.drop) : 1)))) continue;
+        if (!rng.chance(Math.min(1, d.rate * mul * (tier ? (legend ? tier.legend : tier.drop) : 1)))) continue;
         const count = d.min !== undefined ? rng.int(d.min, d.max ?? d.min) : 1;
         if (d.item === 'gold') { g.gold += count; save.currencies.gold += count; }
         else if (d.item.startsWith('equip:')) {
-          const base = d.item.slice(6), fixed = G().common.equipment[base].quality; // legendaries always drop as themselves
+          const base = b.dungeon ? capDropBase(d.item.slice(6), dropCap) : d.item.slice(6);
+          if (!base) continue;
+          const fixed = G().common.equipment[base].quality; // legendaries always drop as themselves
           const q = fixed === 'white' ? rng.weighted(qualityRoll(m.boss, m.boss ? tier?.quality : undefined)).q : fixed; // bosses drop better colours
           const e = dropEquip(save, base, q, rng); save.inventory.equipment.push(e); g.equip.push(e); // with a random +N and extra affixes
         } else { addItem(d.item, count); g.items[d.item] = (g.items[d.item] ?? 0) + count; }
       }
+      if (mul < 1 && !rng.chance(mul)) continue; // a cut share: the egg, set piece and gem below come less often too
       const egg = rollEgg(save, m.id, m.boss, rng); // now and then this monster's own egg
       if (egg) { addItem(egg, 1); g.items[egg] = (g.items[egg] ?? 0) + 1; }
-      const setPiece = dropSetEquip(save, m.level, rng.pick(['weapon','head','body','hands','feet']), rng, m.boss);
+      const setPiece = dropSetEquip(save, Math.min(m.level, dropCap), rng.pick(['weapon','head','body','hands','feet']), rng, m.boss);
       if (setPiece) { save.inventory.equipment.push(setPiece); g.equip.push(setPiece); }
       if (rng.chance(cfg().gemDropRate ?? 0)) {
         const gems = Object.keys(G().common.gems), gem = gems.length ? rng.pick(gems) : '';

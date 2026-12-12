@@ -314,6 +314,30 @@ describe('server party §3.5 / §3.6', () => {
     }
   });
 
+  it('a member offline past partyRetreatSec retreats: units off the field, out of the party, no reward', async () => {
+    const a = await login('13820000056');
+    const b = await login('13820000057');
+    const { regionId, battleId } = seedReady(a.userId, '撤甲');
+    seedReady(b.userId, '撤乙');
+    store.addFriend(a.userId, b.userId, now);
+    const view = joinParty(a, b, regionId, battleId, 'inv_retreat');
+    party.startParty(a.userId, view.id);
+    const p = (party as any).parties.get(view.id);
+    party.onStreamDrop(b.userId);
+
+    now += (cfg().partyRetreatSec ?? 90) * 1000 + 1;
+    party.tick();
+
+    expect(p.battleLive.allies.some((u: any) => u.owner === b.userId)).toBe(false);
+    expect(p.battleLive.parties.some((x: any) => x.owner === b.userId)).toBe(false);
+    expect(p.members.find((x: any) => x.playerId === b.userId).leftFight).toBe(true);
+    expect(party.currentOf(b.userId).party).toBeNull();
+    const winsB0 = store.getSave(b.userId)!.data.regions[regionId]?.wins?.[battleId] ?? 0;
+    forceWin(view.id);
+    expect(store.getSave(b.userId)!.data.regions[regionId]?.wins?.[battleId] ?? 0).toBe(winsB0);
+    expect(store.getSave(a.userId)!.data.regions[regionId]?.wins?.[battleId] ?? 0).toBeGreaterThan(0);
+  });
+
   it('leave mid-fight: only afterBattle, no rewards', async () => {
     const a = await login('13820000018');
     const b = await login('13820000019');

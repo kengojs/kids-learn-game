@@ -60,7 +60,7 @@ describe('hand-written exam words', () => {
     for (const w of written()) {
       // the fill-the-blank stage falls back to an easier question when the word is not found in the sentence
       const q = buildQuestion(w, w.core ? 4 : 2, 'learning', rng);
-      expect(q.type, `${w.en}: ${w.example.en}`).toBe('word.cloze');
+      expect(['word.cloze', 'word.form', 'word.listen_cloze'], `${w.en}: ${w.example.en}`).toContain(q.type);
     }
   });
 });
