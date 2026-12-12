@@ -38,7 +38,7 @@ export class CreateHeroScene extends Phaser.Scene {
     /* ---- left: the big preview ---- */
     this.add.container(330, 400, [cardShape(this, 440, 520, 30, C.surface, C.line, { strokeW: 3 })]);
     let big: Phaser.GameObjects.Container | null = null;
-    const lookName = text(this, 330, 545, '', 26, { display: true });
+    const lookName = text(this, 330, 538, '', 26, { display: true });
     const showBig = () => {
       big?.destroy();
       const a = avatars.find(x => x.id === avatar)!;
@@ -47,13 +47,13 @@ export class CreateHeroScene extends Phaser.Scene {
     };
     // the weapon being tried has a blue ring round its button
     const ring = this.add.graphics().setDepth(5);
-    const mark = (i: number) => ring.clear().lineStyle(4, C.blue, 1).strokeRoundedRect(330 + (i - 2) * 82 - 42, 610 - 26, 84, 52, 24);
-    WEAPONS.forEach(([id, label], i) => new Button(this, 330 + (i - 2) * 82, 610, {
+    const mark = (i: number) => ring.clear().lineStyle(4, C.blue, 1).strokeRoundedRect(330 + (i - 2) * 82 - 42, 596 - 26, 84, 52, 24);
+    WEAPONS.forEach(([id, label], i) => new Button(this, 330 + (i - 2) * 82, 596, {
       label, kind: 'ghost', w: 78, h: 44, size: 14,
       onClick: () => { weapon = id; mark(i); showBig(); },
     }));
     mark(Math.max(0, WEAPONS.findIndex(([id]) => id === weapon)));
-    text(this, 330, 650, edit ? '试试不同的武器（只是看看，不会改变装备）' : '选一种武器，出发时送你一把新手武器', 14, { color: C.muted });
+    text(this, 330, 634, edit ? '试试不同的武器（只是看看，不会改变装备）' : '选一种武器，出发时送你一把新手武器', 14, { color: C.muted });
 
     /* ---- right: the looks ---- */
     const cards: Card[] = [], faces: Phaser.GameObjects.Container[] = [];

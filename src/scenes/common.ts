@@ -239,34 +239,71 @@ export async function tryAct<R = any>(scene: Phaser.Scene, name: string, args: o
   }
 }
 
-/** the add-points window (points.alloc / points.reset on `target`: 'hero' or a pet uid); `costLine` = what a reset costs
-    (resetCostText), asked again before it is paid */
-export async function pointsDialog(scene: Phaser.Scene, who: string, target: string, free: () => number, alloc: () => Record<string, number>, costLine: () => string, gains?: Record<string, Stats>) {
-  const ids = pointStatIds(), name = (k: string) => G().common.attributes.find(a => a.id === k)?.name ?? k;
-  // a point may give more than its own stat (攻击 → 物理攻击, 魔力 → 魔力 + 魔法攻击): spelled out per point; a pet's
-  // own numbers come in `gains` (petPointGain), the hero's from the table
-  const each = (k: string) => `${name(k)}：${heroPointText(k, gains?.[k])}`;
-  const label = (k: string) => `加${name(k)}`;
-  for (;;) {
-    const spentLine = Object.entries(alloc()).filter(([, n]) => n).map(([k, n]) => `${name(k)} ${n} 点`).join('、') || '还没加过';
-    const msg = `剩余属性点：${free()}
-已加：${spentLine}
-每 1 点：${ids.map(each).join('　')}${gains ? '\n（宠物每点加多少看它天生哪项强：天生攻击高的，加攻击更多）' : ''}
-重置全部要：${costLine()}`;
-    const i = await dialog(scene, msg, [...ids.map(label), '重置', '完成'], { title: `✨ ${who} 加点`, w: 1180 });
-    if (i < ids.length) {
-      if (free() <= 0) toast(scene, '没有剩余属性点了', 'bad');
-      else if (await tryAct(scene, 'points.alloc', { target, stat: ids[i] })) sfx.levelUp();
-      continue;
-    }
-    if (i === ids.length) {
-      if ((await dialog(scene, `重置要花：${costLine()}
-确定把 ${who} 的属性点全部退回吗？`, ['重置', '算了'])) !== 0) continue;
-      if (await tryAct(scene, 'points.reset', { target })) toast(scene, '属性点已重置', 'ok');
-      continue;
-    }
-    return;
-  }
+/** the add-points window (GDD §6.1; points.alloc / points.reset on `target`: 'hero' or a pet uid). One fixed panel:
+    the free points in big type on top, then one row per stat — its name, the points already in it, what one point
+    gives, and +1 / +5 — then 重置 (what it costs, `costLine` = resetCostText, asked again before it is paid) and 完成.
+    Every tap updates the panel in place; resolves when 完成 is tapped. A pet's per-point numbers come in `gains`
+    (petPointGain), the hero's from the table. */
+export function pointsDialog(scene: Phaser.Scene, who: string, target: string, free: () => number, alloc: () => Record<string, number>, costLine: () => string, gains?: Record<string, Stats>) {
+  return new Promise<void>(resolve => {
+    const ids = pointStatIds(), name = (k: string) => G().common.attributes.find(a => a.id === k)?.name ?? k;
+    const w = 860, rowH = 74, h = 280 + ids.length * rowH + (gains ? 30 : 0);
+    const shade = scene.add.rectangle(W / 2, H / 2, W, H, PIXEL ? 0x2a160a : 0x17323a, 0).setInteractive().setDepth(1500);
+    scene.tweens.add({ targets: shade, fillAlpha: 0.4, duration: 180 });
+    const box = scene.add.container(W / 2, H / 2).setDepth(1501);
+    box.add(cardShape(scene, w, h, 30, C.surface, C.line, { shadow: 14, wood: true }));
+    let y = -h / 2 + 46;
+    box.add(text(scene, 0, y, `✨ ${who} 加点`, 30, { display: true }));
+    y += 50;
+    const freeT = text(scene, 0, y, '', 26, { display: true }); box.add(freeT);
+    y += 34;
+    if (gains) { box.add(text(scene, 0, y, '宠物每点加多少看它天生哪项强：天生攻击高的，加攻击更多', 14, { color: C.muted })); y += 30; }
+    const L = -w / 2 + 40, R = w / 2 - 40;
+    let busy = false;
+    const add = async (k: string, n: number) => {
+      if (busy) return;
+      const f = free();
+      if (f <= 0) { toast(scene, '没有剩余属性点了', 'bad'); return; }
+      busy = true;
+      const ok = await tryAct(scene, 'points.alloc', { target, stat: k, n: Math.min(n, f) });
+      busy = false;
+      if (ok) { sfx.levelUp(); refresh(); }
+    };
+    const rows = ids.map((k, i) => {
+      const ry = y + i * rowH + rowH / 2;
+      const bg = scene.add.graphics(); bg.fillStyle(i % 2 ? C.surface : C.line, i % 2 ? 0 : 0.25).fillRoundedRect(L - 14, ry - rowH / 2 + 4, R - L + 28, rowH - 8, 14);
+      const nameT = text(scene, L, ry - 13, name(k), 22, { display: true, align: 'left' }).setOrigin(0, 0.5);
+      const hasT = text(scene, L + 120, ry - 13, '', 18, { weight: 800, align: 'left', color: C.blue }).setOrigin(0, 0.5);
+      const eachT = text(scene, L, ry + 17, `每 1 点：${heroPointText(k, gains?.[k])}`, 15, { color: C.muted, align: 'left' }).setOrigin(0, 0.5);
+      const b1 = new Button(scene, R - 190, ry, { label: '+1', kind: 'go', w: 96, h: 50, size: 22, onClick: () => void add(k, 1) });
+      const b5 = new Button(scene, R - 60, ry, { label: '+5', kind: 'alt', w: 110, h: 50, size: 22, onClick: () => void add(k, 5) });
+      box.add([bg, nameT, hasT, eachT, b1, b5]);
+      return { k, hasT, b1, b5 };
+    });
+    const by = h / 2 - 84;
+    const resetB = new Button(scene, -150, by, { label: '重置', kind: 'alt', w: 220, h: 60, size: 22, onClick: async () => {
+      if (busy) return;
+      if (!Object.values(alloc()).some(n => n)) { toast(scene, '还没加过点，不用重置', 'info'); return; }
+      if ((await dialog(scene, `重置要花：${costLine()}\n确定把 ${who} 的属性点全部退回吗？`, ['重置', '算了'])) !== 0) return;
+      busy = true;
+      const ok = await tryAct(scene, 'points.reset', { target });
+      busy = false;
+      if (ok) { toast(scene, '属性点已重置', 'ok'); refresh(); }
+    } });
+    const doneB = new Button(scene, 150, by, { label: '完成', kind: 'go', w: 220, h: 60, size: 22, onClick: () => { shade.destroy(); box.destroy(); resolve(); } });
+    const costT = text(scene, 0, by + 48, '', 14, { color: C.muted, wrap: w - 100 });
+    box.add([resetB, doneB, costT]);
+    const refresh = () => {
+      const f = free(), a = alloc();
+      freeT.setText(`剩余属性点：${f}`).setColor('#' + (f > 0 ? C.leaf : C.muted).toString(16).padStart(6, '0'));
+      for (const r of rows) { r.hasT.setText(a[r.k] ? `已加 ${a[r.k]} 点` : ''); r.b1.setEnabled(f > 0); r.b5.setEnabled(f > 0); }
+      costT.setText(`重置全部属性点要：${costLine()}`);
+    };
+    refresh();
+    const fit = Math.min(1, (H - 30) / h);
+    box.setScale(0.8 * fit); scene.tweens.add({ targets: box, scale: fit, duration: 200, ease: 'Back.out' });
+    sfx.open();
+  });
 }
 
 /** text listing for reward toasts */

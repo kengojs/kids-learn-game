@@ -75,15 +75,16 @@ export class TalesScene extends Phaser.Scene {
       c.add(this.textures.exists(picKey(t.cover)) ? this.add.image(-450, 0, picKey(t.cover)).setDisplaySize(190, 140) : art(this, -450, 0, lock ? '🔒' : '📕', 80));
       c.add(text(this, -330, -52, `${t.titleZh}`, 26, { display: true, align: 'left' }).setOrigin(0, 0.5));
       c.add(text(this, -330, -20, `${t.title} · 第 ${t.level} 级 · ${bandName(t.band)}`, 15, { color: C.muted, weight: 800, align: 'left' }).setOrigin(0, 0.5));
-      c.add(text(this, -330, 12, lock || t.desc, 15, { color: lock ? C.coral : C.ink, align: 'left', wrap: 400 }).setOrigin(0, 0.5));
+      // top-anchored so a two-line blurb grows down towards (not into) the ending slots below
+      c.add(text(this, -330, -6, lock || t.desc, 14, { color: lock ? C.coral : C.ink, align: 'left', wrap: 380 }).setOrigin(0, 0));
       c.add(new Button(this, 150, 34, { label: '🔤 单词', kind: 'alt', w: 120, h: 50, size: 18, onClick: () => wordStudy(this, t) }));
       // ending slots: a read ending in its colour with its stars, an unread one a grey "?"
       t.endings.forEach((e, k) => {
-        const got = rec?.endings[e.id], look = ENDING_LOOK[e.type], x = -330 + 26 + k * 62;
-        c.add(cardShape(this, 52, 52, 14, got ? look.soft : 0xd9d4cc, got ? look.color : 0xb9b2a8, { strokeW: 2, shadow: 2 }).setPosition(x, 56));
-        c.add(text(this, x, 56, got ? look.emoji : '?', got ? 26 : 24, { weight: 800, color: 0x8c857b }));
+        const got = rec?.endings[e.id], look = ENDING_LOOK[e.type], x = -330 + 24 + k * 56;
+        c.add(cardShape(this, 44, 44, 12, got ? look.soft : 0xd9d4cc, got ? look.color : 0xb9b2a8, { strokeW: 2, shadow: 2 }).setPosition(x, 60));
+        c.add(text(this, x, 60, got ? look.emoji : '?', got ? 22 : 20, { weight: 800, color: 0x8c857b }));
       });
-      c.add(text(this, -330 + t.endings.length * 62 + 10, 56, `结局 ${read.length}/${t.endings.length}`, 16, { weight: 800, color: C.muted, align: 'left' }).setOrigin(0, 0.5));
+      c.add(text(this, -330 + t.endings.length * 56 + 10, 60, `结局 ${read.length}/${t.endings.length}`, 16, { weight: 800, color: C.muted, align: 'left' }).setOrigin(0, 0.5));
       // the title this book gives
       c.add(text(this, 320, -48, hasTitle ? `🎖️ 已得称谓「${t.titleReward.name}」` : `读完得称谓「${t.titleReward.name}」`, 15, { weight: 800, color: hasTitle ? C.sunShade : C.muted }));
       c.add(text(this, 320, -24, `佩戴后技能威力 +${Math.round(titleBonusOf(t.level) * 100)}%`, 14, { color: C.muted }));

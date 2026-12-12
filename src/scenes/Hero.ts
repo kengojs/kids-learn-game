@@ -86,20 +86,20 @@ export class HeroScene extends Phaser.Scene {
       const v = id === 'patk' ? physAtk(st) : id === 'matk' ? magicAtk(st) : st[id];
       layer.add(text(this, 250 - 190 + (i % 2) * 200, 440 + 42 + Math.floor(i / 2) * 32, `${at.name}  ${fmt(id, v)}`, 17, { align: 'left' }).setOrigin(0, 0.5));
     }, { key: 'hero-stats' });
-    L.add(text(this, 0, 222, vitLine(s), 15, { weight: 800, color: blessed(s) ? C.leaf : C.ink, wrap: 410 }));
+    L.add(text(this, 0, 204, vitLine(s), 15, { weight: 800, color: blessed(s) ? C.leaf : C.ink, wrap: 410 }));
     const elems = ELEMENTS.flatMap(e => [['dmg_' + e, st['dmg_' + e]], ['pen_' + e, st['pen_' + e]], ['res_' + e, st['res_' + e]]]).filter(([, v]) => (v as number) > 0);
-    L.add(text(this, 0, 186, elems.length ? elems.map(([k, v]) => `${G().common.attributes.find(x => x.id === k)!.name} ${fmt(k as string, v as number)}`).join('  ') : '元素加成：无', 14, { color: C.dust, wrap: 400 }));
+    L.add(text(this, 0, 180, elems.length ? elems.map(([k, v]) => `${G().common.attributes.find(x => x.id === k)!.name} ${fmt(k as string, v as number)}`).join('  ') : '元素加成：无', 14, { color: C.dust, wrap: 400 }));
     const chk = rebirthCheck(s);
-    // 加点 shows only while there are free points (GDD §6.1); the rebirth button then sits alone in the middle
+    // 加点 is always there (GDD §6.1): it opens the add-points window, shows the free points and pulses while there are
+    // some; the free points are also written on the page right above it
     const free = heroPointsFree(s);
-    if (free > 0) {
-      const addBtn = new Button(this, 105, 274, { label: `✨ 加点（${free}）`, kind: 'go', w: 190, h: 60, pulse: true,
-        onClick: async () => { await pointsDialog(this, s.profile?.heroName ?? '勇者', 'hero', () => heroPointsFree(s), () => s.adventure.alloc ?? {}, () => resetCostText(s.adventure.level)); this.scene.restart(); } });
-      L.add(addBtn);
-      this.time.delayedCall(400, () => void this.pointsGuide(addBtn));
-    }
-    L.add(new Button(this, free > 0 ? -105 : 0, 274, {
-      label: chk.awakening ? '✨ 觉醒' : '🔄 转生', kind: chk.ok ? 'go' : 'ghost', w: 190, h: 60,
+    L.add(text(this, 0, 230, free > 0 ? `✨ 还有 ${free} 个属性点没加` : '属性点都加好了', 15, { weight: 800, color: free > 0 ? C.leaf : C.muted }));
+    const addBtn = new Button(this, 105, 290, { label: `✨ 加点（${free}）`, kind: free > 0 ? 'go' : 'alt', w: 190, h: 52, pulse: free > 0,
+      onClick: async () => { await pointsDialog(this, s.profile?.heroName ?? '勇者', 'hero', () => heroPointsFree(S()), () => S().adventure.alloc ?? {}, () => resetCostText(S().adventure.level)); this.scene.restart(); } });
+    L.add(addBtn);
+    if (free > 0) this.time.delayedCall(400, () => void this.pointsGuide(addBtn));
+    L.add(new Button(this, -105, 290, {
+      label: chk.awakening ? '✨ 觉醒' : '🔄 转生', kind: chk.ok ? 'go' : 'ghost', w: 190, h: 52,
       onClick: () => (chk.ok ? this.rebirth() : toast(this, chk.needSage ? '觉醒需要达到最高魔法阶位「贤者」' : `到 ${levelCap(a)} 级才能${chk.awakening ? '觉醒' : '转生'}`, 'bad')),
     }));
 
@@ -162,10 +162,10 @@ export class SkillsScene extends Phaser.Scene {
     const reborn = rebirthed(s), chosen = chosenSchools(s);
     this.guided.line = text(this, 40, 122, `${cd ? `${cd.emoji} ${cd.name}` : '🎓 还没选职业'}${reborn ? `　·　🌀 转生 ${s.adventure.rebirth} 次 · 已选 ${chosen.length}/3 系` : ''}　·　出战技能 ${s.skills.loadout.length} / ${loadoutMax(s)}　·　📖 ${s.currencies.points}`, 19, { weight: 800, align: 'left' }).setOrigin(0, 0.5);
     const canPick = s.adventure.level >= cfg().classLevel;
-    new Button(this, reborn ? W - 390 : W - 120, 122, { label: cls ? '🎓 转职' : canPick ? '🎓 选职业' : `🔒 ${cfg().classLevel} 级选职业`, kind: !cls && canPick ? 'go' : 'alt', w: 200, h: 44, size: 18, pulse: !cls && canPick,
+    new Button(this, reborn ? W - 410 : W - 150, 124, { label: cls ? '🎓 转职' : canPick ? '🎓 选职业' : `🔒 ${cfg().classLevel} 级选职业`, kind: !cls && canPick ? 'go' : 'alt', w: 200, h: 44, size: 18, pulse: !cls && canPick,
       onClick: async () => { if (!canPick) { toast(this, `${cfg().classLevel} 级才能选职业，先去冒险升级吧`, 'info'); return; } if (await chooseClassDialog(this)) this.scene.restart(); } });
     // 转生后：从全部系里选 3 个（含辅助系），随时可换
-    if (reborn) new Button(this, W - 120, 122, { label: chosen.length === 3 ? '🎯 换 3 个系' : '🎯 选 3 个系', kind: chosen.length === 3 ? 'alt' : 'go', w: 220, h: 44, size: 18, pulse: chosen.length < 3,
+    if (reborn) new Button(this, W - 160, 124, { label: chosen.length === 3 ? '🎯 换 3 个系' : '🎯 选 3 个系', kind: chosen.length === 3 ? 'alt' : 'go', w: 220, h: 44, size: 18, pulse: chosen.length < 3,
       onClick: () => this.schoolPicker() });
     // the page as rows: section heads and cards (four a row)
     type Row = { kind: 'head'; label: string; sub: string; y: number } | { kind: 'card'; k: SkillDef; x: number; y: number };

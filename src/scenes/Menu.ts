@@ -82,7 +82,7 @@ export class LearnScene extends Phaser.Scene {
     } else card.add(text(this, 0, -20, '已经是最高阶位！', 22));
     card.add(text(this, 0, 108, '核心词：学完阶梯 + 复习满 30 天；其他词：学完 + 隔天复习一次', 14, { color: C.muted }));
     // daily progress
-    const prog = this.add.container(330, 560, [cardShape(this, 580, 300, 28, C.surface, C.line, { strokeW: 3 })]);
+    const prog = this.add.container(330, 548, [cardShape(this, 580, 290, 28, C.surface, C.line, { strokeW: 3 })]);
     const start = bandIdx(s.learn.band), bp = bandProgress(s);
     prog.add(text(this, 0, -110, `🎯 起点：${bp[start].band.name}（${bp[start].band.grades}）`, 22, { display: true }));
     prog.add(text(this, 0, -82, `学习中 ${sum.learning}　复习中 ${sum.reviewing}　已掌握 ${sum.mastered}`, 16, { weight: 800, color: C.ink }));
@@ -94,12 +94,12 @@ export class LearnScene extends Phaser.Scene {
       prog.add(text(this, 265, y, p.assumed ? `${p.mastered}/${p.total} · 待抽查 ${p.assumed}` : `${p.mastered}/${p.total}`, 13, { color: C.muted, align: 'right' }).setOrigin(1, 0.5));
     });
     const due = queue(s, day(), now()).filter(p => p.source === 'review' || p.source === 'longterm').length;
-    prog.add(text(this, 0, 54, due ? `今天有 ${due} 个到期复习，会先出它们` : '今天没有到期的复习，会出新内容', 15, { weight: 800, color: due ? C.coral : C.leaf }));
-    prog.add(new Button(this, -120, 108, { label: '场景试炼', emoji: '✨', w: 220, h: 54, size: 20, pulse: true, onClick: () => go(this, 'Trial', { back: 'Learn' }) }));
-    prog.add(new Button(this, 130, 108, { label: '重新定级', kind: 'ghost', w: 180, h: 50, size: 18, onClick: () => go(this, 'Placement', { next: 'Learn' }) }));
+    prog.add(text(this, 0, 48, due ? `今天有 ${due} 个到期复习，会先出它们` : '今天没有到期的复习，会出新内容', 15, { weight: 800, color: due ? C.coral : C.leaf }));
+    prog.add(new Button(this, -120, 96, { label: '场景试炼', emoji: '✨', w: 220, h: 54, size: 20, pulse: true, onClick: () => go(this, 'Trial', { back: 'Learn' }) }));
+    prog.add(new Button(this, 130, 96, { label: '重新定级', kind: 'ghost', w: 180, h: 50, size: 18, onClick: () => go(this, 'Placement', { next: 'Learn' }) }));
     // attribution the licences ask for (full text in public/CREDITS.txt)
-    text(this, 58, 718, '例句：Tatoeba（CC BY 2.0 FR）', 12, { color: C.muted, align: 'left' }).setOrigin(0, 0.5);
-    text(this, 58, 736, '词典：ECDICT（MIT）· 配音：Kokoro', 12, { color: C.muted, align: 'left' }).setOrigin(0, 0.5);
+    text(this, 58, 722, '例句：Tatoeba（CC BY 2.0 FR）', 12, { color: C.muted, align: 'left' }).setOrigin(0, 0.5);
+    text(this, 58, 740, '词典：ECDICT（MIT）· 配音：Kokoro', 12, { color: C.muted, align: 'left' }).setOrigin(0, 0.5);
     // item list
     (['word', 'sentence', 'grammar'] as Kind[]).forEach((k, i) => new Button(this, 760 + i * 170, 112, { label: { word: '单词', sentence: '句型', grammar: '语法' }[k], kind: k === kind ? 'go' : 'alt', w: 150, h: 50, onClick: () => this.scene.restart({ kind: k }) }));
     // hardest-first is no use to a child: the start band first, then up, then the easier bands
@@ -132,8 +132,8 @@ export class WorldScene extends Phaser.Scene {
       const iw = MENU_BOX.w - 52, ih = MENU_BOX.h - 52, tex = this.textures.get(map).getSourceImage(), k = iw / tex.width, ch = ih / k;
       this.add.image(MENU_BOX.x, MENU_BOX.y, map).setCrop(0, (tex.height - ch) / 2, tex.width, ch).setScale(k).setAlpha(0.55);
     }
-    text(this, W / 2, 112, '🗺️ 语灵大陆 · 故事书之路', 34, { display: true }).setStroke(halo('#fff1d2'), 8); // readable over the map
-    text(this, W / 2, 152, '左右拖动看整条路，点一本书看看它的故事', 17, { color: C.muted }).setStroke(halo('#fff1d2'), 5);
+    text(this, W / 2, 124, '🗺️ 语灵大陆 · 故事书之路', 34, { display: true }).setStroke(halo('#fff1d2'), 8); // readable over the map
+    text(this, W / 2, 162, '左右拖动看整条路，点一本书看看它的故事', 17, { color: C.muted }).setStroke(halo('#fff1d2'), 5);
     // the route (GDD §10.2.1): one stop per storybook, left to right in story order, on a winding path that scrolls
     // sideways; it opens on the book the child is in. The path is gold up to the last finished book. A stop at the end
     // says more books are on the way. Tapping a stop shows that book in the card below, with 前往.
@@ -151,7 +151,7 @@ export class WorldScene extends Phaser.Scene {
         art(this, -510, 0, open ? r.emoji : '🔒', 84),
         text(this, -440, -54, `第 ${i + 1} 本 · ${r.name}`, 30, { display: true }).setOrigin(0, 0.5),
         text(this, -440, -16, `推荐 ${r.recLevel[0]}–${r.recLevel[1]} 级${rs.cleared ? '　· 日记已写好 ✔' : ''}`, 18, { color: rs.cleared ? C.leaf : C.muted }).setOrigin(0, 0.5),
-        text(this, -440, 34, open ? r.desc : `先通关「${region(r.unlockAfter).name}」才能打开这本书。`, 16, { color: C.muted, wrap: 760, align: 'left' }).setOrigin(0, 0.5)]);
+        text(this, -440, 34, open ? r.desc : `先通关「${region(r.unlockAfter).name}」才能打开这本书。`, 16, { color: C.muted, wrap: 820, align: 'left' }).setOrigin(0, 0.5)]);
       if (here) panel.add(chip(this, 470, 0, '你在这里', 'gold'));
       else if (open) panel.add(new Button(this, 470, 0, { label: '前往', w: 180, h: 64, pulse: true, onClick: () => { s.currentRegion = r.id; commit(); go(this, 'Hub'); } }));
     };

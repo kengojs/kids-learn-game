@@ -9,7 +9,7 @@
 import Phaser from 'phaser';
 import { G, cfg } from '../core/data/content';
 import type { SaveData, EquipInstance } from '../core/progress/save';
-import { heroStats, equipScore, wornSlotFor, enhanceMul, pieceBase, fmt, attr, setOf, setProgress, wornBases, compareGear } from '../core/stats/stats';
+import { heroStats, equipScore, wornSlotFor, enhanceMul, pieceBase, fmt, attr, setOf, setProgress, wornBases, pieceDiff } from '../core/stats/stats';
 import { expectedDamage } from '../core/battle/battle';
 import { equipLevel } from '../core/progress/adventure';
 import { C, W, H, Button, text } from './kit';
@@ -57,24 +57,20 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   box.add(text(scene, R, y + 46, cmp, 17, { color: cmpColor, weight: 800, align: 'right' }).setOrigin(1, 0.5));
   y += 74;
 
-  // 对比: what the hero's stats become with this piece on (compareGear), gains green, losses red
-  const cmpData = compareGear(save, e);
-  if (!cmpData.wearing) {
-    const head = cmpData.worn ? `换下：${equipmentName(cmpData.worn)}${cmpData.worn.enhance ? ` +${cmpData.worn.enhance}` : ''}（威力 ${cmpData.wornScore}）` : '穿上后的变化（这个位置还空着）';
-    box.add(text(scene, L, y + 10, head, 15, { color: C.muted, weight: 800, align: 'left', wrap: w - 44 }).setOrigin(0, 0.5));
+  // 对比 (GDD §7.1): the piece it would replace is named here; each attribute's gain / loss against it is written
+  // right after that attribute's line below (pieceDiff), green better, red worse
+  const diff = pieceDiff(save, e), used = new Set<string>();
+  if (worn) {
+    box.add(text(scene, L, y + 10, `对比身上的：${equipmentName(worn)}${worn.enhance ? ` +${worn.enhance}` : ''}（威力 ${equipScore(worn)}）`, 15, { color: C.muted, weight: 800, align: 'left', wrap: w - 44 }).setOrigin(0, 0.5));
     y += 28;
-    // two columns on the wide pop-up, one in the narrow bag panel; the change sits right after the numbers
-    const rows = cmpData.rows.slice(0, 10), cols = w >= 500 ? 2 : 1, colW = (R - L) / cols;
-    if (!rows.length) { box.add(text(scene, L + 14, y + 8, '属性不变', 16, { color: C.muted, align: 'left' }).setOrigin(0, 0.5)); y += 26; }
-    rows.forEach((r, i) => {
-      const x = L + 14 + (i % cols) * colW, yy = y + Math.floor(i / cols) * 26 + 8, d = r.after - r.now;
-      const col = r.better > 0 ? C.leaf : C.coral;
-      const t = text(scene, x, yy, `${r.name}  ${fmt(r.id, r.now)} → ${fmt(r.id, r.after)}`, 16, { align: 'left' }).setOrigin(0, 0.5);
-      box.add(t);
-      box.add(text(scene, x + t.width + 10, yy, `${d > 0 ? '▲' : '▼'}${fmt(r.id, Math.abs(d))}`, 16, { color: col, weight: 800, align: 'left' }).setOrigin(0, 0.5));
-    });
-    y += Math.ceil(rows.length / cols) * 26 + 6;
   }
+  /** the change for attribute k, once per attribute (the first line that names it carries it) */
+  const delta = (k: string) => {
+    const d = diff[k];
+    if (d === undefined || used.has(k)) return undefined;
+    used.add(k);
+    return { s: `${d > 0 ? '▲' : '▼'}${fmt(k, Math.abs(d))}`, color: d * (attr(k)?.score ?? 1) > 0 ? C.leaf : C.coral };
+  };
 
   // weapons: what a plain hit does here, with this weapon in hand
   const m = refMonster(save);
@@ -86,13 +82,16 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   }
   rule();
 
-  const section = (title: string, color: number, lines: { s: string; color?: number; small?: string }[]) => {
+  type Line = { s: string; color?: number; small?: string; delta?: { s: string; color: number } };
+  const section = (title: string, color: number, lines: Line[]) => {
     if (!lines.length) return;
     box.add(text(scene, L, y + 10, title, 17, { display: true, color, align: 'left' }).setOrigin(0, 0.5)); y += 26;
     for (const l of lines) {
       // top-anchored: a line that wraps grows downwards (centred, it grew up over the section title)
-      const t = text(scene, L + 14, y, `· ${l.s}`, 16, { color: l.color ?? C.ink, align: 'left', wrap: w - (l.small ? 130 : 60) }).setOrigin(0, 0);
+      const t = text(scene, L + 14, y, `· ${l.s}`, 16, { color: l.color ?? C.ink, align: 'left', wrap: w - (l.small ? 130 : 60) - (l.delta ? 70 : 0) }).setOrigin(0, 0);
       box.add(t);
+      // the change against the worn piece sits right after the attribute (on the line's last row when it wraps)
+      if (l.delta) box.add(text(scene, L + 14 + t.width + 10, y + t.height - 2, l.delta.s, 16, { color: l.delta.color, weight: 800, align: 'left' }).setOrigin(0, 1));
       if (l.small) box.add(text(scene, R, y + 10, l.small, 13, { color: C.muted, align: 'right' }).setOrigin(1, 0.5));
       y += Math.max(24, t.height + 6);
     }
@@ -103,13 +102,13 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   section('主属性', C.ink, [
     ...Object.keys(def.stats).map(k => {
       const r = e.roll?.[k] ?? 1, pct = Math.round((r - 1) * 100);
-      return { s: `${sign(k, own[k] * mul)} ${attr(k)?.name ?? k}`, small: pct ? `品相 ${pct > 0 ? '+' : ''}${pct}%` : '' };
+      return { s: `${sign(k, own[k] * mul)} ${attr(k)?.name ?? k}`, small: pct ? `品相 ${pct > 0 ? '+' : ''}${pct}%` : '', delta: delta(k) };
     }),
-    ...Object.keys(e.extra ?? {}).filter(k => !(k in def.stats)).map(k => ({ s: `${sign(k, own[k] * mul)} ${attr(k)?.name ?? k}`, color: C.leaf, small: '随机' })),
+    ...Object.keys(e.extra ?? {}).filter(k => !(k in def.stats)).map(k => ({ s: `${sign(k, own[k] * mul)} ${attr(k)?.name ?? k}`, color: C.leaf, small: '随机', delta: delta(k) })),
   ]);
   const aff = (card: string) => e.affixes.filter(a => (attr(a.attr)?.card || 'bonus') === card)
     .map(a => ({ s: `${a.tier ? '★'.repeat(Math.min(6, a.tier)) + ' ' : ''}${sign(a.attr, a.value)} ${attr(a.attr)?.name ?? a.attr}${a.locked ? ' 🔒' : ''}`,
-      color: a.elite ? qualityColor('orange') : C.blue, small: a.elite ? '极品' : '' }));
+      color: a.elite ? qualityColor('orange') : C.blue, small: a.elite ? '极品' : '', delta: delta(a.attr) }));
   section('附加属性', C.blue, [...aff('main'), ...aff('bonus')]);
   section('技能属性', C.dust, aff('skill'));
   const socketLines = (e.sockets ?? []).map((gemId, i) => {
@@ -119,11 +118,13 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   section('宝石孔', C.leaf, socketLines.length ? socketLines : [{ s:'没有宝石孔', color:C.muted }]);
   if (def.effectId || (def.special && Object.keys(def.special).length)) {
     section('传说特效', qualityColor('orange'), [
-      ...Object.entries(def.special).map(([k, v]) => ({ s: `${sign(k, v)} ${attr(k)?.name ?? k}`, color: qualityColor('orange') })),
+      ...Object.entries(def.special).map(([k, v]) => ({ s: `${sign(k, v)} ${attr(k)?.name ?? k}`, color: qualityColor('orange'), delta: delta(k) })),
       // a relic's play effect is told in its lore line (the effect id is for the battle engine, not for children)
       { s: def.effectId ? `✨ ${def.lore}` : def.lore, color: def.effectId ? qualityColor('orange') : C.muted },
     ]);
   }
+  // what changes that no line above names: stats only the worn piece has (lost when it comes off) and gem stats
+  section('换下后还会变', C.muted, Object.keys(diff).filter(k => !used.has(k)).map(k => ({ s: attr(k)?.name ?? k, color: C.muted, delta: delta(k) })));
   // 套装: the set this piece is in, how many different pieces are worn, and each tier (reached ones bright)
   const set = setOf(e.base);
   if (set) {

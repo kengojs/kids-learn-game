@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
 import { createBattle, beginRound, runRound, heroOf, partyOf, living, expectedDamage, streakMul } from '../../src/core/battle/battle';
 import { newEquip, battleRewards } from '../../src/core/progress/adventure';
-import { equipScore, heroStats, equipStats, compareGear } from '../../src/core/stats/stats';
+import { equipScore, heroStats, equipStats, compareGear, pieceDiff } from '../../src/core/stats/stats';
 import { makeRng } from '../../src/core/rng';
 import { G, cfg, region } from '../../src/core/data/content';
 import type { Quality } from '../../src/core/data/types';
@@ -71,6 +71,24 @@ describe('gear comparison (compareGear)', () => {
     wear(s, 'grass_wand', 'purple');
     const loot = newEquip(s, 'grass_wand', 'white', makeRng(3)); s.inventory.equipment.push(loot);
     expect(compareGear(s, loot).rows.find(r => r.id === 'matk')?.better).toBe(-1);
+  });
+});
+
+describe('per-attribute change on the card (pieceDiff)', () => {
+  it('gives each attribute this piece minus the worn one', () => {
+    const s = freshSave(); s.adventure.level = 4;
+    const old = wear(s, 'grass_wand');
+    const loot = newEquip(s, 'grass_wand', 'purple', makeRng(3)); s.inventory.equipment.push(loot);
+    const d = pieceDiff(s, loot), a = equipStats(loot), b = equipStats(old);
+    expect(d.matk).toBeCloseTo((a.matk ?? 0) - (b.matk ?? 0));
+    expect(d.matk).toBeGreaterThan(0);
+  });
+  it('is empty for an empty slot and for the piece already worn', () => {
+    const s = freshSave(); s.adventure.level = 4;
+    const wand = newEquip(s, 'grass_wand', 'white', makeRng(3)); s.inventory.equipment.push(wand);
+    expect(pieceDiff(s, wand)).toEqual({});
+    const w = wear(s, 'grass_wand');
+    expect(pieceDiff(s, w)).toEqual({});
   });
 });
 

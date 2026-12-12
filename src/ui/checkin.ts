@@ -37,7 +37,7 @@ export function showCheckin(scene: Phaser.Scene, onClose?: () => void) {
   const shade = scene.add.rectangle(W / 2, H / 2, W, H, 0x17323a, 0).setInteractive().setDepth(1500);
   scene.tweens.add({ targets: shade, fillAlpha: 0.45, duration: 180 });
   const box = scene.add.container(W / 2, H / 2).setDepth(1501);
-  box.add(cardShape(scene, 1190, 750, 34, C.surface, C.sunShade, { shadow: 14, strokeW: 4 }));
+  box.add(cardShape(scene, 1190, 764, 34, C.surface, C.sunShade, { shadow: 14, strokeW: 4 }));
   const cal0 = calendarOf();
   box.add(text(scene, 0, -330, `📅 每日签到 · ${cal0.month} 月`, 34, { display: true }));
   const sub = text(scene, 0, -291, '', 17, { color: C.muted }); box.add(sub);
@@ -76,17 +76,17 @@ export function showCheckin(scene: Phaser.Scene, onClose?: () => void) {
       layer.add(c);
     }
     /* ---- the month's chests ---- */
-    layer.add(text(scene, 0, 216, `这个月已经签了 ${m.days.length} / ${cal.length} 天　·　累计签到 ${save.checkin.count} 天`, 17, { weight: 800, color: C.ink }));
+    layer.add(text(scene, 0, 212, `这个月已经签了 ${m.days.length} / ${cal.length} 天　·　累计签到 ${save.checkin.count} 天`, 17, { weight: 800, color: C.ink }));
     checkinChests().forEach((ch, i, all) => {
-      const st = chestState(save, ch.need), need = chestNeed(ch.need), x = (i - (all.length - 1) / 2) * 230, y = 268;
+      const st = chestState(save, ch.need), need = chestNeed(ch.need), x = (i - (all.length - 1) / 2) * 230, y = 258;
       const c = scene.add.container(x, y);
-      c.add(cardShape(scene, 214, 64, 16, st === 'open' ? C.leafSoft : st === 'ready' ? C.goldSoft : C.surface, st === 'ready' ? C.sunShade : st === 'open' ? C.leaf : C.line, { strokeW: st === 'ready' ? 4 : 2, shadow: 3 }));
+      c.add(cardShape(scene, 214, 60, 16, st === 'open' ? C.leafSoft : st === 'ready' ? C.goldSoft : C.surface, st === 'ready' ? C.sunShade : st === 'open' ? C.leaf : C.line, { strokeW: st === 'ready' ? 4 : 2, shadow: 3 }));
       c.add(art(scene, -78, 0, st === 'open' ? '✅' : '🎁', 36));
       c.add(text(scene, 12, -14, ch.need ? `签满 ${need} 天` : `全勤 ${need} 天`, 16, { weight: 800, color: st === 'locked' ? C.muted : C.ink }));
       c.add(text(scene, 12, 12, st === 'open' ? '已领取' : st === 'ready' ? '点我领取！' : `还差 ${need - m.days.length} 天`, 14, { weight: 800, color: st === 'ready' ? C.coral : C.muted }));
       if (st === 'locked') c.setAlpha(0.8);
       if (st === 'ready') scene.tweens.add({ targets: c, scale: 1.06, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-      c.setSize(214, 64).setInteractive({ useHandCursor: true }).on('pointerup', () => void chest(ch.need, c));
+      c.setSize(214, 60).setInteractive({ useHandCursor: true }).on('pointerup', () => void chest(ch.need, c));
       layer.add(c);
     });
     main.setLabel(can ? '✨ 签到领奖' : '明天再来哦').setEnabled(can);
@@ -139,9 +139,9 @@ export function showCheckin(scene: Phaser.Scene, onClose?: () => void) {
   };
 
   const close = () => { shade.destroy(); box.destroy(); onClose?.(); };
-  const main = new Button(scene, -120, 330, { label: '✨ 签到领奖', w: 280, h: 62, pulse: canCheckIn(save), onClick: () => void sign() });
+  const main = new Button(scene, -120, 336, { label: '✨ 签到领奖', w: 280, h: 56, pulse: canCheckIn(save), onClick: () => void sign() });
   box.add(main);
-  box.add(new Button(scene, 170, 330, { label: '关闭', kind: 'alt', w: 180, h: 62, onClick: close }));
+  box.add(new Button(scene, 170, 336, { label: '关闭', kind: 'alt', w: 180, h: 56, onClick: close }));
   draw();
   box.setScale(0.85); scene.tweens.add({ targets: box, scale: 1, duration: 220, ease: 'Back.out' });
 }
