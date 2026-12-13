@@ -79,10 +79,14 @@ export function title(scene: Phaser.Scene, y: number, s: string, sub?: string) {
 }
 
 /** hero chip + currencies across the top */
-/** the hero's face for the top bar: the pixel sprite's head, else the avatar emoji */
+/** the hero's face for the top bar: the pixel sprite's head, else the avatar emoji. A portrait must never stop a
+ *  screen from opening: if the head cannot be made (a picture that never loaded, a lost WebGL context) the emoji is
+ *  drawn instead of letting the error escape into the scene's create(). */
 function heroFace(scene: Phaser.Scene, x: number, y: number, avatar: string, emoji: string) {
-  const hk = pixelHead(scene, avatar);
-  return hk ? scene.add.image(x, y, hk).setScale(52 / scene.textures.get(hk).getSourceImage().width) : art(scene, x, y, emoji, 44);
+  let hk = '';
+  try { hk = pixelHead(scene, avatar); } catch { hk = ''; }
+  const w = hk ? Number((scene.textures.get(hk)?.getSourceImage() as HTMLImageElement | undefined)?.width ?? 0) : 0;
+  return w > 0 ? scene.add.image(x, y, hk).setScale(52 / w) : art(scene, x, y, emoji, 44);
 }
 
 /* ---- menu screens: one wooden window over the dimmed village, tabs along its top edge ---- */

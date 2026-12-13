@@ -524,28 +524,41 @@ function emojiCanvas(glyph: string, grid: number): HTMLCanvasElement | null {
   return small;
 }
 
-/** the head and shoulders of a character sprite (for small round portraits like the top bar), or '' */
+/** the head and shoulders of a character sprite (for small round portraits like the top bar), or ''
+ *  Returns '' instead of throwing when there is nothing to cut a head from — a picture that never loaded, a blank
+ *  source canvas, or a renderer that refused the texture (after a lost WebGL context Phaser falls back to Canvas).
+ *  Callers draw the avatar emoji instead, so a portrait never takes a whole screen down with it. */
 export function pixelHead(scene: Phaser.Scene, id: string): string {
   const px = pixelIdFor(id);
   if (!px) return '';
   const key = 'px:' + px + ':head';
   if (scene.textures.exists(key)) return key;
-  const src = spriteCanvas(px)!, hd = hdCanvases.has(px);
+  const src = spriteCanvas(px), hd = hdCanvases.has(px);
+  if (!src || !src.width || !src.height) return '';
   let sx: number, sy: number, cw: number, ch: number;
   if (hd) { // a picture: from the top of the figure, a 26:22 box round the head
-    const d = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data;
-    let top = src.height, l = src.width, rr = 0;
+    let d: Uint8ClampedArray;
+    try { d = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data; } catch { return ''; }
+    let top = src.height, l = src.width, rr = -1;
     for (let y = 0; y < src.height; y++) for (let x = 0; x < src.width; x++) if (d[(y * src.width + x) * 4 + 3]) { top = Math.min(top, y); l = Math.min(l, x); rr = Math.max(rr, x); }
+    if (rr < l) return ''; // every pixel transparent: nothing to show
     ch = Math.round((src.height - top) * 0.4); cw = Math.round((ch * 26) / 22);
     sx = Math.round((l + rr) / 2 - cw / 2); sy = top;
   } else {
     const k = src.height / 32; // 48-px sprites: the same part, more pixels
     cw = Math.round(26 * k); ch = Math.round(22 * k); sx = Math.round(3 * k); sy = 0;
   }
-  const c = canvas(cw, ch), ctx = c.getContext('2d')!;
+  if (!(cw > 0) || !(ch > 0)) return '';
+  sx = Math.max(0, Math.min(sx, src.width - 1)); sy = Math.max(0, Math.min(sy, src.height - 1));
+  const c = canvas(cw, ch), ctx = c.getContext('2d');
+  if (!ctx) return '';
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(src, sx, sy, cw, ch, 0, 0, cw, ch);
-  scene.textures.addCanvas(key, c)!.setFilter(hd ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST);
+  ctx.drawImage(src, sx, sy, Math.min(cw, src.width - sx), Math.min(ch, src.height - sy), 0, 0, cw, ch);
+  try {
+    const tex = scene.textures.addCanvas(key, c);
+    if (!tex) return '';
+    tex.setFilter(hd ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST);
+  } catch { return ''; }
   return key;
 }
 
