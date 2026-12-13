@@ -10,7 +10,7 @@ import { G } from '../../src/core/data/content';
 beforeAll(loadTestContent);
 
 it.runIf(process.env.SIM_TUNE === '1')('finds the story monster multipliers', () => {
-  const acc = Number(process.env.SIM_ACC ?? 0.8), target = { mob: Number(process.env.SIM_MOB ?? 0.85), boss: Number(process.env.SIM_BOSS ?? 0.5) };
+  const acc = Number(process.env.SIM_ACC ?? 0.7), target = { mob: Number(process.env.SIM_MOB ?? 0.95), boss: Number(process.env.SIM_BOSS ?? 0.8) };
   const regions = G().regions.filter(r => r.recLevel[0] >= Number(process.env.SIM_MIN ?? 16)).map(r => r.id);
   const out: Record<string, { mob: number; boss: number; bossAtk: number; mobWin: number; bossWin: number }> = {};
   for (const id of regions) {

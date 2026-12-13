@@ -44,10 +44,10 @@ describe('the story monster tables', () => {
   });
 });
 
-describe('pass rates with full gear and points, 80% right answers', () => {
-  it('阿里巴巴: plain fights are mostly won, the boss about half the time', () => {
-    const mob = groupRate('ali_baba', false, 6, 0.8).win, boss = groupRate('ali_baba', true, 10, 0.8).win;
-    expect(mob).toBeGreaterThan(0.7); expect(mob).toBeLessThan(0.98);
-    expect(boss).toBeGreaterThan(0.3); expect(boss).toBeLessThan(0.7);
+describe('pass rates with full gear and points, 70% right answers (targets 95% / 80%, 2026-12-13)', () => {
+  it('阿里巴巴: plain fights are nearly always won, the boss most of the time', () => {
+    const mob = groupRate('ali_baba', false, 6, 0.7).win, boss = groupRate('ali_baba', true, 10, 0.7).win;
+    expect(mob).toBeGreaterThan(0.88); expect(mob).toBeLessThan(0.995);
+    expect(boss).toBeGreaterThan(0.65); expect(boss).toBeLessThan(0.92);
   }, 120_000);
 });

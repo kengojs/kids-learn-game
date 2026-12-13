@@ -12,7 +12,7 @@ it.runIf(process.env.SIM_REPORT === '1')('writes the story pass-rate report', ()
   const min = Number(process.env.SIM_MIN ?? 13), n = Number(process.env.SIM_N ?? 200);
   const lines: string[] = [`# 剧情战斗通过率（${new Date().toISOString().slice(0, 10)}）`, '',
     `满装备满加点、技能 ${SIM.skillLevel} 级、带上一本书的伙伴、回复药 ×${SIM.potions}；每格 ${n} 场。`, ''];
-  for (const acc of (process.env.SIM_ACC ?? '1,0.8').split(',').map(Number)) {
+  for (const acc of (process.env.SIM_ACC ?? '0.7,1').split(',').map(Number)) {
     const rows = simulate(min, n, acc);
     lines.push(`## 答对率 ${pct(acc)}`, '', `| 书 | 等级 | 小怪 | 首领 | ${SCHOOLS.join(' | ')} |`, `|---|---|---|---|${SCHOOLS.map(() => '---').join('|')}|`);
     for (const region of [...new Set(rows.map(r => r.region))]) {

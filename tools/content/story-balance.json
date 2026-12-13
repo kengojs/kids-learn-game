@@ -1,29 +1,29 @@
 {
  "factors": {
   "ali_baba": {
-   "mob": 5.15,
+   "mob": 3.95,
    "boss": 2.05,
-   "bossAtk": 5.15
+   "bossAtk": 3.95
   },
   "ugly_duckling": {
-   "mob": 5.65,
-   "boss": 3.95,
-   "bossAtk": 5.65
+   "mob": 4.35,
+   "boss": 4.2,
+   "bossAtk": 4.35
   },
   "houyi_suns": {
-   "mob": 6.9,
-   "boss": 2.05,
-   "bossAtk": 6.9
+   "mob": 5.7,
+   "boss": 1.8,
+   "bossAtk": 5.7
   },
   "pinocchio": {
-   "mob": 6.7,
-   "boss": 1.65,
-   "bossAtk": 6.7
+   "mob": 5.5,
+   "boss": 1.25,
+   "bossAtk": 5.5
   },
   "wizard_oz": {
-   "mob": 6.55,
-   "boss": 3.2,
-   "bossAtk": 6.55
+   "mob": 5.1,
+   "boss": 2.9,
+   "bossAtk": 5.1
   }
  },
  "bossNoRes": true,
