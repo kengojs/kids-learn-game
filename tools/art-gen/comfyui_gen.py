@@ -714,6 +714,9 @@ def cmd_export(a) -> None:
         for i, f in enumerate(frames):
             sheet.alpha_composite(f, ((i % cols) * canvas, (i // cols) * canvas))
         sheet.save(f"public/assets/chars/anim/{mid}.png", optimize=True)
+        # the image model often strikes the other way from the still: a facing already checked in the registry stays
+        # (tela-workflow.md step 5: look which way the attack goes as a battle enemy)
+        left = reg[mid]["left"] if mid in reg else left
         reg[mid] = {"rel": rel, "left": left, "frame": canvas, "cols": cols, "poses": poses,
                     "src": out.as_posix()}
         print(f"{mid}: {len(frames)} frames, left={left}, poses {poses}")

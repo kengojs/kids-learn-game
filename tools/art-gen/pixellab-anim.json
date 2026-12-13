@@ -925,7 +925,7 @@
   },
   "bean_sprout": {
     "rel": 1.0,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -1783,7 +1783,7 @@
   },
   "ink_blot": {
     "rel": 0.45,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -1903,7 +1903,7 @@
   },
   "big_sun": {
     "rel": 1.0,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -2023,7 +2023,7 @@
   },
   "candy_coach": {
     "rel": 1.1,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -2113,7 +2113,7 @@
   },
   "cinder_sprite": {
     "rel": 0.35,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -2233,7 +2233,7 @@
   },
   "dust_devil": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -2473,7 +2473,7 @@
   },
   "gold_crow": {
     "rel": 0.95,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -2563,7 +2563,7 @@
   },
   "heat_mirage": {
     "rel": 0.55,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -2593,7 +2593,7 @@
   },
   "jackal_chief": {
     "rel": 1.0,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -2623,7 +2623,7 @@
   },
   "jackal_thief": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -2683,7 +2683,7 @@
   },
   "kalidah": {
     "rel": 1.1,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -2743,7 +2743,7 @@
   },
   "marsh_crane": {
     "rel": 0.75,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -2833,7 +2833,7 @@
   },
   "pond_frog": {
     "rel": 0.4,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -2893,7 +2893,7 @@
   },
   "rain_cloud": {
     "rel": 0.6,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -2953,7 +2953,7 @@
   },
   "sand_scorpion": {
     "rel": 0.5,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -2983,7 +2983,7 @@
   },
   "sea_crab": {
     "rel": 0.6,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3013,7 +3013,7 @@
   },
   "show_marionette": {
     "rel": 1.0,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3133,7 +3133,7 @@
   },
   "tornado_imp": {
     "rel": 0.45,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3163,7 +3163,7 @@
   },
   "west_witch": {
     "rel": 1.2,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3283,7 +3283,7 @@
   },
   "dm_light_ghostcat": {
     "rel": 0.7,
-    "left": true,
+    "left": false,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3343,7 +3343,7 @@
   },
   "dm_thunder_spider": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3403,7 +3403,7 @@
   },
   "dm_wind_moth": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3463,7 +3463,7 @@
   },
   "dm_light_shroom": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3493,7 +3493,7 @@
   },
   "dm_thunder_bearcub": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3523,7 +3523,7 @@
   },
   "dm_dark_book": {
     "rel": 0.7,
-    "left": true,
+    "left": false,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3553,7 +3553,7 @@
   },
   "dm_light_scarecrow": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3583,7 +3583,7 @@
   },
   "dm_water_penguin": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3673,7 +3673,7 @@
   },
   "dm_earth_penguin": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3703,7 +3703,7 @@
   },
   "dm_light_mole": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3733,7 +3733,7 @@
   },
   "dm_earth_dino": {
     "rel": 0.7,
-    "left": true,
+    "left": false,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3763,7 +3763,7 @@
   },
   "dm_thunder_mole": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3853,7 +3853,7 @@
   },
   "dm_dark_scorpion": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3883,7 +3883,7 @@
   },
   "dm_thunder_raccoon": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3913,7 +3913,7 @@
   },
   "dm_fire_octopus": {
     "rel": 0.7,
-    "left": true,
+    "left": false,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3943,7 +3943,7 @@
   },
   "dm_light_squirrel": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -3973,7 +3973,7 @@
   },
   "dm_water_wolfpup": {
     "rel": 0.7,
-    "left": true,
+    "left": false,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -4003,7 +4003,7 @@
   },
   "dm_fire_drake": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -4033,7 +4033,7 @@
   },
   "dm_dark_kiwi": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -4063,7 +4063,7 @@
   },
   "dm_water_golem": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {
@@ -4153,7 +4153,7 @@
   },
   "dm_light_scorpion": {
     "rel": 0.7,
-    "left": false,
+    "left": true,
     "frame": 192,
     "cols": 8,
     "poses": {

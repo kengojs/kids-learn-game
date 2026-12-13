@@ -49,7 +49,9 @@ FACES_LEFT = {# the hero avatars (all but hero_04) and their weapon pictures loo
               'little_swan_2', 'little_swan_3', 'kunlun_tiger', 'kunlun_tiger_2', 'kunlun_tiger_3',
               'flame_bird', 'flame_bird_2', 'flame_bird_3', 'storm_ox', 'storm_ox_2', 'wood_termite', 'wood_termite_2',
               'wood_termite_3', 'wind_mouse', 'field_crow_2', 'field_crow_3',
-              'black_bee', 'black_bee_2'}
+              'black_bee', 'black_bee_2',
+              # evolved forms checked as battle enemies (2026-12-13)
+              'dizzy_sheep_2', 'faded_wolf_3', 'huff_pup_3', 'cloud_lamb_2', 'cloud_lamb_3', 'giant_hound_3', 'brass_horn_2', 'brass_horn_3', 'angry_camel_3', 'marsh_crane_2'}
 
 ids = ['hero'] + list(CHARS)
 table = {}

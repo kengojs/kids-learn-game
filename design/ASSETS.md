@@ -110,6 +110,7 @@
 
 - **宝石 12 颗**（赤晶 / 潮蓝 / 琥珀 / 翡翠 × 小中大）：局域网 tela 服务文生图，1024 × 3 个种子挑一张，提示词 `tools/art-gen/prompts/gems/<id>.txt`（`comfyui_gen.py draft`），`comfyui_gen.py snap` 吸附成 128 静止图，`tools/art-gen/gem_fit.py` 裁边居中并按等级放大（最长边 80 / 98 / 116）。放在 `public/assets/gems/<id>.png`（`hdart.ts` 启动时加载，key `gem:<id>`）；用在背包物品格和详情（`kit.ts` art 接受 `gem:<id>`）、获得宝石的弹出（`loot.ts` gemArt）、锻造 › 镶嵌的孔位行。没有图时退回 💎。原图 `tools/art-gen/out/comfyui/gems/`（不进 git）。潮蓝宝石第一版出成青绿色、和翡翠分不清，提示词改成 deep royal blue 重画。原创设计。截图 `production/qa/evidence/tela-gems-monsters/`。
 - **地宫怪物动作帧（第 1–10 层 30 只先试）**：`comfyui_gen.py monster --id dm_xxx --still public/assets/dmon/dm_xxx.png --hint "a cute <属性> <生物> monster"`，用已有的 128 静止图改图出 8 个关键帧（每个 2 个种子自动挑）；审核图 `tools/art-gen/out/comfyui/monsters/<id>/frames/review.png`。`comfyui_gen.py export` 现在也认地宫怪物（静止图在 `public/assets/dmon/`，大小和朝向读 `src/ui/dmon-hd.ts`），网格图 `public/assets/chars/anim/<id>.png` 登记进 `chars-anim.ts`；`pixel.ts` 不再把地宫怪物的静止图当成 `assets/chars/` 里的图加载。静止图没改。30 只全部导出（每只 42 帧，共约 7.4 MB），审核总览 `production/qa/evidence/tela-gems-monsters/monsters-*.png`。注意：动作网格图现在和其他角色一样在启动时全部加载；300 只都做完约 75 MB，扩大前要改成按层加载。
+- **战斗朝向核对（2026-12-13）**：没有新图，只改朝向标记。40 个动作帧角色（bean_sprout、big_sun、candy_coach、gold_crow、west_witch 等 19 个故事怪和 21 个地宫怪）tela 画的出招方向和静止图相反，改 `pixellab-anim.json` / `chars-anim.ts` 的 `left`；55 只地宫怪静止图朝向猜反，记进 `export_dmon.py` 的 `FLIP`（改 `dmon-hd.ts`）；10 个宠物进化形态（dizzy_sheep_2、faded_wolf_3、huff_pup_3、cloud_lamb_2/3、giant_hound_3、brass_horn_2/3、angry_camel_3、marsh_crane_2）加进 `FACES_LEFT`。审核清单 `tela-workflow.md` 加了“出招朝哪边要单独看”。
 
 ## 玩家头像（2026-12-12，tela，已进游戏）
 

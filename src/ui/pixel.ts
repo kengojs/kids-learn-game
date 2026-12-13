@@ -246,7 +246,8 @@ export function adoptDmonArt(scene: Phaser.Scene) {
     if (hdCanvases.has(id) || !scene.textures.exists(k)) continue;
     const img = scene.textures.get(k).getSourceImage() as HTMLImageElement, c = canvas(img.width, img.height);
     c.getContext('2d')!.drawImage(img, 0, 0);
-    CHARS_HD[id] = [id + '.png', DMON_REL, DMON_HD[id]];
+    // like the other animated characters (top of this file), the frames' own facing wins over the still's
+    CHARS_HD[id] = [id + '.png', DMON_REL, CHARS_ANIM[id]?.left ?? DMON_HD[id]];
     hdCanvases.set(id, c);
   }
 }
