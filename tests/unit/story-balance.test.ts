@@ -1,5 +1,5 @@
 /* 剧情怪物难度（GDD §5.9，2026-12-12）：16–30 级剧情怪物按 tools/content/story-balance.json 的系数加强（patch-story-balance.mjs 改表），
-   满装备满加点、答对率 80% 时小怪约 85%、首领约 50% 通过（模拟：tools/balance/story-sim.ts）。 */
+   满装备满加点、答对率 70% 时小怪约 95%、首领约 80% 通过（2026-12-13 目标；模拟：tools/balance/story-sim.ts）。 */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { loadTestContent } from './helpers';
