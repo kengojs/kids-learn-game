@@ -12,6 +12,7 @@ import { supportAmount, supportFormula, type Caster } from '../core/battle/suppo
 import { featureOpen, featureLockText } from '../core/progress/features';
 import { pieceLevel } from '../core/forge/forge';
 import { dialog } from '../scenes/common';
+import { setTierLines, setTitle, wornSet } from './setaffix';
 
 const EL = (id: string) => G().common.elements.find(e => e.id === id);
 const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
@@ -116,6 +117,11 @@ export function equipText(save: SaveData, e: EquipInstance) {
   lines.push(`${q.name}色（基础属性 ×${q.statMul}）${e.enhance ? `　强化 +${e.enhance}（×${enhanceMul(e.enhance).toFixed(2)}）` : ''}`);
   lines.push(`基础：${statLine(base) || '无'}`);
   if (e.dir?.rows.length) lines.push(`方向线「${G().common.dirLines?.[e.dir.id]?.name ?? ''}」：${e.dir.rows.map(a => `${attr(a.attr)?.name ?? a.attr} +${fmt(a.attr, a.value)}`).join('　')}`);
+  if (e.set && G().common.setAffixes?.[e.set.id]) {
+    const ws = wornSet(save, e.set.id);
+    lines.push(`套装：${setTitle(ws)}　${attr(e.set.row.attr)?.name ?? e.set.row.attr} +${fmt(e.set.row.attr, e.set.row.value)}`);
+    lines.push(setTierLines(ws.set, ws.count, ws.mul).map(t => `${t.on ? '✓' : ''}${t.n} 件 ${t.text}`).join('　'));
+  }
   if (e.affixes.length) lines.push(`词条：${e.affixes.map(a => `${attr(a.attr)?.name ?? a.attr} +${fmt(a.attr, a.value)}`).join('　')}`);
   if (e.rerolls?.length) lines.push(`洗练：${e.rerolls.map(a => `${attr(a.attr)?.name ?? a.attr} +${fmt(a.attr, a.value)}${a.locked ? '🔒' : ''}`).join('　')}`);
   lines.push(`合计：${statLine(total) || '无'}`);

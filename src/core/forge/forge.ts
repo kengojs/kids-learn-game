@@ -12,7 +12,7 @@
    nothing, above that the piece drops enhanceFailDrop levels. Salvage turns a green or better piece into 洗练石;
    white drops sell themselves (adventure.ts). Monster drops come with a random +N (dropEquip). */
 import { cfg, G } from '../data/content';
-import type { AffixDef, DirLineDef, Quality, Slot } from '../data/types';
+import type { AffixDef, DirLineDef, Quality, SetAffixDef, Slot } from '../data/types';
 import { addItem, itemCount, nextUid, type EquipAffix, type EquipInstance, type SaveData } from '../progress/save';
 import { makeRng, type Rng } from '../rng';
 import { featureOpen, featureLockText } from '../progress/features';
@@ -40,13 +40,15 @@ export function dropLevel(level: number, rng: Rng, cap = Infinity) {
  *  PvP pieces) and maybe gem sockets. `plain` (starter weapon, shop) = none of those lines; `level` = its own level
  *  (a drop), else its base's. The line follows `save`'s loadout (pickDirLine).
  *  @example const e = newEquip(S(), 'wood_wand', 'blue', rng) // a line, 2 affixes, 2 rerolls */
-export function newEquip(save: SaveData, base: string, quality: Quality, rng: Rng, opts: { plain?: boolean; level?: number } = {}): EquipInstance {
+export function newEquip(save: SaveData, base: string, quality: Quality, rng: Rng, opts: { plain?: boolean; level?: number; boss?: boolean } = {}): EquipInstance {
   const def = G().common.equipment[base];
   const e: EquipInstance = { uid: nextUid('e'), base, quality, enhance: 0, affixes: [], rerolls: [] };
   if (opts.level !== undefined && opts.level !== def.level) e.level = opts.level;
   if (!opts.plain && quality !== 'set' && !isFixed(base)) {
     if (hasDirLine(quality)) e.dir = rollDir(e, save.skills?.loadout ?? [], rng);
     e.affixes = rollAffixes(e, rng); e.rerolls = rollRerolls(e, rng);
+    const set = rollSet(e, rng, !!opts.boss);
+    if (set) e.set = set;
   }
   if (!def.effectId) e.sockets = rollSockets(quality, rng);
   return e;
@@ -63,8 +65,8 @@ export const rerollCap = (q: Quality) => Number(qDef(q).rerolls ?? 0);
 /** the most reroll lines a piece of this colour can keep locked (qualities.lockMax) */
 export const lockCap = (q: Quality) => Number(qDef(q).lockMax ?? 0);
 /** a piece a monster drops (GDD §7.1): a new piece of `level` (dropLevel) with a random +N (cfg.dropEnhance weights) */
-export function dropEquip(save: SaveData, base: string, quality: Quality, rng: Rng, level?: number): EquipInstance {
-  const e = newEquip(save, base, quality, rng, { level });
+export function dropEquip(save: SaveData, base: string, quality: Quality, rng: Rng, level?: number, boss = false): EquipInstance {
+  const e = newEquip(save, base, quality, rng, { level, boss });
   e.enhance = Number(rng.weighted(Object.entries(cfg().dropEnhance).map(([lv, weight]) => ({ lv, weight }))).lv);
   return e;
 }
@@ -184,6 +186,41 @@ export function addDirLine(e: EquipInstance, loadout: string[]) {
   const def = G().common.equipment[e.base];
   if (!def || e.dir || !hasDirLine(e.quality) || isFixed(e.base) || e.shop) return;
   e.dir = rollDir(e, loadout, makeRng(uidSeed(e.uid) ^ 0x5bd1e995));
+}
+/* ---- 套装词条 and legendaries (equipment 3.0 step 5, §6, §7) ---- */
+/** the chance a piece of this colour carries a 套装词条: setAffix.rate × bossMul from a boss, at most setAffix.max */
+export function setChance(q: Quality, boss = false) {
+  const c = cfg().setAffix;
+  return c ? Math.min(c.max, (c.rate[q] ?? 0) * (boss ? c.bossMul : 1)) : 0;
+}
+/** the sets a piece with this 方向线 can carry: those listing the line; on 魔治 an element set only for the line's own element */
+export function setsForLine(e: Pick<EquipInstance, 'dir'>): SetAffixDef[] {
+  if (!e.dir) return [];
+  const els = e.dir.rows.map(r => /^dmg_([a-z]+)$/.exec(r.attr)?.[1]).filter(Boolean);
+  return Object.values(G().common.setAffixes ?? {}).filter(s => s.lines.includes(e.dir!.id) && (!s.element || e.dir!.id !== 'magic_heal' || els.includes(s.element)));
+}
+/** a new piece's 套装词条, or none: rolled by setChance among setsForLine; its row is the set's `attr` at the piece's
+ *  level and colour (like a 方向线 row) */
+export function rollSet(e: EquipInstance, rng: Rng, boss = false): EquipInstance['set'] | undefined {
+  const pool = setsForLine(e);
+  if (!pool.length || !rng.chance(setChance(e.quality, boss))) return undefined;
+  const set = rng.pick(pool), r = rollLine(set.attr, e.quality, pieceLevel(e), rng);
+  return r ? { id: set.id, row: { attr: r.attr, value: r.value, ...(r.tier ? { tier: r.tier } : {}) } } : undefined;
+}
+/** the legendary of the tier `level` is in (1–10 → tier 1 …), from cfg.legendTiers */
+export function legendFor(level: number): string | null {
+  const t = cfg().legendTiers ?? [];
+  return t[Math.min(t.length, Math.max(1, Math.ceil(level / 10))) - 1] ?? null;
+}
+/** save migration 17: a removed book legendary becomes the legendary of its tier (same uid, +N kept); when the new one
+ *  goes on another slot it comes off and waits in the bag. Returns whether it changed. */
+export function reissueLegend(e: EquipInstance, equipped: Record<string, string | null | undefined>) {
+  const now = cfg().legacyLegends?.[e.base];
+  if (!now || !G().common.equipment[now]) return false;
+  e.base = now; e.quality = G().common.equipment[now].quality; delete e.level;
+  const slot = G().common.equipment[now].slot;
+  for (const [sl, uid] of Object.entries(equipped)) if (uid === e.uid && (sl === 'acc1' || sl === 'acc2' ? 'acc' : sl) !== slot) equipped[sl] = null;
+  return true;
 }
 /** the plain base of `slot` for a piece of `level`: the highest-level white base at or below it (else the lowest) */
 export function plainBaseFor(slot: Slot, level: number): string | null {

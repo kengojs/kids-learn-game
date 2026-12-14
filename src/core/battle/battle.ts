@@ -24,7 +24,7 @@ import { cfg, G, findBattle, findMonster } from '../data/content';
 import type { BattleDef, Element, Intent, MonsterDef, SkillDef, Stats, WeaponType } from '../data/types';
 import { floorMonster, scaleMonster } from '../progress/dungeon';
 import { challengeMonster, helperMechs, helpersPerCall, enemyCap, callsThisRound, bossCfg, tierOf, MECH_INFO, type Challenge, type MechId } from './challenge';
-import { counter, heroStats, monsterStats, petInstStats, setSkillBonus, wornBases, weaponType } from '../stats/stats';
+import { counter, heroStats, monsterStats, petInstStats, setSkillBonus, wornBases, weaponType, setAffixEffects, setAffixProgress, wornPieces } from '../stats/stats';
 import { heroAvatar, heroLook, type SaveData } from '../progress/save';
 import { heroNow, petMaxMp, petNow, potionOf } from '../progress/vitals';
 import type { Rng } from '../rng';
@@ -59,6 +59,8 @@ export interface Unit {
   script?: Intent[]; scriptAt?: number;
   /** 首领挑战 (battle/challenge.ts): a helper's tricks; `revived` once its 复活 is used, `reviveAt` = the round it stands up */
   mechs?: MechId[]; revived?: boolean; reviveAt?: number;
+  /** 铁壁肩甲 (shield_reflect): what the shield up now has soaked so far */
+  soak?: number;
 }
 /** kept for older imports */
 export type Fighter = Unit;
@@ -73,12 +75,13 @@ export interface Party {
   weapon: WeaponType;
   /** the worn legendaries' play effects (GDD §7, equipment `effectId` + `effectParams`) */
   legendary: { id: string; params: Record<string, number> }[];
-  /** worn school sets: skill damage, mana cut and the 5-piece echo, by skill school */
-  setEffects: ReturnType<typeof setSkillBonus>;
-  /** 真话徽章 (answer_skill): the next skill costs no mana */
-  freeSkill?: boolean;
-  /** the hero's combo rate before 羽光轻靴 (combo_boost) adds its per-streak share */
-  comboBase?: number;
+  /** the worn 套装词条 effects (equipment 3.0 §6): 4-piece ctrl_turn, 6-piece effects (element ones as aftershock_<el>),
+      with their tier's params (stats.ts setAffixEffects) */
+  setFx: Record<string, Record<string, number>>;
+  /** 永恒之心 (last_stand) used this fight */
+  lastStand?: boolean;
+  /** 七彩法珠 (weak_chain): the element that last hit a weak spot; the next skill of another element hits harder */
+  weakNext?: Element;
 }
 export type BEvent =
   /** combo: 0 = the attack itself (every 多段 hit too), 1, 2 … = which combo attack this blow is */
@@ -90,6 +93,8 @@ export type BEvent =
   | { k: 'stunned'; who: string } | { k: 'asleep'; who: string } | { k: 'confused'; who: string }
   /** 负面抵抗 (debuff_res): a bad state did not land on `who` */
   | { k: 'resist'; who: string }
+  /** 永恒之心 (last_stand): `who` took a fatal blow and kept 1 HP */
+  | { k: 'endure'; who: string }
   | { k: 'burn'; to: string; amount: number } | { k: 'counter'; who: string }
   | { k: 'die'; who: string } | { k: 'summon'; who: string; by: string } | { k: 'phase'; who: string } | { k: 'wave'; n: number }
   | { k: 'enter'; who: string; by: string } | { k: 'retreat'; who: string } | { k: 'turn'; who: string }
@@ -171,14 +176,13 @@ export function makeParty(save: SaveData, owner: string): { party: Party; hero: 
     owner, hero: hero.key, pet: first?.key ?? null, pets, bag: bag.map(p => p.uid), entered: first ? [first.uid!] : [], summons: 0, streak: 0,
     // a skill's level (raised with study points) adds cfg.skillLevelPower per level
     skills: save.skills.loadout.map(SK).filter(s => usableClass(save, s)).map(s => {
-      const school = setSkillBonus(wornBases(save))[s.school];
+      const school = setSkillBonus(wornBases(save))[s.school]; // 草原新手套 and PvP sets have no school: nothing
       // + the worn 故事屋 title (GDD §10.17)
       return { ...s, power: s.power * (1 + C().skillLevelPower * ((save.skills.owned[s.id] ?? 1) - 1) + (school?.damage ?? 0) + titleBonus(save)), mpCost: Math.max(0, Math.ceil(s.mpCost * (1 - (school?.manaReduce ?? 0)))) };
     }),
     weapon: weaponType(save),
     legendary: Object.values(save.inventory.equipped).map(uid => save.inventory.equipment.find(e => e.uid === uid)).filter((e): e is NonNullable<typeof e> => !!e).map(e => G().common.equipment[e.base]).filter(e => !!e.effectId).map(e => ({ id: e.effectId!, params: e.effectParams ?? {} })),
-    setEffects: setSkillBonus(wornBases(save)),
-    comboBase: hs.combo_rate ?? 0,
+    setFx: setAffixEffects(setAffixProgress(wornPieces(save))),
     items: Object.fromEntries(Object.entries(save.inventory.items).filter(([id]) => G().common.items[id]?.kind === 'potion')),
   };
   return { party, hero, pet: first };
@@ -202,6 +206,8 @@ export function createBattle(save: SaveData, battleId: string, rng: Rng, friends
   if (battle.challenge) { b.challenge = { ...battle.challenge }; b.bossId = battle.waves[0].find(id => findMonster(id).boss); b.helpers = 0; }
   b.enemies = battle.waves[0].map(id => enemy(b, id, rng));
   addStartHelpers(b, friends.length + 1, rng);
+  // 雷鸣靴 (speed_shield): each hero wearing it starts with a shield of mul × its speed
+  for (const p of b.parties) { const boots = legend(p, 'speed_shield'), u = unit(b, p.hero); if (boots && u) { u.shield = Math.max(u.shield, Math.round((u.stats.spd ?? 0) * Number(boots.params.mul ?? 2))); u.shieldTurns = Math.max(u.shieldTurns, 3); } }
   b.enemies.forEach(e => rollIntent(b, e, rng));
   return b;
 }
@@ -404,16 +410,28 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
   // a real-time PK fight (GDD §12.3.5): PK 伤害 lifts the blow, 韧性 lowers it and cuts the crit's extra part again
   const pv = b.pvp ? pvpMods(b, from, to) : null;
   const pvMul = pv ? (1 + pv.dmg) * (1 - pv.resil) : 1, critDmg = pv ? 1 + (hs.critDmg - 1) * (1 - pv.resil) : hs.critDmg;
-  let dealt = 0, combo = 0, atk = swing();
+  // the attacker's worn gear effects (a hero's 套装词条 and legendaries); the target's (永恒之心, 铁壁肩甲)
+  const fp = from.role === 'hero' ? partyOf(b, from.owner) : undefined, fx = fp?.setFx ?? {};
+  const tp = to.role === 'hero' ? partyOf(b, to.owner) : undefined;
+  // 千刃护手 (combo_cap): one more combo attack at most, and the last one always crits
+  const cap = fp ? legend(fp, 'combo_cap') : undefined;
+  const comboMax = maxCombo + (cap ? Number(cap.params.add ?? 1) : 0);
+  // 迷梦 6 件 (control_dmg): an enemy you keep asleep, confused or stunned takes more
+  const held = (to.sleep > 0 || to.confuse > 0 || to.stun > 0) && to.side !== from.side ? 1 + (fx.control_dmg?.bonus ?? 0) : 1;
+  let dealt = 0, combo = 0, atk = swing(), ctrHit = 1;
   for (let h = 0; to.alive; h++) {
     if (h >= multi) { // the skill's own hits are done: chain a combo attack, or stop
-      if (combo >= maxCombo || !rng.chance(comboChance)) break;
+      if (combo >= comboMax || !rng.chance(comboChance)) break;
       combo++; atk = swing();
     }
     const { pierce, base, ctr, elem } = atk;
-    const crit = rng.chance(Math.min(1, hs.critRate + (opt.crit ?? 0)));
-    const part = (combo ? cfg().comboHitMul : 1) / multi;
-    let amount = Math.max(1, Math.round(base * elem * (crit ? critDmg : 1) * (1 - w + rng() * 2 * w) * sm * part * pvMul));
+    ctrHit = ctr;
+    const crit = (cap && combo > 0 && combo === comboMax) || rng.chance(Math.min(1, hs.critRate + (opt.crit ?? 0)));
+    // 疾风 6 件 (combo_ramp): each combo attack hits a step harder than the one before
+    const part = (combo ? cfg().comboHitMul * (1 + (fx.combo_ramp?.step ?? 0) * combo) : 1) / multi;
+    // 裂锋 6 件 (crit_burst): a crit adds a share of itself once more
+    const burst = crit ? 1 + (fx.crit_burst?.ratio ?? 0) : 1;
+    let amount = Math.max(1, Math.round(base * elem * (crit ? critDmg : 1) * burst * held * (1 - w + rng() * 2 * w) * sm * part * pvMul));
     // 受伤减免 (GDD §8): a defensive pet takes a smaller share before the shield soaks it
     const dr = Math.min(0.8, to.stats.dmg_reduce ?? 0);
     if (dr > 0) amount = Math.max(1, Math.round(amount * (1 - dr)));
@@ -422,9 +440,27 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
     let absorbed = 0;
     if (to.shield > 0) { absorbed = Math.min(to.shield, amount); to.shield -= absorbed; amount -= absorbed; }
     to.hp = Math.max(0, to.hp - amount); dealt += amount;
+    // 永恒之心 (last_stand): once a fight, a fatal blow leaves the hero 1 HP
+    const endured = to.hp <= 0 && !!tp && !tp.lastStand && !!legend(tp, 'last_stand');
+    if (endured) { to.hp = 1; tp!.lastStand = true; }
     // 昏睡: a hit wakes the sleeper up
     if (to.sleep > 0) to.sleep = 0;
     out.push({ k: 'hit', from: from.key, to: to.key, amount, crit, combo, counter: ctr, pierce, absorbed, element, skill });
+    if (endured) out.push({ k: 'endure', who: to.key });
+    // 铁壁肩甲 (shield_reflect): when the shield breaks, half of what it soaked goes back at whoever broke it
+    if (absorbed > 0) {
+      to.soak = (to.soak ?? 0) + absorbed;
+      const wall = to.shield <= 0 && tp ? legend(tp, 'shield_reflect') : undefined;
+      if (to.shield <= 0) {
+        const back = wall ? Math.round(to.soak * Number(wall.params.ratio ?? 0.5)) : 0;
+        to.soak = 0;
+        if (back > 0 && from.alive && from.key !== to.key) {
+          from.hp = Math.max(0, from.hp - back);
+          out.push({ k: 'hit', from: to.key, to: from.key, amount: back, crit: false, combo: 0, counter: 1, pierce: false, absorbed: 0, element: 'none', skill: 'legend_reflect' });
+          if (from.hp <= 0) out.push(...kill(b, from));
+        }
+      }
+    }
     // 反震: a thorny pet hurts whoever hit it, for a share of the damage that went through
     const th = to.stats.thorns ?? 0;
     if (th > 0 && amount > 0 && from.alive && from.key !== to.key) {
@@ -433,7 +469,12 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
       out.push({ k: 'hit', from: to.key, to: from.key, amount: back, crit: false, combo: 0, counter: 1, pierce: false, absorbed: 0, element: 'none', skill: 'thorns' });
       if (from.hp <= 0) out.push(...kill(b, from));
     }
-    if (to.hp <= 0) out.push(...kill(b, to));
+    if (to.hp <= 0) {
+      out.push(...kill(b, to));
+      // 月影戒 (kill_mp): bringing an enemy down gives the hero mana back
+      const moon = fp ? legend(fp, 'kill_mp') : undefined;
+      if (moon && from.alive && from.mp < from.maxMp) { const add = Math.min(from.maxMp - from.mp, Math.round(from.maxMp * Number(moon.params.ratio ?? 0.1))); from.mp += add; out.push({ k: 'mp', to: from.key, amount: add }); }
+    }
     else if (!from.alive) break; // 反震 brought the attacker down: no more combo attacks from it
     else if (to.monster?.boss && to.phase === 1 && to.monster.phase2At && to.hp <= to.maxHp * to.monster.phase2At) {
       to.phase = 2; out.push({ k: 'phase', who: to.key });
@@ -455,10 +496,23 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
   if (opt.canCounter && dealt > 0 && rng.chance(hs.splash)) {
     const others = (to.side === 'enemy' ? living(b) : livingAllies(b)).filter(x => x.key !== to.key);
     for (const o of others) {
-      let amount = Math.max(1, Math.round(dealt * (s.splash_dmg ?? cfg().splashMul ?? 0.5))), absorbed = 0;
+      // 溅射 6 件 (splash_crit): a splash may crit too
+      const sc = !!fx.splash_crit && rng.chance(Math.min(1, hs.critRate));
+      let amount = Math.max(1, Math.round(dealt * (s.splash_dmg ?? cfg().splashMul ?? 0.5) * (sc ? critDmg : 1))), absorbed = 0;
       if (o.shield > 0) { absorbed = Math.min(o.shield, amount); o.shield -= absorbed; amount -= absorbed; }
       o.hp = Math.max(0, o.hp - amount); o.sleep = 0; // a splash is an attack too: it wakes a sleeper
-      out.push({ k: 'hit', from: from.key, to: o.key, amount, crit: false, combo: 0, counter: 1, pierce: false, absorbed, element, skill: 'splash_hit' });
+      out.push({ k: 'hit', from: from.key, to: o.key, amount, crit: sc, combo: 0, counter: 1, pierce: false, absorbed, element, skill: 'splash_hit' });
+      if (o.hp <= 0) out.push(...kill(b, o));
+    }
+  }
+  // 元素 6 件 (aftershock_<element>): a spell of the set's element that hits a weak spot shakes the target's side-mates
+  const shock = opt.spell ? fx['aftershock_' + element] : undefined;
+  if (shock && dealt > 0 && ctrHit > 1 && skill !== 'aftershock') {
+    for (const o of (to.side === 'enemy' ? living(b) : livingAllies(b)).filter(x => x.key !== to.key)) {
+      let amount = Math.max(1, Math.round(dealt * (shock.ratio ?? 0.25))), absorbed = 0;
+      if (o.shield > 0) { absorbed = Math.min(o.shield, amount); o.shield -= absorbed; amount -= absorbed; }
+      o.hp = Math.max(0, o.hp - amount); o.sleep = 0;
+      out.push({ k: 'hit', from: from.key, to: o.key, amount, crit: false, combo: 0, counter: 1, pierce: false, absorbed, element, skill: 'aftershock' });
       if (o.hp <= 0) out.push(...kill(b, o));
     }
   }
@@ -584,6 +638,13 @@ export function beginRound(b: Battle, rng: Rng): BEvent[] {
       const amt = Math.min(u.maxHp - u.hp, Math.max(1, Math.round(u.maxHp * rg)));
       u.hp += amt; ev.push({ k: 'heal', to: u.key, amount: amt });
     }
+    // 草环 (regen legendary): the hero gets a share of its max HP back every round
+    for (const p of b.parties) {
+      const ring = legend(p, 'regen'), u = unit(b, p.hero);
+      if (!ring || !u?.alive || u.hp >= u.maxHp) continue;
+      const amt = Math.min(u.maxHp - u.hp, Math.max(1, Math.round(u.maxHp * Number(ring.params.ratio ?? 0.03))));
+      u.hp += amt; ev.push({ k: 'heal', to: u.key, amount: amt });
+    }
     ev.push(...checkEnd(b, rng));
   }
   // 每回合护盾: a small shield at the start of every round (keeps a bigger one that is already there)
@@ -614,11 +675,9 @@ export function runRound(b: Battle, cmds: Commands, correct: Record<string, bool
     b.answered++;
     if (correct[p.owner] ?? true) {
       b.correct++; p.streak++;
-      ev.push(...streakLegends(b, p));
       continue;
     }
     p.streak = 0;
-    comboFromStreak(b, p);
     // wrong answer: the spell / potion fizzles and the whole party falls back to guarding
     if (needsQuestion(hc)) ev.push({ k: 'fizzle', who: p.hero, skill: hc!.kind === 'skill' ? hc!.skill : '', item: hc!.kind === 'item' ? hc!.item : undefined });
     if (pc?.kind === 'item') ev.push({ k: 'fizzle', who: p.pet!, skill: '', item: pc.item });
@@ -670,22 +729,15 @@ function allyAct(b: Battle, u: Unit, cmd: Command | undefined, correct: boolean,
       const s = p.skills.find(x => x.id === cmd.skill);
       if (!s || u.role !== 'hero' || !canUse(b, s, u.owner)) return [];
       if (!correct) { ev.push({ k: 'fizzle', who: u.key, skill: s.id }); break; }
-      if (p.freeSkill) p.freeSkill = false; // 真话徽章: this one is free
-      else u.mp -= s.mpCost;
+      u.mp -= s.mpCost;
       ev.push(...useSkill(b, u, s, cmd.target, rng, p));
       break;
     }
     case 'attack': {
       const t = enemyTarget(b, cmd.target);
-      // 橡叶守护衣 (pet_element): a pet's attack carries the hero's strongest element and hits a bit harder
-      const petFx = u.role === 'pet' ? legend(p, 'pet_element') : undefined;
-      const heroEl = petFx ? weaponElementFor(b, u.owner) : 'none';
-      const element = petFx && heroEl !== 'none' ? heroEl : u.element;
+      const element = u.element;
       if (t) ev.push({ k: 'cast', who: u.key, fx: u.role === 'pet' ? 'pounce' : 'slash', element, targets: [t.key] });
-      if (t) ev.push(...hit(b, u, t, (u.role === 'pet' ? C().petAttackPower : 1) * (petFx ? 1 + Number(petFx.params.ratio ?? 0.1) : 1), element, 'attack', rng, { canCounter: true }));
-      // 逐日长弓 (sun_arrow): now and then the hero's plain attack sends a fire arrow after it
-      const arrow = u.role === 'hero' ? legend(p, 'sun_arrow') : undefined;
-      if (t && arrow && t.alive && rng.chance(Number(arrow.params.chance ?? 0.35))) ev.push(...hit(b, u, t, Number(arrow.params.ratio ?? 0.5), 'fire', 'legend_sun_arrow', rng));
+      if (t) ev.push(...hit(b, u, t, u.role === 'pet' ? C().petAttackPower : 1, element, 'attack', rng, { canCounter: true }));
       // 晨风分光弓 (sun_split): the hero's plain attack splits a wind arrow onto another enemy too (its skills: useSkill)
       const split = u.role === 'hero' ? legend(p, 'sun_split') : undefined, extra = t && split ? living(b).find(x => x.key !== t.key) : undefined;
       if (split && extra) ev.push(...hit(b, u, extra, Number(split.params.ratio ?? 0.4), 'wind', 'legendary_split', rng)); // a wind arrow
@@ -781,20 +833,22 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
   // an 'all' skill with no power is a team support (白羽守护): its shield and heal land on every living teammate
   const friends = s.target === 'all' && !attacks ? livingAllies(b) : s.target === 'ally2' ? andOne(friend, livingAllies(b), rng) : [friend];
   ev.push({ k: 'cast', who: from.key, fx: s.fx || 'slash', element: s.element, targets: (attacks ? targets : friends).map(t => t.key), tier: s.tier || undefined, skill: s.id });
+  // 七彩法珠 (weak_chain): after a weak-spot hit, the next skill of another element hits harder (used up by it)
+  const chain = party && from.role === 'hero' ? legend(party, 'weak_chain') : undefined;
+  let powerMul = 1, weakHit = false;
+  if (chain && attacks && s.power > 0 && party!.weakNext && party!.weakNext !== s.element) { powerMul = 1 + Number(chain.params.bonus ?? 0.3); party!.weakNext = undefined; }
   if (attacks) {
     for (const t of targets) {
       if (s.power > 0) {
-        // the school set's 5-piece echo, or 星花回响冠 (star_echo) while the answer streak is long enough: the skill hits twice
-        const schoolSet = party?.setEffects[s.school], star = party ? legend(party, 'star_echo') : undefined;
-        const echoed = (!!schoolSet && schoolSet.special === 'echo' && rng.chance(schoolSet.chance))
-          || (!!star && party!.streak >= Number(star.params.streak ?? 4) && rng.chance(Number(star.params.chance ?? 0.3)));
-        ev.push(...hit(b, from, t, s.power, s.element, s.id, rng, { pierce, canCounter: s.target === 'single', crit: eff('crit'), combo: eff('combo'), multi: echoed ? Math.max(2, eff('multi')) : eff('multi'), spell: isSpell(s) }));
-        // 晨风分光弓 (sun_split): 普通攻击, 重击, 连击 — single-target physical skills (2026-12-14, the 弓 school is gone);
-        // 灯火寻路帽 (fire_burst): fire skills — a part of the hit jumps to another enemy
-        const split = party ? (!isSpell(s) && s.target === 'single' && from.role === 'hero' ? legend(party, 'sun_split') : s.element === 'fire' ? legend(party, 'fire_burst') : undefined) : undefined;
+        const got = hit(b, from, t, s.power * powerMul, s.element, s.id, rng, { pierce, canCounter: s.target === 'single', crit: eff('crit'), combo: eff('combo'), multi: eff('multi'), spell: isSpell(s) });
+        ev.push(...got);
+        if (got.some(x => x.k === 'hit' && x.from === from.key && x.counter > 1)) weakHit = true;
+        // 晨风分光弓 (sun_split): 普通攻击, 重击, 连击 — single-target physical skills (2026-12-14, the 弓 school is gone):
+        // a wind arrow jumps to another enemy
+        const split = party && !isSpell(s) && s.target === 'single' && from.role === 'hero' ? legend(party, 'sun_split') : undefined;
         if (split) {
           const extra = living(b).find(x => x.key !== t.key);
-          if (extra) ev.push(...hit(b, from, extra, s.power * Number(split.params.ratio ?? 0.4), split.id === 'sun_split' ? 'wind' : s.element, 'legendary_split', rng, { spell: isSpell(s) }));
+          if (extra) ev.push(...hit(b, from, extra, s.power * Number(split.params.ratio ?? 0.4), 'wind', 'legendary_split', rng));
         }
         if (!t.alive) continue;
       }
@@ -806,27 +860,43 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
         const chance = own !== undefined && fx.kind === 'stun' && bc ? own * bc.stunChance : own;
         if (chance !== undefined && !rng.chance(chance)) continue;
         if (FOE_EFFECTS.has(fx.kind) && shrugs(t, rng, ev)) continue;
-        if (fx.kind === 'stun') { t.stun = fx.turns ?? 1; ev.push({ k: 'status', to: t.key, what: 'stun', turns: t.stun }); }
+        // 迷梦 4 件 (ctrl_turn): a control lasts a round longer, but not on a boss
+        const ctrlAdd = party?.setFx.ctrl_turn && !t.monster?.boss ? party.setFx.ctrl_turn.add ?? 1 : 0;
+        if (fx.kind === 'stun') { t.stun = (fx.turns ?? 1) + ctrlAdd; ev.push({ k: 'status', to: t.key, what: 'stun', turns: t.stun }); }
         if (fx.kind === 'burn') { t.burn = fx.value * (bc ? bc.burnMul : 1); t.burnTurns = fx.turns ?? 2; ev.push({ k: 'status', to: t.key, what: 'burn', turns: t.burnTurns }); }
         // 减抗 (破甲): kept as a negative resUp, so it ticks with it and lowers the element resistance
         if (fx.kind === 'resDown') { t.resUp = Math.min(t.resUp, -fx.value * (bc ? bc.atkDownMul : 1)); t.resUpTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: t.key, what: 'resDown', turns: fx.turns ?? 2 }); }
-        if (fx.kind === 'defDown') { t.defDown = Math.max(t.defDown, fx.value * (bc ? bc.atkDownMul : 1)); t.defDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: t.key, what: 'defDown', turns: fx.turns ?? 2 }); }
-        if (fx.kind === 'atkDown') { t.atkDown = fx.value * (bc ? bc.atkDownMul : 1); t.atkDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: t.key, what: 'atkDown', turns: fx.turns ?? 2 }); }
+        // 攻破 6 件 (break_boost): your 减防 is stronger; 坚守 6 件 (weaken_turn): your 减攻 lasts longer
+        const bb = 1 + (party?.setFx.break_boost?.mul ?? 0), wt = fx.kind === 'atkDown' ? party?.setFx.weaken_turn?.add ?? 0 : 0;
+        if (fx.kind === 'defDown') { t.defDown = Math.max(t.defDown, fx.value * bb * (bc ? bc.atkDownMul : 1)); t.defDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: t.key, what: 'defDown', turns: fx.turns ?? 2 }); }
+        if (fx.kind === 'atkDown') { t.atkDown = fx.value * (bc ? bc.atkDownMul : 1); t.atkDownTurns = (fx.turns ?? 2) + wt + 1; ev.push({ k: 'status', to: t.key, what: 'atkDown', turns: (fx.turns ?? 2) + wt }); }
         // 昏睡: the target sleeps a few of its turns (a hit wakes it early); 迷惑: for a few turns it attacks anyone on the field
-        if (fx.kind === 'sleep') { t.sleep = Math.max(t.sleep, fx.turns ?? 1); ev.push({ k: 'status', to: t.key, what: 'sleep', turns: t.sleep }); }
-        if (fx.kind === 'confuse') { t.confuse = Math.max(t.confuse, fx.turns ?? 1); ev.push({ k: 'status', to: t.key, what: 'confuse', turns: t.confuse }); }
+        if (fx.kind === 'sleep') { t.sleep = Math.max(t.sleep, (fx.turns ?? 1) + ctrlAdd); ev.push({ k: 'status', to: t.key, what: 'sleep', turns: t.sleep }); }
+        if (fx.kind === 'confuse') { t.confuse = Math.max(t.confuse, (fx.turns ?? 1) + ctrlAdd); ev.push({ k: 'status', to: t.key, what: 'confuse', turns: t.confuse }); }
       }
     }
   }
-  // 虹桥法袍 (skill_shield): every skill the hero casts leaves a small shield
-  const shield = party ? legend(party, 'skill_shield') : undefined;
-  if (shield) ev.push(...giveShield(from, Number(shield.params.ratio ?? 0.06)));
+  if (chain && weakHit) party!.weakNext = s.element;
+  // 回声法杖 (echo_cast): a spell now and then goes off again at a share of its power on the targets still standing
+  const echo = party && from.role === 'hero' && attacks && s.power > 0 && isSpell(s) ? legend(party, 'echo_cast') : undefined;
+  if (echo && rng.chance(Number(echo.params.chance ?? 0.2))) {
+    const left = targets.filter(t => t.alive);
+    if (left.length) ev.push({ k: 'cast', who: from.key, fx: s.fx || 'slash', element: s.element, targets: left.map(t => t.key), tier: s.tier || undefined, skill: s.id });
+    for (const t of left) if (t.alive) ev.push(...hit(b, from, t, s.power * Number(echo.params.ratio ?? 0.5), s.element, 'legend_echo', rng, { spell: true }));
+  }
   // support effects land on the caster, on the chosen teammate for 'ally' skills, or on the whole team (see `friends`)
   for (const fx of s.effects) for (const friend of friends) {
     // a new shield never stacks: the bigger of it and the one still up stays (2026-12-04 balance)
     // pet skills (fx.stat): a fixed amount from the caster's level and stat; hero skills: a share of the receiver's max HP
     if (fx.kind === 'shield') { friend.shield = Math.max(friend.shield, supportAmount(fx, from, friend.maxHp)); friend.shieldTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'shield', to: friend.key, amount: friend.shield }); }
-    if (fx.kind === 'heal') { const amt = Math.min(friend.maxHp - friend.hp, supportAmount(fx, from, friend.maxHp)); friend.hp += amt; ev.push({ k: 'heal', to: friend.key, amount: amt }); }
+    if (fx.kind === 'heal') {
+      const full = supportAmount(fx, from, friend.maxHp), amt = Math.min(friend.maxHp - friend.hp, full);
+      friend.hp += amt; ev.push({ k: 'heal', to: friend.key, amount: amt });
+      // 治护 6 件 (heal_shield): a shield of a share of the heal; 群星冠 (overheal_shield): what the heal could not fill
+      const hs6 = from.role === 'hero' ? party?.setFx.heal_shield : undefined, over = party && from.role === 'hero' ? legend(party, 'overheal_shield') : undefined;
+      const extra = Math.round(full * (hs6?.ratio ?? 0)) + (over ? full - amt : 0);
+      if (extra > 0) { friend.shield += extra; friend.shieldTurns = Math.max(friend.shieldTurns, 3); ev.push({ k: 'shield', to: friend.key, amount: friend.shield }); }
+    }
     // 良心提醒: clear the bad states (as a cure tea does), then a raised attack, kept as a negative atkDown so it ticks the same way
     if (fx.kind === 'cleanse') { friend.stun = 0; friend.sleep = 0; friend.confuse = 0; friend.burn = 0; friend.burnTurns = 0; friend.defDown = 0; friend.defDownTurns = 0; if (friend.atkDown > 0) { friend.atkDown = 0; friend.atkDownTurns = 0; } ev.push({ k: 'cure', to: friend.key }); }
     if (fx.kind === 'atkUp') { friend.atkDown = -fx.value; friend.atkDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: friend.key, what: 'atkUp', turns: fx.turns ?? 2 }); }
@@ -842,42 +912,6 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
 /* ---- legendary play effects (GDD §7: equipment effectId + effectParams) ---- */
 /** the first worn legendary with this effect id, if any */
 const legend = (p: Party, id: string) => p.legendary.find(x => x.id === id);
-/** a shield of `ratio` × max HP on `u` (keeps a bigger one already up) */
-function giveShield(u: Unit, ratio: number): BEvent[] {
-  const amount = Math.max(1, Math.round(u.maxHp * ratio));
-  u.shield = Math.max(u.shield, amount); u.shieldTurns = Math.max(u.shieldTurns, 2);
-  return [{ k: 'shield', to: u.key, amount: u.shield }];
-}
-/** 羽光轻靴 (combo_boost): the hero's combo rate = its own + ratio × the answer streak (up to streakMax) */
-function comboFromStreak(b: Battle, p: Party) {
-  const fx = legend(p, 'combo_boost'), hero = unit(b, p.hero);
-  if (!fx || !hero) return;
-  hero.stats.combo_rate = (p.comboBase ?? 0) + Number(fx.params.ratio ?? 0.04) * Math.min(p.streak, cfg().streakMax ?? 5);
-}
-/** what a right answer sets off: 合唱铃杖 heals the team and 月湾守望坠 shields the hero every `streak` right answers in a row,
-    真话徽章 makes the next skill free every `streak`, 羽光轻靴 follows the streak */
-function streakLegends(b: Battle, p: Party): BEvent[] {
-  const ev: BEvent[] = [];
-  const every = (fx: { params: Record<string, number> }) => { const n = Number(fx.params.streak ?? 3); return n > 0 && p.streak % n === 0; };
-  const heal = legend(p, 'answer_heal'), guard = legend(p, 'moon_guard'), free = legend(p, 'answer_skill');
-  if (heal && every(heal)) for (const u of [...b.allies, ...b.enemies].filter(x => x.alive && x.owner === p.owner)) {
-    const amount = Math.max(1, Math.round(u.maxHp * Number(heal.params.heal ?? 0.05)));
-    u.hp = Math.min(u.maxHp, u.hp + amount); ev.push({ k: 'heal', to: u.key, amount });
-  }
-  const hero = [unit(b, p.hero)].find(u => u?.alive);
-  if (guard && hero && every(guard)) ev.push(...giveShield(hero, Number(guard.params.shieldRatio ?? 0.08)));
-  if (free && every(free)) p.freeSkill = true;
-  comboFromStreak(b, p);
-  return ev;
-}
-/** the hero's strongest element damage (none when it has no element bonus at all) */
-function weaponElementFor(b: Battle, owner: string): Element {
-  const hero = b.allies.find(u => u.owner === owner && u.role === 'hero');
-  if (!hero) return 'none';
-  const best = (['fire', 'water', 'thunder', 'wind', 'earth', 'wood'] as Element[]).sort((a, c) => (hero.stats[`dmg_${c}`] ?? 0) - (hero.stats[`dmg_${a}`] ?? 0))[0];
-  return (hero.stats[`dmg_${best}`] ?? 0) > 0 ? best : 'none';
-}
-
 function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
   if (!e.alive || b.result) return [];
   const ev: BEvent[] = [];

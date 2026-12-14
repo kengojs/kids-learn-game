@@ -18,6 +18,7 @@ import { qualityColor, qualityLabel, tryAct, toast } from '../scenes/common';
 import { equipCheck } from '../core/progress/shop';
 import { sfx } from '../core/audio';
 import { equipArt } from './actor';
+import { setTierLines, setTitle, wornSet } from './setaffix';
 import { equipmentName, pieceLevel } from '../core/forge/forge';
 import { gearFrame } from './gearframe';
 
@@ -97,6 +98,7 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   const fixed: Line[] = [
     ...Object.keys(own).map(k => ({ s: `${sign(k, own[k] * mul)} ${attr(k)?.name ?? k}`, small: '主属性' })),
     ...(e.dir?.rows ?? []).map(a => ({ ...line(a, C.leaf), small: `方向线·${dir?.name ?? ''}` })),
+    ...(e.set && G().common.setAffixes?.[e.set.id] ? [{ ...line(e.set.row, C.sun), small: `套装·${G().common.setAffixes[e.set.id].emoji}${G().common.setAffixes[e.set.id].name}` }] : []),
     ...e.affixes.map(a => ({ ...line(a, C.blue), small: '词条' })),
   ];
   section('固定', C.ink, fixed);
@@ -114,7 +116,12 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
       { s: def.effectId ? `✨ ${def.lore}` : def.lore, color: def.effectId ? qualityColor('orange') : C.muted },
     ]);
   }
-  // 套装: the set this piece is in, how many different pieces are worn, and each tier (reached ones bright)
+  // 套装词条 (§6): the set this piece carries, how many the hero wears, and its 2 / 4 / 6-piece effects at that tier
+  if (e.set && G().common.setAffixes?.[e.set.id]) {
+    const ws = wornSet(save, e.set.id);
+    section(`套装：${setTitle(ws)}`, C.leaf, setTierLines(ws.set, ws.count, ws.mul).map(t => ({ s: `${t.on ? '✓ ' : ''}${t.n} 件：${t.text}`, color: t.on ? C.leaf : C.muted })));
+  }
+  // 套装 (草原新手套, PvP sets): the set this piece is in, how many different pieces are worn, and each tier (reached ones bright)
   const set = setOf(e.base);
   if (set) {
     const worn = wornBases(save), have = setProgress(worn).find(p => p.set.id === set.id)?.have ?? 0;

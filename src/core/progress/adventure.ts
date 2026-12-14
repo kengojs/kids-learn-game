@@ -5,7 +5,7 @@ import type { Element, Quality, Reward } from '../data/types';
 import { addItem, itemCount, nextUid, regionState, type EquipInstance, type PetInstance, type SaveData } from './save';
 import { ME, type Battle } from '../battle/battle';
 import type { Rng } from '../rng';
-import { newEquip, dropEquip, dropSetEquip, dropLevel } from '../forge/forge';
+import { newEquip, dropEquip, dropSetEquip, dropLevel, legendFor } from '../forge/forge';
 import { equipSellPrice } from './shop';
 import { hasPetLine } from './evolve';
 import { rollApt } from './pets';
@@ -275,12 +275,13 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME, m
         const count = d.min !== undefined ? rng.int(d.min, d.max ?? d.min) : 1;
         if (d.item === 'gold') { g.gold += count; save.currencies.gold += count; }
         else if (d.item.startsWith('equip:')) {
-          const base = b.dungeon ? capDropBase(d.item.slice(6), dropCap) : d.item.slice(6);
+          // a legendary drop is the legendary of the monster's tier (§7: one per 10 levels; a challenge boss is scaled up)
+          const base = legend ? legendFor(m.level) : b.dungeon ? capDropBase(d.item.slice(6), dropCap) : d.item.slice(6);
           if (!base) continue;
           const fixed = G().common.equipment[base].quality; // legendaries always drop as themselves
           const q = fixed === 'white' ? rng.weighted(qualityRoll(m.boss, m.boss ? tier?.quality : undefined)).q : fixed; // bosses drop better colours
           // its level is the monster's ± 2 (never above a 地宫 floor's), with a random +N; a white one sells itself
-          keepOrSell(save, dropEquip(save, base, q, rng, dropLevel(m.level, rng, dropCap)), g);
+          keepOrSell(save, dropEquip(save, base, q, rng, dropLevel(m.level, rng, dropCap), m.boss), g);
         } else { addItem(d.item, count); g.items[d.item] = (g.items[d.item] ?? 0) + count; }
       }
       if (mul < 1 && !rng.chance(mul)) continue; // a cut share: the egg, set piece and gem below come less often too
@@ -301,7 +302,7 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME, m
     for (let i = g.equip.length; boss && i < (tier.equipMin ?? 1); i++) {
       const base = guaranteeBase(boss.drops.map(d => d.item), boss.level, rng);
       if (!base) break;
-      keepOrSell(save, dropEquip(save, base, rng.weighted(qualityRoll(true, tier.quality)).q, rng, dropLevel(boss.level, rng)), g);
+      keepOrSell(save, dropEquip(save, base, rng.weighted(qualityRoll(true, tier.quality)).q, rng, dropLevel(boss.level, rng), true), g);
     }
   }
   g.exp = Math.round(g.exp); g.expFull = Math.round(g.expFull ?? g.exp);

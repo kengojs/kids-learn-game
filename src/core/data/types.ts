@@ -137,6 +137,15 @@ export interface Config {
       shows: count[colour], + add for each [level, add] its level reaches, at most max */
   mainTemplate: Record<string, string[]>;
   mainRows: { count: Partial<Record<Quality, number>>; levelAdd: [number, number][]; max: number };
+  /** 套装词条 (equipment 3.0 §6): the chance by colour (× bossMul from a boss, at most max), the +tierUp per tierSpan levels
+      of the lowest-level piece worn, the most pieces that count, and the 4-piece effects' text */
+  setAffix: { rate: Partial<Record<Quality, number>>; bossMul: number; max: number; tierUp: number; tierSpan: number; maxPieces: number; fourFxText: Record<string, string> };
+  /** the 10 legendaries, tier 1 … 10 (one per 10 levels, §7) */
+  legendTiers: string[];
+  /** a removed book legendary → the legendary of its tier (save migration 17) */
+  legacyLegends: Record<string, string>;
+  /** the chance a 地宫 boss-floor reward is the floor tier's legendary */
+  legendDrop: { dungeon: number };
   /** quality weights of a plain piece a boss drops (better than dropQuality) */
   bossDropQuality: Partial<Record<Quality, number>>;
   /** 首领挑战 (GDD §10.1.1): difficulties, helper tricks, enemy caps (battle/challenge.ts) */
@@ -303,6 +312,9 @@ export interface TaleConfig {
 }
 
 /** one 方向线 (§5): its fixed rows (`dmg_*` = one of `elements`), its group, and the skill schools that make it likely */
+/** a 套装词条 (§6): the row it adds to a piece, the 2 / 4-piece stats (+ an optional 4-piece effect) and the 6-piece effect;
+ *  `lines` = the 方向线 it can come on; `school` = the colour of its full-set aura */
+export interface SetAffixDef { id: string; name: string; emoji: string; attr: string; two: Stats; four: Stats; fourFx: string; six: string; sixParams: Record<string, number>; sixText: string; lines: string[]; element: string; school: string }
 export interface DirLineDef { id: string; name: string; group: string; attrs: string[]; elements: string[]; schools: string[]; desc: string }
 export interface Common {
   config: Config;
@@ -321,6 +333,7 @@ export interface Common {
   affixNames: Record<string, { prefixes: string[]; suffixes: string[] }>;
   /** the 12 方向线 (common.xlsx › dir_lines, design/skills-equipment-v3.md §5) */
   dirLines: Record<string, DirLineDef>;
+  setAffixes: Record<string, SetAffixDef>;
   /** the removed set pieces' slot and level (save migration 16 turns them into orange plain pieces) */
   legacySetPieces: Record<string, { slot: Slot; level: number }>;
   gems: Record<string, GemDef>;

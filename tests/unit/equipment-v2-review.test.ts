@@ -3,11 +3,9 @@
    its book's top level with a play effect of its own, gems only use known attributes, and the streak relics work. */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
-import { G, cfg, region } from '../../src/core/data/content';
+import { G, cfg } from '../../src/core/data/content';
 import { makeRng } from '../../src/core/rng';
 import { equipmentName, newEquip, rollLine, specialKind } from '../../src/core/forge/forge';
-import { createBattle, beginRound, runRound, heroOf, partyOf } from '../../src/core/battle/battle';
-import type { SkillDef } from '../../src/core/data/types';
 import { openChest } from '../../src/story/chests';
 
 beforeAll(loadTestContent);
@@ -45,24 +43,15 @@ describe('affix tiers and names', () => {
 });
 
 describe('set pieces and relics', () => {
-  const budgetScore = (id: string) => {
-    const d = G().common.equipment[id], key = d.slot === 'weapon' ? `weapon:${d.wtype || 'staff'}` : d.slot, share = cfg().equipBudget[key];
-    const L = d.level, hero = Object.fromEntries(Object.entries(G().common.levelStats).map(([k, v]) => [k, v.base + v.perLevel * (L - 1)]));
-    return Object.entries(share).reduce((n, [k, r]) => n + Math.round(r * hero[k]) * (G().common.attributes.find(a => a.id === k)?.score ?? 0), 0);
-  };
-  // a staff's small 物理攻击 (a third of its 魔法攻击, 2026-12-03) comes on top of its budget
-  const score = (id: string) => { const e = G().common.equipment[id]; return Object.entries(e.stats).filter(([k]) => !(e.slot === 'weapon' && e.wtype === 'staff' && k === 'patk')).reduce((n, [k, v]) => n + v * (G().common.attributes.find(a => a.id === k)?.score ?? 0), 0); };
-  // the 90 series sets and their pieces are gone (equipment 3.0, 2026-12-14): only the relics keep this budget
-  it('carry the white-gear budget of their level', () => {
-    const ids = Object.values(G().common.equipment).filter(e => e.effectId && !e.pvp).map(e => e.id); // PvP shop pieces: pvp-core.test.ts
-    expect(ids.length).toBe(10);
-    for (const id of ids) expect(score(id), id).toBe(budgetScore(id));
+  // the 90 series sets are gone, and the legendaries are one per 10-level tier with 主属性 like an orange piece's
+  // (equipment 3.0 §7, 2026-12-14): equip-v3-sets.test.ts
+  it('have no set-colour bases left', () => {
     expect(Object.values(G().common.equipment).some(e => e.quality === 'set')).toBe(false);
   });
-  it('wear each relic at its book top level, each with a play effect of its own', () => {
+  it('wear each relic in its own 10-level tier, each with a play effect of its own', () => {
     const relics = Object.values(G().common.equipment).filter(e => e.effectId);
     expect(new Set(relics.map(e => e.effectId)).size).toBe(relics.length);
-    for (const e of relics) expect(e.level, e.id).toBe(region(e.region).recLevel[1]);
+    relics.forEach(e => expect(cfg().legendTiers.indexOf(e.id), e.id).toBe(Math.ceil(e.level / 10) - 1));
   });
   it('make gems from known attributes only', () => {
     const known = new Set(G().common.attributes.map(a => a.id));
@@ -74,42 +63,7 @@ describe('set pieces and relics', () => {
   });
 });
 
-describe('streak relics in battle', () => {
-  const fight = (effect: string, params: Record<string, number>) => {
-    const s = freshSave(); s.adventure.level = 13;
-    const rng = makeRng(5), b = createBattle(s, 'p_boss', rng);
-    const p = partyOf(b, 'me'), h = heroOf(b, 'me'), boss = b.enemies[0];
-    const sk = Object.values(G().common.skills).find(k => k.cls === '' && k.target === 'single' && k.power > 0) as SkillDef;
-    p.skills = [{ ...sk, mpCost: 10 }]; p.legendary = [{ id: effect, params }];
-    h.mp = h.maxMp = 100; boss.hp = boss.maxHp = 1e6;
-    const cast = () => { beginRound(b, rng); h.mp = 50; boss.intent = { kind: 'attack', power: 0.01, weight: 1 }; return runRound(b, { [h.key]: { kind: 'skill', skill: sk.id, target: boss.key } }, { me: true }, rng); };
-    return { b, p, h, cast };
-  };
-  it('真话徽章: every 3rd right answer in a row, that skill costs no mana', () => {
-    const { p, h, cast } = fight('answer_skill', { streak: 3 });
-    // mana also comes back each round, so compare what each cast took
-    const spent = () => { cast(); return 50 - h.mp; };
-    const paid = spent(); expect(paid).toBe(10); expect(spent()).toBe(10);
-    // the 3rd right answer in a row is counted before the hero acts, so this very skill is free
-    expect(spent()).toBe(0); expect(p.freeSkill).toBe(false);
-    expect(spent()).toBe(10);
-  });
-  it('月湾守望坠: the 3rd right answer in a row shields the hero', () => {
-    const { h, cast } = fight('moon_guard', { streak: 3, shieldRatio: 0.08 });
-    cast(); cast();
-    const ev = cast();
-    expect(ev.some(e => e.k === 'shield' && (e as { to: string }).to === h.key)).toBe(true);
-  });
-  it('羽光轻靴: the combo rate grows with the streak and resets on a wrong answer', () => {
-    const { b, p, h, cast } = fight('combo_boost', { ratio: 0.04 });
-    const base = p.comboBase ?? 0;
-    cast(); cast();
-    expect(h.stats.combo_rate).toBeCloseTo(base + 0.08, 5);
-    beginRound(b, makeRng(9));
-    runRound(b, { [h.key]: { kind: 'skill', skill: p.skills[0].id, target: b.enemies[0].key } }, { me: false }, makeRng(9));
-    expect(h.stats.combo_rate).toBeCloseTo(base, 5);
-  });
-});
+// the answer-streak relics (真话徽章, 月湾守望坠, 羽光轻靴 …) are gone (equipment 3.0 §7, 2026-12-14): equip-v3-sets.test.ts
 
 describe('loot reveals', () => {
   it('a chest tells the scene which gem came along, so it can be shown', () => {

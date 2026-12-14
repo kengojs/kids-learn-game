@@ -3,7 +3,7 @@
    Hero stacking: level base → rebirth bonus → attribute points → equipment (its own base (pieceBase) × quality × enhance, then affixes) → set bonuses.
    Pet: base + growth × (level − 1) + its own passive (反击 / 连击 / 吸血 …); the pet fights beside the hero. */
 import { G, cfg } from '../data/content';
-import type { Element, EquipSlot, MonsterDef, Stats, WeaponType } from '../data/types';
+import type { Element, EquipSlot, MonsterDef, SetAffixDef, Stats, WeaponType } from '../data/types';
 import { pointBonus, petPointBonus, heroPointGain } from '../progress/points';
 import type { EquipInstance, PetInstance, SaveData } from '../progress/save';
 import { aptStat, growthRate } from '../progress/pets';
@@ -90,7 +90,7 @@ export function equipStats(e: EquipInstance): Stats {
   const s: Stats = {};
   const m = q.statMul * enhanceMul(e.enhance);
   for (const [k, v] of Object.entries(pieceBase(e))) s[k] = (s[k] ?? 0) + v * m;
-  for (const a of [...(e.dir?.rows ?? []), ...e.affixes, ...(e.rerolls ?? [])]) s[a.attr] = (s[a.attr] ?? 0) + a.value; // 方向线, 词条, 洗练
+  for (const a of [...(e.dir?.rows ?? []), ...(e.set ? [e.set.row] : []), ...e.affixes, ...(e.rerolls ?? [])]) s[a.attr] = (s[a.attr] ?? 0) + a.value; // 方向线, 套装词条, 词条, 洗练
   for (const gemId of e.sockets ?? []) if (gemId) add(s, G().common.gems[gemId]?.stats ?? {});
   for (const [k, v] of Object.entries(base.special ?? {})) s[k] = (s[k] ?? 0) + v; // a legendary's own effect, never scaled
   return s;
@@ -225,6 +225,51 @@ export function setSkillBonus(bases: string[]) {
 /** the bases the hero is wearing */
 export const wornBases = (save: SaveData) => SLOTS.map(sl => save.inventory.equipped[sl]).filter(Boolean).map(uid => save.inventory.equipment.find(x => x.uid === uid)?.base).filter((b): b is string => !!b);
 
+/* ---- 套装词条 (equipment 3.0 step 5, §6) ---- */
+/** one 套装词条 the hero wears: how many pieces (at most setAffix.maxPieces), the tier of the lowest-level one and the
+ *  multiplier that gives its effects (1 + tierUp per tier above the first) */
+export interface WornSet { set: SetAffixDef; count: number; tier: number; mul: number }
+/** the attributes a set's numbers never grow with the tier: counts and turns */
+const WHOLE = new Set(['combo_count', 'add']);
+/** the 套装词条 among these worn pieces, by set
+ *  @example setAffixProgress(worn) // [{ set: 裂锋, count: 4, tier: 3, mul: 1.3 }] */
+export function setAffixProgress(pieces: EquipInstance[]): WornSet[] {
+  const c = cfg().setAffix, by: Record<string, EquipInstance[]> = {};
+  for (const e of pieces) if (e.set && G().common.setAffixes?.[e.set.id]) (by[e.set.id] ??= []).push(e);
+  return Object.entries(by).map(([id, list]) => {
+    const low = Math.min(...list.map(e => e.level ?? G().common.equipment[e.base]?.level ?? 1));
+    const tier = Math.max(1, Math.ceil(low / (c?.tierSpan ?? 10)));
+    return { set: G().common.setAffixes[id], count: Math.min(c?.maxPieces ?? 6, list.length), tier, mul: 1 + (c?.tierUp ?? 0) * (tier - 1) };
+  });
+}
+/** a set's numbers at its tier (counts and turns stay whole) */
+export const setScaled = (v: Record<string, number>, mul: number) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, WHOLE.has(k) ? x : x * mul]));
+/** the stats the worn sets switch on: 2 pieces → `two`, 4 → `four` too */
+export function setAffixStats(sets: WornSet[]): Stats {
+  const s: Stats = {};
+  for (const w of sets) { if (w.count >= 2) add(s, setScaled(w.set.two, w.mul)); if (w.count >= 4) add(s, setScaled(w.set.four, w.mul)); }
+  return s;
+}
+/** the set effects in play, by effect id: the 4-piece one (fourFx) and the 6-piece one (six), with their tier's params */
+export function setAffixEffects(sets: WornSet[]): Record<string, Record<string, number>> {
+  const out: Record<string, Record<string, number>> = {};
+  for (const w of sets) {
+    if (w.count >= 4 && w.set.fourFx) out[w.set.fourFx] = { add: 1 };
+    if (w.count >= 6 && w.set.six) out[w.set.six + (w.set.element ? '_' + w.set.element : '')] = setScaled(w.set.sixParams, w.mul); // element ones: aftershock_fire …
+  }
+  return out;
+}
+/** the pieces the hero wears (with `tryOn` in its slot, as heroStats does) */
+export function wornPieces(save: SaveData, tryOn?: EquipInstance): EquipInstance[] {
+  const trySlot = tryOn ? wornSlotFor(save, tryOn) : null, out: EquipInstance[] = [];
+  for (const slot of SLOTS) {
+    const uid = save.inventory.equipped[slot];
+    const e = slot === trySlot ? tryOn : uid && uid !== tryOn?.uid ? save.inventory.equipment.find(x => x.uid === uid) : undefined;
+    if (e) out.push(e);
+  }
+  return out;
+}
+
 /** the hero's total stats outside battle; `tryOn` = as if this piece were worn instead of what is in its slot */
 export function heroStats(save: SaveData, tryOn?: EquipInstance): Stats {
   const s = levelStats(save.adventure.level);
@@ -237,7 +282,10 @@ export function heroStats(save: SaveData, tryOn?: EquipInstance): Stats {
     if (e) { add(s, equipStats(e)); bases.push(e.base); if (slot === 'weapon') s.dmg_spread = G().common.equipment[e.base].spread ?? 0; }
   }
   add(s, setBonus(bases));
+  add(s, setAffixStats(setAffixProgress(wornPieces(save, tryOn)))); // 套装词条 2 / 4 pieces
   add(s, pointStatsOf(s)); // 主属性 attribute points (攻击点, 体力点 …) count as allocated points
+  // 物理攻击加成 (攻破 2 件): a share of the whole physical attack, added to 物理攻击
+  if (s.patk_pct) s.patk = (s.patk ?? 0) + ((s.atk ?? 0) + (s.patk ?? 0)) * s.patk_pct;
   s.hp = Math.round(s.hp); s.mp = Math.round(s.mp); s.atk = Math.round(s.atk); s.def = Math.round(s.def);
   if (s.patk) s.patk = Math.round(s.patk);
   if (s.matk) s.matk = Math.round(s.matk);

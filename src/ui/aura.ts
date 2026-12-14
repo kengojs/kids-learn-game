@@ -11,7 +11,8 @@ import type { Aura } from '../core/forge/aura';
 import { EL_COLOR } from './skillfx';
 
 /** the colour of each school's set aura (elements use their element colour) */
-const SCHOOL_COLOR: Record<string, number> = { ...EL_COLOR, sword: 0x5aa8ff, blade: 0x2ee6d6, hammer: 0xffb347, bow: 0x8ee05a };
+const SCHOOL_COLOR: Record<string, number> = { ...EL_COLOR, sword: 0x5aa8ff, blade: 0x2ee6d6, hammer: 0xffb347, bow: 0x8ee05a,
+  heavy: 0xffb347, combo: 0x2ee6d6, sweep: 0x5aa8ff, break: 0xffd84a, sleep: 0x9b7bff }; // 套装词条 schools (equipment 3.0 §6)
 
 /** start a tween that is killed when its object is destroyed */
 function live(scene: Phaser.Scene, obj: Phaser.GameObjects.GameObject, cfg: Omit<Phaser.Types.Tweens.TweenBuilderConfig, 'targets'>) {

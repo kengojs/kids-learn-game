@@ -99,6 +99,8 @@ const common = {
   // equipment 3.0 §5: the 12 方向线 (patch-1214-equip-v3-lines.mjs)
   // the old set pieces' slot and level, for save migration 16 (patch-1214-equip-v3-main.mjs)
   legacySetPieces: Object.fromEntries((cb.legacy_set_pieces ?? []).map(r => [r.id, { slot: r.slot, level: Number(r.level || 1) }])),
+  // 套装词条 (equipment 3.0 step 5, patch-1214-equip-v3-sets.mjs)
+  setAffixes: byId((cb.set_affixes ?? []).map(r => ({ id: r.id, name: r.name, emoji: r.emoji ?? '', attr: r.attr, two: r.two ?? {}, four: r.four ?? {}, fourFx: r.fourFx ?? '', six: r.six ?? '', sixParams: r.sixParams ?? {}, sixText: r.sixText ?? '', lines: r.lines ?? [], element: r.element ?? '', school: r.school ?? '' })), 'set_affixes'),
   dirLines: byId((cb.dir_lines ?? []).map(r => ({ id: r.id, name: r.name, group: r.group, attrs: r.attrs ?? [], elements: r.elements ?? [], schools: r.schools ?? [], desc: r.desc ?? '' })), 'dir_lines'),
   // 10 prefixes and 10 suffixes per affix attribute, one of each picked when an affix is rolled (GDD §7.1)
   affixNames: Object.fromEntries((cb.affix_names ?? []).map(r => [r.attr, { prefixes: r.prefixes ?? [], suffixes: r.suffixes ?? [] }])),
@@ -228,6 +230,25 @@ if (!(config.affixOffSlotWeight >= 0 && config.affixOffSlotWeight <= 1)) fail('c
   if (!mr || common.qualities.some(q => !(mr.count?.[q.id] >= 1 && mr.count[q.id] <= mr.max)) || !(mr.max >= 1)) fail('config: mainRows needs a count (1 … max) for every colour and a max');
   for (const slot of ['weapon', 'head', 'body', 'hands', 'feet', 'acc']) if (!Array.isArray(mt[slot]) || mt[slot].length < mr.max || mt[slot].some(a => !attrIds.has(a))) fail(`config: mainTemplate.${slot} needs ${mr.max} known attributes`);
   for (const k of ['dropQuality', 'bossDropQuality']) if (Object.keys(config[k] ?? {}).some(q => !common.qualities.some(x => x.id === q))) fail(`config: ${k} names an unknown quality`);
+}
+// equipment 3.0 step 5 (§6, §7): 11 set affixes, each on known 方向线 with known attributes; 10 legendaries, one per tier
+{
+  const attrIds = new Set(common.attributes.map(a => a.id)), sets = Object.values(common.setAffixes), sx = config.setAffix;
+  if (sets.length !== 11) fail(`set_affixes: expected 11 sets, found ${sets.length}`);
+  const SIX = ['crit_burst', 'combo_ramp', 'splash_crit', 'aftershock', 'heal_shield', 'weaken_turn', 'break_boost', 'control_dmg'];
+  for (const st of sets) {
+    if (!st.name || !st.emoji || !attrIds.has(st.attr)) fail(`set_affixes ${st.id}: name, emoji and a known row attribute required`);
+    if (!st.lines.length || st.lines.some(l => !common.dirLines[l])) fail(`set_affixes ${st.id}: lines must be known 方向线`);
+    for (const k of ['two', 'four']) for (const a of Object.keys(st[k])) if (!attrIds.has(a)) fail(`set_affixes ${st.id}: ${k} names unknown attribute ${a}`);
+    if (!SIX.includes(st.six)) fail(`set_affixes ${st.id}: unknown 6-piece effect ${st.six}`);
+    if (st.fourFx && !sx?.fourFxText?.[st.fourFx]) fail(`set_affixes ${st.id}: 4-piece effect ${st.fourFx} has no text`);
+  }
+  for (const l of Object.keys(common.dirLines)) if (!sets.some(st => st.lines.includes(l))) fail(`dir_lines ${l}: no set affix can appear on it`);
+  if (!sx || common.qualities.some(q => !(sx.rate?.[q.id] >= 0)) || !(sx.bossMul >= 1) || !(sx.max <= 1) || !(sx.maxPieces >= 6) || !(sx.tierSpan > 0)) fail('config: setAffix needs a rate per colour, bossMul, max, maxPieces and tierSpan');
+  const tiers = config.legendTiers ?? [];
+  if (tiers.length !== 10 || tiers.some(id => !common.equipment[id]?.effectId)) fail('config: legendTiers must name 10 legendaries');
+  tiers.forEach((id, i) => { const L = common.equipment[id]?.level ?? 0; if (L < i * 10 + 1 || L > i * 10 + 10) fail(`legendary ${id}: its level ${L} is not in tier ${i + 1}`); });
+  for (const [old, now] of Object.entries(config.legacyLegends ?? {})) if (!tiers.includes(now) || common.equipment[old]) fail(`config: legacyLegends ${old} → ${now} must map a removed piece to a legendary`);
 }
 for (const a of common.affixes) if (!Number.isInteger(Number(a.tier)) || !Number.isInteger(Number(a.levelMin)) || !a.prefix || !a.suffix || !(a.max >= a.min)) fail(`affixes ${a.id}: tier, levelMin, range and naming are required`);
 // 地宫挑战 (GDD §5.8)

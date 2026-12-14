@@ -6,9 +6,9 @@ import type { PkFighter, PkRecord } from '../battle/pk';
 import type { PvpRecord } from '../battle/pvp';
 import { cfg, G } from '../data/content';
 import { newPlayerId } from './names';
-import { addDirLine, reissueV3, isRateAttr, rateFloor, reissueLegacy } from '../forge/forge';
+import { addDirLine, reissueV3, isRateAttr, rateFloor, reissueLegacy, reissueLegend } from '../forge/forge';
 
-export const SAVE_VERSION = 17;
+export const SAVE_VERSION = 18;
 
 /** 迷雾森林 (misty_forest) was retired in save version 3; its gear moved to three_pigs, so owned pieces stay valid */
 const RETIRED_REGION = 'misty_forest', RETIRED_COMMISSIONS = ['c_shroom', 'c_bat', 'c_turtle'];
@@ -35,6 +35,8 @@ export interface EquipInstance { uid: string; base: string; quality: Quality; en
   rerolls?: EquipAffix[];
   /** 方向线 (§5): the line's id (common.dirLines) and its fixed rows; green and better ordinary pieces (migration 14) */
   dir?: { id: string; rows: EquipAffix[] };
+  /** 套装词条 (§6): the set's id (common.setAffixes) and the row it adds; some green and better pieces (step 5) */
+  set?: { id: string; row: EquipAffix };
   /** 装备等级 of a dropped piece (monster level ± 2, §4); missing = its base's level (forge.ts pieceLevel) */
   level?: number;
   /** bought in a shop: the standard piece (never rolled) */
@@ -372,6 +374,15 @@ const migrations: Record<number, (d: Record<string, unknown>) => void> = {
     try { G(); } catch { return; }
     const loadout = (d.skills as { loadout?: string[] } | undefined)?.loadout ?? [];
     for (const e of inv.equipment ?? []) reissueLegacy(e, loadout);
+  },
+  // 17 → 18, 2026-12-14 (user, equipment 3.0 step 5): the 9 old book legendaries are gone — each becomes the new
+  // legendary of its tier (Lv 1–10 → 晨风分光弓, 11–20 → 草环, 21–30 → 回声法杖), same uid and +N; one that now goes on
+  // another slot comes off into the bag (forge.ts reissueLegend)
+  17: d => {
+    const inv = d.inventory as { equipment?: EquipInstance[]; equipped?: Record<string, string | null> } | undefined;
+    if (!inv) return;
+    try { G(); } catch { return; }
+    for (const e of inv.equipment ?? []) reissueLegend(e, inv.equipped ?? {});
   },
 };
 /** 洗练石 per shard of each colour when synthesis went (save migration 13): the salvage colour multipliers */

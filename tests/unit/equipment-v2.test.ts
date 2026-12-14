@@ -64,20 +64,18 @@ describe('equipment v2 sockets and reset', () => {
 
   it('clears all pre-v6 saves and keeps the new save version', () => {
     const s = migrate({ version:5, adventure:{ level:87 }, currencies:{ gold:9999 }, inventory:{ equipment:[], items:{} } });
-    expect(SAVE_VERSION).toBe(17);
-    expect(s.version).toBe(17);
+    expect(SAVE_VERSION).toBe(18);
+    expect(s.version).toBe(18);
     expect(s.adventure.level).toBe(1);
     expect(s.currencies.gold).toBe(cfg().startGold);
   });
 
-  it('has one data-driven legendary effect per story region boss', () => {
+  it('has 10 data-driven legendaries; every story boss drops the one of its tier (equipment 3.0 §7)', () => {
     const effectIds = new Set(Object.values(G().common.equipEffects).map(x => x.id));
     const legendary = Object.values(G().common.equipment).filter(x => x.effectId);
     expect(legendary).toHaveLength(10);
-    for (const e of legendary) {
-      expect(effectIds.has(e.effectId!)).toBe(true);
-      const region = G().regions.find(r => r.id === e.region)!;
-      expect(Object.values(region.monsters).some(m => m.boss && m.drops.some(d => d.item === `equip:${e.id}`))).toBe(true);
-    }
+    for (const e of legendary) expect(effectIds.has(e.effectId!)).toBe(true);
+    for (const r of G().regions) for (const m of Object.values(r.monsters)) for (const d of m.drops) if (d.item.startsWith('equip:legend'))
+      expect(d.item, `${r.id}/${m.id}`).toBe('equip:' + cfg().legendTiers[Math.ceil(m.level / 10) - 1]);
   });
 });

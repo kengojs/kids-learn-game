@@ -17,7 +17,8 @@ import { sortEquip, sortItems } from '../core/progress/bag';
 import { statText } from './Npc';
 import { G, cfg } from '../core/data/content';
 import { S, commit, heroAvatar, heroLook, itemCount, type EquipInstance } from '../core/progress/save';
-import { heroStats, equipStats, SLOTS, fmt, ELEMENTS, petInstStats, attr, setProgress, wornBases, weaponType, physAtk, magicAtk, atkLine } from '../core/stats/stats';
+import { heroStats, equipStats, SLOTS, fmt, ELEMENTS, petInstStats, attr, setProgress, wornBases, weaponType, physAtk, magicAtk, atkLine, setAffixProgress, wornPieces } from '../core/stats/stats';
+import { setTierLines } from '../ui/setaffix';
 import { expNeed, levelCap, rebirthCheck, eggFor } from '../core/progress/adventure';
 import { blessed, heroNow, petNow, petMaxMp, vitLine } from '../core/progress/vitals';
 import { equipCheck, sellPrice, itemSellPrice, hatchCheck, toggleLoadout, loadoutMax, skillUpCost, skillLevelCap } from '../core/progress/shop';
@@ -124,15 +125,17 @@ export class HeroScene extends Phaser.Scene {
         });
       } else c.add(text(this, 0, 8, '空', 20, { color: C.line }));
     });
-    // the eighth cell: the sets being worn and their tiers (GDD §7.1)
+    // the eighth cell: the sets being worn and their tiers — 套装词条 (§6) first, then 草原新手套 / PvP sets (GDD §7.1)
     const sets = setProgress(wornBases(s));
-    const sc = this.add.container(1070, 550, [cardShape(this, 360, 104, 20, C.surface, sets.some(p => p.tiers.some(t => t.on)) ? C.leaf : C.line, { strokeW: 3 }),
+    const affix = setAffixProgress(wornPieces(s)).sort((x, y) => y.count - x.count);
+    const setRows: { s: string; on: boolean }[] = [
+      ...affix.map(w => { const on = setTierLines(w.set, w.count, w.mul).filter(t => t.on).map(t => `${t.n}件`).join('、'); return { s: `${w.set.emoji}${w.set.name} ${w.count}/${cfg().setAffix?.maxPieces ?? 6}${on ? '　已激活 ' + on : '　(再穿 ' + (2 - w.count) + ' 件)'}`, on: !!on }; }),
+      ...sets.map(p => { const on = p.tiers.filter(t => t.on).map(t => `${t.n}件：${statText(t.stats)}`).join('；'); return { s: `${p.set.emoji}${p.set.name} ${p.have}/${p.set.pieces.length}${on ? '　' + on : '　(再穿 ' + (p.tiers[0].n - p.have) + ' 件)'}`, on: !!on }; }),
+    ];
+    const sc = this.add.container(1070, 550, [cardShape(this, 360, 104, 20, C.surface, setRows.some(r => r.on) ? C.leaf : C.line, { strokeW: 3 }),
       text(this, -160, -34, '套装', 15, { color: C.muted, align: 'left' }).setOrigin(0, 0.5)]);
-    if (!sets.length) sc.add(text(this, 0, 8, '没穿套装部件', 16, { color: C.line }));
-    sets.slice(0, 2).forEach((p, i) => {
-      const on = p.tiers.filter(t => t.on).map(t => `${t.n}件：${statText(t.stats)}`).join('；');
-      sc.add(text(this, -160, -6 + i * 34, `${p.set.emoji}${p.set.name} ${p.have}/${p.set.pieces.length}${on ? '　' + on : '　(再穿 ' + (p.tiers[0].n - p.have) + ' 件)'}`, 14, { weight: 800, color: on ? C.leaf : C.muted, align: 'left', wrap: 330 }).setOrigin(0, 0.5));
-    });
+    if (!setRows.length) sc.add(text(this, 0, 8, '没穿套装部件', 16, { color: C.line }));
+    setRows.slice(0, 2).forEach((r, i) => sc.add(text(this, -160, -6 + i * 34, r.s, 14, { weight: 800, color: r.on ? C.leaf : C.muted, align: 'left', wrap: 330 }).setOrigin(0, 0.5)));
   }
   /** the 账号 window (shared with the 设置 panel, ui/settings.ts) */
   private async account() { await accountDialog(this); }

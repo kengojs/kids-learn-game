@@ -11,7 +11,7 @@ import { makeRng, type Rng } from '../rng';
 import { featureOpen } from './features';
 import type { BattleDef, MonsterDef, Stats, Quality } from '../data/types';
 import { grant, expNeed, qualityRoll, type Gains } from './adventure';
-import { newEquip, dropSetEquip, dropLevel } from '../forge/forge';
+import { newEquip, dropSetEquip, dropLevel, legendFor } from '../forge/forge';
 import type { SaveData } from './save';
 
 export type DungeonMode = 'climb' | 'endless';
@@ -240,7 +240,10 @@ export function claimFloorReward(save: SaveData, floor: number, rng: Rng): { nam
   if (base && r.equip) {
     // every 10th floor ('boss') rolls the boss colours (§4); the piece's level is the floor's − 0…2 (never above it)
     const q = r.equip === 'boss' ? rng.weighted(qualityRoll(true)).q : r.equip, L = floorLevel(floor);
-    const e = dropSetEquip(save, L, G().common.equipment[base].slot, rng) ?? newEquip(save, base, q, rng, { level: dropLevel(L, rng, L) });
+    // a boss floor's reward is now and then the floor tier's legendary (§7, cfg.legendDrop.dungeon)
+    const legend = r.equip === 'boss' && rng.chance(cfg().legendDrop?.dungeon ?? 0) ? legendFor(L) : null;
+    const e = legend ? newEquip(save, legend, G().common.equipment[legend].quality, rng, { level: dropLevel(L, rng, L) })
+      : dropSetEquip(save, L, G().common.equipment[base].slot, rng) ?? newEquip(save, base, q, rng, { level: dropLevel(L, rng, L), boss: r.equip === 'boss' });
     save.inventory.equipment.push(e); gains.equip.push(e);
   }
   return { name: r.tier.name, emoji: r.tier.emoji, gains };
