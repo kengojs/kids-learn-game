@@ -48,6 +48,27 @@ function distinct(answer: string, pool: string[], n: number, rng: Rng) {
   for (const p of rng.shuffle(pool)) { if (out.length >= n) break; if (!seen.has(p.toLowerCase())) { seen.add(p.toLowerCase()); out.push(p); } }
   return out;
 }
+/** a picture of a person (👨 👩 👧 👦 👶 👴 👵 🧑 …, also with skin tones or ZWJ parts): drawn as pixel art these are
+ *  all the same round face, so two of them in one picture question cannot be told apart (2026-12-15 playtest: 姐姐 /
+ *  爸爸 / 妈妈 looked the same). Example: isPersonPic('👩') → true, isPersonPic('🐱') → false */
+export function isPersonPic(e: string) {
+  const c = e.codePointAt(0) ?? 0;
+  return (c >= 0x1f466 && c <= 0x1f478) || (c >= 0x1f481 && c <= 0x1f487) || (c >= 0x1f645 && c <= 0x1f64f) || c === 0x1f926
+    || (c >= 0x1f930 && c <= 0x1f939) || (c >= 0x1f9d1 && c <= 0x1f9dd) || c === 0x1f47c || c === 0x1f482;
+}
+/** the picture decoys for a listen-and-pick-the-picture question: at most one person picture among the options (none
+ *  when the answer is a person), the word's own topic first */
+function pictureDecoys(w: WordDef, rng: Rng) {
+  const person = isPersonPic(w.emoji ?? '');
+  const ok = (o: WordDef) => !!o.emoji && o.emoji !== w.emoji && !isPersonPic(o.emoji);
+  let pool = otherWords(w, true).filter(ok);
+  if (pool.length < 2) pool = G().knowledge.words.filter(x => x.id !== w.id && x.pos !== 'func' && ok(x) && x.band === w.band);
+  if (pool.length < 2) pool = G().knowledge.words.filter(x => x.id !== w.id && ok(x));
+  const out = distinct(w.emoji ?? '', pool.map(o => o.emoji), 2, rng);
+  // a person may still be a decoy for a non-person answer, but only one
+  if (!person) { const p = otherWords(w, true).filter(o => o.emoji && isPersonPic(o.emoji)); if (p.length && rng.chance(0.5)) out[1] = rng.pick(p).emoji; }
+  return { emojis: out, words: [...pool, ...otherWords(w, true)] };
+}
 /** decoys: the same topic first, then the same part of speech near the same band */
 function otherWords(w: WordDef, needEmoji = false) {
   const all = G().knowledge.words.filter(x => x.id !== w.id && x.pos !== 'func' && (!needEmoji || x.emoji));
@@ -133,22 +154,28 @@ export function wordDecoys(w: WordDef, n: number, rng: Rng): string[] {
 const sentWords = (x: string) => [...new Set(x.toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(t => t.length > 2))];
 /** `n` decoy sentence meanings close to `en`: sentences sharing the most (longer) words with it come first, from
     every example sentence (indexed once by word) */
-function sentenceDecoys(en: string, zh: string, n: number, rng: Rng): string[] {
-  const { list, inv } = sentenceIndex(), mine = sentWords(en), shared = new Map<number, number>();
+function sentenceDecoys(en: string, zh: string, n: number, rng: Rng, band?: string): string[] {
+  const { list: all, inv } = sentenceIndex(), mine = sentWords(en), shared = new Map<number, number>();
+  // decoys come from the sentence's own grade band or easier, one band up at most (2026-12-15 playtest: a 小学 child
+  // saw「你怎么能如此狠毒？」from a 初中 word's example next to「你好，你好吗？」)
+  const top = band ? bandIndex(band) + 1 : Infinity;
+  const list = all.map(x => (x.b <= top ? x : { ...x, zh: '' }));
   for (const t of mine) for (const i of inv.get(t) ?? []) shared.set(i, (shared.get(i) ?? 0) + 1);
-  const scored = [...shared].filter(([i]) => list[i].zh !== zh && list[i].en !== en)
+  const scored = [...shared].filter(([i]) => list[i].zh && list[i].zh !== zh && list[i].en !== en)
     .map(([i, k]) => ({ zh: list[i].zh, sc: k * 2 + (Math.abs(list[i].zh.length - zh.length) <= 3 ? 1 : 0) + rng() }))
     .sort((x, y) => y.sc - x.sc).slice(0, Math.max(6, n * 3));
   const out = distinct(zh, scored.map(x => x.zh), n, rng);
-  return out.length >= n ? out : [...out, ...distinct(zh, list.map(x => x.zh).filter(z => !out.includes(z)), n - out.length, rng)];
+  return out.length >= n ? out : [...out, ...distinct(zh, list.map(x => x.zh).filter(z => z && !out.includes(z)), n - out.length, rng)];
 }
+/** a grade band's place in G().knowledge.bands (p1 → 0 …); unknown bands count as the hardest */
+const bandIndex = (id: string) => { const i = G().knowledge.bands.findIndex(z => z.id === id); return i < 0 ? 99 : i; };
 /** how many decoys an English → Chinese meaning question gets after the first meeting (4 options in all) */
 const MEANING_DECOYS = 3;
 /** every example sentence (words' examples and the sentence bank) and an index word → sentences, for sentence-meaning decoys */
-let sentIdx: { of: unknown; list: { en: string; zh: string }[]; inv: Map<string, number[]> } | null = null;
+let sentIdx: { of: unknown; list: { en: string; zh: string; b: number }[]; inv: Map<string, number[]> } | null = null;
 function sentenceIndex() {
   if (sentIdx?.of === G()) return sentIdx;
-  const list = [...G().knowledge.words.map(w => ({ en: w.example.en, zh: w.example.zh })), ...G().knowledge.sentences.map(x => ({ en: x.en, zh: x.zh }))], inv = new Map<string, number[]>();
+  const list = [...G().knowledge.words.map(w => ({ en: w.example.en, zh: w.example.zh, b: bandIndex(w.band) })), ...G().knowledge.sentences.map(x => ({ en: x.en, zh: x.zh, b: bandIndex(x.band) }))], inv = new Map<string, number[]>();
   list.forEach((s, i) => { for (const t of sentWords(s.en)) { const l = inv.get(t); if (l) l.push(i); else inv.set(t, [i]); } });
   return (sentIdx = { of: G(), list, inv });
 }
@@ -249,8 +276,9 @@ function word(w: WordDef, stage: number, rng: Rng, b: Base, spell = false): Ques
       // a picture never stands alone: its Chinese meaning goes with it
       if (sub === 1) return { ...b, type: 'word.pick_word', mode: 'choice', title: '这是哪个单词？', prompt: em ? { emoji: em, zh: firstSense(w.zh) } : { zh: w.zh },
         options: choice(w.en, wordDecoys(w, 2, rng), rng), answer: w.en, reveal: `${w.en} · ${w.zh}`, say: w.en };
-      const pics = choice(w.emoji, distinct(w.emoji, withPic.map(o => o.emoji), 2, rng), rng);
-      const zhOf = (e: string) => firstSense((e === w.emoji ? w : withPic.find(o => o.emoji === e))?.zh ?? '');
+      const deco = pictureDecoys(w, rng);
+      const pics = choice(w.emoji, deco.emojis, rng);
+      const zhOf = (e: string) => firstSense((e === w.emoji ? w : deco.words.find(o => o.emoji === e))?.zh ?? '');
       return { ...b, type: 'word.listen', mode: 'choice', title: '听一听，选出图片', prompt: { speak: w.en, listen: true },
         options: pics, optionsAreEmoji: true, optionsZh: pics.map(zhOf), answer: w.emoji, reveal: `${w.emoji} ${w.en} · ${w.zh}`, say: w.en };
     }
@@ -298,11 +326,11 @@ function word(w: WordDef, stage: number, rng: Rng, b: Base, spell = false): Ques
       const ex = contextOf(w, rng), at = findIn(w, ex.chunks);
       // a third of the time (when it can be heard): hear the sentence without seeing it, pick what it means
       if (hearable(ex.en) && rng.chance(1 / 3)) return { ...b, type: 'word.listen_sentence', mode: 'choice', title: '听句子，选出它的意思', prompt: { speak: ex.en, listen: true },
-        options: choice(ex.zh, sentenceDecoys(ex.en, ex.zh, 2, rng), rng), answer: ex.zh, reveal: `${ex.en} · ${ex.zh}`, say: ex.en };
+        options: choice(ex.zh, sentenceDecoys(ex.en, ex.zh, 2, rng, w.band), rng), answer: ex.zh, reveal: `${ex.en} · ${ex.zh}`, say: ex.en };
       if (at && rng.chance(0.5)) return { ...b, type: 'word.in_context', mode: 'choice', title: `句子里的「${at.form}」是什么意思？`, prompt: { en: ex.en, focus: at.form, speak: ex.en },
         options: choice(firstSense(w.zh), meaningDecoys(w, MEANING_DECOYS, rng), rng), answer: firstSense(w.zh), reveal: `${w.en} · ${w.zh}`, say: ex.en };
       return { ...b, type: 'word.sentence_meaning', mode: 'choice', title: '这句话是什么意思？', prompt: { en: ex.en, focus: at?.form, speak: ex.en },
-        options: choice(ex.zh, sentenceDecoys(ex.en, ex.zh, 2, rng), rng), answer: ex.zh, reveal: `${ex.en} · ${ex.zh}`, say: ex.en };
+        options: choice(ex.zh, sentenceDecoys(ex.en, ex.zh, 2, rng, w.band), rng), answer: ex.zh, reveal: `${ex.en} · ${ex.zh}`, say: ex.en };
     }
     default: {
       const ex = w.example;
@@ -326,7 +354,7 @@ function sentence(s: SentenceDef, stage: number, rng: Rng, b: Base): Question {
       // half the time (when it can be heard) the sentence is only heard, not shown
       const ear = hearable(s.en) && rng.chance(0.5);
       return { ...b, type: ear ? 'sent.listen_meaning' : 'sent.meaning', mode: 'choice', title: ear ? '听句子，选出它的意思' : '这句话是什么意思？', prompt: ear ? { speak: s.en, listen: true } : { en: s.en, speak: s.en },
-        options: choice(s.zh, sentenceDecoys(s.en, s.zh, 2, rng), rng), answer: s.zh, reveal: `${s.en} · ${s.zh}`, say: s.en };
+        options: choice(s.zh, sentenceDecoys(s.en, s.zh, 2, rng, s.band), rng), answer: s.zh, reveal: `${s.en} · ${s.zh}`, say: s.en };
     }
     case 3: {
       const chunk = s.chunks[s.blank], ans = core(chunk), tail = chunk.slice(ans.length);

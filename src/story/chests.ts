@@ -70,6 +70,13 @@ export function chestBase(save: SaveData, regionId: string, slot: Slot = nextChe
   return pick.id;
 }
 
+/** a chest never hands over a white copy of a piece the hero already wears: it comes green instead (2026-12-15
+ *  playtest: three right answers gave the same white 木剑 that was in hand) */
+function notWornWhite(save: SaveData, e: EquipInstance, rng: Rng): EquipInstance {
+  if (e.quality !== 'white') return e;
+  const worn = Object.values(save.inventory.equipped).some(uid => uid && save.inventory.equipment.find(x => x.uid === uid)?.base === e.base);
+  return worn ? newEquip(save, e.base, 'green', rng) : e;
+}
 /** a chest's quality roll (cfg.chestQuality weights) */
 export const chestQuality = (rng: Rng): Quality =>
   rng.weighted(Object.entries(cfg().chestQuality).map(([q, weight]) => ({ q: q as Quality, weight: weight ?? 0 }))).q;
@@ -80,7 +87,7 @@ export const chestQuality = (rng: Rng): Quality =>
 export function openChest(save: SaveData, regionId: string, exploreId: string, i: number, rng: Rng, out: { gem?: string } = {}): EquipInstance | null {
   if (i < 0 || i >= chestCount(exploreId) || chestOpened(regionId, exploreId, i)) return null;
   const L = region(regionId).recLevel[1], slot = nextChestSlot(save);
-  const e = dropSetEquip(save, L, slot, rng) ?? newEquip(save, chestBase(save, regionId, slot), chestQuality(rng), rng);
+  const e = notWornWhite(save, dropSetEquip(save, L, slot, rng) ?? newEquip(save, chestBase(save, regionId, slot), chestQuality(rng), rng), rng);
   if (rng.chance(cfg().gemDropRate)) {
     const gems = Object.keys(G().common.gems);
     if (gems.length) { const id = rng.pick(gems); save.inventory.items[id] = (save.inventory.items[id] ?? 0) + 1; out.gem = id; }
@@ -96,7 +103,7 @@ export function openChest(save: SaveData, regionId: string, exploreId: string, i
 export function openTaleChest(save: SaveData, rng: Rng, out: { gem?: string } = {}): EquipInstance {
   const regionId = G().regions.some(r => r.id === save.currentRegion) ? save.currentRegion : G().regions[0].id;
   const L = region(regionId).recLevel[1], slot = nextChestSlot(save);
-  const e = dropSetEquip(save, L, slot, rng) ?? newEquip(save, chestBase(save, regionId, slot), chestQuality(rng), rng);
+  const e = notWornWhite(save, dropSetEquip(save, L, slot, rng) ?? newEquip(save, chestBase(save, regionId, slot), chestQuality(rng), rng), rng);
   if (rng.chance(cfg().gemDropRate)) {
     const gems = Object.keys(G().common.gems);
     if (gems.length) { const id = rng.pick(gems); save.inventory.items[id] = (save.inventory.items[id] ?? 0) + 1; out.gem = id; }

@@ -25,14 +25,15 @@ import { existsSync, readFileSync } from 'node:fs';
 export const SCHOOLS = ['sword', 'blade', 'hammer', 'bow', 'fire', 'water', 'wind', 'earth', 'thunder'] as const;
 export type School = typeof SCHOOLS[number];
 export const isWarrior = (s: School) => ['sword', 'blade', 'hammer', 'bow'].includes(s);
-/** the simulation's fixed assumptions */
-export const SIM = { skillLevel: 5, potions: 3, ethers: 2, maxRounds: 40 };
+/** the simulation's fixed assumptions. 2026-12-15 (user, after the playtest): a child's real gear, not full orange —
+ *  normal drops are white 55 % / green 28 % / blue 12 % (cfg.dropQuality), story bosses blue / purple; skills at level 2
+ *  (between 1 and 3). `gear`: the colour of each worn piece before / from level 16. */
+export const SIM = { skillLevel: 2, potions: 3, ethers: 2, maxRounds: 40,
+  gear: {
+    early: { weapon: 'blue', head: 'green', body: 'green', hands: 'green', feet: 'green', acc1: 'green', acc2: 'green' },
+    late: { weapon: 'purple', head: 'blue', body: 'purple', hands: 'blue', feet: 'blue', acc1: 'purple', acc2: 'blue' },
+  } as Record<'early' | 'late', Record<string, Quality>>, lateFrom: 16 };
 
-/** the two story accessories (the 童话 orange rings / pendants) with the highest level ≤ `level` */
-function bestAccs(level: number) {
-  return Object.values(G().common.equipment).filter(e => e.slot === 'acc' && e.region && !e.pvp && !e.id.startsWith('legend') && e.level <= level)
-    .sort((a, b) => b.level - a.level).slice(0, 2).map(e => e.id);
-}
 /** the 童话伙伴 of the book before the one this battle belongs to (the pet a child at this point has) */
 function storyPetBefore(regionOrder: number) {
   const r = G().regions.filter(x => x.order < regionOrder && x.storyPet).sort((a, b) => b.order - a.order)[0];
@@ -51,12 +52,13 @@ export function simHero(level: number, school: School, regionOrder: number): Sav
   for (const k of skills) s.skills.owned[k] = SIM.skillLevel;
   s.skills.owned.strike = 1;
   s.skills.loadout = [...skills, 'strike'];
-  // the series sets are gone (equipment 3.0, 2026-12-14): orange plain pieces of the hero's level, the old set pieces' colour
+  // a child's gear (2026-12-15): ordinary drops of the hero's level in SIM.gear's colours, with their 方向线 and 词条
   const wear = (id: string, slot: string, quality: Quality, lv?: number) => {
-    const e = newEquip(s, id, quality, rng, { plain: true, level: lv }); s.inventory.equipment.push(e); s.inventory.equipped[slot as 'weapon'] = e.uid;
+    const e = newEquip(s, id, quality, rng, { level: lv }); s.inventory.equipment.push(e); s.inventory.equipped[slot as 'weapon'] = e.uid;
   };
-  for (const sl of ['weapon', 'head', 'body', 'hands', 'feet'] as const) wear(plainBaseFor(sl, level)!, sl, 'orange', level);
-  bestAccs(level).forEach((a, i) => wear(a, i ? 'acc2' : 'acc1', 'orange'));
+  const colours = SIM.gear[level >= SIM.lateFrom ? 'late' : 'early'];
+  for (const sl of ['weapon', 'head', 'body', 'hands', 'feet'] as const) wear(plainBaseFor(sl, level)!, sl, colours[sl], level);
+  for (const sl of ['acc1', 'acc2'] as const) wear(plainBaseFor('acc', level)!, sl, colours[sl], level);
   allocHero(s, isWarrior(school) ? 'atk' : 'mp', heroPointsFree(s));
   s.pets = []; s.activePet = null;
   const p = givePet(s, storyPetBefore(regionOrder), level);

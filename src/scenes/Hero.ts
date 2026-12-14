@@ -104,7 +104,8 @@ export class HeroScene extends Phaser.Scene {
       onClick: async () => { await pointsDialog(this, s.profile?.heroName ?? '勇者', 'hero', () => heroPointsFree(S()), () => S().adventure.alloc ?? {}, () => resetCostText(S().adventure.level)); this.scene.restart(); } });
     L.add(addBtn);
     if (free > 0) this.time.delayedCall(400, () => void this.pointsGuide(addBtn));
-    L.add(new Button(this, -105, 290, {
+    // 转生 shows near the cap or after a first rebirth (cfg.rebirthShowBefore, 2026-12-15: a new player had no use for it)
+    if (a.rebirth > 0 || a.awakened || a.level >= levelCap(a) - (cfg().rebirthShowBefore ?? 10)) L.add(new Button(this, -105, 290, {
       label: chk.awakening ? '✨ 觉醒' : '🔄 转生', kind: chk.ok ? 'go' : 'ghost', w: 190, h: 52,
       onClick: () => (chk.ok ? this.rebirth() : toast(this, chk.needSage ? '觉醒需要达到最高魔法阶位「贤者」' : `到 ${levelCap(a)} 级才能${chk.awakening ? '觉醒' : '转生'}`, 'bad')),
     }));

@@ -2,10 +2,15 @@
    narration. Tags give rewards (# pet / # skill / # give / # equip / # gold), mark the region cleared
    (# clear) or gate the chapter on a battle (# battle: id). Chapter progress lives in the save. */
 import { Story } from 'inkjs';
-import { G, region } from '../core/data/content';
+import { G, cfg, region } from '../core/data/content';
 import type { ChapterDef, RegionDef, BattleDef } from '../core/data/types';
 import { S, regionState, heroAvatar, heroLook, type SaveData } from '../core/progress/save';
 import { grant, givePet, type Gains } from '../core/progress/adventure';
+import { weaponType } from '../core/stats/stats';
+
+/** the hero's picture id holding the worn weapon (sword / blade / hammer / bow; a staff has no suffix), like the hero page
+ *  and battle (2026-12-15 playtest: the story showed a staff for a sword hero). Example: 'boy1@sword' */
+export const heroPicId = (save: SaveData) => { const wt = weaponType(save); return heroLook(save) + (wt === 'staff' ? '' : '@' + wt); };
 import type { Rng } from '../core/rng';
 
 /** the reason of a wrong turn on this beat, or null */
@@ -102,7 +107,7 @@ export function speakerInfo(regionId: string, id: string | null, save: SaveData)
   if (!id) return null;
   if (id === 'hero') {
     const a = G().common.avatars.find(x => x.id === heroAvatar(save));
-    return { id: heroLook(save), name: save.profile?.heroName ?? '勇者', emoji: a?.emoji ?? '🧒' };
+    return { id: heroPicId(save), name: save.profile?.heroName ?? '勇者', emoji: a?.emoji ?? '🧒' };
   }
   const n = region(regionId).npcs[id];
   return n ? { id, name: n.name, emoji: n.emoji } : { id, name: id, emoji: '❔' };
@@ -128,7 +133,12 @@ export function applyTags(save: SaveData, regionId: string, tags: Tag[], rng: Rn
       rs.flags[flag] = true;
     }
     if (tag === 'pet') g = grant(save, { pet: a }, rng, g ?? undefined);
-    if (tag === 'skill') g = grant(save, { skill: [a] }, rng, g ?? undefined);
+    if (tag === 'skill') {
+      // the story's first skill teaches 火克木 with 炎爆弹; a hero who chose a sword / hammer / blade / bow also gets the
+      // first skill of their weapon's school then (2026-12-15 playtest: a sword hero was only taught a spell)
+      const extra = a === 'm_fire1' ? cfg().weaponStarterSkill?.[weaponType(save)] : undefined;
+      g = grant(save, { skill: extra && !save.skills.owned[extra] ? [a, extra] : [a] }, rng, g ?? undefined);
+    }
     if (tag === 'give') g = grant(save, { items: { [a]: Number(b ?? 1) } }, rng, g ?? undefined);
     if (tag === 'equip') g = grant(save, { equip: [a] }, rng, g ?? undefined);
     if (tag === 'gold') g = grant(save, { gold: Number(a) }, rng, g ?? undefined);
@@ -258,7 +268,7 @@ export function grantStoryPet(save: SaveData, regionId: string) {
 export function clearCast(regionId: string, save: SaveData): { id: string; emoji: string; name: string }[] {
   const r = region(regionId);
   const a = G().common.avatars.find(x => x.id === heroAvatar(save));
-  const cast = [{ id: heroLook(save), emoji: a?.emoji ?? '🧒', name: save.profile?.heroName ?? '勇者' }];
+  const cast = [{ id: heroPicId(save), emoji: a?.emoji ?? '🧒', name: save.profile?.heroName ?? '勇者' }];
   for (const n of Object.values(r.npcs)) if (n.companion) cast.push({ id: n.id, emoji: n.emoji, name: n.name });
   const p = r.storyPet ? G().common.pets[r.storyPet] : undefined;
   if (p) cast.push({ id: r.storyPet, emoji: p.emoji, name: p.name });

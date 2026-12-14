@@ -37,7 +37,8 @@ for (const [id, f] of Object.entries(data.factors)) {
     // 2026-12-12 用户：「剧情怪 boss 先不要加抗性」— a boss of these books has no element resistance (the original is kept in base)
     const resCell = row.getCell(head['res{}']);
     base[`${key}#res`] ??= resCell.value ? JSON.parse(String(resCell.value)) : {};
-    resCell.value = JSON.stringify(isBoss && data.bossNoRes ? {} : base[`${key}#res`]);
+    // f.keepRes (books 3–5, 2026-12-15): only their boss is made harder, and it keeps its resistance
+    resCell.value = JSON.stringify(isBoss && data.bossNoRes && !f.keepRes ? {} : base[`${key}#res`]);
     row.getCell(head['storyMul{}']).value = JSON.stringify({ hp: kHp, atk: kAtk });
     n++;
   });

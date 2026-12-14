@@ -1,29 +1,47 @@
 {
  "factors": {
+  "jack_beanstalk": {
+   "mob": 1,
+   "boss": 1.25,
+   "bossAtk": 1.25,
+   "keepRes": true
+  },
+  "billy_goats": {
+   "mob": 1,
+   "boss": 2.35,
+   "bossAtk": 2.35,
+   "keepRes": true
+  },
+  "bremen_band": {
+   "mob": 1,
+   "boss": 2.1,
+   "bossAtk": 2.1,
+   "keepRes": true
+  },
   "ali_baba": {
-   "mob": 3.95,
-   "boss": 2.05,
-   "bossAtk": 3.95
+   "mob": 4.8,
+   "boss": 1.35,
+   "bossAtk": 4.8
   },
   "ugly_duckling": {
-   "mob": 4.35,
-   "boss": 4.2,
-   "bossAtk": 4.35
+   "mob": 5.9,
+   "boss": 1.85,
+   "bossAtk": 5.9
   },
   "houyi_suns": {
-   "mob": 5.7,
-   "boss": 1.8,
-   "bossAtk": 5.7
+   "mob": 5.8,
+   "boss": 1.9,
+   "bossAtk": 5.8
   },
   "pinocchio": {
-   "mob": 5.5,
-   "boss": 1.25,
-   "bossAtk": 5.5
+   "mob": 6.35,
+   "boss": 1.4,
+   "bossAtk": 6.35
   },
   "wizard_oz": {
-   "mob": 5.1,
-   "boss": 2.9,
-   "bossAtk": 5.1
+   "mob": 6.1,
+   "boss": 4.6,
+   "bossAtk": 6.1
   }
  },
  "bossNoRes": true,
@@ -476,6 +494,253 @@
   "wizard_oz/west_witch#res": {
    "res_fire": 0.4,
    "res_dark": 0.2
+  },
+  "jack_beanstalk/field_rat": {
+   "hp": 196,
+   "atk": 35,
+   "def": 14,
+   "spd": 16
+  },
+  "jack_beanstalk/field_rat#res": {},
+  "jack_beanstalk/road_goat": {
+   "hp": 203,
+   "atk": 35,
+   "def": 14,
+   "spd": 14
+  },
+  "jack_beanstalk/road_goat#res": {},
+  "jack_beanstalk/bean_sprout": {
+   "hp": 228,
+   "atk": 39,
+   "def": 18,
+   "spd": 10
+  },
+  "jack_beanstalk/bean_sprout#res": {
+   "res_earth": 0.3
+  },
+  "jack_beanstalk/vine_snake": {
+   "hp": 203,
+   "atk": 40,
+   "def": 15,
+   "spd": 17
+  },
+  "jack_beanstalk/vine_snake#res": {},
+  "jack_beanstalk/cloud_lamb": {
+   "hp": 212,
+   "atk": 37,
+   "def": 15,
+   "spd": 16
+  },
+  "jack_beanstalk/cloud_lamb#res": {
+   "res_wind": 0.3
+  },
+  "jack_beanstalk/storm_cloud": {
+   "hp": 200,
+   "atk": 40,
+   "def": 12,
+   "spd": 18
+  },
+  "jack_beanstalk/storm_cloud#res": {},
+  "jack_beanstalk/soup_pot": {
+   "hp": 633,
+   "atk": 44,
+   "def": 19,
+   "spd": 9
+  },
+  "jack_beanstalk/soup_pot#res": {
+   "res_fire": 0.3
+  },
+  "jack_beanstalk/giant_hound": {
+   "hp": 263,
+   "atk": 44,
+   "def": 16,
+   "spd": 17
+  },
+  "jack_beanstalk/giant_hound#res": {},
+  "jack_beanstalk/guard_goose": {
+   "hp": 683,
+   "atk": 45,
+   "def": 17,
+   "spd": 20
+  },
+  "jack_beanstalk/guard_goose#res": {
+   "res_wind": 0.3
+  },
+  "jack_beanstalk/sky_giant": {
+   "hp": 2332,
+   "atk": 46,
+   "def": 21,
+   "spd": 12
+  },
+  "jack_beanstalk/sky_giant#res": {
+   "res_dark": 0.4,
+   "res_earth": 0.2
+  },
+  "billy_goats/grass_locust": {
+   "hp": 223,
+   "atk": 47,
+   "def": 17,
+   "spd": 19
+  },
+  "billy_goats/grass_locust#res": {},
+  "billy_goats/river_crab": {
+   "hp": 220,
+   "atk": 47,
+   "def": 20,
+   "spd": 11
+  },
+  "billy_goats/river_crab#res": {
+   "res_water": 0.3
+  },
+  "billy_goats/pebble_imp": {
+   "hp": 235,
+   "atk": 51,
+   "def": 21,
+   "spd": 12
+  },
+  "billy_goats/pebble_imp#res": {
+   "res_earth": 0.3
+  },
+  "billy_goats/ember_fly": {
+   "hp": 211,
+   "atk": 51,
+   "def": 18,
+   "spd": 20
+  },
+  "billy_goats/ember_fly#res": {},
+  "billy_goats/spark_hog": {
+   "hp": 232,
+   "atk": 53,
+   "def": 18,
+   "spd": 16
+  },
+  "billy_goats/spark_hog#res": {},
+  "billy_goats/mist_wisp": {
+   "hp": 221,
+   "atk": 51,
+   "def": 18,
+   "spd": 18
+  },
+  "billy_goats/mist_wisp#res": {
+   "res_wind": 0.3
+  },
+  "billy_goats/bridge_bat": {
+   "hp": 219,
+   "atk": 51,
+   "def": 18,
+   "spd": 21
+  },
+  "billy_goats/bridge_bat#res": {},
+  "billy_goats/river_pike": {
+   "hp": 668,
+   "atk": 53,
+   "def": 19,
+   "spd": 12
+  },
+  "billy_goats/river_pike#res": {
+   "res_water": 0.3
+  },
+  "billy_goats/stone_ram": {
+   "hp": 709,
+   "atk": 58,
+   "def": 22,
+   "spd": 14
+  },
+  "billy_goats/stone_ram#res": {
+   "res_earth": 0.3
+  },
+  "billy_goats/bridge_troll": {
+   "hp": 3029,
+   "atk": 59,
+   "def": 24,
+   "spd": 11
+  },
+  "billy_goats/bridge_troll#res": {
+   "res_earth": 0.4,
+   "res_thunder": 0.2
+  },
+  "bremen_band/sack_mouse": {
+   "hp": 234,
+   "atk": 59,
+   "def": 22,
+   "spd": 18
+  },
+  "bremen_band/sack_mouse#res": {},
+  "bremen_band/straw_scare": {
+   "hp": 260,
+   "atk": 59,
+   "def": 20,
+   "spd": 15
+  },
+  "bremen_band/straw_scare#res": {
+   "res_wind": 0.3
+  },
+  "bremen_band/lantern_moth": {
+   "hp": 234,
+   "atk": 59,
+   "def": 22,
+   "spd": 20
+  },
+  "bremen_band/lantern_moth#res": {},
+  "bremen_band/night_owl": {
+   "hp": 276,
+   "atk": 63,
+   "def": 24,
+   "spd": 19
+  },
+  "bremen_band/night_owl#res": {},
+  "bremen_band/wild_boar": {
+   "hp": 303,
+   "atk": 66,
+   "def": 24,
+   "spd": 12
+  },
+  "bremen_band/wild_boar#res": {
+   "res_earth": 0.3
+  },
+  "bremen_band/thunder_drum": {
+   "hp": 276,
+   "atk": 66,
+   "def": 24,
+   "spd": 16
+  },
+  "bremen_band/thunder_drum#res": {
+   "res_thunder": 0.3
+  },
+  "bremen_band/raccoon_thief": {
+   "hp": 292,
+   "atk": 67,
+   "def": 25,
+   "spd": 21
+  },
+  "bremen_band/raccoon_thief#res": {},
+  "bremen_band/brass_horn": {
+   "hp": 850,
+   "atk": 73,
+   "def": 28,
+   "spd": 13
+  },
+  "bremen_band/brass_horn#res": {
+   "res_thunder": 0.3
+  },
+  "bremen_band/guard_bear": {
+   "hp": 850,
+   "atk": 73,
+   "def": 30,
+   "spd": 11
+  },
+  "bremen_band/guard_bear#res": {
+   "res_earth": 0.3
+  },
+  "bremen_band/raccoon_chief": {
+   "hp": 3806,
+   "atk": 73,
+   "def": 32,
+   "spd": 17
+  },
+  "bremen_band/raccoon_chief#res": {
+   "res_dark": 0.4,
+   "res_earth": 0.2
   }
  }
 }

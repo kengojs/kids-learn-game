@@ -146,6 +146,10 @@ export interface Config {
   legacyLegends: Record<string, string>;
   /** the chance a 地宫 boss-floor reward is the floor tier's legendary */
   legendDrop: { dungeon: number };
+  /** the skill a weapon hero also gets with the story's first skill, by weapon type (2026-12-15); a staff has none */
+  weaponStarterSkill?: Partial<Record<string, string>>;
+  /** the 转生 button shows only this many levels before the cap (or after a rebirth) (2026-12-15) */
+  rebirthShowBefore?: number;
   /** quality weights of a plain piece a boss drops (better than dropQuality) */
   bossDropQuality: Partial<Record<Quality, number>>;
   /** 首领挑战 (GDD §10.1.1): difficulties, helper tricks, enemy caps (battle/challenge.ts) */
