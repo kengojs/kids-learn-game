@@ -195,6 +195,8 @@ for (const a of common.affixes) if (!Number.isInteger(Number(a.tier)) || !Number
 // 地宫挑战 (GDD §5.8)
 for (const k of ['floors', 'unlockLevel', 'winsPerFloor', 'levelStart', 'levelPerFloor', 'enemiesMin', 'enemiesMax', 'bossEvery', 'ownRes', 'expK', 'goldK', 'equipRate', 'roundPower'])
   if (typeof config.dungeon?.[k] !== 'number') fail(`config: dungeon.${k} missing or not a number`);
+if (config.fieldExpFights !== undefined && !(config.fieldExpFights > 0)) fail('config: fieldExpFights must be > 0');
+for (const k of ['expFights', 'bossExpMul']) if (config.dungeon[k] !== undefined && !(config.dungeon[k] > 0)) fail(`config: dungeon.${k} must be > 0`);
 if (config.dungeon.floors < 1 || config.dungeon.winsPerFloor < 1 || config.dungeon.enemiesMin < 1 || config.dungeon.enemiesMax < config.dungeon.enemiesMin) fail('config: dungeon numbers out of range');
 if (typeof config.dungeon.statMul !== 'object' || !Array.isArray(config.dungeon.drops) || !Array.isArray(config.dungeon.rounds) || !config.dungeon.rounds.length || config.dungeon.rounds.some(r => !r.prefix || typeof r.tint !== 'number')) fail('config: dungeon.statMul / drops / rounds missing');
 if (!Array.isArray(config.dungeon.floorRewards) || !config.dungeon.floorRewards.some(r => r.every === 1)) fail('config: dungeon.floorRewards needs a tier with every 1');

@@ -245,6 +245,8 @@ export interface Config {
   blessLevel: number; petMpBase: number; petMpPerLevel: number; faintHp: number;
   /** exp: no cut while the receiver is at most expGrace levels above the source, then ×expDecay per level, floor expFloor */
   expGrace: number; expDecay: number; expFloor: number; petExpRate: number;
+  /** 野外 kills: when set (> 0) a same-level hero levels up in about fieldExpFights × level field fights (adventure.fieldExp) */
+  fieldExpFights?: number;
   spdWobble: number; petAimChance: number; summonMax: number; counterPower: number; petAttackPower: number;
   /** a new save's gold */
   startGold: number;
@@ -498,6 +500,9 @@ export interface DungeonConfig {
   ownRes: number;
   /** exp = expK × level², gold = goldK × level */
   expK: number; goldK: number;
+  /** when set (> 0) a kill's exp replaces expK: a same-level hero levels up in about expFights × level fights
+      (progress/dungeon.ts dungeonExp); a borrowed boss gives that × bossExpMul */
+  expFights?: number; bossExpMul?: number;
   /** drops of every 地宫 monster, plus 2 white equipment bases of about its level at equipRate each */
   drops: { item: string; rate: number; min?: number; max?: number }[]; equipRate: number;
   /** past the table's floors the monsters come round again: each round a name prefix and a colour, skills +roundPower */
@@ -512,7 +517,9 @@ export interface DungeonConfig {
     statStep?: number; skillStep?: number };
   /** 组队地宫: count = roll(enemiesMin..enemiesMax) × max(mulMin, partySize) capped at enemiesMax;
       fights per floor (last is boss); nextSec between fights (party-dungeon-spec) */
-  party?: { mulMin: number; enemiesMax: number; fights: number; nextSec: number };
+  party?: { mulMin: number; enemiesMax: number; fights: number; nextSec: number;
+    /** a 地宫 fight's kills pay at most expCap × an average solo fight's exp (adventure.dungeonExpCut) */
+    expCap?: number };
 }
 export interface BattleDef { id: string; name: string; waves: string[][]; recLevel: number; recRank: string; tutorial: string; firstReward: Reward; reward: Reward; repeatable: boolean; field: boolean;
   /** a field battle: the chapter whose battle (or reading) opens it; empty = the first chapter at or above its level */

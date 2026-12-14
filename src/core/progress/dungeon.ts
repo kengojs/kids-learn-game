@@ -10,7 +10,7 @@ import { G, cfg, findMonster } from '../data/content';
 import { makeRng, type Rng } from '../rng';
 import { featureOpen } from './features';
 import type { BattleDef, MonsterDef, Stats, Quality } from '../data/types';
-import { grant, type Gains } from './adventure';
+import { grant, expNeed, type Gains } from './adventure';
 import { newEquip, dropSetEquip } from '../forge/forge';
 import type { SaveData } from './save';
 
@@ -80,14 +80,26 @@ export function dungeonMonster(id: string, floor: number, level = floorLevel(flo
     id, name: look ? look.prefix + d.name : d.name, emoji: d.emoji, element: d.element, level: L, stats,
     res: d.element !== 'none' ? { ['res_' + d.element]: c.ownRes } : {}, intents,
     drops: [...c.drops, ...picks.map(e => ({ item: 'equip:' + e.id, rate: c.equipRate }))],
-    exp: Math.max(1, Math.round(c.expK * L * L)), gold: Math.max(1, Math.round(c.goldK * L)), boss: false, phase2At: 0,
+    exp: dungeonExp(L), gold: Math.max(1, Math.round(c.goldK * L)), boss: false, phase2At: 0,
     desc: d.skill, ...(look ? { tint: look.tint } : {}),
   };
 }
+/** exp of one 地宫 kill at monster level `level` (2026-12-13, user: 30 级打 30 场升级). With cfg.dungeon.expFights
+    set, a hero of the same level levels up in about expFights × level fights of the average size (enemiesMin..Max):
+    expNeed(level, 0) / (expFights · level · (enemiesMin + enemiesMax) / 2); without it the older expK · level².
+    @example expFights 1, enemies 2–3, level 30: 703080 / (30 × 2.5) = 9374 (was 4 × 900 = 3600) */
+export function dungeonExp(level: number): number {
+  const c = D(), L = Math.max(1, Math.round(level));
+  if (!(c.expFights! > 0)) return Math.max(1, Math.round(c.expK * L * L));
+  const [lo, hi] = enemiesRange();
+  return Math.max(1, Math.round(expNeed(L, 0) / (c.expFights! * L * (lo + hi) / 2)));
+}
 /** any monster as it fights on `floor`: a 地宫 monster, or a storybook one (the bosses) lifted to the floor's level
-    (or to `level`: an endless fight later in the streak) */
+    (or to `level`: an endless fight later in the streak). A borrowed boss gives dungeonExp × cfg.dungeon.bossExpMul
+    (when expFights is set), so a boss fight pays more than a plain one */
 export function floorMonster(id: string, floor: number, level = floorLevel(floor), boost = 0): MonsterDef {
-  const m = G().common.dungeonMonsters[id] ? dungeonMonster(id, floor, level) : scaleMonster(unStory(findMonster(id)), Math.max(1, Math.round(level)));
+  let m = G().common.dungeonMonsters[id] ? dungeonMonster(id, floor, level) : scaleMonster(unStory(findMonster(id)), Math.max(1, Math.round(level)));
+  if (!G().common.dungeonMonsters[id] && D().expFights! > 0) m = { ...m, exp: Math.max(1, Math.round(dungeonExp(m.level) * (m.boss ? D().bossExpMul ?? 1 : 1))) };
   return boostMonster(m, boost);
 }
 /** a storybook monster without its 剧情加强 (GDD §5.9 `storyMul`): the 地宫 balances borrowed bosses on its own curve

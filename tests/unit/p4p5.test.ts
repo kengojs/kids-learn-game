@@ -1,7 +1,7 @@
 /* P4 (levels, rebirth, shop, quests) and P5 (forge probabilities, checked statistically with seeded rng). */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave, openFeatures } from './helpers';
-import { expNeed, gainExp, levelCap, rebirth, rebirthCheck, newEquip, battleRewards, expMul, givePet } from '../../src/core/progress/adventure';
+import { expNeed, gainExp, levelCap, rebirth, rebirthCheck, newEquip, battleRewards, expMul, givePet, fieldExp } from '../../src/core/progress/adventure';
 import { findMonster, cfg, G } from '../../src/core/data/content';
 import { buy, equip, equipCheck } from '../../src/core/progress/shop';
 import { acceptQuest, turnIn, questStatus, recordBattle, rollCommissions } from '../../src/core/progress/quests';
@@ -163,7 +163,8 @@ describe('battle exp by level gap', () => {
     b.parties[0].entered = s.pets.map(p => p.uid); // both pets went onto the field
     b.kills = { angry_bunny: 1 }; b.result = 'win';
     regionState('xinxin_meadow').wins.f_grass = 1; // not a first clear
-    const m = findMonster('angry_bunny'), fb = region('xinxin_meadow').battles.f_grass, bonus = fb.reward.exp ?? 0;
+    const fb = region('xinxin_meadow').battles.f_grass, bonus = fb.reward.exp ?? 0;
+    const m0 = findMonster('angry_bunny'), m = { ...m0, exp: fieldExp(m0.level, fb.waves.flat().length) }; // 野外: kills pay fieldExp (2026-12-13)
     const g = battleRewards(s, b, rng);
     expect(g.exp).toBe(Math.round(m.exp * expMul(5 - m.level) + bonus * expMul(5 - fb.recLevel)));
     expect(g.expFull).toBe(m.exp + bonus);

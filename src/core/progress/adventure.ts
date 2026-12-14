@@ -9,7 +9,7 @@ import { newEquip, rollStats, dropEquip, dropSetEquip } from '../forge/forge';
 import { hasPetLine } from './evolve';
 import { rollApt } from './pets';
 import { rebirthPoints } from './points';
-import { floorMonster, scaleMonster, floorLevel, capDropBase } from './dungeon';
+import { floorMonster, scaleMonster, floorLevel, capDropBase, enemiesRange } from './dungeon';
 import { challengeMonster, tierOf } from '../battle/challenge';
 export { newEquip, rollStats };
 import { heroStats } from '../stats/stats';
@@ -111,6 +111,14 @@ export interface Gains {
   answerCut?: { asked: number; right: number; mul: number };
 }
 
+/** exp of one kill in a 野外 (field) battle of `count` monsters, monster level `level` (2026-12-13, user: 野外也按场次):
+ *  expNeed(level, 0) / (cfg.fieldExpFights · level · count), so a same-level hero levels up in about
+ *  fieldExpFights × level field fights, whatever their size.
+ *  @example fieldExpFights 1, level 30, 2 monsters: 703080 / (30 × 2) = 11718 each (was 6 × 900 = 5400) */
+export function fieldExp(level: number, count: number) {
+  const L = Math.max(1, Math.round(level));
+  return Math.max(1, Math.round(expNeed(L, 0) / ((cfg().fieldExpFights ?? 1) * L * Math.max(1, count))));
+}
 /** exp multiplier for a receiver `gap` levels above the source: full up to cfg.expGrace levels above, then ×expDecay
    per further level, never under expFloor */
 export function expMul(gap: number) {
@@ -200,6 +208,16 @@ export function answerRewardMul(asked: number, right: number): number {
   return [...c.steps].sort((x, y) => y.acc - x.acc).find(s => acc >= s.acc)?.mul ?? 1;
 }
 
+/** 组队地宫 exp cap (2026-12-13, user: 组队封顶 3 倍): a 地宫 fight's kills pay at most cfg.dungeon.party.expCap times an
+    average solo fight (enemiesMin..Max); with more kills each one's exp is cut to fit. Gold and drops are not cut.
+    Solo fights (2–3, endless up to 5 monsters) stay under it. @example cap 3, enemies 2–3, 10 kills: 7.5 / 10 = 0.75 */
+export function dungeonExpCut(b: Battle): number {
+  const cap = cfg().dungeon.party?.expCap ?? 0;
+  if (!b.dungeon || !(cap > 0)) return 1;
+  const kills = Object.values(b.kills).reduce((t, n) => t + n, 0);
+  const [lo, hi] = enemiesRange();
+  return kills > 0 ? Math.min(1, cap * (lo + hi) / 2 / kills) : 1;
+}
 /** `mul` (co-op answer cut, answerRewardMul): exp, gold and every drop chance × mul */
 export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME, mul = 1): Gains {
   // a dungeon fight (GDD §5.8) has no battle reward of its own and no region record: only the kills pay
@@ -229,11 +247,15 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME, m
   else give(bonus, battle.recLevel);
   // 地宫: no equipment above the floor's own level (endless waves and storybook bosses are higher)
   const dropCap = b.dungeon ? floorLevel(b.dungeon.floor) : Infinity;
+  // 野外 (field battles): each kill pays fieldExp, so a same-level hero levels up in about fieldExpFights × level fights
+  const fieldN = battle.field && !b.dungeon && !b.challenge && c.fieldExpFights! > 0 ? battle.waves.flat().length : 0;
+  const expCut = dungeonExpCut(b);
   for (const [id, n] of Object.entries(b.kills)) {
-    const plain = b.dungeon ? floorMonster(id, b.dungeon.floor, b.dungeon.level) : G().regions.flatMap(r => Object.values(r.monsters)).find(x => x.id === id)!;
+    let plain = b.dungeon ? floorMonster(id, b.dungeon.floor, b.dungeon.level) : G().regions.flatMap(r => Object.values(r.monsters)).find(x => x.id === id)!;
+    if (fieldN) plain = { ...plain, exp: fieldExp(plain.level, fieldN) };
     const m = b.challenge ? challengeMonster(plain, b.challenge.tier, scaleMonster) : plain;
     for (let i = 0; i < n; i++) {
-      give(m.exp * (tier?.exp ?? 1) * mul, m.level, true);
+      give(m.exp * (tier?.exp ?? 1) * mul * expCut, m.level, true);
       const gold = Math.round(m.gold * goldMul * (tier?.gold ?? 1) * mul);
       g.gold += gold; save.currencies.gold += gold;
       for (const d of m.drops) {
