@@ -222,11 +222,16 @@ describe('trigger rates are at least 3 % (user 2026-12-14)', () => {
 });
 
 describe('the card\'s 对比 table (§10)', () => {
-  it('lists each attribute of either piece once, totals per piece, with the better side', () => {
+  it('lists each viewed attribute once, totals per piece, with the better side', () => {
     const s = freshSave();
     const worn = newEquip(s, 'wood_sword', 'white', makeRng(1)), loot = newEquip(s, 'wood_sword', 'blue', makeRng(2));
+    worn.affixes = [{ attr: 'counter_rate', value: .2 }];
+    loot.affixes = [{ attr: 'hp', value: 7 }, { attr: 'hp', value: 5 }];
     const rows = compareRows(loot, worn), ids = rows.map(r => r.id);
     expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).not.toContain('counter_rate');
+    expect(rows.find(r => r.id === 'hp')?.after).toBe(12);
+    expect(compareRows(worn, loot).some(r => r.id === 'hp')).toBe(false);
     const atk = rows.find(r => r.id === 'pt_atk')!; // 主属性 are attribute points now (user 2026-12-14)
     expect(atk.after).toBeCloseTo(equipStats(loot).pt_atk);
     expect(atk.now).toBeCloseTo(equipStats(worn).pt_atk);

@@ -157,15 +157,15 @@ export function pieceDiff(save: SaveData, e: EquipInstance): Record<string, numb
 /** one row of the card's 对比 table: an attribute, its total on the worn piece and on this one, and whether the new
  *  one is better (+1), worse (−1) or the same (0) — by the attribute's score sign (a 0-score attribute: more is better) */
 export interface CompareRow { id: string; name: string; now: number; after: number; better: 1 | -1 | 0 }
-/** the 对比 table (§10): every attribute `e` or `worn` gives (base × colour × enhance, 方向线, 词条, 洗练, gems,
+/** the 对比 table (§10): every visible attribute `e` gives (base × colour × enhance, 方向线, 词条, 洗练, gems,
  *  legendary stats, all added up per piece), in the attributes table's order; rows that show the same both ways
- *  are kept (the same), rows that show 0 both ways are left out.
+ *  are kept (the same), rows that show 0 on the viewed piece are left out.
  *  @example compareRows(loot, worn).map(r => `${r.name} ${r.now} → ${r.after}`) */
 export function compareRows(e: EquipInstance, worn?: EquipInstance): CompareRow[] {
   const a = equipStats(e), b = worn ? equipStats(worn) : {}, out: CompareRow[] = [];
   for (const at of G().common.attributes) {
     const now = b[at.id] ?? 0, after = a[at.id] ?? 0;
-    if (fmt(at.id, now) === fmt(at.id, 0) && fmt(at.id, after) === fmt(at.id, 0)) continue;
+    if (fmt(at.id, after) === fmt(at.id, 0)) continue;
     const d = fmt(at.id, now) === fmt(at.id, after) ? 0 : (after - now) * (at.score < 0 ? -1 : 1);
     out.push({ id: at.id, name: at.name, now, after, better: d > 0 ? 1 : d < 0 ? -1 : 0 });
   }
