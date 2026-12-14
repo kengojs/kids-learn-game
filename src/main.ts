@@ -6,6 +6,7 @@ import '@fontsource/nunito/800.css';
 import { W, H, C } from './ui/kit';
 import { RES, queueRegionBgs } from './ui/hdart';
 import { S } from './core/progress/save';
+import { act } from './core/progress/act';
 import { Boot } from './scenes/Boot';
 import { LoginScene } from './scenes/Login';
 import { CreateHeroScene } from './scenes/CreateHero';
@@ -65,3 +66,5 @@ if (RES !== 1) game.events.once(Phaser.Core.Events.READY, () => {
 
 // handy in the browser console while developing
 (window as unknown as { game: Phaser.Game }).game = game;
+// development only: run an action from the console, e.g. __act('debug.grant', { equip: [...] }) (the server still needs DEV_CHEATS=1)
+if (import.meta.env.DEV) (window as unknown as { __act: typeof act }).__act = act;

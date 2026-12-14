@@ -234,10 +234,17 @@ export function debugGrant(s: SaveData, raw: unknown, ctx: ActCtx) {
   for (const id of pets) need(G().common.pets[id], 'bad_pet', '没有这只宠物');
   // levels: exactly the exp for that many level-ups, so level rewards, points and eggs come as in play (stops at the cap)
   const levels = int(a.levels ?? 0, 'levels', 0, 100);
+  // gear to look at (2026-12-15): [{ base, quality, level? }] straight into the bag, with lines and affixes as a drop
+  const gear = (Array.isArray(a.equip) ? a.equip : []).slice(0, 200).map(x => {
+    const o = argsOf(x), base = str(o.base, 'equip.base');
+    need(G().common.equipment[base], 'bad_equip', '没有这件装备');
+    return { base, quality: oneOf(o.quality ?? 'white', 'equip.quality', G().common.qualities.map(q => q.id)), level: o.level == null ? undefined : int(o.level, 'equip.level', 1, 200) };
+  });
   s.currencies.gold += gold; s.currencies.points += points;
   const given = pets.filter(id => givePet(s, id));
   let exp = -s.adventure.exp;
   for (let l = s.adventure.level, cap = levelCap(s.adventure); l < Math.min(cap, s.adventure.level + levels); l++) exp += expNeed(l, s.adventure.rebirth);
   const up = levels > 0 && exp > 0 ? gainExp(s, exp) : null;
-  return { gold, points, pets: given, level: s.adventure.level, levelUp: up };
+  for (const g of gear) s.inventory.equipment.push(newEquip(s, g.base, g.quality as never, ctx.rng, { level: g.level }));
+  return { gold, points, pets: given, level: s.adventure.level, levelUp: up, equip: gear.length };
 }

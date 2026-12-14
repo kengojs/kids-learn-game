@@ -84,3 +84,15 @@ describe('chests', () => {
     }
   });
 });
+
+describe('debug.grant gear (development server only)', () => {
+  it('puts the asked pieces in the bag, and is refused without DEV_CHEATS', async () => {
+    const { debugGrant } = await import('../../src/core/actions/items');
+    const s = freshSave(), n = s.inventory.equipment.length;
+    const ctx = { rng: makeRng(1), now: 0, day: '2026-12-15', dev: true, nameOwner: () => undefined } as never;
+    debugGrant(s, { equip: [{ base: 'wood_sword', quality: 'blue' }, { base: 'wood_wand', quality: 'red', level: 45 }] }, ctx);
+    expect(s.inventory.equipment.length).toBe(n + 2);
+    expect(s.inventory.equipment.at(-1)).toMatchObject({ base: 'wood_wand', quality: 'red', level: 45 });
+    expect(() => debugGrant(freshSave(), { equip: [{ base: 'wood_sword' }] }, { ...(ctx as object), dev: false } as never)).toThrow();
+  });
+});
