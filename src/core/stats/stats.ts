@@ -156,7 +156,7 @@ export function pieceDiff(save: SaveData, e: EquipInstance): Record<string, numb
 }
 /** one row of the card's 对比 table: an attribute, its total on the worn piece and on this one, and whether the new
  *  one is better (+1), worse (−1) or the same (0) — by the attribute's score sign (a 0-score attribute: more is better) */
-export interface CompareRow { id: string; name: string; now: number; after: number; better: 1 | -1 | 0 }
+export interface CompareRow { id: string; name: string; now: number; after: number; change: string; better: 1 | -1 | 0 }
 /** the 对比 table (§10): every visible attribute `e` gives (base × colour × enhance, 方向线, 词条, 洗练, gems,
  *  legendary stats, all added up per piece), in the attributes table's order; rows that show the same both ways
  *  are kept (the same), rows that show 0 on the viewed piece are left out.
@@ -166,8 +166,12 @@ export function compareRows(e: EquipInstance, worn?: EquipInstance): CompareRow[
   for (const at of G().common.attributes) {
     const now = b[at.id] ?? 0, after = a[at.id] ?? 0;
     if (fmt(at.id, after) === fmt(at.id, 0)) continue;
-    const d = fmt(at.id, now) === fmt(at.id, after) ? 0 : (after - now) * (at.score < 0 ? -1 : 1);
-    out.push({ id: at.id, name: at.name, now, after, better: d > 0 ? 1 : d < 0 ? -1 : 0 });
+    // Round each piece's total once, then subtract at the precision shown on the card.
+    const pct = at.kind === 'percent', scale = pct ? 1000 : 1;
+    const delta = Math.round(after * scale) - Math.round(now * scale);
+    const change = !worn || !delta ? '' : (delta > 0 ? '↑' : '↓') + (pct ? Math.abs(delta) / 10 + '%' : Math.abs(delta));
+    const d = delta * (at.score < 0 ? -1 : 1);
+    out.push({ id: at.id, name: at.name, now, after, change, better: d > 0 ? 1 : d < 0 ? -1 : 0 });
   }
   return out;
 }

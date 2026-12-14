@@ -3,14 +3,14 @@
    - 对比: inline differences for attributes on this piece only;
      no 战力 number (§10);
    - weapons: the damage range of a plain hit on a monster of this area (the weapon's spread widens the hit's swing);
-   - 固定: 主属性 (base stats), 方向线 (its theme rows) and 词条 (fixed affixes); 可洗: 洗练 (the reroll layer, 🔒 = locked);
+   - One row per attribute, with source colours and a lock for locked washes;
      宝石孔, 传说特效 (a legendary's fixed effect and its story), 套装 (the set it belongs to and its tiers);
    - footer: enhance level, the sell price.
    Used in the bag panel and as a pop-up (shop rows, rewards). */
 import Phaser from 'phaser';
 import { G } from '../core/data/content';
-import type { SaveData, EquipInstance, EquipAffix } from '../core/progress/save';
-import { heroStats, compareRows, wornSlotFor, enhanceMul, pieceBase, fmt, attr, setOf, setProgress, wornBases } from '../core/stats/stats';
+import type { SaveData, EquipInstance } from '../core/progress/save';
+import { heroStats, compareRows, wornSlotFor, pieceBase, fmt, attr, setOf, setProgress, wornBases } from '../core/stats/stats';
 import { expectedDamage } from '../core/battle/battle';
 import { C, W, H, Button, text } from './kit';
 import { refMonster, monsterCombatant } from './info';
@@ -28,7 +28,7 @@ const sign = (id: string, v: number) => `${v < 0 ? '−' : '+'}${fmt(id, Math.ab
 
 /** the card's content, drawn top-down from y = 0 into a container `w` wide; returns the container and its height */
 export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance, w: number, opts: { slot?: import("../core/data/types").EquipSlot; price?: number } = {}) {
-  const def = G().common.equipment[e.base], q = G().common.qualities.find(x => x.id === e.quality)!;
+  const def = G().common.equipment[e.base];
   const box = scene.add.container(0, 0), L = -w / 2 + 22, R = w / 2 - 22;
   let y = 0;
   const qc = e.quality === 'white' ? C.ink : qualityColor(e.quality);
@@ -51,7 +51,6 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   const uid = save.inventory.equipped[slot];
   const wearing = !!e.uid && uid === e.uid;
   const worn = !wearing && uid ? save.inventory.equipment.find(x => x.uid === uid) : undefined;
-  const diffs = new Map((worn ? compareRows(e, worn) : []).filter(r => r.better).map(r => [r.id, r]));
   const position = def.slot === 'acc' ? (slot === 'acc1' ? '饰品一 · ' : '饰品二 · ') : '';
   const status = wearing ? '✓ 正穿在身上' : worn ? '对比 ' + equipmentName(worn) : '空位';
   const target = text(scene, L, y, position + status, 14, { color: wearing ? C.leaf : C.muted, align: 'left', wrap: R - L }).setOrigin(0);
@@ -67,61 +66,61 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   }
   rule();
 
-  type Line = { id?: string; s: string; color?: number; small?: string };
+  // A stat has one displayed total and one delta, regardless of how many layers grant it.
+  const colors = new Map<string, Set<number>>();
+  const mark = (id: string, color: number) => {
+    if (!colors.has(id)) colors.set(id, new Set());
+    colors.get(id)!.add(color);
+  };
+  for (const id of Object.keys(pieceBase(e))) mark(id, C.ink);
+  for (const a of e.dir?.rows ?? []) mark(a.attr, C.leaf);
+  if (e.set) mark(e.set.row.attr, C.sunShade);
+  for (const a of e.affixes) mark(a.attr, qualityColor('blue'));
+  for (const a of e.rerolls ?? []) mark(a.attr, qualityColor('purple'));
+  for (const gem of e.sockets ?? []) if (gem) {
+    for (const id of Object.keys(G().common.gems[gem]?.stats ?? {})) mark(id, C.leaf);
+  }
+  for (const id of Object.keys(def.special ?? {})) mark(id, qualityColor('orange'));
+
+  const rows = new Map(compareRows(e, worn).map(row => [row.id, row]));
+  for (const [id, sources] of colors) {
+    const row = rows.get(id);
+    if (!row) continue;
+    const palette = [...sources];
+    const locked = e.rerolls?.some(a => a.attr === id && a.locked);
+    const parts = [...e.affixes, ...(e.rerolls ?? [])].filter(a => a.attr === id);
+    const tier = parts.length === 1 && sources.size === 1 ? parts[0].tier : undefined;
+    const stars = tier ? '★'.repeat(Math.min(6, tier)) + ' ' : '';
+    const label = stars + row.name + '  ' + sign(id, row.after) + (locked ? ' 🔒' : '');
+    const x = L + 12 + 9 * (palette.length - 1);
+    let right = R;
+    if (worn && row.better) {
+      const change = text(scene, R, y + 11, row.change, 15,
+        { color: row.better > 0 ? C.leaf : C.coral, weight: 800 }).setOrigin(1, .5);
+      box.add(change); right -= change.width + 8;
+    }
+    palette.forEach((color, i) => box.add(scene.add.rectangle(L + 3 + 9 * i, y + 11, 6, 6, color)));
+    const t = text(scene, x, y, label, 16, { color: palette[0], align: 'left', wrap: right - x }).setOrigin(0);
+    box.add(t); y += Math.max(24, t.height + 6);
+  }
+  y += 6;
+
+  type Line = { s: string; color?: number };
   const section = (title: string, color: number, lines: Line[]) => {
     if (!lines.length) return;
-    box.add(text(scene, L, y + 10, title, 17, { display: true, color, align: 'left' }).setOrigin(0, 0.5)); y += 26;
+    box.add(text(scene, L, y + 10, title, 17, { display: true, color, align: 'left' }).setOrigin(0, .5)); y += 26;
     for (const l of lines) {
-      const diff = l.id && diffs.get(l.id);
-      let right = R;
-      if (l.small) {
-        const tag = text(scene, R, y + 10, l.small, 13, { color: C.muted }).setOrigin(1, 0.5);
-        box.add(tag); right -= tag.width + 8;
-      }
-      if (diff) {
-        // Each difference compares whole pieces, even when several layers give the same stat.
-        diffs.delete(diff.id);
-        const delta = parseFloat(fmt(diff.id, diff.after)) - parseFloat(fmt(diff.id, diff.now));
-        const suffix = attr(diff.id)?.kind === 'percent' ? '%' : '';
-        const arrow = delta > 0 ? '↑' : '↓';
-        const change = text(scene, right, y + 10, arrow + Math.round(Math.abs(delta) * 10) / 10 + suffix, 15,
-          { color: diff.better > 0 ? C.leaf : C.coral, weight: 800 }).setOrigin(1, 0.5);
-        box.add(change); right -= change.width + 6;
-      }
-      const t = text(scene, L + 10, y, `· ${l.s}`, 16, { color: l.color ?? C.ink, align: 'left', wrap: right - L - 10 }).setOrigin(0);
-      box.add(t);
-      y += Math.max(24, t.height + 6);
+      const t = text(scene, L + 10, y, '· ' + l.s, 16, { color: l.color ?? C.ink, align: 'left', wrap: R - L - 10 }).setOrigin(0);
+      box.add(t); y += Math.max(24, t.height + 6);
     }
     y += 6;
   };
-  // 固定 (§10): 主属性 (the base's stats × quality × enhance), 方向线 (its theme rows) and 词条 (set when it dropped)
-  const mul = q.statMul * enhanceMul(e.enhance), own = pieceBase(e);
-  const line = (a: EquipAffix, color: number) => ({ id: a.attr, s: `${a.tier ? '★'.repeat(Math.min(6, a.tier)) + ' ' : ''}${sign(a.attr, a.value)} ${attr(a.attr)?.name ?? a.attr}${a.locked ? ' 🔒' : ''}`, color });
-  const dir = e.dir ? G().common.dirLines?.[e.dir.id] : undefined;
-  const fixed: Line[] = [
-    ...Object.keys(own).map(k => ({ id: k, s: `${sign(k, own[k] * mul)} ${attr(k)?.name ?? k}`, small: '主属性' })),
-    ...(e.dir?.rows ?? []).map(a => ({ ...line(a, C.leaf), small: `方向线·${dir?.name ?? ''}` })),
-    ...(e.set && G().common.setAffixes?.[e.set.id] ? [{ ...line(e.set.row, C.sun), small: `套装·${G().common.setAffixes[e.set.id].emoji}${G().common.setAffixes[e.set.id].name}` }] : []),
-    ...e.affixes.map(a => ({ ...line(a, C.blue), small: '词条' })),
-  ];
-  section('固定', C.ink, fixed);
-  // 可洗: 洗练 (washed in the forge; 🔒 kept on the next wash)
-  section('可洗（在锻造屋洗练）', C.dust, (e.rerolls ?? []).map(a => line(a, C.dust)));
-  const socketLines = (e.sockets ?? []).flatMap((gemId, i): Line[] => {
+  section('宝石孔', C.leaf, (e.sockets ?? []).map((gemId, i) => {
     const gem = gemId ? G().common.gems[gemId] : null;
-    if (!gem) return [{ s: `孔 ${i + 1}：空孔`, color: C.muted }];
-    return Object.entries(gem.stats).map(([id, v], j) => ({
-      id, s: (j ? '' : `孔 ${i + 1}：${gem.name}  `) + (attr(id)?.name ?? id) + ' ' + sign(id, v),
-      color: qualityColor('green'),
-    }));
-  });
-  section('宝石孔', C.leaf, socketLines.length ? socketLines : [{ s:'没有宝石孔', color:C.muted }]);
-  if (def.effectId || (def.special && Object.keys(def.special).length)) {
-    section('传说特效', qualityColor('orange'), [
-      ...Object.entries(def.special).map(([k, v]) => ({ id: k, s: `${sign(k, v)} ${attr(k)?.name ?? k}`, color: qualityColor('orange') })),
-      // a relic's play effect is told in its lore line (the effect id is for the battle engine, not for children)
-      { s: def.effectId ? `✨ ${def.lore}` : def.lore, color: def.effectId ? qualityColor('orange') : C.muted },
-    ]);
+    return { s: '孔 ' + (i + 1) + '：' + (gem?.name ?? '空孔'), color: gem ? C.leaf : C.muted };
+  }));
+  if (def.lore && (def.effectId || Object.keys(def.special ?? {}).length)) {
+    section('传说特效', qualityColor('orange'), [{ s: def.lore }]);
   }
   // 套装词条 (§6): the set this piece carries, how many the hero wears, and its 2 / 4 / 6-piece effects at that tier
   if (e.set && G().common.setAffixes?.[e.set.id]) {
@@ -139,7 +138,6 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
       ...(set.school ? [{ s: `${have >= 2 ? '已激活：' : '2 件激活：'}${set.direction}技能伤害 +${Math.round((set.skillDamage ?? 0)*100)}%${have >= 4 ? `，耗魔 −${Math.round((set.manaReduce ?? 0)*100)}%` : ''}${have >= 5 ? `，${Math.round((set.specialChance ?? 0)*100)}% 几率多打一下` : ''}`, color: have >= 2 ? C.leaf : C.muted }] : []),
     ]);
   }
-  if (!e.affixes.length && e.quality === 'white') { box.add(text(scene, L, y + 8, '白色装备没有方向线、词条和洗练；绿色起颜色越好条数越多', 13, { color: C.muted, align: 'left' }).setOrigin(0, 0.5)); y += 24; }
   rule();
 
   // footer

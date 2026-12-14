@@ -240,3 +240,23 @@ describe('the card\'s 对比 table (§10)', () => {
     expect(compareRows(loot, loot).every(r => r.better === 0)).toBe(true);
   });
 });
+
+it('combines repeated lines on both pieces before rounding and showing a single change', () => {
+  const s = freshSave();
+  const old = newEquip(s, 'wood_sword', 'white', makeRng(1));
+  const next = newEquip(s, 'wood_sword', 'white', makeRng(2));
+  old.affixes = [{ attr: 'hp', value: 6 }, { attr: 'hp', value: 4 }];
+  next.affixes = [{ attr: 'hp', value: 7 }, { attr: 'hp', value: 5 }];
+  next.dir = { id: 'crit_combo', rows: [{ attr: 'crit_rate', value: .037 }] };
+  next.rerolls = [{ attr: 'crit_rate', value: .045, locked: true }];
+  old.rerolls = [{ attr: 'crit_rate', value: .09 }];
+  const rows = compareRows(next, old);
+  expect(rows.filter(r => r.id === 'hp')).toMatchObject([{ now: 10, after: 12, change: '↑2' }]);
+  const crit = rows.filter(r => r.id === 'crit_rate');
+  expect(crit).toHaveLength(1);
+  expect(crit[0].after).toBeCloseTo(.082);
+  expect(crit[0].change).toBe('↓0.8%');
+  expect(compareRows(next).every(r => !r.change)).toBe(true);
+  old.affixes = [{ attr: 'hp', value: 12 }];
+  expect(compareRows(next, old).find(r => r.id === 'hp')?.change).toBe('');
+});
