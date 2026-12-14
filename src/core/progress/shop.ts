@@ -4,8 +4,9 @@ import { cfg, G } from '../data/content';
 import type { EquipSlot } from '../data/types';
 import { addItem, itemCount, type SaveData } from './save';
 import { baseSlot, SLOTS } from '../stats/stats';
-import { equipLevel, givePet, newEquip } from './adventure';
+import { givePet, newEquip } from './adventure';
 import { makeRng } from '../rng';
+import { pieceLevel } from '../forge/forge';
 import { battleOnly, drinkOutside } from './vitals';
 import { petsFull } from './pets';
 import { learnCheck, usableClass } from './classes';
@@ -34,7 +35,7 @@ export function buy(save: SaveData, entry: string, cur: Currency, rng: Rng, n = 
   if (entry.startsWith('skill:')) { save.skills.owned[entry.slice(6)] = 1; return { ok: true as const }; }
   if (entry.startsWith('equip:')) {
     const e = newEquip(save, entry.slice(6), 'white', rng, { plain: true });
-    delete e.roll; e.shop = true;
+    e.shop = true;
     save.inventory.equipment.push(e); return { ok: true as const, equip: e };
   }
   addItem(entry, n);
@@ -43,11 +44,11 @@ export function buy(save: SaveData, entry: string, cur: Currency, rng: Rng, n = 
 /** gold a piece of gear sells for (GDD §7.4): rises with its level, quality and enhance level —
    max(price × sellRate, sellBase + sellPerLevel × level) × sellQualityMul[quality] × (1 + enhance × sellEnhanceStep).
    e.g. a Lv 51 orange +5 piece: (5 + 3 × 51) × 6 × 2 = 1896 */
-export function equipSellPrice(e: { base: string; quality: string; enhance: number }): number {
+export function equipSellPrice(e: { base: string; quality: string; enhance: number; level?: number }): number {
   const def = G().common.equipment[e.base];
   if (!def) return 0;
   const c = cfg();
-  const base = Math.max(def.price * c.sellRate, c.sellBase + c.sellPerLevel * equipLevel(e.base));
+  const base = Math.max(def.price * c.sellRate, c.sellBase + c.sellPerLevel * pieceLevel(e));
   return Math.max(1, Math.round(base * (c.sellQualityMul[e.quality] ?? 1) * (1 + e.enhance * c.sellEnhanceStep)));
 }
 export const sellPrice = (save: SaveData, uid: string) => {
@@ -104,7 +105,7 @@ export function sellItem(save: SaveData, id: string, n = 1) {
 export function equipCheck(save: SaveData, uid: string) {
   const e = save.inventory.equipment.find(x => x.uid === uid);
   if (!e) return { ok: false, why: '找不到' };
-  const need = equipLevel(e.base);
+  const need = pieceLevel(e); // the piece's own level (a drop: the monster's ± 2; user 2026-12-14: one level for all)
   if (save.adventure.level < need) return { ok: false, why: `要冒险等级 ${need} 级才能穿（你现在 ${save.adventure.level} 级）` };
   // a PvP piece (GDD §12.3.5) also needs the current 段位
   const pvp = pvpEquipProblem(save, e);

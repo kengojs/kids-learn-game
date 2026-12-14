@@ -2,9 +2,9 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave, openFeatures } from './helpers';
 import { G, cfg } from '../../src/core/data/content';
 import { makeRng } from '../../src/core/rng';
-import { dropSetEquip, equipmentName, mergeGems, newEquip, removeGem, rollAffix, socketGem } from '../../src/core/forge/forge';
+import { dropSetEquip, equipmentName, mergeGems, newEquip, removeGem, rollLine, socketGem } from '../../src/core/forge/forge';
 import { SAVE_VERSION, migrate } from '../../src/core/progress/save';
-import { equipScore } from '../../src/core/stats/stats';
+import { equipScore, pieceBase } from '../../src/core/stats/stats';
 
 beforeAll(loadTestContent);
 
@@ -13,7 +13,7 @@ describe('equipment v2 content and rolls', () => {
     const gates = cfg().affixTierLevels;
     expect(gates).toEqual([1, 8, 16, 25, 35, 50]);
     for (const level of gates) {
-      const a = rollAffix('weapon', 'blue', makeRng(level), [], level)!;
+      const a = rollLine('atk', 'blue', level, makeRng(level))!;
       expect(a).toBeTruthy();
       expect(a.tier).toBeLessThanOrEqual(gates.filter(x => x <= level).length);
       expect(a.prefix).toBeTruthy(); expect(a.suffix).toBeTruthy();
@@ -26,28 +26,22 @@ describe('equipment v2 content and rolls', () => {
       { attr:'atk', value:5, locked:false, tier:1, prefix:'有力的', suffix:'·勇敢' },
       { attr:'spd', value:2, locked:false, tier:1, prefix:'輕快的', suffix:'·星光' },
     ];
+    e.rerolls = []; delete e.dir; // only these two lines, and no 方向线 (older ones); with a line the name is 线名·base (equip-v3-lines)
     expect(equipmentName(e)).toBe('有力的青草法杖·星光');
   });
 
-  it('creates 90 five-piece sets and gives the source-level series to the current class', () => {
-    const sets = Object.values(G().common.sets).filter(x => x.school);
-    expect(sets).toHaveLength(90);
-    expect(new Set(sets.flatMap(x => x.pieces)).size).toBe(450);
-    expect(sets.every(x => x.pieces.length === 5)).toBe(true);
+  it('has no series sets left and drops none (equipment 3.0, user 2026-12-14)', () => {
+    expect(Object.values(G().common.sets).filter(x => x.school)).toHaveLength(0);
     const s = freshSave(); s.skills.schools = ['fire', 'water', 'wind', 'earth', 'thunder'];
-    let e = null;
-    for (let seed=1;seed<500&&!e;seed++) e = dropSetEquip(s, 23, 'weapon', makeRng(seed));
-    expect(e).not.toBeNull();
-    const def = G().common.equipment[e!.base];
-    expect(def.level).toBe(21);
-    expect(def.setId).toMatch(/^set_03_(fire|water|wind|earth|thunder)$/);
+    // equipment 3.0 (user 2026-12-14): the old sets no longer drop
+    for (let seed=1;seed<200;seed++) expect(dropSetEquip(s, 23, 'weapon', makeRng(seed))).toBeNull();
   });
 
   it('keeps same-level white equipment within the configured score band', () => {
     const all = Object.values(G().common.equipment).filter(x => x.quality === 'white' && x.level <= 100);
     for (const base of all) {
       const e = newEquip(freshSave(), base.id, 'white', makeRng(base.level), { plain: true }); // the base alone: no random affix
-      const score = equipScore(e), budget = Object.entries(base.stats).reduce((n,[k,v]) => n + v * (G().common.attributes.find(a=>a.id===k)?.score ?? 0), 0);
+      const score = equipScore(e), budget = Object.entries(pieceBase(e)).reduce((n,[k,v]) => n + v * (G().common.attributes.find(a=>a.id===k)?.score ?? 0), 0);
       expect(score, base.id).toBeGreaterThanOrEqual(budget * cfg().equipPowerFloor - 1);
       expect(score, base.id).toBeLessThanOrEqual(budget * cfg().equipPowerCeiling + 1);
     }
@@ -70,8 +64,8 @@ describe('equipment v2 sockets and reset', () => {
 
   it('clears all pre-v6 saves and keeps the new save version', () => {
     const s = migrate({ version:5, adventure:{ level:87 }, currencies:{ gold:9999 }, inventory:{ equipment:[], items:{} } });
-    expect(SAVE_VERSION).toBe(13);
-    expect(s.version).toBe(13);
+    expect(SAVE_VERSION).toBe(17);
+    expect(s.version).toBe(17);
     expect(s.adventure.level).toBe(1);
     expect(s.currencies.gold).toBe(cfg().startGold);
   });

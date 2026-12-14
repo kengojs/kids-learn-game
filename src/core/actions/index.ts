@@ -12,7 +12,7 @@ import {
   storyTags, storyFinish, storyMoment, villageRest, storyPetClaim, exploreChest, exploreFinish, questAccept, questTurnIn, commissionClaim, checkinClaim, checkinMakeup, checkinChest,
 } from './story';
 import {
-  shopBuy, shopSell, itemSell, itemUse, equipWear, equipRemove, forgeEnhance, forgeReroll, forgeSalvage, forgeSynthesize,
+  shopBuy, shopSell, itemSell, itemUse, equipWear, equipRemove, forgeEnhance, forgeReroll, forgeSalvage,
   forgeLock, gemSocket, gemRemove, gemMerge, eggHatch, petEvolve, petRename, petRelease, petSetActive, pointsAlloc,
   pointsReset, heroRebirth, skillLearn, skillUpgrade, vitalsDrink, vitalsFillAll, profileCreate, profileEdit,
   debugGrant, profileFace,
@@ -47,7 +47,6 @@ export const ACTIONS: Record<string, Action> = {
   'forge.enhance': forgeEnhance,
   'forge.reroll': forgeReroll,
   'forge.salvage': forgeSalvage,
-  'forge.synthesize': forgeSynthesize,
   'forge.lock': forgeLock,
   'gem.socket': gemSocket,
   'gem.remove': gemRemove,

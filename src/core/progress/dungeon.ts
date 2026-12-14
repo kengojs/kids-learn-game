@@ -10,8 +10,8 @@ import { G, cfg, findMonster } from '../data/content';
 import { makeRng, type Rng } from '../rng';
 import { featureOpen } from './features';
 import type { BattleDef, MonsterDef, Stats, Quality } from '../data/types';
-import { grant, expNeed, type Gains } from './adventure';
-import { newEquip, dropSetEquip } from '../forge/forge';
+import { grant, expNeed, qualityRoll, type Gains } from './adventure';
+import { newEquip, dropSetEquip, dropLevel } from '../forge/forge';
 import type { SaveData } from './save';
 
 export type DungeonMode = 'climb' | 'endless';
@@ -202,11 +202,12 @@ export function dungeonBattle(run: DungeonRun, rng: Rng): BattleDef {
 }
 
 /** the reward for first clearing a floor in 闯关: the first floorRewards tier whose `every` divides the floor
-    (every 10 floors 大奖励, every 5 中奖励, every floor 小奖励); gold grows with the floor */
+    (every 10 floors 大奖励, every 5 中奖励, every floor 小奖励); gold grows with the floor. equip 'boss' = a piece of the
+    boss colours (cfg.bossDropQuality, §4) */
 export function floorReward(floor: number) {
   const t = D().floorRewards.find(r => r.every > 0 && floor % r.every === 0);
   if (!t) return null;
-  return { tier: t, gold: Math.round(t.goldBase + t.goldPerFloor * floor), items: t.items, equip: (t.equip ?? null) as Quality | null };
+  return { tier: t, gold: Math.round(t.goldBase + t.goldPerFloor * floor), items: t.items, equip: (t.equip ?? null) as Quality | 'boss' | null };
 }
 /** a 地宫 drop never goes above the floor's own level (2026-12-12: a floor-10 boss from a later storybook dropped
     Lv 20+ gear, and endless waves lifted the level too). A base above `cap` becomes the best white base of the same
@@ -236,7 +237,12 @@ export function claimFloorReward(save: SaveData, floor: number, rng: Rng): { nam
   if (!r) return null;
   const gains = grant(save, { gold: r.gold, items: { ...r.items } }, rng);
   const base = r.equip ? floorRewardBase(floor, rng) : null;
-  if (base && r.equip) { const e = dropSetEquip(save, floorLevel(floor), G().common.equipment[base].slot, rng) ?? newEquip(save, base, r.equip, rng); save.inventory.equipment.push(e); gains.equip.push(e); }
+  if (base && r.equip) {
+    // every 10th floor ('boss') rolls the boss colours (§4); the piece's level is the floor's − 0…2 (never above it)
+    const q = r.equip === 'boss' ? rng.weighted(qualityRoll(true)).q : r.equip, L = floorLevel(floor);
+    const e = dropSetEquip(save, L, G().common.equipment[base].slot, rng) ?? newEquip(save, base, q, rng, { level: dropLevel(L, rng, L) });
+    save.inventory.equipment.push(e); gains.equip.push(e);
+  }
   return { name: r.tier.name, emoji: r.tier.emoji, gains };
 }
 

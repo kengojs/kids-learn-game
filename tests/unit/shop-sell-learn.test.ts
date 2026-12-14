@@ -76,14 +76,10 @@ describe('set gear comes from monsters', () => {
     const sets = setPieces();
     for (const e of shops()) if (e.startsWith('equip:')) expect(sets.has(e.slice(6)), e).toBe(false);
   });
-  it('generates all series and makes class-prioritized set drops', () => {
-    const sets = Object.values(G().common.sets).filter(s => s.school);
-    expect(sets).toHaveLength(90);
-    expect(new Set(sets.flatMap(s => s.pieces)).size).toBe(450);
+  it('has no series sets any more and drops no set pieces (equipment 3.0, user 2026-12-14)', () => {
+    expect(Object.values(G().common.sets).filter(s => s.school)).toHaveLength(0);
     const s = freshSave(); s.skills.schools = ['sword', 'blade', 'hammer', 'bow'];
-    let found = null;
-    for (let seed=1;seed<500&&!found;seed++) found = dropSetEquip(s, 23, 'weapon', makeRng(seed));
-    expect(found).not.toBeNull();
-    expect(G().common.equipment[found!.base].setId).toMatch(/^set_03_(sword|blade|hammer|bow)$/);
+    // equipment 3.0 (user 2026-12-14): the old sets no longer drop; the ones a child has stay
+    for (let seed=1;seed<200;seed++) expect(dropSetEquip(s, 23, 'weapon', makeRng(seed))).toBeNull();
   });
 });

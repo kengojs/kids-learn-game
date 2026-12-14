@@ -10,7 +10,7 @@ import {
 } from '../../src/core/battle/pvp';
 import { runRound, beginRound, pvpStat, heroOf, unit, type Commands } from '../../src/core/battle/battle';
 import { equipCheck, equip } from '../../src/core/progress/shop';
-import { reroll, synthCheck } from '../../src/core/forge/forge';
+import { reroll } from '../../src/core/forge/forge';
 import { makeRng } from '../../src/core/rng';
 
 beforeAll(loadTestContent);
@@ -120,9 +120,8 @@ describe('the honor shop', () => {
     expect(e.quality).toBe('orange');
     expect(e.affixes.map(a => a.attr)).toEqual(expect.arrayContaining(['resil', 'pvp_dmg']));
     expect(pvpOf(s).honor).toBe(500);
-    // fixed: no reroll, no synthesis
+    // fixed: no reroll
     expect(reroll(s, e.uid, makeRng(1))).toMatchObject({ ok: false, why: expect.stringMatching(/固定/) });
-    expect(synthCheck(s, [e.uid]).ok).toBe(false);
   });
   it('cannot be worn without the tier, and comes off when the tier drops', () => {
     const s = hero(40);

@@ -41,7 +41,7 @@ describe('runAction', () => {
   it('has every action of the spec', () => {
     for (const n of ['battle.start', 'battle.finish', 'learn.answer', 'explore.chest', 'explore.finish', 'story.tags', 'story.finish', 'village.rest', 'storyPet.claim',
       'checkin.claim', 'checkin.makeup', 'checkin.chest', 'quest.accept', 'quest.turnIn', 'commission.claim', 'shop.buy', 'shop.sell', 'item.sell', 'item.use', 'equip.wear', 'equip.remove',
-      'forge.enhance', 'forge.reroll', 'forge.salvage', 'forge.synthesize', 'gem.socket', 'gem.remove', 'gem.merge', 'egg.hatch', 'pet.evolve',
+      'forge.enhance', 'forge.reroll', 'forge.salvage', 'gem.socket', 'gem.remove', 'gem.merge', 'egg.hatch', 'pet.evolve',
       'pet.rename', 'pet.release', 'pet.setActive', 'points.alloc', 'points.reset', 'hero.rebirth', 'skill.learn', 'skill.upgrade',
       'vitals.drink', 'vitals.fillAll', 'profile.create', 'profile.edit', 'debug.grant'])
       expect(ACTIONS[n], n).toBeTypeOf('function');
@@ -236,20 +236,13 @@ describe('bag, gear and pet actions', () => {
     expect(r.ok).toBe(true);
     expect(s1.currencies.gold).toBeLessThan(1e6);
     const { s: s2 } = run(s1, 'forge.lock', { uid: e.uid, index: 0 });
-    expect(s2.inventory.equipment[0].affixes[0].locked).toBe(true);
+    expect(s2.inventory.equipment[0].rerolls![0].locked).toBe(true);
     const { s: s3 } = run(s2, 'forge.reroll', { uid: e.uid });
     expect(s3.inventory.items.reroll_stone).toBeLessThan(50);
     const { s: s4, r: sv } = run(s3, 'forge.salvage', { uid: e.uid });
-    expect(sv.shards).toBeGreaterThan(0);
+    expect(sv.stones).toBeGreaterThan(0);
+    expect(s4.inventory.items.reroll_stone).toBeGreaterThan(s3.inventory.items.reroll_stone ?? 0);
     expect(s4.inventory.equipment.length).toBe(0);
-  });
-  it('forge.synthesize', () => {
-    const s = freshSave();
-    const three = [0, 1, 2].map(i => { const e = newEquip(s, 'brick_helm', 'white', makeRng(i + 1)); s.inventory.equipment.push(e); return e.uid; });
-    s.inventory.items.shard_white = 99;
-    const { s: next, r } = run(s, 'forge.synthesize', { uids: three });
-    expect(r.ok).toBe(true);
-    expect(next.inventory.items.shard_white).toBeLessThan(99);
   });
   it('gem.socket, gem.remove, gem.merge', () => {
     const s = openFeatures(freshSave()), gem = Object.keys(G().common.gems)[0];

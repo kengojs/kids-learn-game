@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave, openFeatures } from './helpers';
 import { gainExp, expNeed, rebirth, petNeed, petGainExp, givePet, newEquip } from '../../src/core/progress/adventure';
 import { heroPointsFree, heroPointsTotal, allocHero, allocPet, petPointGain, petPointsFree, resetPoints } from '../../src/core/progress/points';
-import { enhance, failLevel, salvage, shardsFor, reroll, synthBases, synthLost } from '../../src/core/forge/forge';
+import { enhance, failLevel, reroll } from '../../src/core/forge/forge';
 import { heroStats, petInstStats, weaponType, enhanceMul } from '../../src/core/stats/stats';
 import { createBattle, canUse, partyOf, weaponOk, expectedDamage } from '../../src/core/battle/battle';
 import { migrate } from '../../src/core/progress/save';
@@ -127,29 +127,12 @@ describe('forge (§7.2–7.5)', () => {
   it('enhance multiplier comes from the config', () => {
     expect(enhanceMul(10)).toBeCloseTo(1 + cfg().enhanceLinear * 10 + cfg().enhanceSquare * 100);
   });
-  it('salvage gives shards; a worn piece cannot be salvaged', () => {
-    const s = freshSave(), e = newEquip(s, 'straw_hat', 'blue', makeRng(2)); e.enhance = 7; s.inventory.equipment.push(e);
-    const n = shardsFor(e);
-    expect(n).toBe(G().common.qualities.find(q => q.id === 'blue')!.shards); // the colour's base at level 1, whatever its +N
-    s.inventory.equipped.head = e.uid;
-    expect(salvage(s, e.uid).ok).toBe(false);
-    delete s.inventory.equipped.head;
-    expect(salvage(s, e.uid)).toMatchObject({ ok: true, shards: n });
-    expect(s.inventory.items.shard_blue).toBe(n);
-  });
-  it('synthesis never makes a legendary base, gives a rolled piece, and works for every slot', () => {
-    for (const slot of ['weapon', 'head', 'body', 'hands', 'feet', 'acc'] as const) {
-      const bases = synthBases(slot);
-      expect(bases.length).toBeGreaterThan(0);
-      expect(bases.every(b => !Object.keys(b.special).length)).toBe(true);
-    }
-    expect(synthLost()).toBe(1);
-  });
-  it('reroll never gives two affixes of the same attribute', () => {
+  it('reroll never gives two reroll lines of the same attribute (an element family counts once)', () => {
     const s = openFeatures(freshSave()), rng = makeRng(11); s.adventure.bestLevel = 20; s.currencies.gold = 1e9; s.inventory.items.reroll_stone = 9999;
     const e = newEquip(s, 'fox_ring', 'red', rng); s.inventory.equipment.push(e);
-    e.affixes[0].locked = true;
-    for (let i = 0; i < 200; i++) { reroll(s, e.uid, rng); expect(new Set(e.affixes.map(a => a.attr)).size).toBe(e.affixes.length); }
+    e.rerolls![0].locked = true;
+    const fam = (a: string) => a.replace(/^(dmg|pen)_.*/, '$1');
+    for (let i = 0; i < 200; i++) { reroll(s, e.uid, rng); expect(new Set(e.rerolls!.map(a => fam(a.attr))).size).toBe(e.rerolls!.length); }
   });
 });
 

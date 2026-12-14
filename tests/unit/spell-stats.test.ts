@@ -6,7 +6,6 @@ import { loadTestContent, freshSave } from './helpers';
 import { createBattle, beginRound, runRound, heroOf, living, expectedDamage, hitStats, isSpell, type BEvent } from '../../src/core/battle/battle';
 import { makeRng } from '../../src/core/rng';
 import { G } from '../../src/core/data/content';
-import { rollAffix, offUseAttrs } from '../../src/core/forge/forge';
 import { migrate, REVIVE_BELL_PRICE } from '../../src/core/progress/save';
 import type { SaveData } from '../../src/core/progress/save';
 
@@ -104,48 +103,6 @@ describe('physical and spell stats', () => {
     expect(expectedDamage(from, to, 1, 'fire', 0, true).hi).toBe(plain); // another element's 穿透 does nothing
     expect(pen).toBeGreaterThan(plain * 1.7);
     expect(hitStats(from.stats, false, 'fire').pen).toBe(0);           // physical hits never use 穿透
-  });
-  it('never rolls physical-only affixes on a staff, nor spell-only ones on other weapons', () => {
-    const eq = Object.values(G().common.equipment);
-    const staff = eq.find(e => e.slot === 'weapon' && (e.wtype || 'staff') === 'staff' && !e.setId && !e.effectId)!;
-    const sword = eq.find(e => e.slot === 'weapon' && e.wtype === 'sword' && !e.setId && !e.effectId)!;
-    const use = (id: string) => G().common.attributes.find(a => a.id === id)?.use;
-    expect(offUseAttrs(staff.id)).toContain('crit_rate');
-    expect(offUseAttrs(sword.id)).toContain('spell_crit_rate');
-    for (let seed = 1; seed <= 300; seed++) {
-      const a = rollAffix('weapon', 'purple', makeRng(seed), [], 50, staff.id), b = rollAffix('weapon', 'purple', makeRng(seed), [], 50, sword.id);
-      expect(use(a!.attr)).not.toBe('phys');
-      expect(use(b!.attr)).not.toBe('spell');
-    }
-  });
-  it('turns an old save\'s staff crit and combo affixes into spell ones and keeps other gear', () => {
-    const eq = Object.values(G().common.equipment);
-    const staff = eq.find(e => e.slot === 'weapon' && (e.wtype || 'staff') === 'staff')!, ring = eq.find(e => e.slot === 'acc')!;
-    const s = freshSave() as unknown as Record<string, unknown> & { inventory: { equipment: unknown[] } };
-    s.version = 6;
-    s.inventory.equipment = [
-      { uid: 'e1', base: staff.id, quality: 'blue', enhance: 0, affixes: [{ attr: 'crit_rate', value: 0.05, locked: false }, { attr: 'atk', value: 4, locked: false }] },
-      { uid: 'e2', base: ring.id, quality: 'blue', enhance: 0, affixes: [{ attr: 'crit_rate', value: 0.05, locked: false }] },
-    ];
-    const m = migrate(JSON.parse(JSON.stringify(s)));
-    expect(m.version).toBe(13);
-    expect(m.inventory.equipment[0].affixes.map(a => a.attr)).toEqual(['spell_crit_rate', 'matk']); // 攻击 → 魔法攻击 (migration 8)
-    expect(m.inventory.equipment[1].affixes[0].attr).toBe('crit_rate');
-  });
-  it("turns an old save's 攻击 affixes into 物理攻击 or 魔法攻击 by the piece (staff, other weapon, set school)", () => {
-    const s = freshSave() as unknown as Record<string, unknown> & { inventory: { equipment: unknown[] } };
-    s.version = 8;
-    const atk = () => [{ attr: 'atk', value: 5, locked: true, tier: 1, prefix: '锋利的' }];
-    s.inventory.equipment = [
-      { uid: 'e1', base: 'wood_wand', quality: 'blue', enhance: 0, affixes: atk() },
-      { uid: 'e2', base: 'wood_sword', quality: 'blue', enhance: 0, affixes: atk() },
-      { uid: 'e3', base: 'set_01_fire_hands', quality: 'blue', enhance: 0, affixes: atk() },
-      { uid: 'e4', base: 'bunny_charm', quality: 'blue', enhance: 0, affixes: atk() },
-    ];
-    const m = migrate(JSON.parse(JSON.stringify(s)));
-    expect(m.inventory.equipment.map(e => e.affixes[0].attr)).toEqual(['matk', 'patk', 'matk', 'patk']);
-    expect(m.inventory.equipment[0].affixes[0]).toMatchObject({ value: 5, locked: true, prefix: '灵动的' });
-    expect(m.inventory.equipment[1].affixes[0].prefix).toBe('有力的');
   });
   it("pays back an old save's 复苏铃 at its shop price (migration 9)", () => {
     const s = freshSave() as unknown as Record<string, unknown> & { inventory: { items: Record<string, number> }; currencies: { gold: number } };

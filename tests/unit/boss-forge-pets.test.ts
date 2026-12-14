@@ -1,80 +1,20 @@
-/* The 2026-11-19 pass: salvage by colour and level (GDD §7.5), synthesis shards by average level (§7.4), boss moves and
+/* The 2026-11-19 pass (salvage and synthesis moved to equip-v3.test.ts with equipment 3.0): boss moves and
    helpers, the boss rematch with better drops (§10.1), and pet points that follow each pet's own starting stats (§8). */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
-import { shardsFor, synthShardsFor, synthCheck, salvage } from '../../src/core/forge/forge';
-import { newEquip, givePet } from '../../src/core/progress/adventure';
+import { givePet } from '../../src/core/progress/adventure';
 import { createBattle, beginRound, runRound, heroOf, partyOf } from '../../src/core/battle/battle';
 import { bossRematch } from '../../src/story/story';
 import { petPointGain, allocPet } from '../../src/core/progress/points';
 import { petInstStats } from '../../src/core/stats/stats';
 import { regionState } from '../../src/core/progress/save';
 import { cfg, G, region } from '../../src/core/data/content';
-import { itemSellPrice, equipSellPrice } from '../../src/core/progress/shop';
 import { makeRng } from '../../src/core/rng';
 
 beforeAll(loadTestContent);
 const QI = ['white', 'green', 'blue', 'purple', 'orange', 'red'];
 
-describe('salvage by colour and level', () => {
-  it('a level 1 white piece gives one shard', () => {
-    const s = freshSave();
-    expect(shardsFor(newEquip(s, 'wood_wand', 'white', makeRng(1)))).toBe(1);
-  });
-  it('a higher level piece gives more shards', () => {
-    const s = freshSave();
-    const low = shardsFor(newEquip(s, 'wood_wand', 'white', makeRng(1))), high = shardsFor(newEquip(s, 'spoon_hammer', 'white', makeRng(1)));
-    expect(G().common.equipment.spoon_hammer.level).toBeGreaterThan(G().common.equipment.wood_wand.level);
-    expect(high).toBeGreaterThan(low);
-    expect(high).toBe(1 + Math.floor(G().common.equipment.spoon_hammer.level / cfg().salvageLevelStep));
-  });
-  it('a better colour gives more shards', () => {
-    const s = freshSave();
-    expect(shardsFor(newEquip(s, 'brick_helm', 'purple', makeRng(1)))).toBeGreaterThan(shardsFor(newEquip(s, 'brick_helm', 'green', makeRng(1))));
-  });
-  it('the colour multiplies the level part (2026-12-11), never below the colour base', () => {
-    const c = cfg(), eq = Object.values(G().common.equipment).filter(e => !e.effectId && !e.pvp);
-    const hi = eq.reduce((a, e) => e.level > a.level ? e : a), lv1 = eq.find(e => e.level === 1)!;
-    const n = (base: string, quality: string) => shardsFor({ base, quality: quality as never });
-    const byLevel = 1 + Math.floor(hi.level / c.salvageLevelStep);
-    expect(n(hi.id, 'white')).toBe(byLevel);
-    expect(n(hi.id, 'red')).toBe(Math.ceil(byLevel * c.salvageQualityMul.red - 1e-9));
-    const order = ['white', 'green', 'blue', 'purple', 'orange', 'red'];
-    for (let i = 1; i < order.length; i++) expect(n(hi.id, order[i])).toBeGreaterThan(n(hi.id, order[i - 1]));
-    for (const q of G().common.qualities.filter(q => q.id !== 'set')) expect(n(lv1.id, q.id)).toBeGreaterThanOrEqual(q.shards);
-  });
-  it('salvaging a piece and selling its shards never beats selling the piece much', () => {
-    const eq = Object.values(G().common.equipment).filter(e => !e.effectId && !e.pvp);
-    const hi = eq.reduce((a, e) => e.level > a.level ? e : a);
-    for (const q of ['white', 'green', 'blue', 'purple', 'orange', 'red']) {
-      const shards = shardsFor({ base: hi.id, quality: q as never }) * itemSellPrice('shard_' + q);
-      expect(shards).toBeLessThan(equipSellPrice({ base: hi.id, quality: q, enhance: 0 }) * 1.5);
-    }
-  });
-  it('salvage pays out that many shards', () => {
-    const s = freshSave(), e = newEquip(s, 'spoon_hammer', 'blue', makeRng(1)); s.inventory.equipment.push(e);
-    const n = shardsFor(e);
-    expect(salvage(s, e.uid)).toMatchObject({ ok: true, shards: n });
-    expect(s.inventory.items.shard_blue).toBe(n);
-  });
-});
 
-describe('synthesis shards by average level', () => {
-  it('needs more shards the higher the three pieces are', () => {
-    expect(synthShardsFor([1, 1, 1])).toBe(cfg().synthShards);
-    expect(synthShardsFor([16, 16, 16])).toBeGreaterThan(synthShardsFor([1, 1, 1]));
-  });
-  it('the synthesis check asks for the level-based count', () => {
-    const s = freshSave();
-    const three = [0, 1, 2].map(i => { const e = newEquip(s, 'brick_helm', 'white', makeRng(i + 1)); s.inventory.equipment.push(e); return e.uid; });
-    const need = synthShardsFor([G().common.equipment.brick_helm.level]);
-    expect(need).toBeGreaterThan(1);
-    s.inventory.items.shard_white = need - 1;
-    expect(synthCheck(s, three).ok).toBe(false);
-    s.inventory.items.shard_white = need;
-    expect(synthCheck(s, three)).toMatchObject({ ok: true, shards: need });
-  });
-});
 
 describe('boss moves', () => {
   const bossFight = () => {

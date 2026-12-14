@@ -96,13 +96,16 @@ const common = {
   equipment: byId(cb.equipment.map(e => equipRow(e, 1)), 'equipment'),
   qualities: cb.qualities.map(q => ({ ...q, color: hex(q.color) })),
   affixes: cb.affixes,
+  // equipment 3.0 §5: the 12 方向线 (patch-1214-equip-v3-lines.mjs)
+  // the old set pieces' slot and level, for save migration 16 (patch-1214-equip-v3-main.mjs)
+  legacySetPieces: Object.fromEntries((cb.legacy_set_pieces ?? []).map(r => [r.id, { slot: r.slot, level: Number(r.level || 1) }])),
+  dirLines: byId((cb.dir_lines ?? []).map(r => ({ id: r.id, name: r.name, group: r.group, attrs: r.attrs ?? [], elements: r.elements ?? [], schools: r.schools ?? [], desc: r.desc ?? '' })), 'dir_lines'),
   // 10 prefixes and 10 suffixes per affix attribute, one of each picked when an affix is rolled (GDD §7.1)
   affixNames: Object.fromEntries((cb.affix_names ?? []).map(r => [r.attr, { prefixes: r.prefixes ?? [], suffixes: r.suffixes ?? [] }])),
   // socket gems and legendary/set combat effects are declarative rows in common.xlsx
   gems: Object.fromEntries((cb.items ?? []).filter(i => i.kind === 'gem').map(i => { const v = i.value ?? {}; return [i.id, { id: i.id, name: i.name, level: Number(v.level ?? 1), stats: v.stats ?? {}, color: typeof v.color === 'number' ? v.color : parseInt(String(v.color ?? (i.quality === 'green' ? '#54cf7a' : i.quality === 'blue' ? '#4ea8ff' : '#ffae43')).replace(/^#|^0x/, ''), 16) }]; })),
   equipEffects: Object.fromEntries((cb.equipment ?? []).filter(e => e.effectId).map(e => { let params = e.effectParams ?? {}; if (typeof params === 'string') try { params = JSON.parse(params); } catch { params = {}; } return [e.effectId, { id: e.effectId, kind: e.effectId, value: Number(params.strength ?? 1), params }]; })),
   forgeRates: [],
-  synthRates: Object.fromEntries(cb.synth.map(r => [r.quality, r.rate])),
 
   pets: byId(cb.pets.map(p => ({ ...p, stats: p.stats ?? {}, growth: p.growth ?? {}, passive: p.passive ?? {}, require: p.require ?? null })), 'pets'),
   // one row per evolution step; several rows with the same `from` are branches the child picks between (GDD §8.1)
@@ -177,7 +180,7 @@ if (!Number.isInteger(config.chestAnswers) || config.chestAnswers < 1) fail('con
 if (!Array.isArray(config.chestSlots) || !config.chestSlots.length || config.chestSlots.some(s => !['weapon', 'head', 'body', 'hands', 'feet', 'acc'].includes(s))) fail('config: chestSlots must list equipment slots');
 if (!config.chestQuality || typeof config.chestQuality !== 'object' || Object.keys(config.chestQuality).some(q => !common.qualities.some(x => x.id === q)) || !Object.values(config.chestQuality).some(v => v > 0)) fail('config: chestQuality must weigh known qualities');
 for (const k of ['enhanceGoldPerLevel', 'enhanceStonePerLevel', 'rerollGoldPerLevel', 'rerollStonePerLevel']) if (!(config[k] >= 0)) fail(`config: ${k} missing or below 0`);
-for (const k of ['enhanceQualityMul', 'enhanceStoneQualityMul', 'rerollQualityMul', 'rerollStoneQualityMul', 'salvageQualityMul']) if (!config[k] || typeof config[k] !== 'object' || common.qualities.some(q => !(config[k][q.id] > 0))) fail(`config: ${k} must give every quality a multiplier > 0`);
+for (const k of ['enhanceQualityMul', 'enhanceStoneQualityMul', 'rerollQualityMul', 'rerollStoneQualityMul']) if (!config[k] || typeof config[k] !== 'object' || common.qualities.some(q => !(config[k][q.id] > 0))) fail(`config: ${k} must give every quality a multiplier > 0`);
 if (!config.itemSellOverride || typeof config.itemSellOverride !== 'object' || Object.entries(config.itemSellOverride).some(([id, g]) => !common.items[id] || !(g >= 0))) fail('config: itemSellOverride must map known item ids to a gold price ≥ 0');
 if (!config.sellQualityMul || typeof config.sellQualityMul !== 'object' || common.qualities.some(q => !(config.sellQualityMul[q.id] > 0))) fail('config: sellQualityMul must give every quality a multiplier > 0');
 if (!config.monsterBaseStats || typeof config.monsterBaseStats !== 'object') fail('config: monsterBaseStats missing');
@@ -185,12 +188,47 @@ for (const k of ['setSeriesLevelSpan', 'setDropRate', 'setBossDropRate', 'gemDro
   if (typeof config[k] !== 'number') fail(`config: ${k} missing or not a number`);
 if (!Array.isArray(config.affixTierLevels) || !config.affixTierLevels.length || !Array.isArray(config.affixTierScale) || config.affixTierScale.length !== config.affixTierLevels.length) fail('config: affixTierLevels and affixTierScale must be matching arrays');
 if (common.qualities.filter(q => q.id === 'set').length !== 1) fail('qualities: must define the set quality');
-if (Object.values(common.sets).filter(x => x.school).length !== 90) fail(`sets: expected 90 generated level/school sets, found ${Object.values(common.sets).filter(x => x.school).length}`);
+// the old sets are gone (equipment 3.0, user 2026-12-14); the new 套装词条 come in step 5
+if (Object.values(common.equipment).some(e => e.quality === 'set')) fail('equipment: no base may have the set quality any more');
 for (const a of common.affixes) { const nm = common.affixNames[a.attr]; if (!nm || nm.prefixes.length !== 10 || nm.suffixes.length !== 10 || new Set(nm.prefixes).size !== 10 || new Set(nm.suffixes).size !== 10) fail(`affix_names ${a.attr}: needs 10 different prefixes and 10 different suffixes`); }
 Object.keys(common.affixNames).forEach(k => common.attributes.some(a => a.id === k) || fail(`affix_names ${k}: unknown attribute`));
 common.qualities.forEach(q => { if (!(Number(q.affixMax) >= Number(q.affixes))) fail(`quality ${q.id}: affixMax must be ≥ affixes`); });
-for (const k of ['affixOffSlotWeight', 'affixEliteChance', 'equipShapeSecondChance']) if (!(config[k] >= 0 && config[k] <= 1)) fail(`config: ${k} must be 0–1`);
-if (!Array.isArray(config.equipShapeCut) || !(config.equipShapeCut[0] <= config.equipShapeCut[1]) || typeof config.equipShapeWeights !== 'object' || !common.qualities.some(q => q.id === config.affixEliteFrom)) fail('config: equipShapeCut / equipShapeWeights / affixEliteFrom missing');
+if (!(config.affixOffSlotWeight >= 0 && config.affixOffSlotWeight <= 1)) fail('config: affixOffSlotWeight must be 0–1');
+// equipment 3.0 (design/skills-equipment-v3.md §3, §8): the two pools, the reroll layer, salvage stones
+{
+  const attrIds = new Set(common.attributes.map(a => a.id)), els = config.rerollElements ?? [];
+  const known = id => id === 'dmg_*' || id === 'pen_*' ? els.every(e => attrIds.has(id.replace('*', e))) : attrIds.has(id);
+  if (!Array.isArray(config.affixPool) || !config.affixPool.length || config.affixPool.some(a => !attrIds.has(a) || !common.affixes.some(x => x.attr === a))) fail('config: affixPool must list attributes that have affix rows');
+  if (!Array.isArray(config.rerollPool) || config.rerollPool.some(a => !known(a)) || new Set(config.rerollPool).size !== config.rerollPool.length) fail('config: rerollPool must list different known attributes (dmg_* / pen_* need rerollElements)');
+  const rr = config.rerollRate;
+  if (!rr || !(rr.perLevel > 0) || !Array.isArray(rr.spread) || common.qualities.some(q => q.id !== 'white' && !(rr.coef?.[q.id] > 0))) fail('config: rerollRate needs perLevel, spread and a coef for every colour above white');
+  for (const a of config.rerollPool) if (!rr.attrs.includes(a) && !rr.half.includes(a) && !a.endsWith('*') && !common.affixes.some(x => x.attr === a)) fail(`config: reroll attribute ${a} has neither a rate scale nor affix rows`);
+  const ss = config.salvageStones;
+  if (!ss || !(ss.base > 0) || !(ss.perLevel >= 0) || common.qualities.some(q => q.id !== 'white' && !(ss.quality?.[q.id] > 0))) fail('config: salvageStones needs base, perLevel and a multiplier for every colour above white');
+  common.qualities.forEach(q => { if (!Number.isInteger(Number(q.rerolls)) || !Number.isInteger(Number(q.lockMax)) || Number(q.lockMax) > Math.max(0, Number(q.rerolls) - 1)) fail(`quality ${q.id}: rerolls and lockMax (at most rerolls − 1) required`); });
+}
+// equipment 3.0 step 4 (§4, §5): 12 方向线, each row known; magic lines name their elements; the line config
+{
+  const attrIds = new Set(common.attributes.map(a => a.id)), schools = new Set((config.skillSchools ?? []).map(x => x.id)), lines = Object.values(common.dirLines);
+  if (lines.length !== 12) fail(`dir_lines: expected 12 方向线, found ${lines.length}`);
+  for (const l of lines) {
+    if (!l.name || !l.attrs.length) fail(`dir_lines ${l.id}: name and attrs required`);
+    for (const a of l.attrs) {
+      if (a === 'dmg_*') { if (!l.elements.length || l.elements.some(e => !attrIds.has('dmg_' + e) || !common.affixes.some(x => x.attr === 'dmg_' + e))) fail(`dir_lines ${l.id}: dmg_* needs elements with dmg_ affix rows`); continue; }
+      const rr = config.rerollRate;
+      if (!attrIds.has(a) || (!rr.attrs.includes(a) && !rr.half.includes(a) && !common.affixes.some(x => x.attr === a))) fail(`dir_lines ${l.id}: ${a} is unknown or has neither a rate scale nor affix rows`);
+    }
+    for (const s of l.schools) if (!schools.has(s)) fail(`dir_lines ${l.id}: unknown school ${s}`);
+  }
+  const dl = config.dirLine;
+  if (!dl || !common.qualities.some(q => q.id === dl.from) || !(dl.loadout >= 0 && dl.loadout <= 1) || !(dl.rerollWeight >= 1)) fail('config: dirLine needs from (a quality), loadout 0–1 and rerollWeight ≥ 1');
+  if (!(config.dropLevelSpread >= 0)) fail('config: dropLevelSpread must be ≥ 0');
+  // 主属性 (user 2026-12-14): attribute points and flat 体力 / 魔力, 5 rows per slot, shown by colour and level
+  const mr = config.mainRows, mt = config.mainTemplate ?? {};
+  if (!mr || common.qualities.some(q => !(mr.count?.[q.id] >= 1 && mr.count[q.id] <= mr.max)) || !(mr.max >= 1)) fail('config: mainRows needs a count (1 … max) for every colour and a max');
+  for (const slot of ['weapon', 'head', 'body', 'hands', 'feet', 'acc']) if (!Array.isArray(mt[slot]) || mt[slot].length < mr.max || mt[slot].some(a => !attrIds.has(a))) fail(`config: mainTemplate.${slot} needs ${mr.max} known attributes`);
+  for (const k of ['dropQuality', 'bossDropQuality']) if (Object.keys(config[k] ?? {}).some(q => !common.qualities.some(x => x.id === q))) fail(`config: ${k} names an unknown quality`);
+}
 for (const a of common.affixes) if (!Number.isInteger(Number(a.tier)) || !Number.isInteger(Number(a.levelMin)) || !a.prefix || !a.suffix || !(a.max >= a.min)) fail(`affixes ${a.id}: tier, levelMin, range and naming are required`);
 // 地宫挑战 (GDD §5.8)
 for (const k of ['floors', 'unlockLevel', 'winsPerFloor', 'levelStart', 'levelPerFloor', 'enemiesMin', 'enemiesMax', 'bossEvery', 'ownRes', 'expK', 'goldK', 'equipRate', 'roundPower'])
@@ -202,7 +240,7 @@ if (typeof config.dungeon.statMul !== 'object' || !Array.isArray(config.dungeon.
 if (!Array.isArray(config.dungeon.floorRewards) || !config.dungeon.floorRewards.some(r => r.every === 1)) fail('config: dungeon.floorRewards needs a tier with every 1');
 for (const r of config.dungeon.floorRewards ?? []) {
   for (const id of Object.keys(r.items ?? {})) if (!common.items[id]) fail(`config: dungeon.floorRewards ${r.name}: unknown item ${id}`);
-  if (r.equip && !common.qualities.some(q => q.id === r.equip)) fail(`config: dungeon.floorRewards ${r.name}: unknown quality ${r.equip}`);
+  if (r.equip && r.equip !== 'boss' && !common.qualities.some(q => q.id === r.equip)) fail(`config: dungeon.floorRewards ${r.name}: unknown quality ${r.equip}`);
 }
 if (!Array.isArray(config.bondLevels) || config.bondLevels.some((v, i, a) => i && v <= a[i - 1])) fail('config: bondLevels must be a rising list');
 if (config.placementPass > config.placementPer) fail('config: placementPass is more than placementPer');
@@ -514,6 +552,8 @@ for (const { region: r, knots, tagsOf } of regions) {
   for (const m of Object.values(r.monsters)) {
     if (!elIds.has(m.element)) fail(`${w} monster ${m.id}: unknown element`);
     checkStats(m.res, `${w} monster ${m.id} res`);
+    // a hit on ≥ 100 % resistance only does 1 damage (equipment 3.0 §5), so a monster's must stay below it
+    for (const [k, v] of Object.entries(m.res ?? {})) if (/^res_/.test(k) && !(Number(v) < 1)) fail(`${w} monster ${m.id}: ${k} ${v} must be below 1 (100 %)`);
     if (!m.intents.length) fail(`${w} monster ${m.id}: needs at least one intent`);
     m.intents.forEach(i => { if (i.kind === 'summon' && !allMonsters[i.summon]) fail(`${w} monster ${m.id}: summons unknown ${i.summon}`); });
     m.intents.forEach(i => ['attack', 'skill', 'sweep', 'drain'].includes(i.kind) || fail(`${w} monster ${m.id}: move ${i.kind} is not an attack (monsters only attack and use skill attacks, GDD §5.8)`));

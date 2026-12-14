@@ -56,7 +56,7 @@ describe('the region', () => {
     expect(Object.values(r.quests).length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeLessThanOrEqual(5);
-    expect(Object.values(G().common.sets).filter(s => !s.id.startsWith('pvp_set_'))).toHaveLength(91); // 90 series sets + 草原新手套 (the 荣誉商店's PvP sets aside)
+    expect(Object.values(G().common.sets).filter(s => !s.id.startsWith('pvp_set_'))).toHaveLength(1); // only 草原新手套: the 90 series sets are gone (equipment 3.0, 2026-12-14; the 荣誉商店's PvP sets aside)
   });
   it('opens each field battle with the chapter it names', () => {
     const r = region(R);

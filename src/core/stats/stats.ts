@@ -4,11 +4,11 @@
    Pet: base + growth × (level − 1) + its own passive (反击 / 连击 / 吸血 …); the pet fights beside the hero. */
 import { G, cfg } from '../data/content';
 import type { Element, EquipSlot, MonsterDef, Stats, WeaponType } from '../data/types';
-import { pointBonus, petPointBonus } from '../progress/points';
+import { pointBonus, petPointBonus, heroPointGain } from '../progress/points';
 import type { EquipInstance, PetInstance, SaveData } from '../progress/save';
 import { aptStat, growthRate } from '../progress/pets';
 
-export const ELEMENTS: Element[] = ['fire', 'water', 'thunder', 'wind', 'earth', 'light', 'dark'];
+export const ELEMENTS: Element[] = ['fire', 'water', 'thunder', 'wind', 'earth', 'wood', 'light', 'dark'];
 export const attr = (id: string) => G().common.attributes.find(a => a.id === id);
 
 export function clampStats(s: Stats): Stats {
@@ -61,20 +61,36 @@ export function levelStats(level: number): Stats {
 
 /** the base-stat multiplier of an enhanced piece: 1 + enhanceLinear·lv + enhanceSquare·lv² */
 export const enhanceMul = (lv: number) => 1 + cfg().enhanceLinear * lv + cfg().enhanceSquare * lv * lv;
-/** one piece's own base stats, before quality and enhance (GDD §7.1): the base's stats × its roll, the main ones
- *  (cfg.equipShapeWeights) less its random cut, plus the random extra base stats it got */
+/** how many 主属性 rows a plain piece shows (user 2026-12-14): mainRows.count[colour], +add for each level step its own
+ *  level reaches, at most mainRows.max. A white Lv 1 piece shows 2, a red one 5.
+ *  @example mainCount('purple', 45) // 3 + 1 = 4 */
+export function mainCount(quality: string, level: number) {
+  const m = cfg().mainRows;
+  if (!m) return Infinity;
+  let n = m.count[quality as keyof typeof m.count] ?? 2;
+  for (const [lv, add] of m.levelAdd ?? []) if (level >= lv) n += add;
+  return Math.min(m.max, n);
+}
+/** one piece's own base stats, before quality and enhance. A plain base lists its slot's 5 主属性 in order and the piece
+ *  shows the first mainCount of them; legendaries and PvP pieces keep all of theirs. */
 export function pieceBase(e: EquipInstance): Stats {
-  const base = G().common.equipment[e.base], W = cfg().equipShapeWeights ?? {}, keep = 1 - (e.cut ?? 0), s: Stats = {};
-  for (const [k, v] of Object.entries(base.stats)) s[k] = v * (e.roll?.[k] ?? 1) * (W[k] !== undefined ? keep : 1);
-  for (const [k, v] of Object.entries(e.extra ?? {})) s[k] = (s[k] ?? 0) + v;
-  return s;
+  const def = G().common.equipment[e.base];
+  if (def.quality !== 'white' || def.effectId || def.pvp || Object.keys(def.special ?? {}).length) return { ...def.stats };
+  return Object.fromEntries(Object.entries(def.stats).slice(0, mainCount(e.quality, e.level ?? def.level)));
+}
+/** the hero points the gear's 主属性 give (pt_hp, pt_atk …) turned into what that many allocated points give
+ *  (heroPointStats): 攻击点 → 物理攻击, 魔力点 → 魔力 + 魔法攻击 … The pt_* stay in `s` for the cards. */
+export function pointStatsOf(s: Stats): Stats {
+  const out: Stats = {};
+  for (const [k, v] of Object.entries(s)) if (k.startsWith('pt_') && v) for (const [a, x] of Object.entries(heroPointGain(k.slice(3)))) out[a] = (out[a] ?? 0) + x * v;
+  return out;
 }
 export function equipStats(e: EquipInstance): Stats {
   const base = G().common.equipment[e.base], q = G().common.qualities.find(x => x.id === e.quality)!;
   const s: Stats = {};
   const m = q.statMul * enhanceMul(e.enhance);
   for (const [k, v] of Object.entries(pieceBase(e))) s[k] = (s[k] ?? 0) + v * m;
-  for (const a of e.affixes) s[a.attr] = (s[a.attr] ?? 0) + a.value;
+  for (const a of [...(e.dir?.rows ?? []), ...e.affixes, ...(e.rerolls ?? [])]) s[a.attr] = (s[a.attr] ?? 0) + a.value; // 方向线, 词条, 洗练
   for (const gemId of e.sockets ?? []) if (gemId) add(s, G().common.gems[gemId]?.stats ?? {});
   for (const [k, v] of Object.entries(base.special ?? {})) s[k] = (s[k] ?? 0) + v; // a legendary's own effect, never scaled
   return s;
@@ -129,6 +145,24 @@ export function pieceDiff(save: SaveData, e: EquipInstance): Record<string, numb
   }
   return out;
 }
+/** one row of the card's 对比 table: an attribute, its total on the worn piece and on this one, and whether the new
+ *  one is better (+1), worse (−1) or the same (0) — by the attribute's score sign (a 0-score attribute: more is better) */
+export interface CompareRow { id: string; name: string; now: number; after: number; better: 1 | -1 | 0 }
+/** the 对比 table (§10): every attribute `e` or `worn` gives (base × colour × enhance, 方向线, 词条, 洗练, gems,
+ *  legendary stats, all added up per piece), in the attributes table's order; rows that show the same both ways
+ *  are kept (the same), rows that show 0 both ways are left out.
+ *  @example compareRows(loot, worn).map(r => `${r.name} ${r.now} → ${r.after}`) */
+export function compareRows(e: EquipInstance, worn?: EquipInstance): CompareRow[] {
+  const a = equipStats(e), b = worn ? equipStats(worn) : {}, out: CompareRow[] = [];
+  for (const at of G().common.attributes) {
+    const now = b[at.id] ?? 0, after = a[at.id] ?? 0;
+    if (fmt(at.id, now) === fmt(at.id, 0) && fmt(at.id, after) === fmt(at.id, 0)) continue;
+    const d = fmt(at.id, now) === fmt(at.id, after) ? 0 : (after - now) * (at.score < 0 ? -1 : 1);
+    out.push({ id: at.id, name: at.name, now, after, better: d > 0 ? 1 : d < 0 ? -1 : 0 });
+  }
+  return out;
+}
+
 export const SLOTS: EquipSlot[] = ['weapon', 'head', 'body', 'hands', 'feet', 'acc1', 'acc2'];
 export const baseSlot = (s: EquipSlot) => (s === 'acc1' || s === 'acc2' ? 'acc' : s);
 
@@ -203,6 +237,7 @@ export function heroStats(save: SaveData, tryOn?: EquipInstance): Stats {
     if (e) { add(s, equipStats(e)); bases.push(e.base); if (slot === 'weapon') s.dmg_spread = G().common.equipment[e.base].spread ?? 0; }
   }
   add(s, setBonus(bases));
+  add(s, pointStatsOf(s)); // 主属性 attribute points (攻击点, 体力点 …) count as allocated points
   s.hp = Math.round(s.hp); s.mp = Math.round(s.mp); s.atk = Math.round(s.atk); s.def = Math.round(s.def);
   if (s.patk) s.patk = Math.round(s.patk);
   if (s.matk) s.matk = Math.round(s.matk);

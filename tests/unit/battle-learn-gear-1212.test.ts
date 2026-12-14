@@ -5,7 +5,6 @@ import { loadTestContent, freshSave } from './helpers';
 import { cfg, G } from '../../src/core/data/content';
 import { confusion, formWhy, meaningDecoys, SPELL_TYPES, spellable } from '../../src/core/learn/questions';
 import { spellDue } from '../../src/core/learn/engine';
-import { newEquip, heroLean } from '../../src/core/forge/forge';
 import { createBattle, beginRound, living, runRound, heroOf, helperCfg } from '../../src/core/battle/battle';
 import { profileFace } from '../../src/core/actions/items';
 import { makeRng } from '../../src/core/rng';
@@ -64,24 +63,6 @@ describe('拼写 every few questions', () => {
   });
 });
 
-describe('physical gear rolls physical attributes, magic gear magic ones', () => {
-  const magicAttrs = (a: string) => a === 'mp' || a === 'mp_regen' || a.startsWith('dmg_');
-  it('a sword never rolls 魔力 or element damage; a staff never rolls 物理攻击', () => {
-    const s = freshSave(), rng = makeRng(8);
-    const sword = Object.values(G().common.equipment).find(e => e.slot === 'weapon' && e.wtype === 'sword')!;
-    const staff = Object.values(G().common.equipment).find(e => e.slot === 'weapon' && e.wtype === 'staff')!;
-    for (let i = 0; i < 300; i++) {
-      const a = newEquip(s, sword.id, 'purple', rng), b = newEquip(s, staff.id, 'purple', rng);
-      expect(a.lean).toBe('phys'); expect(b.lean).toBe('spell');
-      expect(a.affixes.some(x => magicAttrs(x.attr))).toBe(false);
-      expect(b.affixes.some(x => x.attr === 'patk')).toBe(false);
-    }
-  });
-  it('the hero leans magic with a staff (or empty hands) and physical with other weapons', () => {
-    const s = freshSave();
-    expect(['phys', 'spell']).toContain(heroLean(s));
-  });
-});
 
 describe('helpers come at the start, not mid-fight', () => {
   const fields = () => G().regions.flatMap(r => Object.values(r.battles)).filter(b => b.field);

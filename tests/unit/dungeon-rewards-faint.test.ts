@@ -32,11 +32,13 @@ describe('dungeon floor-clear rewards', () => {
       if (r.equip) {
         expect(s.inventory.equipment.length).toBe(gear + 1);
         const e = got.gains.equip[0];
-        expect(e.quality).toBe(r.equip);
+        // every 10th floor rolls the boss colours (equipment 3.0 §4); the others give their tier's colour
+        if (r.equip === 'boss') expect(Object.keys(cfg().bossDropQuality).filter(q => (cfg().bossDropQuality as Record<string, number>)[q] > 0)).toContain(e.quality);
+        else expect(e.quality).toBe(r.equip);
         expect(G().common.equipment[e.base].level).toBeLessThanOrEqual(Math.max(floorLevel(f), Math.min(...Object.values(G().common.equipment).map(x => x.level))));
       } else expect(got.gains.equip.length).toBe(0);
     }
-    expect(cfg().dungeon.floorRewards.find(t => t.every === 10)!.equip).toBe('blue');
+    expect(cfg().dungeon.floorRewards.find(t => t.every === 10)!.equip).toBe('boss');
   });
 });
 

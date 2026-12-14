@@ -6,8 +6,9 @@ import type { PkFighter, PkRecord } from '../battle/pk';
 import type { PvpRecord } from '../battle/pvp';
 import { cfg, G } from '../data/content';
 import { newPlayerId } from './names';
+import { addDirLine, reissueV3, isRateAttr, rateFloor, reissueLegacy } from '../forge/forge';
 
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 17;
 
 /** 迷雾森林 (misty_forest) was retired in save version 3; its gear moved to three_pigs, so owned pieces stay valid */
 const RETIRED_REGION = 'misty_forest', RETIRED_COMMISSIONS = ['c_shroom', 'c_bat', 'c_turtle'];
@@ -24,18 +25,20 @@ export interface ItemState {
   today: { day: number; correct: number; wrong: number; nodeDone: boolean; retry: boolean };
   fsrs: StoredCard | null; seen: number; right: number;
 }
-/** elite = an affix rolled one tier above the level's best (GDD §7.1, shown in gold) */
-export interface EquipInstance { uid: string; base: string; quality: Quality; enhance: number; affixes: { attr: string; value: number; locked: boolean; tier?: number; prefix?: string; suffix?: string; elite?: boolean }[];
-  /** this piece's own multiplier on each base stat (cfg.equipRoll), set when it is made; missing = ×1 (older saves) */
-  roll?: Record<string, number>;
-  /** its random base-stat shape (GDD §7.1): cut = the share taken off the base's main stats, extra = the other base stats
-      it got instead (before quality and enhance); missing = the base's own shape (older saves, sets, legendaries, shop) */
-  cut?: number; extra?: Record<string, number>;
-  /** bought in a shop: the standard piece, base stats exactly ×1 (never rolled) */
-  shop?: boolean; sockets?: (string | null)[];
-  /** 物理 or 魔法 piece (2026-12-12): its affixes and extra base stats come only from that side (forge.ts pieceLean);
-      missing = a weapon goes by its type, an older armour piece rolls both */
-  lean?: 'phys' | 'spell' }
+/** one extra attribute line of a piece: an affix (词条, fixed) or a reroll line (洗练, `locked` keeps it on a wash) */
+export interface EquipAffix { attr: string; value: number; locked?: boolean; tier?: number; prefix?: string; suffix?: string }
+/** equipment 3.0 (design/skills-equipment-v3.md §3): base stats × colour × enhance, then `affixes` (set when it drops,
+    never change) and `rerolls` (the 洗练 layer). The random base roll, shape, 极品 and 物理 / 魔法 side are gone
+    (save migration 13). */
+export interface EquipInstance { uid: string; base: string; quality: Quality; enhance: number; affixes: EquipAffix[];
+  /** the 洗练 layer (forge.ts reroll); missing = none (older saves before migration 13, white pieces) */
+  rerolls?: EquipAffix[];
+  /** 方向线 (§5): the line's id (common.dirLines) and its fixed rows; green and better ordinary pieces (migration 14) */
+  dir?: { id: string; rows: EquipAffix[] };
+  /** 装备等级 of a dropped piece (monster level ± 2, §4); missing = its base's level (forge.ts pieceLevel) */
+  level?: number;
+  /** bought in a shop: the standard piece (never rolled) */
+  shop?: boolean; sockets?: (string | null)[] }
 /** apt = this pet's own aptitude (pets.ts): stats = share of the species' starting stats (cfg.petStatRoll), rate = growth rate
    (cfg.petGrowthRoll; old saves have one multiplier per stat in `growth` instead); story pets have none (full). name = its own name */
 export interface PetInstance { uid: string; base: string; level: number; exp: number; apt?: { stats: Record<string, number>; rate?: number; growth?: Record<string, number> }; name?: string; /** HP/MP left after the last battle; missing = full */ vit?: { hp: number; mp: number };
@@ -323,7 +326,56 @@ const migrations: Record<number, (d: Record<string, unknown>) => void> = {
     const cur = d.currencies as { points?: number } | undefined;
     if (cur && refund) cur.points = (cur.points ?? 0) + refund;
   },
+  // 13 → 14, 2026-12-14 (design/skills-equipment-v3.md §3, §8, §9; user: 原件重生, 碎片换洗练石): equipment 3.0. Every
+  // ordinary piece keeps its base, colour, +N, gems and place, and gets new affixes and a reroll layer (forge.ts
+  // reissueV3); the random base roll, shape, 极品 and 物理 / 魔法 side go. Synthesis is gone: each shard becomes
+  // 洗练石 by its colour (SHARD_STONES, rounded up per colour).
+  13: d => {
+    const inv = d.inventory as { equipment?: Record<string, unknown>[]; items?: Record<string, number> } | undefined;
+    if (!inv) return;
+    let content = true;
+    try { G(); } catch { content = false; }
+    for (const e of inv.equipment ?? []) {
+      delete e.roll; delete e.cut; delete e.extra; delete e.lean;
+      for (const a of (e.affixes as { elite?: boolean; locked?: boolean }[] | undefined) ?? []) { delete a.elite; delete a.locked; }
+      if (content) reissueV3(e as unknown as EquipInstance); else e.rerolls ??= [];
+    }
+    const items = inv.items ?? {};
+    let stones = 0;
+    for (const [q, mul] of Object.entries(SHARD_STONES)) { const n = items['shard_' + q] ?? 0; if (n > 0) stones += Math.ceil(n * mul); delete items['shard_' + q]; }
+    if (stones) items.reroll_stone = (items.reroll_stone ?? 0) + stones;
+  },
+  // 14 → 15, 2026-12-14 (design/skills-equipment-v3.md §4, §5, §9): 方向线. Every green or better ordinary piece gets one
+  // line, picked by the hero's loadout as it is now (forge.ts addDirLine, seeded by the piece's uid). Without the
+  // content (a bare test) no line is added; the game and the server always have it loaded.
+  14: d => {
+    const inv = d.inventory as { equipment?: EquipInstance[] } | undefined;
+    if (!inv) return;
+    try { G(); } catch { return; }
+    const loadout = (d.skills as { loadout?: string[] } | undefined)?.loadout ?? [];
+    for (const e of inv.equipment ?? []) addDirLine(e, loadout);
+  },
+  // 15 → 16, 2026-12-14 (user): a trigger-rate line (暴击率, 连击率, 全抗, 负面抵抗 …) is at least 3 %. Lines below
+  // it — 方向线, 词条 and 洗练 — are raised to it; nothing else changes.
+  15: d => {
+    const inv = d.inventory as { equipment?: EquipInstance[] } | undefined;
+    if (!inv) return;
+    try { G(); } catch { return; }
+    for (const e of inv.equipment ?? []) for (const a of [...(e.dir?.rows ?? []), ...e.affixes, ...(e.rerolls ?? [])]) if (isRateAttr(a.attr)) a.value = rateFloor(a.value);
+  },
+  // 16 → 17, 2026-12-14 (user): the old sets are gone — each set piece comes back as an orange plain piece of its slot at
+  // its old level (same uid, so it stays worn; +N and gems kept; new 方向线, affixes and rerolls). The 方向线 暴溅, 连溅,
+  // 水木土 and 光暗雷 are gone too: a piece with one gets a new line by the loadout (forge.ts reissueLegacy).
+  16: d => {
+    const inv = d.inventory as { equipment?: EquipInstance[] } | undefined;
+    if (!inv) return;
+    try { G(); } catch { return; }
+    const loadout = (d.skills as { loadout?: string[] } | undefined)?.loadout ?? [];
+    for (const e of inv.equipment ?? []) reissueLegacy(e, loadout);
+  },
 };
+/** 洗练石 per shard of each colour when synthesis went (save migration 13): the salvage colour multipliers */
+export const SHARD_STONES: Record<string, number> = { white: 1, green: 1, blue: 1, purple: 1.5, orange: 2, red: 3 };
 /** skills 3.0 (save migration 12): an old school skill id → the new one ('' = 加速, gone); other ids stay */
 export function skillV3Id(id: string): string {
   if (id in STORY_V3) return STORY_V3[id];

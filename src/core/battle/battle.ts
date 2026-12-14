@@ -88,6 +88,8 @@ export type BEvent =
   | { k: 'cure'; to: string } | { k: 'revive'; to: string; amount: number }
   | { k: 'status'; to: string; what: 'stun' | 'burn' | 'atkDown' | 'atkUp' | 'spdUp' | 'defUp' | 'resUp' | 'defDown' | 'resDown' | 'sleep' | 'confuse' | 'defend' | 'charge' | 'howl'; turns?: number }
   | { k: 'stunned'; who: string } | { k: 'asleep'; who: string } | { k: 'confused'; who: string }
+  /** 负面抵抗 (debuff_res): a bad state did not land on `who` */
+  | { k: 'resist'; who: string }
   | { k: 'burn'; to: string; amount: number } | { k: 'counter'; who: string }
   | { k: 'die'; who: string } | { k: 'summon'; who: string; by: string } | { k: 'phase'; who: string } | { k: 'wave'; n: number }
   | { k: 'enter'; who: string; by: string } | { k: 'retreat'; who: string } | { k: 'turn'; who: string }
@@ -353,9 +355,10 @@ function damageCore(from: Combatant, to: Combatant, power: number, element: Elem
   const def = (d.def ?? 0) * (1 + (to.defUp ?? 0)) * (1 - Math.min(0.9, to.defDown ?? 0));
   const base = power * atk * atk / (atk + def * (1 - depth));
   const ctr = counter(element, to.element);
-  // 加抗性 (resUp, a support pet's order) adds to the target's resistance, capped like every resistance
-  const res = Math.min(cfg().resCap, (d['res_' + element] ?? 0) + (element === 'none' ? 0 : (d.res_all ?? 0) + (to.resUp ?? 0)));
-  const elem = ctr * (1 + (s['dmg_' + element] ?? 0)) * (1 - (res > 0 ? res * (1 - Math.min(C().pierceCap, pen)) : res));
+  // 加抗性 (resUp) adds to the target's resistance; no cap any more (equipment 3.0 §5): at ≥ 100 % a hit does 1 damage
+  // (every hit is at least 1), 全抗 itself stops at 60 % (attributes table cap)
+  const res = (d['res_' + element] ?? 0) + (element === 'none' ? 0 : (d.res_all ?? 0) + (to.resUp ?? 0));
+  const elem = Math.max(0, ctr * (1 + (s['dmg_' + element] ?? 0)) * (1 - (res > 0 ? res * (1 - Math.min(C().pierceCap, pen)) : res)));
   return { base, ctr, elem };
 }
 /** how far one hit swings either way: ±cfg.spreadMin (5%), or the weapon's wider damage range */
@@ -683,6 +686,9 @@ function allyAct(b: Battle, u: Unit, cmd: Command | undefined, correct: boolean,
       // 逐日长弓 (sun_arrow): now and then the hero's plain attack sends a fire arrow after it
       const arrow = u.role === 'hero' ? legend(p, 'sun_arrow') : undefined;
       if (t && arrow && t.alive && rng.chance(Number(arrow.params.chance ?? 0.35))) ev.push(...hit(b, u, t, Number(arrow.params.ratio ?? 0.5), 'fire', 'legend_sun_arrow', rng));
+      // 晨风分光弓 (sun_split): the hero's plain attack splits a wind arrow onto another enemy too (its skills: useSkill)
+      const split = u.role === 'hero' ? legend(p, 'sun_split') : undefined, extra = t && split ? living(b).find(x => x.key !== t.key) : undefined;
+      if (split && extra) ev.push(...hit(b, u, extra, Number(split.params.ratio ?? 0.4), 'wind', 'legendary_split', rng)); // a wind arrow
       break;
     }
     case 'petSkill': {
@@ -749,6 +755,16 @@ function summon(b: Battle, p: Party, uid: string, by: string, rng: Rng): BEvent[
 
 /** the effects that land on the enemies a skill picks (the rest land on the caster's side) */
 const FOE_EFFECTS = new Set(['sleep', 'confuse', 'stun', 'atkDown', 'defDown', 'resDown', 'burn']);
+/** the control effects 控制命中 (ctrl_hit) adds to: its value goes onto the effect's own chance (§5, §6) */
+const CONTROL = new Set(['sleep', 'confuse', 'stun']);
+/** 负面抵抗 (debuff_res, equipment 3.0 §5; capped at 60 % by the attribute): `t` shakes the bad state off. No draw when
+ *  it has none, so a battle without the attribute plays exactly as before. */
+function shrugs(t: Unit, rng: Rng, ev: BEvent[]) {
+  const r = t.stats.debuff_res ?? 0;
+  if (!(r > 0) || !rng.chance(r)) return false;
+  ev.push({ k: 'resist', who: t.key });
+  return true;
+}
 /** a skill with no power that still goes at the enemies: 暗 控制, 土 减攻, 光 减防 (skills-equipment-v3 §2) */
 export const debuffsFoes = (s: { power: number; effects: { kind: string }[] }) => s.power <= 0 && s.effects.some(e => FOE_EFFECTS.has(e.kind));
 
@@ -773,19 +789,23 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
         const echoed = (!!schoolSet && schoolSet.special === 'echo' && rng.chance(schoolSet.chance))
           || (!!star && party!.streak >= Number(star.params.streak ?? 4) && rng.chance(Number(star.params.chance ?? 0.3)));
         ev.push(...hit(b, from, t, s.power, s.element, s.id, rng, { pierce, canCounter: s.target === 'single', crit: eff('crit'), combo: eff('combo'), multi: echoed ? Math.max(2, eff('multi')) : eff('multi'), spell: isSpell(s) }));
-        // 晨风分光弓 (sun_split): bow-school skills; 灯火寻路帽 (fire_burst): fire skills — a part of the hit jumps to another enemy
-        const split = party ? (s.school === 'bow' ? legend(party, 'sun_split') : s.element === 'fire' ? legend(party, 'fire_burst') : undefined) : undefined;
+        // 晨风分光弓 (sun_split): 普通攻击, 重击, 连击 — single-target physical skills (2026-12-14, the 弓 school is gone);
+        // 灯火寻路帽 (fire_burst): fire skills — a part of the hit jumps to another enemy
+        const split = party ? (!isSpell(s) && s.target === 'single' && from.role === 'hero' ? legend(party, 'sun_split') : s.element === 'fire' ? legend(party, 'fire_burst') : undefined) : undefined;
         if (split) {
           const extra = living(b).find(x => x.key !== t.key);
-          if (extra) ev.push(...hit(b, from, extra, s.power * Number(split.params.ratio ?? 0.4), s.element, 'legendary_split', rng, { spell: isSpell(s) }));
+          if (extra) ev.push(...hit(b, from, extra, s.power * Number(split.params.ratio ?? 0.4), split.id === 'sun_split' ? 'wind' : s.element, 'legendary_split', rng, { spell: isSpell(s) }));
         }
         if (!t.alive) continue;
       }
       for (const fx of s.effects) {
         // 首领抗控 (GDD §5.9, 2026-12-12 体系平衡): a boss is stunned less often, burns for less and is weakened less (config bossControl)
         const bc = t.monster?.boss ? bossControl() : null;
-        const chance = fx.chance !== undefined && fx.kind === 'stun' && bc ? fx.chance * bc.stunChance : fx.chance;
+        // 控制命中 (ctrl_hit) adds to a sleep / confuse / stun chance before a boss's own resistance
+        const own = fx.chance !== undefined && CONTROL.has(fx.kind) ? Math.min(1, fx.chance + (from.stats.ctrl_hit ?? 0)) : fx.chance;
+        const chance = own !== undefined && fx.kind === 'stun' && bc ? own * bc.stunChance : own;
         if (chance !== undefined && !rng.chance(chance)) continue;
+        if (FOE_EFFECTS.has(fx.kind) && shrugs(t, rng, ev)) continue;
         if (fx.kind === 'stun') { t.stun = fx.turns ?? 1; ev.push({ k: 'status', to: t.key, what: 'stun', turns: t.stun }); }
         if (fx.kind === 'burn') { t.burn = fx.value * (bc ? bc.burnMul : 1); t.burnTurns = fx.turns ?? 2; ev.push({ k: 'status', to: t.key, what: 'burn', turns: t.burnTurns }); }
         // 减抗 (破甲): kept as a negative resUp, so it ticks with it and lowers the element resistance
@@ -894,7 +914,7 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
     case 'defend': e.defUp = Math.max(i.value ?? 1, e.defBuff); if (!e.script) ev.push({ k: 'status', to: e.key, what: 'defend' }); break;
     case 'status':
       ev.push(...hit(b, e, t, i.power, e.element, 'weaken', rng));
-      if (t.alive) { t.atkDown = i.value ?? C().atkDownDefault; t.atkDownTurns = C().atkDownTurns; ev.push({ k: 'status', to: t.key, what: 'atkDown', turns: C().atkDownTurns }); }
+      if (t.alive && !shrugs(t, rng, ev)) { t.atkDown = i.value ?? C().atkDownDefault; t.atkDownTurns = C().atkDownTurns; ev.push({ k: 'status', to: t.key, what: 'atkDown', turns: C().atkDownTurns }); }
       break;
     case 'heal': { const amt = Math.min(e.maxHp - e.hp, Math.round(e.maxHp * i.power)); e.hp += amt; ev.push({ k: 'heal', to: e.key, amount: amt }); break; }
     case 'sweep': {
@@ -921,9 +941,9 @@ function enemyAct(b: Battle, e: Unit, rng: Rng): BEvent[] {
         ev.push(...hit(b, e, a, i.power, el, i.name ?? 'skill', rng, { canCounter: !i.all && !i.two, pierce: i.pierce ?? 0, multi: i.hits ?? 1, spell: !!i.spell, crit: i.crit ?? 0, combo: i.combo ?? 0 }));
         dealt += Math.max(0, before - a.hp);
         if (!a.alive) continue;
-        if (i.burn && (i.chance === undefined || rng.chance(i.chance))) { a.burn = i.burn; a.burnTurns = i.burnTurns ?? 2; ev.push({ k: 'status', to: a.key, what: 'burn', turns: a.burnTurns }); }
-        if (i.stun && rng.chance(i.stun)) { a.stun = 1; ev.push({ k: 'status', to: a.key, what: 'stun', turns: 1 }); }
-        if (i.weaken && (i.weakenChance === undefined || rng.chance(i.weakenChance))) { a.atkDown = i.weaken; a.atkDownTurns = C().atkDownTurns; ev.push({ k: 'status', to: a.key, what: 'atkDown', turns: C().atkDownTurns }); }
+        if (i.burn && (i.chance === undefined || rng.chance(i.chance)) && !shrugs(a, rng, ev)) { a.burn = i.burn; a.burnTurns = i.burnTurns ?? 2; ev.push({ k: 'status', to: a.key, what: 'burn', turns: a.burnTurns }); }
+        if (i.stun && rng.chance(i.stun) && !shrugs(a, rng, ev)) { a.stun = 1; ev.push({ k: 'status', to: a.key, what: 'stun', turns: 1 }); }
+        if (i.weaken && (i.weakenChance === undefined || rng.chance(i.weakenChance)) && !shrugs(a, rng, ev)) { a.atkDown = i.weaken; a.atkDownTurns = C().atkDownTurns; ev.push({ k: 'status', to: a.key, what: 'atkDown', turns: C().atkDownTurns }); }
       }
       // a PK copy's 大地 skill: a shield of that share of its max HP (the bigger one stays)
       if (i.shield && e.alive) { e.shield = Math.max(e.shield, Math.round(e.maxHp * i.shield)); e.shieldTurns = (i.shieldTurns ?? 2) + 1; ev.push({ k: 'shield', to: e.key, amount: e.shield }); }

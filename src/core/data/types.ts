@@ -82,8 +82,9 @@ export interface PvpConfig {
 }
 /** a 陪练勇者 move script (common.xlsx › pvp_bots): the hero's and the pet's moves, repeated in order */
 export interface PvpBotDef { id: string; name: string; hero: ('attack' | 'skill' | 'defend')[]; pet: ('attack' | 'skill' | 'defend')[]; power: number; petPower: number }
-/** affixes / affixMax = the fewest and the most random affixes a new piece of this colour gets */
-export interface QualityDef { id: Quality; name: string; color: number; affixes: number; affixMax: number; statMul: number; rank: string; shards: number }
+/** equipment 3.0 (design/skills-equipment-v3.md §3): affixes = the affixes a new piece of this colour gets (affixMax the
+    same), rerolls = its 洗练 lines, lockMax = how many of them can be kept locked; shards = gone with synthesis */
+export interface QualityDef { id: Quality; name: string; color: number; affixes: number; affixMax: number; statMul: number; rank: string; shards?: number; rerolls: number; lockMax: number }
 export interface AffixDef { id: string; attr: string; slots: (Slot | '*')[]; min: number; max: number; weight: number; tier?: number; levelMin?: number; prefix?: string; suffix?: string }
 export interface GemDef { id: string; name: string; level: number; stats: Stats; color: number }
 export interface EquipEffectDef { id: string; kind: string; value: number; params: Record<string, unknown> }
@@ -112,7 +113,7 @@ export interface KnowledgeGate { kind?: Kind; tag?: string; mastered: number }
 export interface LevelReward { level: number; skill: string; slots: number; items: Record<string, number>; gold: number }
 
 export interface Config {
-  counterMul: number; resistedMul: number; comboHitMul: number; resCap: number;
+  counterMul: number; resistedMul: number; comboHitMul: number;
   stageUp: number; dailyCap: number; decay: number[]; fallback: number; masteryDays: number; requireStage: number;
   points: { new: number; learning: number; review: number; nodeBase: number; mastered: number; rankUp: number };
   loadoutMax: number; forgeUnlockLevel: number; trialDays: number;
@@ -120,9 +121,22 @@ export interface Config {
   itemSellRate: number; itemSellByQuality: Record<string, number>; noSellKinds: string[];
   /** a fixed sell price for these item ids, before the rules above (shards: GDD §7.5) */
   itemSellOverride: Record<string, number>;
-  /** salvage gives max(quality.shards, ⌈(1 + ⌊level / salvageLevelStep⌋) × salvageQualityMul[quality]⌉);
-      synthesis needs synthShards + floor(average level / synthLevelStep) */
-  salvageLevelStep: number; synthLevelStep: number; salvageQualityMul: Record<string, number>;
+  /** salvage (§8): a green or better piece gives max(1, ⌈(1 + perLevel × (L − 1)) × quality[colour] × base⌉) 洗练石 */
+  salvageStones: { base: number; perLevel: number; quality: Partial<Record<Quality, number>> };
+  /** equipment 3.0 (§3, §8): the affix pool (set at drop, may repeat), the reroll pool (washed, no repeats; dmg_* / pen_*
+      = one element of rerollElements), and the §5 scale of the reroll trigger rates (level × perLevel × coef × spread;
+      `half` attributes at half of it, at least `min`) */
+  affixPool: string[]; rerollPool: string[]; rerollElements?: string[];
+  rerollRate: { attrs: string[]; half: string[]; perLevel: number; spread: [number, number]; min: number; coef: Partial<Record<Quality, number>> };
+  /** 方向线 (§4, §5): pieces of colour `from` and better carry one; a share `loadout` of them follow the hero's loadout
+      schools, the rest are even; in a wash the line's own attributes weigh ×rerollWeight */
+  dirLine: { from: Quality; loadout: number; rerollWeight: number };
+  /** a dropped piece's level: the monster's level ± this (never above a 地宫 floor's level) */
+  dropLevelSpread: number;
+  /** 主属性 (user 2026-12-14): each slot's 5 rows in order (attribute points pt_* and flat hp / mp), and how many a piece
+      shows: count[colour], + add for each [level, add] its level reaches, at most max */
+  mainTemplate: Record<string, string[]>;
+  mainRows: { count: Partial<Record<Quality, number>>; levelAdd: [number, number][]; max: number };
   /** quality weights of a plain piece a boss drops (better than dropQuality) */
   bossDropQuality: Partial<Record<Quality, number>>;
   /** 首领挑战 (GDD §10.1.1): difficulties, helper tricks, enemy caps (battle/challenge.ts) */
@@ -140,7 +154,7 @@ export interface Config {
   rebirthBonus: Stats; rebirthRes: number;
   /** random ranges: equipment base stats, and the starting stats / growth of pets that are not story pets */
   equipRoll: [number, number]; splashMul: number; streakMax: number; petStatRoll: [number, number]; petGrowthRoll: [number, number];
-  forgeFloor: number; forgeStep: number; rerollGold: number; enhanceGold: number; synthLoss: number;
+  forgeFloor: number; forgeStep: number; rerollGold: number; enhanceGold: number;
   /** enhance stat multiplier 1 + enhanceLinear·lv + enhanceSquare·lv² */
   enhanceLinear: number; enhanceSquare: number;
   /** enhance cost (GDD §7.2), L = the piece's level, t = the target enhance:
@@ -156,10 +170,6 @@ export interface Config {
   enhanceSafeLevel: number; enhanceFailDrop: number;
   /** affix value × (1 + affixQualityStep × quality index) */
   affixQualityStep: number;
-  /** salvage gives the quality's shards + floor(enhance / shardPerEnhance) */
-  shardPerEnhance: number;
-  /** shards of the three pieces' colour one synthesis costs (GDD §7.4) */
-  synthShards: number;
   /** quality weights of a dropped white-table piece */
   dropQuality: Partial<Record<Quality, number>>;
   /** pet exp to the next level = petExpBase · level^petExpPow; a pet can be petLevelLead levels above the hero; a reward pet comes at hero level × eggLevelRatio (a hatched one always at level 1) */
@@ -203,11 +213,8 @@ export interface Config {
   pointResetGold: number; pointResetPoints: number; pointResetItems: Record<string, number>;
   /** a monster-dropped piece: weights of its +N */
   dropEnhance: Record<string, number>;
-  /** random gear (GDD §7.1): an affix of an attribute the slot is not known for weighs this much; from affixEliteFrom up
-      each affix may (affixEliteChance) be one tier above the level's best; a new piece moves equipShapeCut of its
-      main-stat budget (equipShapeWeights per point) into 1 random other base stat, or 2 with equipShapeSecondChance */
-  affixOffSlotWeight: number; affixEliteChance: number; affixEliteFrom: Quality;
-  equipShapeCut: [number, number]; equipShapeSecondChance: number; equipShapeWeights: Record<string, number>;
+  /** random gear (GDD §7.1): an affix of an attribute the slot is not known for weighs this much */
+  affixOffSlotWeight: number;
   /** white piece flat stat = share × hero base stat at its level; key = slot, or 'weapon:<type>' */
   equipBudget: Record<string, Stats>; equipBudgetTolerance: number;
   /** gold paid back for each retired guard gem in an old save */
@@ -239,10 +246,6 @@ export interface Config {
   /** 首领抗控 (GDD §5.9): stun chance, burn share and 降攻 multipliers on a boss */
   bossControl?: { stunChance: number; burnMul: number; atkDownMul: number };
   battleHelpers?: { midFight: boolean; start: number; soloMax: number; partyMul: number; partyMax: number; supportChance: number; healPower: number; rallyChance: number; rallyValue: number };
-  /** 装备分物理 / 魔法 (2026-12-12, forge.ts): a new armour piece takes the hero's side (by weapon) with chance equipLeanOwn;
-      the side's core attributes weigh affixLeanCoreMul; a family of seven element affixes (火…暗 伤害 / 抗性 / 穿透) shares
-      one attribute's weight × affixFamilyWeight */
-  equipLeanOwn?: number; affixLeanCoreMul?: number; affixFamilyWeight?: number;
   blessLevel: number; petMpBase: number; petMpPerLevel: number; faintHp: number;
   /** exp: no cut while the receiver is at most expGrace levels above the source, then ×expDecay per level, floor expFloor */
   expGrace: number; expDecay: number; expFloor: number; petExpRate: number;
@@ -299,6 +302,8 @@ export interface TaleConfig {
   commissionGold: number; commissionExp: number;
 }
 
+/** one 方向线 (§5): its fixed rows (`dmg_*` = one of `elements`), its group, and the skill schools that make it likely */
+export interface DirLineDef { id: string; name: string; group: string; attrs: string[]; elements: string[]; schools: string[]; desc: string }
 export interface Common {
   config: Config;
   attributes: AttributeDef[];
@@ -314,10 +319,13 @@ export interface Common {
   affixes: AffixDef[];
   /** 10 prefixes and 10 suffixes per affix attribute (common.xlsx › affix_names) */
   affixNames: Record<string, { prefixes: string[]; suffixes: string[] }>;
+  /** the 12 方向线 (common.xlsx › dir_lines, design/skills-equipment-v3.md §5) */
+  dirLines: Record<string, DirLineDef>;
+  /** the removed set pieces' slot and level (save migration 16 turns them into orange plain pieces) */
+  legacySetPieces: Record<string, { slot: Slot; level: number }>;
   gems: Record<string, GemDef>;
   equipEffects: Record<string, EquipEffectDef>;
   forgeRates: number[]; // index = target level (1-based), rate 0..1
-  synthRates: Record<Quality, number>;
   pets: Record<string, PetDef>;
   petEvolutions: PetEvolution[];
   sets: Record<string, SetDef>;

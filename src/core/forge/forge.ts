@@ -1,14 +1,22 @@
-/* Forge (GDD §7): enhance, reroll, salvage and synthesis. Probabilities and costs come from the tables and the Rng
-   is injected, so tests can check the rates. Enhance has no ceiling and no pity, and it never breaks a piece: a
-   failed try up to +enhanceSafeLevel changes nothing, above that the piece drops enhanceFailDrop levels.
-   Shards (for synthesis) come from salvaging pieces the child no longer wants. Monster drops come with a random +N
-   (dropEquip); every new piece gets a random base-stat shape and a random number of affixes (newEquip). */
+/* Forge and gear making (GDD §7; equipment 3.0, design/skills-equipment-v3.md §3, §8). Probabilities and costs come
+   from the tables and the Rng is injected, so tests can check the rates.
+   A piece has two layers of extra attributes:
+   - 词条 (affixes): set when it drops, `qualities.affixes` of them (white 0 … red 5) from cfg.affixPool; the same
+     attribute may come twice; they never change;
+   - 洗练 (rerolls): `qualities.rerolls` of them (white 0 … red 4) from cfg.rerollPool, no attribute twice (an element
+     family dmg_* / pen_* counts as one); washed in the forge, up to `qualities.lockMax` kept, each lock costs ×(1 + k).
+   And green and better pieces carry one 方向线 (`dir`, §4, §5): 1–2 fixed rows of a theme (暴连, 风火雷, 治护 …), picked
+   for 60 % of pieces from the hero's loadout schools; its attributes come ×3 as often in a wash. A dropped piece has
+   its own level (`level`: the monster's ± cfg.dropLevelSpread) for its lines, its costs and the level to wear it.
+   Enhance has no ceiling and no pity, and it never breaks a piece: a failed try up to +enhanceSafeLevel changes
+   nothing, above that the piece drops enhanceFailDrop levels. Salvage turns a green or better piece into 洗练石;
+   white drops sell themselves (adventure.ts). Monster drops come with a random +N (dropEquip). */
 import { cfg, G } from '../data/content';
-import type { AffixDef, Quality, Slot, Stats } from '../data/types';
-import { addItem, itemCount, nextUid, type EquipInstance, type SaveData } from '../progress/save';
-import type { Rng } from '../rng';
+import type { AffixDef, DirLineDef, Quality, Slot } from '../data/types';
+import { addItem, itemCount, nextUid, type EquipAffix, type EquipInstance, type SaveData } from '../progress/save';
+import { makeRng, type Rng } from '../rng';
 import { featureOpen, featureLockText } from '../progress/features';
-import { SLOTS, weaponType } from '../stats/stats';
+import { SLOTS } from '../stats/stats';
 
 export const QUALITIES: Quality[] = ['white', 'green', 'blue', 'purple', 'orange', 'red', 'set'];
 const qIndex = (q: Quality) => QUALITIES.indexOf(q);
@@ -18,20 +26,28 @@ const qDef = (q: Quality) => G().common.qualities.find(x => x.id === q)!;
 export const forgeUnlocked = (save: SaveData) => featureOpen(save, 'forge');
 
 /* ---- making a piece ---- */
-/** one multiplier per stat key, uniform in [lo, hi], kept to 2 decimals */
-export function rollStats(stats: Stats, [lo, hi]: [number, number], rng: Rng) {
-  return Object.fromEntries(Object.keys(stats).map(k => [k, Math.round((lo + rng() * (hi - lo)) * 100) / 100]));
+/** a base whose stats never change: a boss legendary (effect or special), or a PvP piece */
+const isFixed = (base: string) => { const d = G().common.equipment[base]; return !!d.effectId || !!d.pvp || Object.keys(d.special ?? {}).length > 0; };
+/** a piece's level (装备等级, §4): its own drop level, else its base's. Its lines, enhance / wash / salvage costs, sell
+ *  price and the level needed to wear it all go by it (user 2026-12-14: one level). */
+export const pieceLevel = (e: Pick<EquipInstance, 'base' | 'level'>) => e.level ?? G().common.equipment[e.base]?.level ?? 1;
+/** a dropped piece's level: `level` ± cfg.dropLevelSpread, at least 1 and never above `cap` (a 地宫 floor's level) */
+export function dropLevel(level: number, rng: Rng, cap = Infinity) {
+  const d = Math.round(cfg().dropLevelSpread ?? 0);
+  return Math.max(1, Math.min(cap, Math.round(level) + (d ? rng.int(-d, d) : 0)));
 }
-/** a new piece (GDD §7.1): its own base-stat roll (cfg.equipRoll), a random base-stat shape (rollShape) and the colour's
- *  random number of affixes (qualities.affixes – affixMax). Sets, legendaries and PvP pieces keep their base's shape
- *  (sets and relics with a play effect get no affixes either);
- *  `plain` (starter weapon, shop) = no shape and no affixes. */
-export function newEquip(save: SaveData, base: string, quality: Quality, rng: Rng, opts: { plain?: boolean } = {}): EquipInstance {
-  const def = G().common.equipment[base], noAffix = quality === 'set' || !!def.effectId;
-  const e: EquipInstance = { uid: nextUid('e'), base, quality, enhance: 0, affixes: [], roll: rollStats(def.stats, cfg().equipRoll, rng) };
-  if (!opts.plain && !isFixed(base)) e.lean = def.slot === 'weapon' ? weaponLean(base) : rng.chance(cfg().equipLeanOwn ?? 0.7) ? heroLean(save) : otherLean(heroLean(save));
-  if (!opts.plain && quality !== 'set' && !isFixed(base)) rollShape(e, rng);
-  if (!opts.plain && !noAffix) e.affixes = rollAffixes(e, rng);
+/** a new piece: its 方向线 (green and better), its colour's affixes and reroll layer (none for sets, legendaries and
+ *  PvP pieces) and maybe gem sockets. `plain` (starter weapon, shop) = none of those lines; `level` = its own level
+ *  (a drop), else its base's. The line follows `save`'s loadout (pickDirLine).
+ *  @example const e = newEquip(S(), 'wood_wand', 'blue', rng) // a line, 2 affixes, 2 rerolls */
+export function newEquip(save: SaveData, base: string, quality: Quality, rng: Rng, opts: { plain?: boolean; level?: number } = {}): EquipInstance {
+  const def = G().common.equipment[base];
+  const e: EquipInstance = { uid: nextUid('e'), base, quality, enhance: 0, affixes: [], rerolls: [] };
+  if (opts.level !== undefined && opts.level !== def.level) e.level = opts.level;
+  if (!opts.plain && quality !== 'set' && !isFixed(base)) {
+    if (hasDirLine(quality)) e.dir = rollDir(e, save.skills?.loadout ?? [], rng);
+    e.affixes = rollAffixes(e, rng); e.rerolls = rollRerolls(e, rng);
+  }
   if (!def.effectId) e.sockets = rollSockets(quality, rng);
   return e;
 }
@@ -40,117 +56,190 @@ export function rollSockets(quality: Quality, rng: Rng) {
   if (!rule || !rng.chance(rule.chance)) return [];
   return Array.from({ length: rng.int(rule.min, rule.max) }, () => null);
 }
-/* ---- 物理 / 魔法 (2026-12-12, user: physical pieces roll physical stats, magic ones magic stats) ---- */
-export type Lean = 'phys' | 'spell';
-/** a weapon's side: a staff is magic, every other weapon physical */
-export const weaponLean = (base: string): Lean => ((G().common.equipment[base]?.wtype || 'staff') === 'staff' ? 'spell' : 'phys');
-/** the hero's side, by the weapon in hand (no weapon = a little mage) */
-export const heroLean = (save: SaveData): Lean => (weaponType(save) === 'staff' ? 'spell' : 'phys');
-const otherLean = (l: Lean): Lean => (l === 'phys' ? 'spell' : 'phys');
-/** a piece's side: its own, else a weapon's type; undefined = an older armour piece (rolls both) */
-export function pieceLean(e: Pick<EquipInstance, 'base' | 'lean'>): Lean | undefined {
-  if (e.lean) return e.lean;
-  return G().common.equipment[e.base]?.slot === 'weapon' ? weaponLean(e.base) : undefined;
-}
-/** the attributes that make each side strong: weighed affixLeanCoreMul when a piece of that side rolls */
-const LEAN_CORE: Record<Lean, string[]> = {
-  phys: ['patk', 'crit_rate', 'crit_dmg', 'combo_rate', 'pierce_rate', 'pierce_depth', 'splash_rate', 'splash_dmg', 'lifesteal', 'counter_rate'],
-  spell: ['matk', 'mp', 'spell_crit_rate', 'spell_crit_dmg', 'spell_combo_rate', 'mp_regen', 'dmg_fire', 'dmg_water', 'dmg_thunder', 'dmg_wind', 'dmg_earth', 'dmg_light', 'dmg_dark'],
-};
-/** the shown name of a side */
-export const LEAN_NAME: Record<Lean, string> = { phys: '物理', spell: '魔法' };
-/** the element families: seven attributes that count as one when affixes are drawn */
-const familyOf = (attr: string) => (/^(dmg|res|pen)_(fire|water|thunder|wind|earth|light|dark)$/.test(attr) ? attr.split('_')[0] : null);
-
-/** a base whose stats never change: a boss legendary (effect or special), or a PvP piece */
-const isFixed = (base: string) => { const d = G().common.equipment[base]; return !!d.effectId || !!d.pvp || Object.keys(d.special ?? {}).length > 0; };
-/** the random base-stat shape (GDD §7.1): equipShapeCut of the piece's main-stat budget (points × equipShapeWeights) goes
- *  into 1 other base stat (2 with equipShapeSecondChance) the base does not have; never one its weapon type cannot use */
-export function rollShape(e: EquipInstance, rng: Rng) {
-  const c = cfg(), W = c.equipShapeWeights, def = G().common.equipment[e.base];
-  const main = Object.keys(def.stats).filter(k => W[k] !== undefined && def.stats[k] > 0);
-  if (!main.length) return;
-  const budget = main.reduce((sum, k) => sum + def.stats[k] * (e.roll?.[k] ?? 1) * W[k], 0);
-  const off = offUseAttrs(e.base, pieceLean(e)), pool = Object.keys(W).filter(k => !main.includes(k) && !off.includes(k));
-  // never 物攻 and 魔攻 together: a piece's extra attack is one kind
-  const ATK = ['patk', 'matk'], order = rng.shuffle(pool), first = order[0];
-  const picks = first === undefined ? [] : [first, ...(rng.chance(c.equipShapeSecondChance) ? order.slice(1).filter(k => !(ATK.includes(k) && ATK.includes(first))).slice(0, 1) : [])];
-  if (!picks.length) return;
-  const [lo, hi] = c.equipShapeCut, cut = Math.round((lo + rng() * (hi - lo)) * 100) / 100;
-  const split = picks.length === 2 ? 0.3 + rng() * 0.4 : 1;
-  e.cut = cut;
-  e.extra = Object.fromEntries(picks.map((k, i) => [k, Math.max(1, Math.round(budget * cut * (i ? 1 - split : split) / W[k]))]));
-}
-/** the most affixes a new piece of this quality can have (qualities.affixMax) */
-export const affixCap = (q: Quality) => Number(qDef(q).affixMax ?? qDef(q).affixes);
-/** a piece a monster drops (GDD §7.1): a new piece with a random +N (cfg.dropEnhance weights) */
-export function dropEquip(save: SaveData, base: string, quality: Quality, rng: Rng): EquipInstance {
-  const e = newEquip(save, base, quality, rng);
+/** how many affixes a piece of this colour has (qualities.affixes) */
+export const affixCap = (q: Quality) => Number(qDef(q).affixes ?? 0);
+/** how many reroll lines a piece of this colour has (qualities.rerolls) */
+export const rerollCap = (q: Quality) => Number(qDef(q).rerolls ?? 0);
+/** the most reroll lines a piece of this colour can keep locked (qualities.lockMax) */
+export const lockCap = (q: Quality) => Number(qDef(q).lockMax ?? 0);
+/** a piece a monster drops (GDD §7.1): a new piece of `level` (dropLevel) with a random +N (cfg.dropEnhance weights) */
+export function dropEquip(save: SaveData, base: string, quality: Quality, rng: Rng, level?: number): EquipInstance {
+  const e = newEquip(save, base, quality, rng, { level });
   e.enhance = Number(rng.weighted(Object.entries(cfg().dropEnhance).map(([lv, weight]) => ({ lv, weight }))).lv);
   return e;
 }
 
-/* ---- affixes ---- */
-/** the attributes a base never rolls as affixes (GDD §5.3): a staff skips the physical-only ones (物理暴击 …), every other
- *  weapon the spell-only ones (法术暴击, 穿透 …); armour and accessories roll both. Read from the attributes table's `use`. */
-export function offUseAttrs(base?: string, lean?: Lean): string[] {
-  const d = base ? G().common.equipment[base] : undefined;
-  const side = lean ?? (d?.slot === 'weapon' ? weaponLean(base!) : undefined);
-  if (!side) return [];
-  const skip = side === 'spell' ? 'phys' : 'spell';
-  // a physical piece also never rolls 魔力 / 魔力回复 / 元素伤害 / 穿透; a magic one never 物理攻击
-  const extra = side === 'phys' ? ['mp', 'mp_regen', 'dmg_fire', 'dmg_water', 'dmg_thunder', 'dmg_wind', 'dmg_earth', 'dmg_light', 'dmg_dark'] : ['patk'];
-  return [...G().common.attributes.filter(a => a.use === skip).map(a => a.id), ...extra];
+/* ---- affixes and rerolls ---- */
+/** the element family of dmg_x / res_x / pen_x, so seven 元素伤害 count as one attribute */
+const familyOf = (attr: string) => (/^(dmg|res|pen)_[a-z]+$/.test(attr) ? attr.split('_')[0] : null);
+/** one row of the affix table for `attr` at `level`: the top cfg.affixTierWindow tiers the level reaches, by weight */
+function tierRow(attr: string, level: number, rng: Rng): AffixDef | null {
+  const c = cfg(), reached = c.affixTierLevels.filter(L => L <= level).length || 1, low = reached - (c.affixTierWindow ?? 2) + 1;
+  const rows = G().common.affixes.filter(a => a.attr === attr && Number(a.levelMin ?? 1) <= level && Number(a.tier ?? 1) >= low);
+  return rows.length ? rng.weighted(rows) : null;
 }
-/** one random affix (GDD §7.1): any attribute on any slot — the slot's own ones (affix slots) weigh 1, the rest
- *  cfg.affixOffSlotWeight; only the top cfg.affixTierWindow tiers the level reaches, except an elite affix (from
- *  cfg.affixEliteFrom, chance affixEliteChance) one tier above them (at the top tier already: its best number);
- *  the name words are one random pick of the attribute's 10 prefixes and 10 suffixes (affix_names) */
-export function rollAffix(slot: Slot, quality: Quality, rng: Rng, exclude: string[] = [], level = 1, base?: string, lean?: Lean) {
-  const c = cfg();
-  const side = lean ?? (base && G().common.equipment[base]?.slot === 'weapon' ? weaponLean(base) : undefined);
-  exclude = [...exclude, ...offUseAttrs(base, side)];
-  // an element family counts as one attribute (so 7 kinds of 火…暗 伤害 do not crowd out the rest), and a piece's own
-  // side's core attributes weigh more: fewer odd pieces nobody can use
-  const famN: Record<string, number> = {};
-  for (const a of G().common.affixes) { const f = familyOf(a.attr); if (f) famN[f + ':' + a.tier] = (famN[f + ':' + a.tier] ?? 0) + 1; }
-  const attrW = (a: AffixDef) => { const f = familyOf(a.attr); return f ? (c.affixFamilyWeight ?? 1.5) / Math.max(1, famN[f + ':' + a.tier] ?? 7) : 1; };
-  const coreW = (attr: string) => (side && LEAN_CORE[side].includes(attr) ? c.affixLeanCoreMul ?? 2.5 : 1);
-  const top = c.affixTierLevels.length;
-  const reached = c.affixTierLevels.filter(L => L <= level).length || 1, low = reached - (c.affixTierWindow ?? 2) + 1;
-  const canElite = quality !== 'set' && qIndex(quality) >= qIndex(c.affixEliteFrom ?? 'purple');
-  const elite = canElite && rng.chance(c.affixEliteChance ?? 0), eliteTier = Math.min(top, reached + 1);
-  const tierOk = (a: AffixDef) => elite ? Number(a.tier ?? 1) === eliteTier : Number(a.levelMin ?? 1) <= level && Number(a.tier ?? 1) >= low;
-  const pool = G().common.affixes.filter(a => !exclude.includes(a.attr) && tierOk(a)).map(a => ({ a,
-    weight: a.weight * attrW(a) * coreW(a.attr) * (a.slots.includes('*') || a.slots.includes(slot) ? 1 : c.affixOffSlotWeight ?? 0) })).filter(x => x.weight > 0);
-  if (!pool.length) return null;
-  const { a } = rng.weighted(pool);
-  const roll = elite && reached >= top ? a.max : a.min + rng() * (a.max - a.min);
-  const raw = roll * (1 + c.affixQualityStep * qIndex(quality));
-  const pct = G().common.attributes.find(x => x.id === a.attr)?.kind === 'percent';
-  const tier = Number(a.tier ?? 1), names = G().common.affixNames?.[a.attr];
-  const prefix = names?.prefixes.length ? rng.pick(names.prefixes) : a.prefix ?? '';
-  const suffix = names?.suffixes.length ? rng.pick(names.suffixes) : a.suffix ?? '';
-  return { attr: a.attr, value: pct ? Math.round(raw * 1000) / 1000 : Math.max(1, Math.round(raw)), locked: false, tier, prefix, suffix, ...(elite ? { elite: true } : {}) };
+/** a trigger-rate line is never below cfg.rerollRate.min (3 %, user 2026-12-14: low-level lines were 0.5 %) */
+export const rateFloor = (v: number) => Math.max(cfg().rerollRate.min, v);
+/** the attribute uses the §5 rate scale (cfg.rerollRate attrs or half) */
+export const isRateAttr = (attr: string) => { const rr = cfg().rerollRate; return !!rr && (rr.attrs.includes(attr) || rr.half.includes(attr)); };
+/** one line of attribute `attr` on a `quality` piece of `level`: the tier rows × (1 + affixQualityStep × colour), or
+ *  for the trigger rates (cfg.rerollRate.attrs; 全抗 at half) level × perLevel × the colour's coefficient × spread,
+ *  at least rerollRate.min (3 %, half-scale ones too).
+ *  Names come from one random pick of the attribute's 10 prefixes and 10 suffixes (affix_names). */
+export function rollLine(attr: string, quality: Quality, level: number, rng: Rng): EquipAffix | null {
+  const c = cfg(), rr = c.rerollRate, names = G().common.affixNames?.[attr];
+  const prefix = names?.prefixes.length ? rng.pick(names.prefixes) : '', suffix = names?.suffixes.length ? rng.pick(names.suffixes) : '';
+  if (rr && (rr.attrs.includes(attr) || rr.half.includes(attr))) {
+    const [lo, hi] = rr.spread, half = rr.half.includes(attr) ? 0.5 : 1;
+    const v = level * rr.perLevel * (rr.coef[quality] ?? 0) * half * (lo + rng() * (hi - lo));
+    return { attr, value: rateFloor(Math.round(v * 1000) / 1000), prefix, suffix };
+  }
+  const row = tierRow(attr, level, rng);
+  if (!row) return null;
+  const raw = (row.min + rng() * (row.max - row.min)) * (1 + c.affixQualityStep * qIndex(quality));
+  const pct = G().common.attributes.find(x => x.id === attr)?.kind === 'percent';
+  return { attr, value: pct ? Math.round(raw * 1000) / 1000 : Math.max(1, Math.round(raw)), tier: Number(row.tier ?? 1),
+    prefix: prefix || row.prefix || '', suffix: suffix || row.suffix || '' };
 }
-export function rollAffixes(e: EquipInstance, rng: Rng) {
-  const slot = G().common.equipment[e.base].slot, out: EquipInstance['affixes'] = [], q = qDef(e.quality);
-  const n = rng.int(Number(q.affixes), affixCap(e.quality));
-  for (let i = 0; i < n; i++) { const a = rollAffix(slot, e.quality, rng, out.map(x => x.attr), G().common.equipment[e.base].level, e.base, pieceLean(e)); if (a) out.push(a); }
+/** an affix-pool attribute for this slot: the slot's own ones weigh 1, the rest cfg.affixOffSlotWeight */
+function pickAffixAttr(slot: Slot, level: number, rng: Rng) {
+  const pool = cfg().affixPool.map(attr => {
+    const rows = G().common.affixes.filter(a => a.attr === attr && Number(a.levelMin ?? 1) <= level);
+    const own = rows.some(a => a.slots.includes('*') || a.slots.includes(slot));
+    return { attr, weight: rows.length ? (own ? 1 : cfg().affixOffSlotWeight ?? 0) : 0 };
+  }).filter(x => x.weight > 0);
+  return pool.length ? rng.weighted(pool).attr : null;
+}
+/** a piece's affixes: affixCap(quality) lines from cfg.affixPool (the same attribute may repeat) */
+export function rollAffixes(e: Pick<EquipInstance, 'base' | 'quality' | 'level'>, rng: Rng): EquipAffix[] {
+  const def = G().common.equipment[e.base], level = pieceLevel(e), out: EquipAffix[] = [];
+  for (let i = 0; i < affixCap(e.quality); i++) {
+    const attr = pickAffixAttr(def.slot, level, rng), line = attr ? rollLine(attr, e.quality, level, rng) : null;
+    if (line) out.push(line);
+  }
   return out;
 }
-/** a piece's shown name (GDD §7): set pieces and legendaries keep their own; other pieces are 前缀 + base + ·后缀, from
-    their two strongest affixes by worth (value × the attribute's `score`, so +5% crit outranks +12 HP). One affix: a
-    prefix only; none: the base name.
- *  @example equipmentName(e) // '有力的牧羊杖·迅风' */
+/** the reroll pool as attributes: dmg_* / pen_* become one element of cfg.rerollElements — one of the 方向线's own
+ *  elements when it has some there (`lineAttrs`; 风火雷 → 风, 火 or 雷), else any */
+const rerollAttr = (id: string, rng: Rng, lineAttrs: string[] = []) => {
+  if (!id.endsWith('*')) return id;
+  const els = cfg().rerollElements ?? ['fire'];
+  const own = lineAttrs.map(a => /^dmg_([a-z]+)$/.exec(a)?.[1]).filter((x): x is string => !!x && els.includes(x));
+  return id.replace('*', rng.pick(own.length ? own : els));
+};
+/** a reroll-pool id is one of the 方向线's attributes (dmg_* matches any dmg_ row of the line) */
+const onLine = (id: string, lineAttrs: string[]) => lineAttrs.some(a => a === id || (id.endsWith('*') && a.startsWith(id.slice(0, -1))));
+/** one new reroll line, not of an attribute (or element family) in `taken`. The piece's 方向线 attributes (`lineAttrs`)
+ *  weigh cfg.dirLine.rerollWeight (×3), the rest 1 (§3). */
+export function rollReroll(quality: Quality, level: number, rng: Rng, taken: string[] = [], lineAttrs: string[] = []): EquipAffix | null {
+  const fam = (a: string) => familyOf(a) ?? a, used = new Set(taken.map(fam)), w = cfg().dirLine?.rerollWeight ?? 1;
+  let pool = cfg().rerollPool.filter(id => !used.has(id.endsWith('*') ? id.slice(0, -2) : fam(id))).map(id => ({ id, weight: onLine(id, lineAttrs) ? w : 1 }));
+  while (pool.length) {
+    const pick = rng.weighted(pool);
+    pool = pool.filter(x => x !== pick);
+    const line = rollLine(rerollAttr(pick.id, rng, lineAttrs), quality, level, rng);
+    if (line) return { ...line, locked: false };
+  }
+  return null;
+}
+/** the attributes of a piece's 方向线 rows */
+export const lineAttrsOf = (e: Pick<EquipInstance, 'dir'>) => (e.dir?.rows ?? []).map(r => r.attr);
+/** a piece's reroll layer: rerollCap(quality) different lines (its 方向线 attributes more likely) */
+export function rollRerolls(e: Pick<EquipInstance, 'base' | 'quality' | 'level' | 'dir'>, rng: Rng): EquipAffix[] {
+  const level = pieceLevel(e), out: EquipAffix[] = [];
+  for (let i = 0; i < rerollCap(e.quality); i++) { const r = rollReroll(e.quality, level, rng, out.map(x => x.attr), lineAttrsOf(e)); if (r) out.push(r); }
+  return out;
+}
+
+/* ---- 方向线 (§4, §5) ---- */
+/** this colour carries a 方向线: cfg.dirLine.from (green) and better; never the old 套装 colour */
+export const hasDirLine = (q: Quality) => q !== 'set' && qIndex(q) >= qIndex(cfg().dirLine?.from ?? 'green');
+/** the hero's loadout skills that belong to a school (普通攻击 and pet skills have none) */
+const loadoutSchools = (loadout: string[]) => loadout.map(id => G().common.skills[id]).filter(sk => !!sk && !!sk.school && sk.cls !== 'pet' && sk.cls !== '');
+/** which 方向线 a new piece gets (§4): with chance cfg.dirLine.loadout, one loadout school skill picked evenly (so each
+ *  school counts by its share of the loadout) and then one of the lines that list that school — a magic skill also
+ *  sets the line's element when the line has it; otherwise (or with no school skill in the loadout) one of the 12
+ *  evenly. */
+export function pickDirLine(loadout: string[], rng: Rng): { line: DirLineDef; element?: string } {
+  const lines = Object.values(G().common.dirLines), own = loadoutSchools(loadout);
+  if (own.length && rng.chance(cfg().dirLine.loadout)) {
+    const sk = rng.pick(own), fit = lines.filter(l => l.schools.includes(sk.school));
+    if (fit.length) { const line = rng.pick(fit); return { line, element: line.elements.includes(sk.element) ? sk.element : undefined }; }
+  }
+  return { line: rng.pick(lines) };
+}
+/** a piece's 方向线: the line and its rows at the piece's colour and level (dmg_* = the picked or a random element of the
+ *  line; trigger rates on the §5 scale, the rest on the T rows). The rows carry no names: the line's name is the
+ *  piece's prefix (equipmentName). */
+export function rollDir(e: Pick<EquipInstance, 'base' | 'quality' | 'level'>, loadout: string[], rng: Rng): NonNullable<EquipInstance['dir']> {
+  const { line, element } = pickDirLine(loadout, rng), level = pieceLevel(e);
+  const el = line.attrs.includes('dmg_*') ? element ?? rng.pick(line.elements) : '';
+  const rows = line.attrs.map(a => rollLine(a === 'dmg_*' ? 'dmg_' + el : a, e.quality, level, rng))
+    .filter((r): r is EquipAffix => !!r).map(({ attr, value, tier }) => ({ attr, value, ...(tier ? { tier } : {}) }));
+  return { id: line.id, rows };
+}
+/** save migration 14: a green or better ordinary piece without a 方向线 gets one, picked by the hero's current loadout
+ *  (§9) and seeded by its uid, so every read of an un-rewritten save gives the same line */
+export function addDirLine(e: EquipInstance, loadout: string[]) {
+  const def = G().common.equipment[e.base];
+  if (!def || e.dir || !hasDirLine(e.quality) || isFixed(e.base) || e.shop) return;
+  e.dir = rollDir(e, loadout, makeRng(uidSeed(e.uid) ^ 0x5bd1e995));
+}
+/** the plain base of `slot` for a piece of `level`: the highest-level white base at or below it (else the lowest) */
+export function plainBaseFor(slot: Slot, level: number): string | null {
+  const all = Object.values(G().common.equipment).filter(d => d.slot === slot && d.quality === 'white' && !d.effectId && !d.pvp && !d.setId && !Object.keys(d.special ?? {}).length)
+    .sort((a, b) => b.level - a.level || (a.id < b.id ? -1 : 1));
+  return (all.find(d => d.level <= level) ?? all[all.length - 1])?.id ?? null;
+}
+/** save migration 16 (user 2026-12-14: the old sets are gone): a removed set piece comes back as an orange plain piece of
+ *  its slot at its old level, keeping its uid (so it stays worn), +N and gems, with a new 方向线, affixes and rerolls
+ *  (seeded by its uid). A piece whose 方向线 no longer exists gets a new one. Returns whether it changed. */
+export function reissueLegacy(e: EquipInstance, loadout: string[]) {
+  const old = G().common.legacySetPieces?.[e.base];
+  if (old || (e.quality === 'set' && !G().common.equipment[e.base])) {
+    const base = plainBaseFor(old?.slot ?? 'body', old?.level ?? 1);
+    if (!base) return false;
+    e.base = base; e.quality = 'orange';
+    const L = old?.level ?? G().common.equipment[base].level;
+    if (L !== G().common.equipment[base].level) e.level = L; else delete e.level;
+    delete e.dir; e.affixes = []; e.rerolls = [];
+    addDirLine(e, loadout); reissueV3(e);
+    return true;
+  }
+  if (e.dir && !G().common.dirLines?.[e.dir.id]) { delete e.dir; addDirLine(e, loadout); return true; }
+  return false;
+}
+/** a 32-bit seed from a uid (FNV-1a) */
+function uidSeed(uid: string) {
+  let h = 2166136261;
+  for (let i = 0; i < uid.length; i++) h = Math.imul(h ^ uid.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+/** save migration 13 (equipment 3.0, user 2026-12-14: 原件重生): the same piece — same base, colour, +N, gems and
+ *  place — gets new affixes and a new reroll layer by the new rules. Seeded by its uid, so every read of an
+ *  un-rewritten save gives the same lines. Sets, legendaries, PvP and shop pieces keep theirs (they have none to redo). */
+export function reissueV3(e: EquipInstance) {
+  const def = G().common.equipment[e.base];
+  e.rerolls ??= [];
+  if (!def || e.quality === 'set' || isFixed(e.base) || e.shop) return;
+  const rng = makeRng(uidSeed(e.uid));
+  e.affixes = rollAffixes(e, rng); e.rerolls = rollRerolls(e, rng);
+}
+/** a piece's shown name (GDD §7): set pieces and legendaries keep their own; a piece with a 方向线 is 线名·base (§5);
+    other pieces are 前缀 + base + ·后缀, from their two strongest lines by worth (value × the attribute's `score`, so +5%
+    crit outranks +12 HP). One line: a prefix only; none: the base name.
+ *  @example equipmentName(e) // '暴连·铁盔', or '有力的牧羊杖·迅风' for an older piece with no line */
 export function equipmentName(e: EquipInstance) {
   const def = G().common.equipment[e.base], base = def?.name ?? e.base;
   if (e.quality === 'set' || def?.setId || def?.effectId || Object.keys(def?.special ?? {}).length) return base;
-  const worth = (a: EquipInstance['affixes'][number]) => Math.abs(a.value) * (G().common.attributes.find(x => x.id === a.attr)?.score ?? 1);
-  const [first, second] = [...e.affixes].sort((a, b) => worth(b) - worth(a));
+  const line = e.dir ? G().common.dirLines?.[e.dir.id] : undefined;
+  if (line) return `${line.name}·${base}`;
+  const worth = (a: EquipAffix) => Math.abs(a.value) * (G().common.attributes.find(x => x.id === a.attr)?.score ?? 1);
+  const [first, second] = [...e.affixes, ...(e.rerolls ?? [])].sort((a, b) => worth(b) - worth(a));
   return `${first?.prefix ?? ''}${base}${second?.suffix ?? ''}`;
 }
 
+/* ---- gems ---- */
 export function socketGem(save: SaveData, uid: string, socket: number, gemId: string) {
   const e = save.inventory.equipment.find(x => x.uid === uid), gem = G().common.gems[gemId];
   if (!featureOpen(save, 'socket')) return { ok: false as const, why: featureLockText('socket') };
@@ -187,8 +276,8 @@ export function enhanceRate(target: number) {
 /** gold and forge stones for the next enhance (GDD §7.2): more for a higher target, a higher-level piece and a better
    quality. A Lv 1 white piece to +3 costs 60 × 3 = 180 gold and 1 stone; a Lv 51 orange one to +10 costs
    60 × 10 × 3 × 3 = 5400 gold and ⌈10 / 3 × 1.5 × 2.5⌉ = 13 stones. */
-export function enhanceCost(e: Pick<EquipInstance, 'base' | 'quality' | 'enhance'>) {
-  const target = e.enhance + 1, c = cfg(), lv = Math.max(0, (G().common.equipment[e.base]?.level ?? 1) - 1);
+export function enhanceCost(e: Pick<EquipInstance, 'base' | 'quality' | 'enhance' | 'level'>) {
+  const target = e.enhance + 1, c = cfg(), lv = Math.max(0, pieceLevel(e) - 1);
   const gold = c.enhanceGold * target * (1 + c.enhanceGoldPerLevel * lv) * (c.enhanceQualityMul[e.quality] ?? 1);
   const stones = target / c.enhanceStoneEvery * (1 + c.enhanceStonePerLevel * lv) * (c.enhanceStoneQualityMul[e.quality] ?? 1);
   return { gold: Math.round(gold), stones: Math.ceil(stones - 1e-9) };
@@ -216,147 +305,81 @@ export function enhance(save: SaveData, uid: string, rng: Rng): EnhanceResult {
   return { ok: true, result, rate, level: e.enhance };
 }
 
-/* ---- salvage: a piece the child does not want → shards for synthesis ---- */
-/** shards of the piece's own colour (GDD §7.5): one plus one more every cfg.salvageLevelStep levels, times the
-   colour's salvageQualityMul, and never fewer than the colour's base (qualities.shards). A Lv 1 white piece gives 1;
-   a Lv 91 white one 23, a Lv 91 red one ⌈23 × 2.5⌉ = 58. Set pieces give green shards. */
-export function shardsFor(e: Pick<EquipInstance, 'base' | 'quality'>) {
-  const c = cfg(), byLevel = 1 + Math.floor((G().common.equipment[e.base]?.level ?? 1) / c.salvageLevelStep);
-  const base = qDef(e.quality === 'set' ? 'green' : e.quality).shards;
-  return Math.max(base, Math.ceil(byLevel * (c.salvageQualityMul[e.quality] ?? 1) - 1e-9));
-}
-/** shards a synthesis of pieces at these levels needs: cfg.synthShards + one more every cfg.synthLevelStep of their average level */
-export function synthShardsFor(levels: number[]) {
-  const avg = levels.reduce((a, b) => a + b, 0) / Math.max(1, levels.length);
-  return cfg().synthShards + Math.floor(avg / cfg().synthLevelStep);
+/* ---- salvage: a green or better piece → 洗练石 (§8) ---- */
+/** reroll stones a piece salvages into: max(1, ⌈(1 + perLevel × (L − 1)) × colour × base⌉) (cfg.salvageStones);
+ *  a Lv 1 green piece gives 2, a Lv 100 red one ⌈1.99 × 3 × 2⌉ = 12; white pieces cannot be salvaged (0) */
+export function stonesFor(e: Pick<EquipInstance, 'base' | 'quality' | 'level'>) {
+  const s = cfg().salvageStones, mul = s.quality[e.quality];
+  if (!mul) return 0;
+  const L = pieceLevel(e);
+  return Math.max(1, Math.ceil((1 + s.perLevel * (L - 1)) * mul * s.base - 1e-9));
 }
 export function salvage(save: SaveData, uid: string) {
   const e = save.inventory.equipment.find(x => x.uid === uid);
   if (!e) return { ok: false as const, why: '找不到这件装备' };
   if (Object.values(save.inventory.equipped).includes(uid)) return { ok: false as const, why: '穿在身上的不能分解' };
-  const n = shardsFor(e);
-  const shardQuality = e.quality === 'set' ? 'green' : e.quality;
+  const n = stonesFor(e);
+  if (!n) return { ok: false as const, why: '白色装备不能分解，可以卖掉' };
   for (const gem of e.sockets ?? []) if (gem) addItem(gem, 1);
   save.inventory.equipment = save.inventory.equipment.filter(x => x.uid !== e.uid);
   for (const s of SLOTS) if (save.inventory.equipped[s] === e.uid) delete save.inventory.equipped[s];
-  addItem('shard_' + shardQuality, n);
-  return { ok: true as const, shards: n, quality: shardQuality, gems: (e.sockets ?? []).filter((x): x is string => !!x) };
+  addItem('reroll_stone', n);
+  return { ok: true as const, stones: n, gems: (e.sockets ?? []).filter((x): x is string => !!x) };
 }
 
-/* ---- reroll ---- */
-/** gold and reroll stones for one reroll (GDD §7.3): each locked affix doubles it, and it grows with the piece's level
-   and quality. A Lv 1 green piece with no lock costs 200 gold and 1 stone; a Lv 51 orange one costs
-   200 × 3 × 3 = 1800 gold and ⌈1.5 × 2⌉ = 3 stones. */
-export function rerollCost(e: Pick<EquipInstance, 'base' | 'quality' | 'affixes'>) {
-  const c = cfg(), mul = Math.pow(2, e.affixes.filter(a => a.locked).length), lv = Math.max(0, (G().common.equipment[e.base]?.level ?? 1) - 1);
+/* ---- reroll (洗练) ---- */
+/** gold and reroll stones for one reroll (§3): each locked line adds one more share (× (1 + k)), and it grows with
+   the piece's level and quality. A Lv 1 green piece with no lock costs 200 gold and 1 stone; a Lv 51 orange one with
+   2 locks costs 200 × 3 × 3 × 3 = 5400 gold and ⌈3 × 1.5 × 2⌉ = 9 stones. */
+export function rerollCost(e: Pick<EquipInstance, 'base' | 'quality' | 'rerolls' | 'level'>) {
+  const c = cfg(), mul = 1 + (e.rerolls ?? []).filter(a => a.locked).length, lv = Math.max(0, pieceLevel(e) - 1);
   const gold = c.rerollGold * mul * (1 + c.rerollGoldPerLevel * lv) * (c.rerollQualityMul[e.quality] ?? 1);
   const stones = mul * (1 + c.rerollStonePerLevel * lv) * (c.rerollStoneQualityMul[e.quality] ?? 1);
   return { gold: Math.round(gold), stones: Math.ceil(stones - 1e-9) };
+}
+/** lock or unlock reroll line `index`; at most lockCap(quality) locked */
+export function setLock(save: SaveData, uid: string, index: number, locked: boolean) {
+  const e = save.inventory.equipment.find(x => x.uid === uid), line = e?.rerolls?.[index];
+  if (!e || !line) return { ok: false as const, why: '没有这条洗练属性' };
+  if (locked && !line.locked && e.rerolls!.filter(a => a.locked).length >= lockCap(e.quality)) {
+    return { ok: false as const, why: lockCap(e.quality) ? `${qDef(e.quality).name}色装备最多锁 ${lockCap(e.quality)} 条` : `${qDef(e.quality).name}色装备不能锁` };
+  }
+  line.locked = locked;
+  return { ok: true as const, locked };
 }
 export function reroll(save: SaveData, uid: string, rng: Rng) {
   const e = save.inventory.equipment.find(x => x.uid === uid);
   if (!e) return { ok: false as const, why: '找不到这件装备' };
   if (!forgeUnlocked(save)) return { ok: false as const, why: featureLockText('forge') };
-  if (G().common.equipment[e.base]?.pvp) return { ok: false as const, why: 'PvP 装备的词条是固定的，不能洗练' };
-  if (!e.affixes.length) return { ok: false as const, why: '白色装备没有词条' };
-  if (e.affixes.every(a => a.locked)) return { ok: false as const, why: '全部锁住了，没有可以洗的词条' };
+  if (G().common.equipment[e.base]?.pvp) return { ok: false as const, why: 'PvP 装备的属性是固定的，不能洗练' };
+  if (!e.rerolls?.length) return { ok: false as const, why: e.quality === 'white' ? '白色装备没有洗练属性' : '这件装备没有洗练属性' };
+  if (e.rerolls.every(a => a.locked)) return { ok: false as const, why: '全部锁住了，没有可以洗的属性' };
   const cost = rerollCost(e);
   if (save.currencies.gold < cost.gold) return { ok: false as const, why: '金币不够' };
   if (itemCount('reroll_stone') < cost.stones) return { ok: false as const, why: '洗练石不够' };
   save.currencies.gold -= cost.gold; addItem('reroll_stone', -cost.stones);
-  const slot = G().common.equipment[e.base].slot;
-  // an older armour piece without a side takes the hero's side now (物理 / 魔法)
-  if (!pieceLean(e)) e.lean = heroLean(save);
-  // every affix on a piece is a different attribute: new ones avoid the locked ones and each other
-  const taken = e.affixes.filter(x => x.locked).map(x => x.attr);
-  e.affixes = e.affixes.map(a => {
+  const level = pieceLevel(e), own = lineAttrsOf(e);
+  // no attribute twice: new lines avoid the locked ones and each other; the 方向线's attributes come ×3 as often
+  const taken = e.rerolls.filter(x => x.locked).map(x => x.attr);
+  e.rerolls = e.rerolls.map(a => {
     if (a.locked) return a;
-    const n = rollAffix(slot, e.quality, rng, taken, G().common.equipment[e.base].level, e.base, pieceLean(e)) ?? a;
+    const n = rollReroll(e.quality, level, rng, taken, own) ?? a;
     taken.push(n.attr);
     return n;
   });
   return { ok: true as const };
 }
 
-/** Return a school-prioritized, level-matched set item when the source roll succeeds. */
+/** a set piece for this level and slot — none drop since equipment 3.0 (cfg.setDropRate / setBossDropRate 0, user
+ *  2026-12-14); the new 套装词条 come in a later step (§6). Kept so the drop code stays in one place. */
 export function dropSetEquip(save: SaveData, level: number, slot: Slot, rng: Rng, boss = false): EquipInstance | null {
-  if (!rng.chance(cfg().setDropRate * (boss ? cfg().setBossDropRate / cfg().setDropRate : 1))) return null;
-  const span = cfg().setSeriesLevelSpan || 10;
-  const series = Math.max(1, Math.min(10, Math.ceil(Math.max(1, level) / span)));
-  const eligible = Object.values(G().common.sets).filter(s => s.level === (series - 1) * span + 1);
-  // 2026-12-12 (no classes): the school in the loadout first, else the hero's picked schools, else the weapon's
-  // school; a hero who picked no school yet gets any set
-  const picked = save.skills.schools ?? [];
-  const trained = save.skills.loadout.map(id => G().common.skills[id]?.school).filter(Boolean);
-  const chosenSchool = trained.find(id => eligible.some(s => s.school === id));
-  const weapon = G().common.equipment[save.inventory.equipment.find(e => e.uid === save.inventory.equipped.weapon)?.base ?? '']?.wtype;
-  const weaponSchool = ({ sword:'sword', blade:'blade', hammer:'hammer', bow:'bow' } as Record<string,string>)[weapon ?? ''];
-  const selected = picked.length ? chosenSchool : undefined;
-  const preferred = eligible.filter(s => selected ? s.school === selected : picked.length ? picked.includes(s.school ?? '') : weaponSchool ? s.school === weaponSchool : true);
-  const pool = preferred.length ? preferred : eligible;
+  const rate = boss ? cfg().setBossDropRate : cfg().setDropRate;
+  if (!(rate > 0) || !rng.chance(rate)) return null;
+  const span = cfg().setSeriesLevelSpan || 10, series = Math.max(1, Math.min(10, Math.ceil(Math.max(1, level) / span)));
+  const pool = Object.values(G().common.sets).filter(s => s.level === (series - 1) * span + 1);
   if (!pool.length) return null;
   const set = rng.pick(pool), base = rng.pick(set.pieces.filter(id => G().common.equipment[id]?.slot === slot));
   return base ? newEquip(save, base, 'set', rng) : null;
-}
-
-/* ---- synthesis: 3 of one slot + quality + cfg.synthShards shards of that colour → 1 item of the next quality,
-   its base no better than the three put in (GDD §7.4) ---- */
-export function synthCheck(save: SaveData, uids: string[]) {
-  const items = uids.map(u => save.inventory.equipment.find(x => x.uid === u)).filter(Boolean) as EquipInstance[];
-  if (items.length !== 3 || new Set(uids).size !== 3) return { ok: false as const, why: '要放 3 件装备' };
-  const slot = G().common.equipment[items[0].base].slot, q = items[0].quality;
-  if (items.some(i => G().common.equipment[i.base].slot !== slot || i.quality !== q)) return { ok: false as const, why: '3 件要同部位、同品质' };
-  if (items.some(i => Object.values(save.inventory.equipped).includes(i.uid))) return { ok: false as const, why: '穿在身上的不能合成' };
-  if (items.some(i => G().common.equipment[i.base]?.pvp)) return { ok: false as const, why: 'PvP 装备不能合成' };
-  const rate = G().common.synthRates[q];
-  if (rate === undefined) return { ok: false as const, why: '这个品质已经是最高了' };
-  const shards = synthShardsFor(items.map(i => G().common.equipment[i.base].level));
-  if (itemCount('shard_' + q) < shards) return { ok: false as const, why: `还要 ${shards} 个${qDef(q).name}色碎片（分解${qDef(q).name}色装备得到）` };
-  return { ok: true as const, slot, quality: q, rate, items, shards };
-}
-/** how many of the three a failed synthesis loses (cfg.synthLoss, at least one) */
-export const synthLost = () => Math.max(1, Math.round(3 * cfg().synthLoss));
-export function synthesize(save: SaveData, uids: string[], rng: Rng) {
-  const chk = synthCheck(save, uids);
-  if (!chk.ok) return chk;
-  const levels = chk.items.map(i => G().common.equipment[i.base].level);
-  return finishSynth(save, synthBasesFor(chk.slot, levels), QUALITIES[qIndex(chk.quality) + 1], chk.rate, rng, () => {
-    save.inventory.equipment = save.inventory.equipment.filter(x => !uids.includes(x.uid));
-    addItem('shard_' + chk.quality, -chk.shards);
-  }, () => {
-    addItem('shard_' + chk.quality, -chk.shards); // a failed try takes the shard too
-    const lost = rng.shuffle(uids).slice(0, synthLost()); // the rest come back
-    save.inventory.equipment = save.inventory.equipment.filter(x => !lost.includes(x.uid));
-    return String(lost.length);
-  });
-}
-/** bases synthesis can make: the slot's ordinary pieces (legendaries only ever drop from their boss) that the hero
-   can wear now; if none is low enough, the lowest ones */
-export function synthBases(slot: Slot, level = Infinity) {
-  const all = Object.values(G().common.equipment).filter(e => e.slot === slot && e.quality === 'white' && !Object.keys(e.special ?? {}).length);
-  const fit = all.filter(e => e.level <= level);
-  if (fit.length) return fit;
-  const low = Math.min(...all.map(e => e.level));
-  return all.filter(e => e.level === low);
-}
-/** the bases three pieces of these levels can make: the slot's ordinary pieces from the lowest input level up to the
-   inputs' average level (rounded down), so three cheap pieces make a cheap one; the nearest lower ones if none fit */
-export function synthBasesFor(slot: Slot, levels: number[]) {
-  const lo = Math.min(...levels), hi = Math.floor(levels.reduce((a, b) => a + b, 0) / levels.length);
-  const all = synthBases(slot), fit = all.filter(e => e.level >= lo && e.level <= hi);
-  if (fit.length) return fit;
-  return synthBases(slot, hi);
-}
-/** q = the quality of the piece made, picked from `bases` */
-function finishSynth(save: SaveData, bases: ReturnType<typeof synthBases>, q: Quality, rate: number, rng: Rng, consume: () => void, lose: () => string) {
-  if (rng.chance(rate)) {
-    consume();
-    const base = rng.pick(bases).id;
-    const e = newEquip(save, base, q, rng);
-    save.inventory.equipment.push(e);
-    return { ok: true as const, success: true, rate, item: e };
-  }
-  return { ok: true as const, success: false, rate, lost: lose() };
 }
 
 /** what makes a piece special: a boss relic (传说, with a play effect) or a series set piece (套装); plain gear: null */

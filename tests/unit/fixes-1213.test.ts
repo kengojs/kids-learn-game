@@ -63,7 +63,7 @@ describe('首领挑战 rewards', () => {
       const b = createBattle(s, c.battle.id, makeRng(seed), [], undefined, undefined, challengeBattle(c.battle.id, { tier: t, size: 1 }));
       b.kills = { [c.boss.id]: 1 };
       const g = battleRewards(s, b, makeRng(seed));
-      expect(g.equip.length).toBeGreaterThanOrEqual(tierOf(t).equipMin ?? 1);
+      expect(g.equip.length + (g.sold?.count ?? 0)).toBeGreaterThanOrEqual(tierOf(t).equipMin ?? 1); // white ones sell themselves
     }
   });
   it('地狱 pays clearly more than 噩梦', () => {

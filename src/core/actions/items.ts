@@ -4,7 +4,7 @@ import { G, cfg } from '../data/content';
 import { WEAPON_TYPES, type Element, type WeaponType } from '../data/types';
 import { addItem, itemCount, cleanColors, type SaveData } from '../progress/save';
 import { buy, sell, sellItem, useItem, equip, unequip, hatchEgg, upgradeSkill, skillLevelCap, type Currency } from '../progress/shop';
-import { newEquip, enhance, reroll, salvage, synthesize, socketGem, removeGem, mergeGems } from '../forge/forge';
+import { newEquip, enhance, reroll, salvage, setLock, socketGem, removeGem, mergeGems } from '../forge/forge';
 import { evolve } from '../progress/evolve';
 import { renamePet, releasePet } from '../progress/pets';
 import { allocHero, allocPet, resetPoints } from '../progress/points';
@@ -66,20 +66,14 @@ export function forgeEnhance(s: SaveData, raw: unknown, ctx: ActCtx) { return ok
 export function forgeReroll(s: SaveData, raw: unknown, ctx: ActCtx) {
   const e = equipOf(s, argsOf(raw).uid);
   okOr(reroll(s, e.uid, ctx.rng));
-  return { affixes: e.affixes };
+  return { rerolls: e.rerolls };
 }
 export function forgeSalvage(s: SaveData, raw: unknown) { return okOr(salvage(s, equipOf(s, argsOf(raw).uid).uid)); }
-export function forgeSynthesize(s: SaveData, raw: unknown, ctx: ActCtx) {
-  const uids = argsOf(raw).uids;
-  need(Array.isArray(uids) && uids.length === 3 && uids.every(u => typeof u === 'string'), 'bad_args', 'uids');
-  return okOr(synthesize(s, uids as string[], ctx.rng));
-}
-/** lock or unlock one affix against rerolls (Forge.ts) */
+/** lock or unlock one 洗练 line against rerolls (Forge.ts); at most the colour's lockMax */
 export function forgeLock(s: SaveData, raw: unknown) {
-  const a = argsOf(raw), e = equipOf(s, a.uid), af = e.affixes[int(a.index, 'index', 0, 99)];
-  need(af, 'bad_args', 'index');
-  af.locked = typeof a.locked === 'boolean' ? a.locked : !af.locked;
-  return { locked: af.locked };
+  const a = argsOf(raw), e = equipOf(s, a.uid), i = int(a.index, 'index', 0, 99), line = e.rerolls?.[i];
+  need(line, 'bad_args', 'index');
+  return okOr(setLock(s, e.uid, i, typeof a.locked === 'boolean' ? a.locked : !line.locked));
 }
 export function gemSocket(s: SaveData, raw: unknown) {
   const a = argsOf(raw), e = equipOf(s, a.uid);

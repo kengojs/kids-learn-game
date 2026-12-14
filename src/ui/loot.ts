@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import { C, W, H, text } from './kit';
 import { burst, confetti, flash } from './fx';
 import { equipArt } from './actor';
-import { equipmentName, specialKind } from '../core/forge/forge';
+import { equipmentName, specialKind, pieceLevel } from '../core/forge/forge';
 import { gearFrame } from './gearframe';
 import { showEquipCard } from './equipcard';
 import { qualityColor, qualityLabel } from '../scenes/common';
@@ -178,7 +178,7 @@ function revealOne(scene: Phaser.Scene, e: EquipInstance, from: { x: number; y: 
     const title = kind === 'legend' ? '🌟 传说装备！' : kind === 'set' ? '🍀 套装装备！' : '✨ 获得装备！';
     const head = text(scene, cx, cy - 170, `${title}${count ? `（${count}）` : ''}`, kind ? 40 : 34, { display: true, color: kind === 'legend' ? 0xffd34d : kind === 'set' ? 0x9be88a : C.sun }).setStroke('#3e1f0e', 8).setScale(0);
     const name = text(scene, cx, cy + 130, `${equipmentName(e)}${e.enhance ? ` +${e.enhance}` : ''}`, 40, { display: true, color: e.quality === 'white' ? 0xffffff : col }).setStroke('#17323a', 8).setAlpha(0);
-    const sub = text(scene, cx, cy + 180, `${qualityLabel(e.quality)} · Lv${def.level}`, 22, { weight: 800, color: 0xffffff }).setStroke('#17323a', 6).setAlpha(0);
+    const sub = text(scene, cx, cy + 180, `${qualityLabel(e.quality)} · Lv${pieceLevel(e)}`, 22, { weight: 800, color: 0xffffff }).setStroke('#17323a', 6).setAlpha(0);
     const tap = text(scene, cx, H - 60, '点一下看看它的属性 ▶', 18, { weight: 800, color: 0xffffff }).setAlpha(0);
     L.add([head, name, sub, tap]);
     // what makes it special, in one line: the relic's play effect, or which set it belongs to
@@ -314,7 +314,7 @@ export async function gachaEquip(scene: Phaser.Scene, save: SaveData, e: EquipIn
 
 function gachaOne(scene: Phaser.Scene, e: EquipInstance, from?: { x: number; y: number }) {
   return new Promise<void>(resolve => {
-    const def = G().common.equipment[e.base], kind = specialKind(e), tier = tierOf(e.quality, !!kind);
+    const kind = specialKind(e), tier = tierOf(e.quality, !!kind);
     const col = kind === 'legend' ? 0xffd34d : glowOf(e.quality);
     const cx = W / 2, cy = H / 2 - 30, D = 1400;
     const L = scene.add.container(0, 0).setDepth(D);
@@ -417,7 +417,7 @@ function gachaOne(scene: Phaser.Scene, e: EquipInstance, from?: { x: number; y: 
         const title = kind === 'legend' ? '🌟 传说装备！' : kind === 'set' ? '🍀 套装装备！' : ['✨ 获得装备！', '✨ 不错哦！', '💎 稀有装备！', '🔮 史诗装备！', '🌟 超稀有！'][tier];
         const head = text(scene, cx, cy - 200, title, 42, { display: true, color: col }).setStroke('#140c26', 9).setScale(0);
         const name = text(scene, cx, cy + 165, `${equipmentName(e)}${e.enhance ? ` +${e.enhance}` : ''}`, 40, { display: true, color: e.quality === 'white' ? 0xffffff : col }).setStroke('#140c26', 8).setAlpha(0);
-        const sub = text(scene, cx, cy + 212, `${qualityLabel(e.quality)} · Lv${def.level}`, 22, { weight: 800, color: 0xffffff }).setStroke('#140c26', 6).setAlpha(0);
+        const sub = text(scene, cx, cy + 212, `${qualityLabel(e.quality)} · Lv${pieceLevel(e)}`, 22, { weight: 800, color: 0xffffff }).setStroke('#140c26', 6).setAlpha(0);
         const more = text(scene, cx, H - 50, '点一下看看它的属性 ▶', 18, { weight: 800, color: 0xffffff }).setAlpha(0);
         L.add([head, name, sub, more]);
         scene.tweens.add({ targets: head, scale: 1, duration: 320, ease: 'Back.out', delay: 120 });

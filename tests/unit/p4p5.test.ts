@@ -5,9 +5,9 @@ import { expNeed, gainExp, levelCap, rebirth, rebirthCheck, newEquip, battleRewa
 import { findMonster, cfg, G } from '../../src/core/data/content';
 import { buy, equip, equipCheck } from '../../src/core/progress/shop';
 import { acceptQuest, turnIn, questStatus, recordBattle, rollCommissions } from '../../src/core/progress/quests';
-import { enhance, enhanceRate, reroll, rerollCost, synthesize } from '../../src/core/forge/forge';
+import { enhance, enhanceRate, reroll, rerollCost } from '../../src/core/forge/forge';
 import { createBattle } from '../../src/core/battle/battle';
-import { heroStats, equipStats, petInstStats } from '../../src/core/stats/stats';
+import { heroStats, petInstStats } from '../../src/core/stats/stats';
 import { growthRate } from '../../src/core/progress/pets';
 import { makeRng } from '../../src/core/rng';
 import { regionState } from '../../src/core/progress/save';
@@ -89,17 +89,6 @@ describe('economy and quests', () => {
     expect(equipCheck(s, h.uid).ok).toBe(false);     // brick_helm needs its own level
     s.adventure.level = need;
     expect(equip(s, h.uid).ok).toBe(true);
-  });
-  it('each piece rolls its base stats inside cfg.equipRoll; old pieces without a roll stay standard', () => {
-    const s = freshSave(), rng = makeRng(11), [lo, hi] = cfg().equipRoll;
-    const seen = new Set<number>();
-    for (let i = 0; i < 60; i++) {
-      const e = newEquip(s, 'hay_vest', 'white', rng, { plain: true }); // no random shape or affix: the roll alone
-      for (const k of ['def', 'hp', 'res_wind']) { const m = e.roll![k]; expect(m).toBeGreaterThanOrEqual(lo); expect(m).toBeLessThanOrEqual(hi); seen.add(m); }
-      expect(equipStats(e).hp).toBeCloseTo(G().common.equipment.hay_vest.stats.hp * e.roll!.hp);
-    }
-    expect(seen.size).toBeGreaterThan(10);
-    expect(equipStats({ uid: 'x', base: 'hay_vest', quality: 'white', enhance: 0, affixes: [] }).hp).toBe(G().common.equipment.hay_vest.stats.hp);
   });
   it('hatched pets roll their own start and growth; story pets keep the standard', () => {
     const s = freshSave(), [glo, ghi] = cfg().petGrowthRoll, [slo, shi] = cfg().petStatRoll;
@@ -234,26 +223,17 @@ describe('forge probabilities', () => {
     const e = newEquip(s, 'wood_wand', 'white', makeRng(1)); s.inventory.equipment.push(e);
     expect(enhance(s, e.uid, makeRng(1)).ok).toBe(false);
   });
-  it('reroll keeps locked affixes and doubles the cost per lock', () => {
+  it('reroll keeps locked lines and the affixes, and one lock costs ×2 (×(1 + k))', () => {
     const s = openFeatures(freshSave()), rng = makeRng(8); s.adventure.bestLevel = 20; s.currencies.gold = 1e6; s.inventory.items.reroll_stone = 50;
     const e = newEquip(s, 'fox_ring', 'blue', rng); s.inventory.equipment.push(e);
     const open = rerollCost(e);
-    e.affixes[0].locked = true; const kept = { ...e.affixes[0] }, cost = rerollCost(e);
+    const affixes = JSON.stringify(e.affixes);
+    e.rerolls![0].locked = true; const kept = { ...e.rerolls![0] }, cost = rerollCost(e);
     expect(cost.gold).toBe(open.gold * 2);
     reroll(s, e.uid, rng);
-    expect(e.affixes[0]).toEqual(kept);
+    expect(e.rerolls![0]).toEqual(kept);
+    expect(JSON.stringify(e.affixes)).toBe(affixes);
     expect(s.inventory.items.reroll_stone).toBe(50 - cost.stones);
     expect(s.currencies.gold).toBe(1e6 - cost.gold);
-  });
-  it('synthesis: measured rate ≈ table; failure loses synthLoss of the three', () => {
-    const rng = makeRng(9); let ok = 0; const n = 3000;
-    for (let i = 0; i < n; i++) {
-      const s = freshSave(); s.inventory.items.shard_white = 1;
-      const es = [0, 1, 2].map(() => newEquip(s, 'straw_hat', 'white', rng)); s.inventory.equipment.push(...es);
-      const r = synthesize(s, es.map(x => x.uid), rng);
-      if (r.ok && 'success' in r && r.success) { ok++; expect(s.inventory.equipment.length).toBe(1); expect(s.inventory.equipment[0].quality).toBe('green'); }
-      else expect(s.inventory.equipment.length).toBe(2);
-    }
-    expect(Math.abs(ok / n - 0.9)).toBeLessThan(0.02);
   });
 });

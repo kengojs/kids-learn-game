@@ -32,10 +32,6 @@ describe('equipment looks', () => {
     expect(looks.size).toBeGreaterThan(5);
     for (let i = 0; i < 40; i++) { const l = lookOf(piece('u' + i, lowHead(), 'green'))!; expect(l.index).toBeLessThan(LOOK_STRIPS[l.strip]); }
   });
-  it('shows a set piece its own set\'s matching picture, in weapon-head-body-hands-feet order', () => {
-    expect(lookOf(piece('x', 'set_01_fire_weapon', 'set'))).toEqual({ strip: 'set_01_fire', index: 0 });
-    expect(lookOf(piece('y', 'set_01_fire_feet', 'set'))).toEqual({ strip: 'set_01_fire', index: 4 });
-  });
   it('gives orange and red pieces their own pools', () => {
     const sword = Object.values(G().common.equipment).find(e => e.wtype === 'sword' && e.quality === 'white' && !e.setId)!.id;
     expect(lookOf(piece('r', sword, 'red'))!.strip).toBe('red_sword');

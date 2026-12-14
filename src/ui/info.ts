@@ -10,6 +10,7 @@ import { expectedDamage, isSpell, hitsFoes, type Combatant } from '../core/battl
 import { skillPowerMul } from '../core/progress/shop';
 import { supportAmount, supportFormula, type Caster } from '../core/battle/support';
 import { featureOpen, featureLockText } from '../core/progress/features';
+import { pieceLevel } from '../core/forge/forge';
 import { dialog } from '../scenes/common';
 
 const EL = (id: string) => G().common.elements.find(e => e.id === id);
@@ -110,15 +111,13 @@ export function equipText(save: SaveData, e: EquipInstance) {
   const total = equipStats(e), lines: string[] = [];
   const mul = q.statMul * enhanceMul(e.enhance);
   const base: Stats = Object.fromEntries(Object.entries(pieceBase(e)).map(([k, v]) => [k, v * mul]));
-  const lvOk = save.adventure.level >= def.level;
-  lines.push(`穿戴要求：冒险等级 ${def.level} 级${lvOk ? ' ✓' : `（你现在 ${save.adventure.level} 级，还穿不了）`}`);
+  const lvOk = save.adventure.level >= pieceLevel(e);
+  lines.push(`装备等级 ${pieceLevel(e)}（穿戴要求：冒险等级 ${pieceLevel(e)} 级）${lvOk ? ' ✓' : `（你现在 ${save.adventure.level} 级，还穿不了）`}`);
   lines.push(`${q.name}色（基础属性 ×${q.statMul}）${e.enhance ? `　强化 +${e.enhance}（×${enhanceMul(e.enhance).toFixed(2)}）` : ''}`);
   lines.push(`基础：${statLine(base) || '无'}`);
-  // each piece rolls its own base stats (cfg.equipRoll): say how this one compares with the standard
-  const rolls = Object.keys(def.stats).filter(k => e.roll?.[k] !== undefined && e.roll[k] !== 1);
-  if (rolls.length) lines.push(`这件的品相：${rolls.map(k => { const pct = Math.round((e.roll![k] - 1) * 100); return `${attr(k)?.name ?? k} ${pct > 0 ? '+' : ''}${pct}%`; }).join('　')}（${rollGrade(Object.keys(def.stats).map(k => e.roll?.[k] ?? 1))}）`);
-  if (e.extra && Object.keys(e.extra).length) lines.push(`随机属性：${Object.keys(e.extra).map(k => attr(k)?.name ?? k).join('、')}（这件把 ${Math.round((e.cut ?? 0) * 100)}% 的主属性换成了它们）`);
-  if (e.affixes.length) lines.push(`词条：${e.affixes.map(a => `${a.elite ? '✨' : ''}${attr(a.attr)?.name ?? a.attr} +${fmt(a.attr, a.value)}${a.locked ? '🔒' : ''}`).join('　')}`);
+  if (e.dir?.rows.length) lines.push(`方向线「${G().common.dirLines?.[e.dir.id]?.name ?? ''}」：${e.dir.rows.map(a => `${attr(a.attr)?.name ?? a.attr} +${fmt(a.attr, a.value)}`).join('　')}`);
+  if (e.affixes.length) lines.push(`词条：${e.affixes.map(a => `${attr(a.attr)?.name ?? a.attr} +${fmt(a.attr, a.value)}`).join('　')}`);
+  if (e.rerolls?.length) lines.push(`洗练：${e.rerolls.map(a => `${attr(a.attr)?.name ?? a.attr} +${fmt(a.attr, a.value)}${a.locked ? '🔒' : ''}`).join('　')}`);
   lines.push(`合计：${statLine(total) || '无'}`);
   const set = setOf(e.base);
   if (set) { const have = setProgress(wornBases(save)).find(p => p.set.id === set.id)?.have ?? 0; lines.push(`套装：${set.emoji}${set.name}（已穿 ${have} / ${set.pieces.length}）　${Object.entries(set.bonus).map(([n, st]) => `${have >= Number(n) ? '✓' : ''}${n} 件 ${statLine(st)}`).join('　')}`); }

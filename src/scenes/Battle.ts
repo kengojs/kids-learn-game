@@ -1209,6 +1209,7 @@ export class BattleScene extends Phaser.Scene {
         case 'stunned': { const p = posOf(e.who); floatText(this, p.x, p.y - 40, '💫 动不了', C.dust); break; }
         case 'asleep': { const p = posOf(e.who); floatText(this, p.x, p.y - 40, '😴 睡着了', C.dust); break; }
         case 'confused': { const p = posOf(e.who); floatText(this, p.x, p.y - 40, '💫 分不清敌友！', C.coral); break; }
+        case 'resist': { const p = posOf(e.who); floatText(this, p.x, p.y - 40, '🛡️ 抵抗！', C.leaf); break; }
         case 'burn': { if (e.to in this.shown) this.shown[e.to] -= e.amount; const p = posOf(e.to); floatText(this, p.x, p.y, `🔥 -${e.amount}`, C.coral); break; }
         case 'die': {
           this.shown[e.who] = 0;

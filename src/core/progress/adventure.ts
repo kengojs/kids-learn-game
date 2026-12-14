@@ -5,13 +5,14 @@ import type { Element, Quality, Reward } from '../data/types';
 import { addItem, itemCount, nextUid, regionState, type EquipInstance, type PetInstance, type SaveData } from './save';
 import { ME, type Battle } from '../battle/battle';
 import type { Rng } from '../rng';
-import { newEquip, rollStats, dropEquip, dropSetEquip } from '../forge/forge';
+import { newEquip, dropEquip, dropSetEquip, dropLevel } from '../forge/forge';
+import { equipSellPrice } from './shop';
 import { hasPetLine } from './evolve';
 import { rollApt } from './pets';
 import { rebirthPoints } from './points';
 import { floorMonster, scaleMonster, floorLevel, capDropBase, enemiesRange } from './dungeon';
 import { challengeMonster, tierOf } from '../battle/challenge';
-export { newEquip, rollStats };
+export { newEquip };
 import { heroStats } from '../stats/stats';
 
 const c0 = cfg;
@@ -99,8 +100,8 @@ export function rebirth(save: SaveData, resElement: Element) {
 }
 
 /* ---- rewards ---- */
-/** quality weights of a dropped piece from cfg.dropQuality */
-const qualityRoll = (boss = false, table?: Partial<Record<Quality, number>>) => Object.entries(table ?? (boss ? cfg().bossDropQuality : cfg().dropQuality)).map(([q, weight]) => ({ q: q as Quality, weight: weight ?? 0 }));
+/** quality weights of a dropped piece from cfg.dropQuality (bosses: cfg.bossDropQuality, §4) */
+export const qualityRoll = (boss = false, table?: Partial<Record<Quality, number>>) => Object.entries(table ?? (boss ? cfg().bossDropQuality : cfg().dropQuality)).map(([q, weight]) => ({ q: q as Quality, weight: weight ?? 0 }));
 
 export interface PetGain { uid: string; base: string; exp: number; full: number; from: number; to: number }
 export interface Gains {
@@ -109,6 +110,15 @@ export interface Gains {
   expFull?: number; pets?: PetGain[];
   /** co-op: the reward was cut for many wrong answers (answerRewardMul) */
   answerCut?: { asked: number; right: number; mul: number };
+  /** white pieces that dropped and sold themselves (equipment 3.0 §8): how many, and the gold (already in `gold`) */
+  sold?: { count: number; gold: number };
+}
+/** a dropped piece goes into the bag — unless it is white: then it sells itself at once (equipment 3.0 §8) */
+function keepOrSell(save: SaveData, e: EquipInstance, g: Gains) {
+  if (e.quality !== 'white') { save.inventory.equipment.push(e); g.equip.push(e); return; }
+  const gold = equipSellPrice(e);
+  save.currencies.gold += gold; g.gold += gold;
+  g.sold = { count: (g.sold?.count ?? 0) + 1, gold: (g.sold?.gold ?? 0) + gold };
 }
 
 /** exp of one kill in a 野外 (field) battle of `count` monsters, monster level `level` (2026-12-13, user: 野外也按场次):
@@ -269,7 +279,8 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME, m
           if (!base) continue;
           const fixed = G().common.equipment[base].quality; // legendaries always drop as themselves
           const q = fixed === 'white' ? rng.weighted(qualityRoll(m.boss, m.boss ? tier?.quality : undefined)).q : fixed; // bosses drop better colours
-          const e = dropEquip(save, base, q, rng); save.inventory.equipment.push(e); g.equip.push(e); // with a random +N and extra affixes
+          // its level is the monster's ± 2 (never above a 地宫 floor's), with a random +N; a white one sells itself
+          keepOrSell(save, dropEquip(save, base, q, rng, dropLevel(m.level, rng, dropCap)), g);
         } else { addItem(d.item, count); g.items[d.item] = (g.items[d.item] ?? 0) + count; }
       }
       if (mul < 1 && !rng.chance(mul)) continue; // a cut share: the egg, set piece and gem below come less often too
@@ -290,8 +301,7 @@ export function battleRewards(save: SaveData, b: Battle, rng: Rng, owner = ME, m
     for (let i = g.equip.length; boss && i < (tier.equipMin ?? 1); i++) {
       const base = guaranteeBase(boss.drops.map(d => d.item), boss.level, rng);
       if (!base) break;
-      const e = dropEquip(save, base, rng.weighted(qualityRoll(true, tier.quality)).q, rng);
-      save.inventory.equipment.push(e); g.equip.push(e);
+      keepOrSell(save, dropEquip(save, base, rng.weighted(qualityRoll(true, tier.quality)).q, rng, dropLevel(boss.level, rng)), g);
     }
   }
   g.exp = Math.round(g.exp); g.expFull = Math.round(g.expFull ?? g.exp);

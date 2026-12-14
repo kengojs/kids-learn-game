@@ -115,8 +115,9 @@ export class HeroScene extends Phaser.Scene {
       const x = 690 + (i % 2) * 380, y = 190 + Math.floor(i / 2) * 120;
       const c = this.add.container(x, y, [e ? gearFrame(this, e.quality, 360, 104, { k: 1 }) : cardShape(this, 360, 104, 20, C.surface, C.line, { strokeW: 3 }), text(this, -160, -34, SLOT_NAME[slot], 15, { color: C.muted, align: 'left' }).setOrigin(0, 0.5)]);
       if (e) {
-        c.add([equipArt(this, -130, 8, e, 48), text(this, -90, -6, `${equipName(e)}（${qualityName(e.quality)}）`, 19, { weight: 800, align: 'left', color: qualityColor(e.quality) }).setOrigin(0, 0.5),
-          text(this, -90, 22, statText(equipStats(e)), 13, { color: C.muted, align: 'left', wrap: 260 }).setOrigin(0, 0.5)]);
+        c.add([equipArt(this, -130, 8, e, 48), text(this, -90, -10, `${equipName(e)}（${qualityName(e.quality)}）`, 19, { weight: 800, align: 'left', color: qualityColor(e.quality), wrap: 260 }).setOrigin(0, 0.5).setMaxLines(1),
+          // equipment 3.0 pieces carry more lines: two rows of stats at most, the whole list is in the detail
+          text(this, -90, 6, statText(equipStats(e)), 13, { color: C.muted, align: 'left', wrap: 260 }).setOrigin(0, 0).setMaxLines(2)]);
         c.setSize(360, 104).setInteractive({ useHandCursor: true }).on('pointerup', async () => {
           const i = await dialog(this, equipText(s, e), ['卸下', '关闭'], { title: `${G().common.equipment[e.base].emoji} ${equipName(e)}`, w: 900 });
           if (i === 0 && await tryAct(this, 'equip.remove', { slot })) this.scene.restart();

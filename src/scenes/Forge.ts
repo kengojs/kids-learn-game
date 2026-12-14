@@ -1,25 +1,23 @@
 /* Forge: enhance (rate shown; a failure never breaks the piece: up to +enhanceSafeLevel nothing is lost, above it
-   the piece drops a level), reroll (lock affixes, each lock doubles the cost), synthesis (3 → 1 of the next quality,
-   or shards → 1 of the same quality; a pop-up shows what was made) and salvage (a piece → shards).
+   the piece drops a level), reroll (equipment 3.0: wash the 洗练 lines; lock up to the colour's lockMax, each lock
+   adds one share of the cost) and salvage (a green or better piece → 洗练石). Synthesis and shards are gone.
    The list on the left filters by quality and slot, and scrolls (drag or wheel); clicking a piece keeps the place. */
 import Phaser from 'phaser';
 import { equipArt } from '../ui/actor';
 import { gearFrame } from '../ui/gearframe';
 import { C, W, Button, text, cardShape, art } from '../ui/kit';
 import { flash, confetti } from '../ui/fx';
-import { enter, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName, tryAct } from './common';
-import { showEquipCard } from '../ui/equipcard';
-import { synthFx } from '../ui/synthfx';
+import { enter, topBar, toast, dialog, scrollList, qualityColor, qualityName, tryAct } from './common';
 import { equipName } from './Hero';
 import { statText } from './Npc';
 import { G, cfg } from '../core/data/content';
-import { S, itemCount, type EquipInstance } from '../core/progress/save';
-import { equipStats } from '../core/stats/stats';
+import { S, itemCount } from '../core/progress/save';
+import { equipStats, attr } from '../core/stats/stats';
 import { featureOpen, featureLockText } from '../core/progress/features';
-import { forgeUnlocked, enhanceRate, enhanceCost, failLevel, rerollCost, synthCheck, synthLost, synthShardsFor, shardsFor, QUALITIES } from '../core/forge/forge';
+import { forgeUnlocked, enhanceRate, enhanceCost, failLevel, rerollCost, stonesFor, lockCap, lineAttrsOf, QUALITIES } from '../core/forge/forge';
 import type { Quality, Slot } from '../core/data/types';
 
-type Tab = 'enhance' | 'reroll' | 'synth' | 'salvage' | 'socket';
+type Tab = 'enhance' | 'reroll' | 'salvage' | 'socket';
 const SLOT_ZH: Record<Slot, string> = { weapon: '武器', head: '头', body: '身体', hands: '手', feet: '脚', acc: '饰品' };
 
 export class ForgeScene extends Phaser.Scene {
@@ -37,8 +35,8 @@ export class ForgeScene extends Phaser.Scene {
       return;
     }
     // 💎 镶嵌 opens one book after the rest of the forge (GDD §2.4); a closed tab is not shown
-    const tabs = (['enhance', 'reroll', 'synth', 'salvage', 'socket'] as Tab[]).filter(t => t !== 'socket' || featureOpen(s, 'socket'));
-    tabs.forEach((t, i) => new Button(this, W / 2 + (i - (tabs.length - 1) / 2) * 176, 112, { label: { enhance: '🔨 强化', reroll: '💠 洗练', synth: '⚗️ 合成', salvage: '🧩 分解', socket: '💎 镶嵌' }[t], kind: t === tab ? 'go' : 'alt', w: 160, h: 54, onClick: () => this.scene.restart({ tab: t }) }));
+    const tabs = (['enhance', 'reroll', 'salvage', 'socket'] as Tab[]).filter(t => t !== 'socket' || featureOpen(s, 'socket'));
+    tabs.forEach((t, i) => new Button(this, W / 2 + (i - (tabs.length - 1) / 2) * 176, 112, { label: { enhance: '🔨 强化', reroll: '💠 洗练', salvage: '🧩 分解', socket: '💎 镶嵌' }[t], kind: t === tab ? 'go' : 'alt', w: 160, h: 54, onClick: () => this.scene.restart({ tab: t }) }));
     // filters: quality and slot (two rows of chips over the list); '' = all
     const qf = d.qf ?? '', sf = d.sf ?? '';
     const list = s.inventory.equipment.filter(e => (!qf || e.quality === qf) && (!sf || G().common.equipment[e.base].slot === sf));
@@ -50,14 +48,14 @@ export class ForgeScene extends Phaser.Scene {
       label, kind: sl === sf ? 'go' : 'alt', w: 68, h: 40, size: 16, onClick: () => restart({ sf: sl, scroll: 0 }) }));
     // item list on the left: clicking a piece keeps the scroll place
     lister = scrollList(this, list, { x: 30, y: 244, w: 552, h: 520 }, (e, i, layer) => {
-      const picked = tab === 'synth' ? this.picks.includes(e.uid) : this.sel === e.uid;
+      const picked = this.sel === e.uid;
       const y = 285 + i * 86;
       const c = this.add.container(300, y, [gearFrame(this, e.quality, 520, 76, { k: 1, ...(picked ? { fill: C.goldSoft } : {}) }), equipArt(this, -220, 0, e, 40),
-        text(this, -185, -12, `${equipName(e)}（${qualityName(e.quality)}）`, 19, { weight: 800, align: 'left', color: qualityColor(e.quality) }).setOrigin(0, 0.5),
-        text(this, -185, 14, statText(equipStats(e)), 13, { color: C.muted, align: 'left', wrap: 400 }).setOrigin(0, 0.5)]);
+        text(this, -185, -20, `${equipName(e)}（${qualityName(e.quality)}）`, 19, { weight: 800, align: 'left', color: qualityColor(e.quality) }).setOrigin(0, 0.5),
+        // equipment 3.0 pieces carry more lines: at most two rows of stats, so they stay inside the row
+        text(this, -185, -4, statText(equipStats(e)), 13, { color: C.muted, align: 'left', wrap: 440 }).setOrigin(0, 0).setMaxLines(2)]);
       c.setSize(520, 76).setInteractive({ useHandCursor: true }).on('pointerup', () => {
-        if (tab === 'synth') { this.picks = this.picks.includes(e.uid) ? this.picks.filter(x => x !== e.uid) : [...this.picks, e.uid].slice(-3); }
-        else this.sel = e.uid;
+        this.sel = e.uid;
         restart();
       });
       layer.add(c);
@@ -88,49 +86,42 @@ export class ForgeScene extends Phaser.Scene {
 
     if (tab === 'reroll') {
       if (!e) { R.add(text(this, 0, 0, '← 先选一件装备', 26, { color: C.muted })); return; }
-      R.add(text(this, 0, -230, `${equipName(e)} 的词条`, 28, { display: true, color: qualityColor(e.quality) }));
-      if (!e.affixes.length) R.add(text(this, 0, -150, '白色装备没有词条。绿色以上才有。', 20, { color: C.muted }));
-      e.affixes.forEach((a, i) => {
-        R.add(text(this, -120, -170 + i * 60, statText({ [a.attr]: a.value }), 22, { weight: 800, align: 'left' }).setOrigin(0, 0.5));
-        R.add(new Button(this, 200, -170 + i * 60, { label: a.locked ? '🔒 已锁' : '🔓 锁住', kind: a.locked ? 'go' : 'alt', w: 120, h: 46, size: 17, onClick: async () => { if (await tryAct(this, 'forge.lock', { uid: e.uid, index: i, locked: !a.locked })) restart(); } }));
+      R.add(text(this, 0, -235, `${equipName(e)} 的洗练属性`, 28, { display: true, color: qualityColor(e.quality) }));
+      const lines = e.rerolls ?? [], cap = lockCap(e.quality), locked = lines.filter(a => a.locked).length;
+      R.add(text(this, 0, -195, lines.length ? `${qualityName(e.quality)}色：${lines.length} 条洗练，最多锁 ${cap} 条（已锁 ${locked}）` : '', 17, { color: C.muted, weight: 800 }));
+      if (!lines.length) R.add(text(this, 0, -130, '白色装备没有洗练属性。绿色以上才有。\n（词条是掉落时定好的，不能洗。）', 20, { color: C.muted, wrap: 560 }));
+      // its 方向线 (§3): the line's attributes come ×3 as often in a wash; rows of them are green
+      const line = e.dir ? G().common.dirLines[e.dir.id] : undefined, own = lineAttrsOf(e);
+      const fits = (k: string) => own.includes(k) || (k.startsWith('dmg_') && own.some(x => x.startsWith('dmg_')));
+      if (line && lines.length) R.add(text(this, 0, -166, `方向线「${line.name}」：${own.map(k => attr(k)?.name ?? k).join('、')} 更容易洗出来（×${cfg().dirLine.rerollWeight}）`, 15, { color: C.leaf, weight: 800, wrap: 560 }));
+      lines.forEach((a, i) => {
+        const y = -120 + i * 58, full = !a.locked && locked >= cap;
+        R.add(text(this, -250, y, `${statText({ [a.attr]: a.value })}${fits(a.attr) ? '  ✦对口' : ''}`, 22, { weight: 800, align: 'left', color: fits(a.attr) ? C.leaf : C.ink }).setOrigin(0, 0.5));
+        R.add(new Button(this, 210, y, { label: a.locked ? '🔒 已锁' : '🔓 锁住', kind: a.locked ? 'go' : full ? 'ghost' : 'alt', w: 120, h: 46, size: 17, onClick: async () => {
+          if (full) { toast(this, cap ? `${qualityName(e.quality)}色最多锁 ${cap} 条` : `${qualityName(e.quality)}色不能锁`, 'bad'); return; }
+          if (await tryAct(this, 'forge.lock', { uid: e.uid, index: i, locked: !a.locked })) restart();
+        } }));
       });
-      const cost = rerollCost(e);
-      R.add(text(this, 0, 130, `🪙 ${cost.gold}（有 ${s.currencies.gold}）　💠 洗练石 ×${cost.stones}（有 ${itemCount('reroll_stone')}）\n每锁一条，消耗翻倍`, 17));
-      R.add(new Button(this, 0, 210, { label: '💠 洗练', w: 260, h: 72, onClick: async () => { if (await tryAct(this, 'forge.reroll', { uid: e.uid })) { toast(this, '洗练完成', 'ok'); restart(); } } }));
-    }
-
-    if (tab === 'synth') {
-      R.add(text(this, 0, -240, '3 件同部位、同品质 + 同色碎片 → 1 件高一品质的装备', 19, { weight: 800 }));
-      const chk = synthCheck(s, this.picks);
-      R.add(text(this, 0, -195, `已选 ${this.picks.length} / 3` + (chk.ok ? `　要 ${chk.shards} 个碎片　成功率 ${Math.round(chk.rate * 100)}%` : this.picks.length === 3 ? `　${chk.why}` : ''), 22, { color: chk.ok ? C.leaf : C.muted, weight: 800 }));
-      R.add(text(this, 0, -160, `做出来的装备不会比放进去的 3 件好（按 3 件的平均等级）。失败会失去其中 ${synthLost()} 件，碎片也会用掉。`, 15, { color: C.coral, wrap: 600 }));
-      R.add(new Button(this, 0, -100, { label: '⚗️ 合成', kind: chk.ok ? 'go' : 'ghost', w: 240, h: 64, onClick: async () => {
-        if (!chk.ok) { toast(this, this.picks.length === 3 ? chk.why! : '先选 3 件装备', 'bad'); return; }
-        const pieces = this.picks.map(uid => s.inventory.equipment.find(x => x.uid === uid)).filter((x): x is EquipInstance => !!x).map(x => ({ ...x }));
-        const r = await tryAct<{ success: boolean; item?: EquipInstance; lost?: number }>(this, 'forge.synthesize', { uids: this.picks });
-        if (!r) return;
-        let msg = '';
-        // 合成特效 (2026-12-12): the pieces spin into a magic circle; success = light pillar, failure = smoke and broken bits
-        await synthFx(this, pieces, r.success ? { success: true, made: r.item!.quality, name: `${equipName(r.item!)}（${qualityLabel(r.item!.quality)}）` } : { success: false, lost: r.lost ?? 1 });
-        if (r.success) { confetti(this); if (await showEquipCard(this, s, r.item!, `⚗️ 合成成功！得到 ${equipName(r.item!)}（${qualityLabel(r.item!.quality)} · ${SLOT_ZH[G().common.equipment[r.item!.base].slot]}）`, { quiet: true })) msg = `穿上了 ${equipName(r.item!)}`; }
-        else toast(this, `合成失败，失去了 ${r.lost} 件`, 'bad');
-        restart({ picks: [], msg });
-      } }));
-      R.add(text(this, 0, -20, '碎片：' + QUALITIES.map(q => `${qualityName(q)} ${itemCount('shard_' + q)}`).join('　'), 17, { weight: 800, color: C.muted }));
-      R.add(text(this, 0, 20, `要几个碎片看 3 件的平均等级：${[1, 8, 16].map(l => `${l} 级 ${synthShardsFor([l])} 个`).join('、')}……碎片来自「分解」，颜色越好、等级越高分得越多。`, 15, { color: C.muted, wrap: 600 }));
+      if (lines.length) {
+        const cost = rerollCost(e);
+        R.add(text(this, 0, 120, `🪙 ${cost.gold}（有 ${s.currencies.gold}）　💠 洗练石 ×${cost.stones}（有 ${itemCount('reroll_stone')}）\n每锁一条，多付一份（锁 1 条 ×2，锁 2 条 ×3）`, 17));
+        R.add(new Button(this, 0, 210, { label: '💠 洗练', w: 260, h: 72, onClick: async () => { if (await tryAct(this, 'forge.reroll', { uid: e.uid })) { toast(this, '洗练完成', 'ok'); restart(); } } }));
+      }
     }
 
     if (tab === 'salvage') {
       if (!e) { R.add(text(this, 0, 0, '← 选一件不要的装备', 26, { color: C.muted })); return; }
-      const worn = Object.values(s.inventory.equipped).includes(e.uid), n = shardsFor(e);
+      const worn = Object.values(s.inventory.equipped).includes(e.uid), n = stonesFor(e);
       R.add([gearFrame(this, e.quality, 104, 104, { k: 1, fx: 'full' }).setPosition(0, -170), equipArt(this, 0, -170, e, 80), text(this, 0, -100, `${equipName(e)}（${qualityName(e.quality)}）`, 28, { display: true, color: qualityColor(e.quality) }),
-        text(this, 0, -40, `分解后得到 ${qualityLabel(e.quality)}碎片 ×${n}`, 24, { weight: 800 }),
-        text(this, 0, 0, `等级每 ${cfg().salvageLevelStep} 级多 1 个，颜色越好翻得越多（${qualityLabel(e.quality)} ×${cfg().salvageQualityMul[e.quality] ?? 1}）。合成同色装备时要用。分解后装备就没有了。`, 15, { color: C.muted, wrap: 560 })]);
-      R.add(new Button(this, 0, 120, { label: worn ? '穿着的不能分解' : '🧩 分解', kind: worn ? 'ghost' : 'go', w: 280, h: 72, onClick: async () => {
-        if ((await dialog(this, `把「${equipName(e)}」分解成 ${n} 个碎片吗？`, ['分解', '算了'])) !== 0) return;
-        const r = await tryAct<{ quality: Quality; shards: number }>(this, 'forge.salvage', { uid: e.uid });
+        text(this, 0, -40, n ? `分解后得到 💠 洗练石 ×${n}` : '白色装备不能分解（掉落时会自动卖掉）', 24, { weight: 800 }),
+        text(this, 0, 0, '等级越高、颜色越好，洗练石越多。镶着的宝石会退回背包。分解后装备就没有了。', 15, { color: C.muted, wrap: 560 })]);
+      const can = !worn && n > 0;
+      R.add(new Button(this, 0, 120, { label: worn ? '穿着的不能分解' : n ? '🧩 分解' : '不能分解', kind: can ? 'go' : 'ghost', w: 280, h: 72, onClick: async () => {
+        if (!can) return;
+        if ((await dialog(this, `把「${equipName(e)}」分解成 ${n} 个洗练石吗？`, ['分解', '算了'])) !== 0) return;
+        const r = await tryAct<{ stones: number }>(this, 'forge.salvage', { uid: e.uid });
         if (!r) return;
-        toast(this, `得到 ${qualityLabel(r.quality)}碎片 ×${r.shards}`, 'ok'); restart({ sel: null });
+        toast(this, `得到 💠 洗练石 ×${r.stones}`, 'ok'); restart({ sel: null });
       } }));
     }
 

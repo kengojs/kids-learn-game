@@ -326,6 +326,8 @@ export function gainsText(g: Gains | null) {
   if (g.points) parts.push(`📖 +${g.points}`);
   for (const [id, n] of Object.entries(g.items)) { const it = G().common.items[id]; if (it) parts.push(`${it.emoji}${it.name} ×${n}`); }
   for (const e of g.equip) parts.push(`${G().common.equipment[e.base].emoji}${G().common.equipment[e.base].name}${e.enhance ? ` +${e.enhance}` : ""}${e.quality !== "white" ? `（${qualityName(e.quality)}）` : ""}`);
+  // white drops sold themselves (equipment 3.0 §8); their gold is already in 🪙 above
+  if (g.sold?.count) parts.push(`白装 ${g.sold.count} 件已自动卖出（🪙${g.sold.gold}）`);
   for (const s of g.skills) parts.push(`技能「${G().common.skills[s].name}」`);
   if (g.pet) parts.push(`宠物「${G().common.pets[g.pet].name}」`);
   // the level milestone's own reward (every 5 levels)

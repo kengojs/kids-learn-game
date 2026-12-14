@@ -13,6 +13,7 @@ import { counter } from '../../src/core/stats/stats';
 import { makeRng } from '../../src/core/rng';
 import { G } from '../../src/core/data/content';
 import { givePet, newEquip } from '../../src/core/progress/adventure';
+import { plainBaseFor } from '../../src/core/forge/forge';
 import { allocHero, heroPointsFree, allocPet, petPointsFree } from '../../src/core/progress/points';
 import { newSave, setSave, skillV3Id, type SaveData } from '../../src/core/progress/save';
 import type { BattleDef, Quality } from '../../src/core/data/types';
@@ -27,11 +28,6 @@ export const isWarrior = (s: School) => ['sword', 'blade', 'hammer', 'bow'].incl
 /** the simulation's fixed assumptions */
 export const SIM = { skillLevel: 5, potions: 3, ethers: 2, maxRounds: 40 };
 
-/** the best school-set tier a hero of `level` can wear: set_NN with series level ≤ level */
-function setTier(level: number) {
-  const sets = Object.values(G().common.sets ?? {}).filter(s => /^set_\d\d_/.test(s.id) && (s.level ?? 1) <= level);
-  return sets.reduce((a, s) => Math.max(a, Number(s.id.slice(4, 6))), 1);
-}
 /** the two story accessories (the 童话 orange rings / pendants) with the highest level ≤ `level` */
 function bestAccs(level: number) {
   return Object.values(G().common.equipment).filter(e => e.slot === 'acc' && e.region && !e.pvp && !e.id.startsWith('legend') && e.level <= level)
@@ -55,12 +51,11 @@ export function simHero(level: number, school: School, regionOrder: number): Sav
   for (const k of skills) s.skills.owned[k] = SIM.skillLevel;
   s.skills.owned.strike = 1;
   s.skills.loadout = [...skills, 'strike'];
-  const tier = String(setTier(level)).padStart(2, '0');
-  const gear = ['weapon', 'head', 'body', 'hands', 'feet'].map(sl => `set_${tier}_${school}_${sl}`);
-  const wear = (id: string, slot: string, quality: Quality) => {
-    const e = newEquip(s, id, quality, rng, { plain: true }); s.inventory.equipment.push(e); s.inventory.equipped[slot as 'weapon'] = e.uid;
+  // the series sets are gone (equipment 3.0, 2026-12-14): orange plain pieces of the hero's level, the old set pieces' colour
+  const wear = (id: string, slot: string, quality: Quality, lv?: number) => {
+    const e = newEquip(s, id, quality, rng, { plain: true, level: lv }); s.inventory.equipment.push(e); s.inventory.equipped[slot as 'weapon'] = e.uid;
   };
-  for (const g of gear) wear(g, G().common.equipment[g].slot, 'set');
+  for (const sl of ['weapon', 'head', 'body', 'hands', 'feet'] as const) wear(plainBaseFor(sl, level)!, sl, 'orange', level);
   bestAccs(level).forEach((a, i) => wear(a, i ? 'acc2' : 'acc1', 'orange'));
   allocHero(s, isWarrior(school) ? 'atk' : 'mp', heroPointsFree(s));
   s.pets = []; s.activePet = null;

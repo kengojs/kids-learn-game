@@ -5,7 +5,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
 import { G, cfg, region } from '../../src/core/data/content';
 import { makeRng } from '../../src/core/rng';
-import { equipmentName, newEquip, rollAffix, specialKind } from '../../src/core/forge/forge';
+import { equipmentName, newEquip, rollLine, specialKind } from '../../src/core/forge/forge';
 import { createBattle, beginRound, runRound, heroOf, partyOf } from '../../src/core/battle/battle';
 import type { SkillDef } from '../../src/core/data/types';
 import { openChest } from '../../src/story/chests';
@@ -19,7 +19,7 @@ describe('affix tiers and names', () => {
     for (const level of [1, 8, 30, 50, 100]) {
       const reached = gates.filter(x => x <= level).length;
       for (let seed = 1; seed <= 60; seed++) {
-        const a = rollAffix('weapon', 'blue', makeRng(seed * 7 + level), [], level)!;
+        const a = rollLine('atk', 'blue', level, makeRng(seed * 7 + level))!;
         expect(a.tier, `Lv${level}`).toBeLessThanOrEqual(reached);
         expect(a.tier, `Lv${level}`).toBeGreaterThanOrEqual(Math.max(1, reached - win + 1));
       }
@@ -27,6 +27,7 @@ describe('affix tiers and names', () => {
   });
   it('names a piece after its most valuable affixes: +5% crit outranks +12 HP', () => {
     const e = newEquip(freshSave(), 'grass_wand', 'blue', makeRng(1));
+    e.rerolls = []; delete e.dir;
     e.affixes = [
       { attr: 'hp', value: 12, locked: false, tier: 1, prefix: '厚实的', suffix: '·长青' },
       { attr: 'crit_rate', value: 0.05, locked: false, tier: 1, prefix: '闪耀的', suffix: '·锋芒' },
@@ -51,18 +52,12 @@ describe('set pieces and relics', () => {
   };
   // a staff's small 物理攻击 (a third of its 魔法攻击, 2026-12-03) comes on top of its budget
   const score = (id: string) => { const e = G().common.equipment[id]; return Object.entries(e.stats).filter(([k]) => !(e.slot === 'weapon' && e.wtype === 'staff' && k === 'patk')).reduce((n, [k, v]) => n + v * (G().common.attributes.find(a => a.id === k)?.score ?? 0), 0); };
-  it('carry the white-gear budget of their level, so a Lv91 set weapon keeps up with Lv91 gear', () => {
-    const ids = Object.values(G().common.equipment).filter(e => (e.setId || e.effectId) && !e.pvp).map(e => e.id); // PvP shop pieces: pvp-core.test.ts
-    expect(ids.length).toBe(460);
+  // the 90 series sets and their pieces are gone (equipment 3.0, 2026-12-14): only the relics keep this budget
+  it('carry the white-gear budget of their level', () => {
+    const ids = Object.values(G().common.equipment).filter(e => e.effectId && !e.pvp).map(e => e.id); // PvP shop pieces: pvp-core.test.ts
+    expect(ids.length).toBe(10);
     for (const id of ids) expect(score(id), id).toBe(budgetScore(id));
-    expect(G().common.equipment.set_10_bow_weapon.stats.patk).toBeGreaterThan(100);
-    const staff = G().common.equipment.set_01_fire_weapon.stats;
-    expect(staff.patk).toBe(Math.max(1, Math.round(staff.matk / 3)));
-  });
-  it('name each set weapon after its own weapon type', () => {
-    expect(G().common.equipment.set_01_sword_weapon.name).toMatch(/长剑$/);
-    expect(G().common.equipment.set_01_fire_weapon.name).toMatch(/法杖$/);
-    expect(G().common.equipment.set_01_bow_weapon.wtype).toBe('bow');
+    expect(Object.values(G().common.equipment).some(e => e.quality === 'set')).toBe(false);
   });
   it('wear each relic at its book top level, each with a play effect of its own', () => {
     const relics = Object.values(G().common.equipment).filter(e => e.effectId);
@@ -128,10 +123,9 @@ describe('loot reveals', () => {
       expect(s.inventory.items[out.gem!]).toBe(1);
     } finally { c.gemDropRate = was; }
   });
-  it('tells relics and set pieces apart from plain gear for the bigger reveal', () => {
+  it('tells relics apart from plain gear for the bigger reveal', () => {
     const s = freshSave(), rng = makeRng(2);
     expect(specialKind(newEquip(s, 'grass_wand', 'blue', rng))).toBeNull();
-    expect(specialKind(newEquip(s, 'set_01_fire_head', 'set', rng))).toBe('set');
     const relic = Object.values(G().common.equipment).find(e => e.effectId)!;
     expect(specialKind(newEquip(s, relic.id, relic.quality, rng))).toBe('legend');
   });

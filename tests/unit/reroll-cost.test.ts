@@ -11,7 +11,7 @@ const byLevel = () => {
   return { lo: eq.reduce((a, e) => e.level < a.level ? e : a), hi: eq.reduce((a, e) => e.level > a.level ? e : a) };
 };
 const affixes = (n: number, locked: number) => Array.from({ length: n }, (_, i) => ({ attr: `a${i}`, value: 1, locked: i < locked }));
-const cost = (base: string, quality: string, locked = 0) => rerollCost({ base, quality: quality as never, affixes: affixes(3, locked) as never });
+const cost = (base: string, quality: string, locked = 0) => rerollCost({ base, quality: quality as never, rerolls: affixes(3, locked) as never });
 
 describe('reroll cost', () => {
   it('follows the formula from the table', () => {
@@ -22,7 +22,7 @@ describe('reroll cost', () => {
   });
   it('a Lv 1 green piece costs what it always did', () => {
     const lv1 = Object.values(G().common.equipment).find(e => e.level === 1)!, c = cfg();
-    for (const k of [0, 1, 2]) expect(cost(lv1.id, 'green', k)).toEqual({ gold: c.rerollGold * 2 ** k, stones: 2 ** k });
+    for (const k of [0, 1, 2]) expect(cost(lv1.id, 'green', k)).toEqual({ gold: c.rerollGold * (1 + k), stones: 1 + k });
   });
   it('costs more on a higher-level piece', () => {
     const { lo, hi } = byLevel();

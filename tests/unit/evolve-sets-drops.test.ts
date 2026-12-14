@@ -5,8 +5,8 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { loadTestContent, freshSave } from './helpers';
 import { givePet, newEquip } from '../../src/core/progress/adventure';
 import { allocHero, allocPet, heroPointsFree, resetCost, resetPoints } from '../../src/core/progress/points';
-import { dropEquip, affixCap, synthesize, synthBases, synthBasesFor, QUALITIES } from '../../src/core/forge/forge';
-import { heroStats, levelStats, setBonus, setProgress, equipStats } from '../../src/core/stats/stats';
+import { dropEquip, affixCap, QUALITIES } from '../../src/core/forge/forge';
+import { heroStats, levelStats, setBonus, setProgress, equipStats, pointStatsOf } from '../../src/core/stats/stats';
 import { evolutionsFrom, evolveMissing, evolve, petRoot, petLine, hasPetLine } from '../../src/core/progress/evolve';
 import { useItem } from '../../src/core/progress/shop';
 import { cfg, G } from '../../src/core/data/content';
@@ -50,45 +50,37 @@ describe('monster-dropped equipment (§7.1)', () => {
     for (const [lv, weight] of Object.entries(w)) expect(Math.abs((seen[Number(lv)] ?? 0) / n - weight / total)).toBeLessThan(0.012);
     expect(Math.max(...Object.keys(seen).map(Number))).toBe(Math.max(...Object.keys(w).map(Number)));
   });
-  it('affix count: a random number in the colour\'s range (qualities.affixes – affixMax), never the same attribute twice', () => {
-    expect(QUALITIES.filter(q => q !== 'set').map(affixCap)).toEqual([1, 2, 3, 4, 5, 6]);
+  it('affix count: exactly the colour\'s qualities.affixes (equipment 3.0: white 0 … red 5)', () => {
+    expect(QUALITIES.filter(q => q !== 'set').map(affixCap)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(affixCap('set')).toBe(0);
     const s = freshSave(), rng = makeRng(8);
     for (const q of QUALITIES.filter(x => x !== 'set')) {
       const own = G().common.qualities.find(x => x.id === q)!.affixes, seen = new Set<number>();
       for (let i = 0; i < 400; i++) {
         const e = dropEquip(s, 'fox_ring', q, rng);
-        expect(e.affixes.length).toBeGreaterThanOrEqual(own);
-        expect(e.affixes.length).toBeLessThanOrEqual(affixCap(q));
-        expect(new Set(e.affixes.map(a => a.attr)).size).toBe(e.affixes.length);
+        expect(e.affixes.length).toBe(own);
         seen.add(e.affixes.length);
       }
-      expect([...seen].sort()).toEqual([own, affixCap(q)]);
+      expect([...seen]).toEqual([own]);
     }
   });
 });
 
-describe('equipment stat budget (§7.1): no white piece is too strong for its level', () => {
-  it('every flat base stat is within tolerance of share × hero base stat', () => {
-    const b = cfg().equipBudget, tol = cfg().equipBudgetTolerance;
+describe('主属性 of plain bases (equipment 3.0, user 2026-12-14)', () => {
+  it('every plain base lists its slot\'s 5 主属性 (attribute points, 体力, 魔力) in the configured order', () => {
     let checked = 0;
     for (const e of Object.values(G().common.equipment)) {
-      if (e.quality !== 'white' || Object.keys(e.special).length) continue;
-      const share = b[e.slot === 'weapon' ? `weapon:${e.wtype}` : e.slot] ?? {}, hero = levelStats(e.level);
-      for (const [k, v] of Object.entries(e.stats)) {
-        if (!share[k]) continue;
-        const want = share[k] * hero[k];
-        expect(Math.abs(v - want), `${e.id} ${k}`).toBeLessThanOrEqual(Math.max(1, want * tol));
-        checked++;
-      }
+      if (e.quality !== 'white' || e.effectId || e.pvp || Object.keys(e.special).length) continue;
+      expect(Object.keys(e.stats), e.id).toEqual(cfg().mainTemplate[e.slot]);
+      checked++;
     }
-    expect(checked).toBeGreaterThan(30);
+    expect(checked).toBeGreaterThan(80);
   });
 });
 
 describe('equipment sets (§7.1)', () => {
   it('tiers switch on with the number of different pieces worn', () => {
-    const set = G().common.sets.set_01_sword;
+    const set = G().common.sets.meadow_set; // the series sets are gone (2026-12-14)
     expect(setBonus(set.pieces.slice(0, 1))).toEqual({});
     expect(setBonus(set.pieces.slice(0, 2))).toEqual(set.bonus['2']);
     const four = setBonus(set.pieces.slice(0, 4));
@@ -99,9 +91,10 @@ describe('equipment sets (§7.1)', () => {
   it('the hero gets the bonus from what is worn', () => {
     const s = freshSave(), rng = makeRng(2);
     const wearAll = (ids: string[]) => ids.forEach(id => { const e = newEquip(s, id, 'white', rng); s.inventory.equipment.push(e); s.inventory.equipped[G().common.equipment[id].slot === 'acc' ? 'acc1' : G().common.equipment[id].slot as 'head'] = e.uid; });
-    const set = G().common.sets.set_01_sword;
+    const set = G().common.sets.meadow_set;
     wearAll(set.pieces.slice(0, 2));
-    const pieces = s.inventory.equipment.reduce((n, e) => n + (equipStats(e).hp ?? 0), 0);
+    // 体力 straight from the pieces, plus what their 体力点 give as allocated points
+    const pieces = s.inventory.equipment.reduce((n, e) => n + (equipStats(e).hp ?? 0) + (pointStatsOf(equipStats(e)).hp ?? 0), 0);
     expect(heroStats(s).hp).toBe(Math.round(levelStats(1).hp + pieces + set.bonus['2'].hp));
   });
   it('every piece of every set exists and is in only one set', () => {
@@ -111,35 +104,6 @@ describe('equipment sets (§7.1)', () => {
   });
 });
 
-describe('synthesis is fair: the result is no better than the three put in (§7.4)', () => {
-  const synthWith = (base: string, seed: number, level = 30) => {
-    const s = freshSave(); s.adventure.level = level; s.inventory.items.shard_white = 1;
-    const rng = makeRng(seed), es = [0, 1, 2].map(() => newEquip(s, base, 'white', rng)); s.inventory.equipment.push(...es);
-    return { s, r: synthesize(s, es.map(x => x.uid), makeRng(100 + seed)) };
-  };
-  it('three cheap level-1 wands only ever make a level-1 weapon, even at level 30', () => {
-    let made = 0;
-    for (let i = 0; i < 20; i++) {
-      const { r } = synthWith('wood_wand', i);
-      expect(r.ok).toBe(true);
-      if (r.ok && r.success && r.item) { made++; expect(G().common.equipment[r.item.base].level).toBe(1); }
-    }
-    expect(made).toBeGreaterThan(10);
-    expect(synthBasesFor('weapon', [1, 1, 18]).every(b => b.level >= 1 && b.level <= 6)).toBe(true);
-    const top = Math.max(...Object.values(G().common.equipment).filter(e => e.slot === 'weapon' && e.quality === 'white').map(e => e.level));
-    expect(synthBasesFor('weapon', [top, top, top]).every(b => b.level === top)).toBe(true); // the highest white weapons only
-    expect(synthBases('weapon', 0).length).toBeGreaterThan(0); // below every level: the lowest ones
-  });
-  it("costs one shard of the three pieces' colour, success or fail, and is refused without it", () => {
-    const { s, r } = synthWith('wood_wand', 1);
-    expect(r.ok).toBe(true);
-    expect(s.inventory.items.shard_white ?? 0).toBe(0); // every try takes the shard
-    const t = freshSave(); const es = [0, 1, 2].map(() => newEquip(t, 'wood_wand', 'white', makeRng(2))); t.inventory.equipment.push(...es);
-    const no = synthesize(t, es.map(x => x.uid), makeRng(3));
-    expect(no.ok).toBe(false);
-    expect(t.inventory.equipment.length).toBe(3);
-  });
-});
 
 describe('pet evolution (§8.1)', () => {
   it('the 4 normal pets have a first step and two lines; fairy-tale friends evolve along one line (monster-eggs.test.ts)', () => {
