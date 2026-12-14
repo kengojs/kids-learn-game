@@ -12,9 +12,9 @@ import { equipName } from './Hero';
 import { statText } from './Npc';
 import { G, cfg } from '../core/data/content';
 import { S, itemCount } from '../core/progress/save';
-import { equipStats, attr } from '../core/stats/stats';
+import { equipStats, fmt, attr } from '../core/stats/stats';
 import { featureOpen, featureLockText } from '../core/progress/features';
-import { forgeUnlocked, enhanceRate, enhanceCost, failLevel, rerollCost, stonesFor, lockCap, lineAttrsOf, QUALITIES } from '../core/forge/forge';
+import { lineRange, forgeUnlocked, enhanceRate, enhanceCost, failLevel, rerollCost, stonesFor, lockCap, lineAttrsOf, QUALITIES } from '../core/forge/forge';
 import type { Quality, Slot } from '../core/data/types';
 
 type Tab = 'enhance' | 'reroll' | 'salvage' | 'socket';
@@ -51,7 +51,7 @@ export class ForgeScene extends Phaser.Scene {
       const picked = this.sel === e.uid;
       const y = 285 + i * 86;
       const c = this.add.container(300, y, [gearFrame(this, e.quality, 520, 76, { k: 1, ...(picked ? { fill: C.goldSoft } : {}) }), equipArt(this, -220, 0, e, 40),
-        text(this, -185, -20, `${equipName(e)}（${qualityName(e.quality)}）`, 19, { weight: 800, align: 'left', color: qualityColor(e.quality) }).setOrigin(0, 0.5),
+        text(this, -185, -20, `${e.pendingRoll ? "待选择 · " : ""}${equipName(e)}（${qualityName(e.quality)}）`, 19, { weight: 800, align: 'left', color: qualityColor(e.quality) }).setOrigin(0, 0.5),
         // equipment 3.0 pieces carry more lines: at most two rows of stats, so they stay inside the row
         text(this, -185, -4, statText(equipStats(e)), 13, { color: C.muted, align: 'left', wrap: 440 }).setOrigin(0, 0).setMaxLines(2)]);
       c.setSize(520, 76).setInteractive({ useHandCursor: true }).on('pointerup', () => {
@@ -94,7 +94,32 @@ export class ForgeScene extends Phaser.Scene {
       const line = e.dir ? G().common.dirLines[e.dir.id] : undefined, own = lineAttrsOf(e);
       const fits = (k: string) => own.includes(k) || (k.startsWith('dmg_') && own.some(x => x.startsWith('dmg_')));
       if (line && lines.length) R.add(text(this, 0, -166, `方向线「${line.name}」：${own.map(k => attr(k)?.name ?? k).join('、')} 更容易洗出来（×${cfg().dirLine.rerollWeight}）`, 15, { color: C.leaf, weight: 800, wrap: 560 }));
+      const range = (id: string, v: number) => {
+        const [lo, hi] = lineRange(e, id);
+        if (lo == null) return '';
+        if (lo === hi) return '固定 ' + fmt(id, lo);
+        const stars = Math.max(1, Math.min(5, 1 + Math.floor(5 * (v - lo) / (hi - lo))));
+        return fmt(id, lo) + ' ～ ' + fmt(id, hi) + '   ' + '★'.repeat(stars);
+      };
+      if (e.pendingRoll) {
+        R.add(text(this, 0, -126, '原属性                      →                     新属性', 19, { weight: 800 }));
+        lines.forEach((old, i) => {
+          const y = -85 + i * 57;
+          [old, e.pendingRoll![i]].forEach((a, j) => {
+            const x = j ? 144 : -144;
+            R.add(text(this, x, y, (a.locked ? '🔒 ' : '') + statText({ [a.attr]: a.value }), 18, { color: fits(a.attr) ? C.leaf : C.ink }));
+            R.add(text(this, x, y + 22, range(a.attr, a.value), 14, { color: C.muted }));
+          });
+        });
+        R.add(text(this, 0, 150, '材料已消耗。离开后可回来继续选择。', 16, { color: C.muted }));
+        [false, true].forEach(accept => R.add(new Button(this, accept ? 140 : -140, 213, {
+          label: accept ? '使用新属性' : '保留原属性', kind: accept ? 'go' : 'alt', w: 240, h: 60,
+          onClick: async () => { if (await tryAct(this, 'forge.choose', { uid: e.uid, accept })) restart(); },
+        })));
+        return;
+      }
       lines.forEach((a, i) => {
+        R.add(text(this, -250, -98 + i * 58, range(a.attr, a.value), 14, { align: 'left', color: C.muted }).setOrigin(0, .5));
         const y = -120 + i * 58, full = !a.locked && locked >= cap;
         R.add(text(this, -250, y, `${statText({ [a.attr]: a.value })}${fits(a.attr) ? '  ✦对口' : ''}`, 22, { weight: 800, align: 'left', color: fits(a.attr) ? C.leaf : C.ink }).setOrigin(0, 0.5));
         R.add(new Button(this, 210, y, { label: a.locked ? '🔒 已锁' : '🔓 锁住', kind: a.locked ? 'go' : full ? 'ghost' : 'alt', w: 120, h: 46, size: 17, onClick: async () => {
@@ -105,7 +130,7 @@ export class ForgeScene extends Phaser.Scene {
       if (lines.length) {
         const cost = rerollCost(e);
         R.add(text(this, 0, 120, `🪙 ${cost.gold}（有 ${s.currencies.gold}）　💠 洗练石 ×${cost.stones}（有 ${itemCount('reroll_stone')}）\n每锁一条，多付一份（锁 1 条 ×2，锁 2 条 ×3）`, 17));
-        R.add(new Button(this, 0, 210, { label: '💠 洗练', w: 260, h: 72, onClick: async () => { if (await tryAct(this, 'forge.reroll', { uid: e.uid })) { toast(this, '洗练完成', 'ok'); restart(); } } }));
+        R.add(new Button(this, 0, 210, { label: '💠 洗练', w: 260, h: 72, onClick: async () => { if (await tryAct(this, 'forge.reroll', { uid: e.uid, preview: true })) { restart(); } } }));
       }
     }
 
@@ -115,8 +140,8 @@ export class ForgeScene extends Phaser.Scene {
       R.add([gearFrame(this, e.quality, 104, 104, { k: 1, fx: 'full' }).setPosition(0, -170), equipArt(this, 0, -170, e, 80), text(this, 0, -100, `${equipName(e)}（${qualityName(e.quality)}）`, 28, { display: true, color: qualityColor(e.quality) }),
         text(this, 0, -40, n ? `分解后得到 💠 洗练石 ×${n}` : '白色装备不能分解（掉落时会自动卖掉）', 24, { weight: 800 }),
         text(this, 0, 0, '等级越高、颜色越好，洗练石越多。镶着的宝石会退回背包。分解后装备就没有了。', 15, { color: C.muted, wrap: 560 })]);
-      const can = !worn && n > 0;
-      R.add(new Button(this, 0, 120, { label: worn ? '穿着的不能分解' : n ? '🧩 分解' : '不能分解', kind: can ? 'go' : 'ghost', w: 280, h: 72, onClick: async () => {
+      const can = !worn && !e.favorite && !e.pendingRoll && n > 0;
+      R.add(new Button(this, 0, 120, { label: e.favorite ? '收藏中' : e.pendingRoll ? '请先选择洗练结果' : worn ? '穿着的不能分解' : n ? '🧩 分解' : '不能分解', kind: can ? 'go' : 'ghost', w: 280, h: 72, onClick: async () => {
         if (!can) return;
         if ((await dialog(this, `把「${equipName(e)}」分解成 ${n} 个洗练石吗？`, ['分解', '算了'])) !== 0) return;
         const r = await tryAct<{ stones: number }>(this, 'forge.salvage', { uid: e.uid });

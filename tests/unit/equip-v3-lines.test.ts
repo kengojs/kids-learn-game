@@ -1,4 +1,4 @@
-/* Equipment 3.0, step 4 (design/skills-equipment-v3.md §4, §5, §9, §10; 2026-12-14): the 12 方向线 — which pieces carry
+/* Equipment 3.0, step 4 (design/skills-equipment-v3.md §4, §5, §9, §10; 2026-12-14): the 13 方向线 — which pieces carry
    one, how the hero's loadout steers it, its rows and name, the ×3 wash weight; a dropped piece's own level; the new
    colour weights; 控制命中 and 负面抵抗 in battle; save migration 14; the card's 对比 table. */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -23,9 +23,10 @@ function share(loadout: string[], ids: string[], n = 3000) {
 }
 
 describe('which pieces carry a 方向线 (§4, §5)', () => {
-  it('has the 12 lines of the spec, each with its fixed rows', () => {
+  it('has the 13 lines of the spec, each with its fixed rows', () => {
     const lines = Object.values(G().common.dirLines);
-    expect(lines.map(l => l.name)).toEqual(['暴连', '暴伤', '连段', '风火雷', '水风雷', '火水风', '治护', '抗性', '攻破', '控制', '物辅', '魔治']);
+    expect(lines.map(l => l.name)).toEqual(['暴连', '暴伤', '连段', '风火雷', '水风雷', '火水风', '治护', '抗性', '攻破', '控制', '物辅', '魔治', '法暴连']);
+    expect(G().common.dirLines.spell_crit_combo.attrs).toEqual(['spell_crit_rate', 'spell_combo_rate']);
     expect(G().common.dirLines.control.attrs).toEqual(['ctrl_hit', 'spd']);
     expect(G().common.dirLines.resist.attrs).toEqual(['res_all', 'debuff_res']);
     // user 2026-12-14: a magic line raises all three of its elements; 横扫 never meets a splash row
@@ -70,9 +71,9 @@ describe('which pieces carry a 方向线 (§4, §5)', () => {
 
 describe('the loadout steers the line (§4)', () => {
   it('with no school skill in the loadout every line is equally likely', () => {
-    for (const id of Object.keys(G().common.dirLines)) expect(share(['strike'], [id]), id).toBeGreaterThan(1 / 12 - 0.03);
+    for (const id of Object.keys(G().common.dirLines)) expect(share(['strike'], [id]), id).toBeGreaterThan(1 / 13 - 0.03);
   });
-  it('a loadout of only 重击 picks one of its 3 lines 60 % + 40 % × 3/12 = 70 % of the time', () => {
+  it('a loadout of only 重击 picks one of its 3 lines 60 % + 40 % × 3/13 ≈ 69 % of the time', () => {
     const own = Object.values(G().common.dirLines).filter(l => l.schools.includes('heavy')).map(l => l.id);
     expect(own.sort()).toEqual(['crit_combo', 'crit_power', 'phys_support']);
     const p = share(['strike', 'w_heavy1'], own);
@@ -80,14 +81,14 @@ describe('the loadout steers the line (§4)', () => {
   });
   it('a school counts by its share of the loadout', () => {
     const sleep = share(['w_heavy1', 's_sleep1', 's_sleep2', 's_sleep3'], ['control']);
-    expect(sleep).toBeGreaterThan(0.6 * 0.75 + 0.4 / 12 - 0.04); expect(sleep).toBeLessThan(0.6 * 0.75 + 0.4 / 12 + 0.04);
+    expect(sleep).toBeGreaterThan(0.6 * 0.75 + 0.4 / 13 - 0.04); expect(sleep).toBeLessThan(0.6 * 0.75 + 0.4 / 13 + 0.04);
   });
   it('a magic skill steers to the lines with its element, and 魔治 takes that element', () => {
     const rng = makeRng(11);
     let water = 0, heal = 0, own = 0;
     for (let i = 0; i < 400; i++) {
       const p = pickDirLine(['m_water1'], rng);
-      if (['water_wind_thunder', 'fire_water_wind', 'magic_heal'].includes(p.line.id)) own++;
+      if (['water_wind_thunder', 'fire_water_wind', 'magic_heal', 'spell_crit_combo'].includes(p.line.id)) own++;
       if (p.line.id === 'magic_heal') { heal++; if (p.element === 'water') water++; }
     }
     expect(own / 400).toBeGreaterThan(0.6);
@@ -101,7 +102,7 @@ describe('the loadout steers the line (§4)', () => {
 });
 
 describe('washing leans to the line (§3)', () => {
-  it('the line\'s attributes come ×3 as often: 3 / (3 + 9) = 25 % instead of 10 %', () => {
+  it('the line\'s attributes come weighted ×3: 3 / (6 + 9) instead of 1 / 11', () => {
     const rng = makeRng(2);
     let onLine = 0, plain = 0;
     for (let i = 0; i < 4000; i++) {
@@ -177,8 +178,8 @@ describe('控制命中 and 负面抵抗 in battle', () => {
     const r = sleepCast(1, 0.3, 1);
     expect(r.slept).toBe(false); expect(r.resisted).toBe(true);
   });
-  it('the hero\'s 负面抵抗 stops at 60 %', () => {
-    expect(clampStats({ debuff_res: 0.9 }).debuff_res).toBe(0.6);
+  it('the hero\'s 负面抵抗 stops at 80 %', () => {
+    expect(clampStats({ debuff_res: 0.9 }).debuff_res).toBe(0.8);
   });
 });
 

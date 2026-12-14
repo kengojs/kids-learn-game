@@ -57,6 +57,8 @@ export const sellPrice = (save: SaveData, uid: string) => {
 };
 export function sell(save: SaveData, uid: string) {
   if (Object.values(save.inventory.equipped).includes(uid)) return 0;
+  const e = save.inventory.equipment.find(x => x.uid === uid);
+  if (!e || e.favorite || e.pendingRoll) return 0;
   const g = sellPrice(save, uid);
   save.inventory.equipment = save.inventory.equipment.filter(x => x.uid !== uid);
   save.currencies.gold += g;
@@ -112,13 +114,14 @@ export function equipCheck(save: SaveData, uid: string) {
   if (pvp) return { ok: false, why: pvp };
   return { ok: true, why: '' };
 }
-export function equip(save: SaveData, uid: string) {
+export function equip(save: SaveData, uid: string, requested?: EquipSlot) {
   const chk = equipCheck(save, uid);
   if (!chk.ok) return chk;
   const e = save.inventory.equipment.find(x => x.uid === uid)!;
   const slot = G().common.equipment[e.base].slot;
   const slots = SLOTS.filter(s => baseSlot(s) === slot);
-  const target: EquipSlot = slots.find(s => !save.inventory.equipped[s]) ?? slots[0];
+  if (requested && !slots.includes(requested)) return { ok: false, why: '不匹配的装备位置' };
+  const target: EquipSlot = requested ?? slots.find(s => !save.inventory.equipped[s]) ?? slots[0];
   for (const s of SLOTS) if (save.inventory.equipped[s] === uid) delete save.inventory.equipped[s];
   save.inventory.equipped[target] = uid;
   return chk;

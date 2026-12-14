@@ -7,6 +7,7 @@ import { cfg, G } from '../../src/core/data/content';
 import { newEquip, rollSet, setChance, setsForLine, legendFor } from '../../src/core/forge/forge';
 import { equipStats, heroStats, setAffixProgress, setAffixEffects, physAtk } from '../../src/core/stats/stats';
 import { createBattle, beginRound, runRound, heroOf, partyOf, living, type Battle, type Commands, type Unit } from '../../src/core/battle/battle';
+import { givePet } from '../../src/core/progress/adventure';
 import { dungeonBattle } from '../../src/core/progress/dungeon';
 import { wornAura } from '../../src/core/forge/aura';
 import { migrate, SAVE_VERSION, type EquipInstance, type SaveData } from '../../src/core/progress/save';
@@ -167,6 +168,32 @@ describe('the 10 legendaries (§7)', () => {
     const ev = act(f.b, { kind: 'defend' });
     expect(ev.some(x => x.k === 'heal' && (x as { to: string; amount: number }).to === f.h.key && (x as { amount: number }).amount === Math.round(f.h.maxHp * 0.03))).toBe(true);
     expect(f.h.hp).toBeGreaterThan(before - 1);
+  });
+  it('雷鸣靴 protects the active pet and 草环 heals it even at full hero HP', () => {
+    const s = freshSave(), rng = makeRng(5);
+    s.adventure.level = 60;
+    givePet(s, 'sprout_bunny', 30);
+    const ring = newEquip(s, 'legend_t2_grass', 'orange', rng);
+    const boots = newEquip(s, 'legend_t6_thunder', 'orange', rng);
+    s.inventory.equipment.push(ring, boots);
+    s.inventory.equipped = { feet: boots.uid, acc1: ring.uid };
+    const def = dungeonBattle({ mode: 'endless', floor: 3, wins: 0 }, rng);
+    const b = createBattle(s, def.id, rng, [], { def, floor: 3 });
+    const pet = b.allies.find(u => u.role === 'pet')!;
+    expect(pet.shield).toBeGreaterThan(0);
+    expect(pet.shield).toBe(Math.round(heroOf(b).shield / 2));
+    act(b, { kind: 'defend' });
+    heroOf(b).hp = heroOf(b).maxHp;
+    pet.hp = 1;
+    expect(beginRound(b, rng)).toContainEqual({ k: 'heal', to: pet.key, amount: Math.max(1, Math.round(pet.maxHp * .02)) });
+  });
+  it('月影戒 restores health on a kill even at full mana', () => {
+    const f = withLegend('kill_mp', G().common.equipment.legend_t5_moon.effectParams);
+    f.h.hp = 10;
+    f.b.enemies[0].hp = 1;
+    expect(act(f.b, { kind: 'attack', target: f.b.enemies[0].key })).toContainEqual({
+      k: 'heal', to: f.h.key, amount: Math.round(f.h.maxHp * .04),
+    });
   });
   it('月影戒: bringing an enemy down gives 10 % mana back', () => {
     const f = withLegend('kill_mp', { ratio: 0.1 }); f.h.maxMp = 1000; f.h.mp = 0;

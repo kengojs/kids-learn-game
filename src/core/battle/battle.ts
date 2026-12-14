@@ -207,7 +207,18 @@ export function createBattle(save: SaveData, battleId: string, rng: Rng, friends
   b.enemies = battle.waves[0].map(id => enemy(b, id, rng));
   addStartHelpers(b, friends.length + 1, rng);
   // 雷鸣靴 (speed_shield): each hero wearing it starts with a shield of mul × its speed
-  for (const p of b.parties) { const boots = legend(p, 'speed_shield'), u = unit(b, p.hero); if (boots && u) { u.shield = Math.max(u.shield, Math.round((u.stats.spd ?? 0) * Number(boots.params.mul ?? 2))); u.shieldTurns = Math.max(u.shieldTurns, 3); } }
+  for (const p of b.parties) {
+    const boots = legend(p, 'speed_shield'), u = unit(b, p.hero);
+    if (!boots || !u) continue;
+    const shield = Math.round((u.stats.spd ?? 0) * Number(boots.params.mul ?? 2));
+    u.shield = Math.max(u.shield, shield);
+    u.shieldTurns = Math.max(u.shieldTurns, 3);
+    const pet = p.pet && unit(b, p.pet);
+    if (pet && pet.alive && boots.params.petShare) {
+      pet.shield = Math.max(pet.shield, Math.round(shield * boots.params.petShare));
+      pet.shieldTurns = Math.max(pet.shieldTurns, boots.params.petTurns);
+    }
+  }
   b.enemies.forEach(e => rollIntent(b, e, rng));
   return b;
 }
@@ -362,7 +373,7 @@ function damageCore(from: Combatant, to: Combatant, power: number, element: Elem
   const base = power * atk * atk / (atk + def * (1 - depth));
   const ctr = counter(element, to.element);
   // 加抗性 (resUp) adds to the target's resistance; no cap any more (equipment 3.0 §5): at ≥ 100 % a hit does 1 damage
-  // (every hit is at least 1), 全抗 itself stops at 60 % (attributes table cap)
+  // (every hit is at least 1), 全抗 itself stops at 70 % (attributes table cap)
   const res = (d['res_' + element] ?? 0) + (element === 'none' ? 0 : (d.res_all ?? 0) + (to.resUp ?? 0));
   const elem = Math.max(0, ctr * (1 + (s['dmg_' + element] ?? 0)) * (1 - (res > 0 ? res * (1 - Math.min(C().pierceCap, pen)) : res)));
   return { base, ctr, elem };
@@ -473,6 +484,10 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
       out.push(...kill(b, to));
       // 月影戒 (kill_mp): bringing an enemy down gives the hero mana back
       const moon = fp ? legend(fp, 'kill_mp') : undefined;
+      if (moon?.params.healRatio && from.alive && from.hp < from.maxHp) {
+        const amount = Math.min(from.maxHp - from.hp, Math.round(from.maxHp * moon.params.healRatio));
+        from.hp += amount; out.push({ k: 'heal', to: from.key, amount });
+      }
       if (moon && from.alive && from.mp < from.maxMp) { const add = Math.min(from.maxMp - from.mp, Math.round(from.maxMp * Number(moon.params.ratio ?? 0.1))); from.mp += add; out.push({ k: 'mp', to: from.key, amount: add }); }
     }
     else if (!from.alive) break; // 反震 brought the attacker down: no more combo attacks from it
@@ -641,7 +656,13 @@ export function beginRound(b: Battle, rng: Rng): BEvent[] {
     // 草环 (regen legendary): the hero gets a share of its max HP back every round
     for (const p of b.parties) {
       const ring = legend(p, 'regen'), u = unit(b, p.hero);
-      if (!ring || !u?.alive || u.hp >= u.maxHp) continue;
+      if (!ring || !u?.alive) continue;
+      const pet = p.pet && unit(b, p.pet);
+      if (pet && pet.alive && pet.hp < pet.maxHp && ring.params.petRatio) {
+        const amount = Math.min(pet.maxHp - pet.hp, Math.max(1, Math.round(pet.maxHp * ring.params.petRatio)));
+        pet.hp += amount; ev.push({ k: 'heal', to: pet.key, amount });
+      }
+      if (u.hp >= u.maxHp) continue;
       const amt = Math.min(u.maxHp - u.hp, Math.max(1, Math.round(u.maxHp * Number(ring.params.ratio ?? 0.03))));
       u.hp += amt; ev.push({ k: 'heal', to: u.key, amount: amt });
     }
@@ -809,7 +830,7 @@ function summon(b: Battle, p: Party, uid: string, by: string, rng: Rng): BEvent[
 const FOE_EFFECTS = new Set(['sleep', 'confuse', 'stun', 'atkDown', 'defDown', 'resDown', 'burn']);
 /** the control effects 控制命中 (ctrl_hit) adds to: its value goes onto the effect's own chance (§5, §6) */
 const CONTROL = new Set(['sleep', 'confuse', 'stun']);
-/** 负面抵抗 (debuff_res, equipment 3.0 §5; capped at 60 % by the attribute): `t` shakes the bad state off. No draw when
+/** 负面抵抗 (debuff_res, equipment 3.0 §5; capped at 80 % by the attribute): `t` shakes the bad state off. No draw when
  *  it has none, so a battle without the attribute plays exactly as before. */
 function shrugs(t: Unit, rng: Rng, ev: BEvent[]) {
   const r = t.stats.debuff_res ?? 0;

@@ -14,7 +14,7 @@ export const attr = (id: string) => G().common.attributes.find(a => a.id === id)
 export function clampStats(s: Stats): Stats {
   for (const a of G().common.attributes) {
     if (s[a.id] === undefined) s[a.id] = Math.max(0, a.min); // unset = 0 (or the floor, e.g. crit_dmg 1)
-    s[a.id] = Math.max(a.min, Math.min(a.cap, s[a.id]));
+    s[a.id] = Math.max(a.min, a.cap === 'none' ? s[a.id] : Math.min(a.cap, s[a.id]));
   }
   return s;
 }
@@ -76,7 +76,10 @@ export function mainCount(quality: string, level: number) {
 export function pieceBase(e: EquipInstance): Stats {
   const def = G().common.equipment[e.base];
   if (def.quality !== 'white' || def.effectId || def.pvp || Object.keys(def.special ?? {}).length) return { ...def.stats };
-  return Object.fromEntries(Object.entries(def.stats).slice(0, mainCount(e.quality, e.level ?? def.level)));
+  // Scale the base, not the rolled level: a higher roll on the same base must not make it weaker.
+  const mul = curveAt(cfg().mainRows.earlyBase, def.level);
+  return Object.fromEntries(Object.entries(def.stats).slice(0, mainCount(e.quality, e.level ?? def.level))
+    .map(([k, v]) => [k, v * mul]));
 }
 /** the hero points the gear's 主属性 give (pt_hp, pt_atk …) turned into what that many allocated points give
  *  (heroPointStats): 攻击点 → 物理攻击, 魔力点 → 魔力 + 魔法攻击 … The pt_* stay in `s` for the cards. */
@@ -112,22 +115,28 @@ export function wornSlotFor(save: SaveData, e: EquipInstance): EquipSlot {
 export interface GearDiffRow { id: string; name: string; now: number; after: number; better: 1 | -1 }
 /** what putting `e` on would change (GDD §7.1 获得装备 → 对比 / 穿上): the slot it goes to, the piece it would take off,
     the 威力 of both, and every hero stat that changes — 物攻 / 魔攻 first, then the attributes table in order, set
-    bonuses included. Stats whose shown value stays the same, and attributes with score 0, are left out.
+    bonuses included. Stats whose shown value stays the same, and damage spread, are left out.
  *  @example const d = compareGear(S(), loot); d.rows.forEach(r => console.log(r.name, r.now, '→', r.after)) */
-export function compareGear(save: SaveData, e: EquipInstance) {
-  const slot = wornSlotFor(save, e), wornUid = save.inventory.equipped[slot];
+export function compareGear(save: SaveData, e: EquipInstance, slot = wornSlotFor(save, e)) {
+  const wornUid = save.inventory.equipped[slot];
   const worn = wornUid && wornUid !== e.uid ? save.inventory.equipment.find(x => x.uid === wornUid) : undefined;
-  const now = heroStats(save), after = heroStats(save, e), rows: GearDiffRow[] = [];
+  const now = heroStats(save), after = heroStats(save, e, slot), rows: GearDiffRow[] = [];
   const push = (id: string, name: string, a: number, b: number, score: number) => {
-    if (!score || fmt(id, a) === fmt(id, b)) return;
-    rows.push({ id, name, now: a, after: b, better: (b - a) * score > 0 ? 1 : -1 });
+    if (id === 'dmg_spread' || fmt(id, a) === fmt(id, b)) return;
+    rows.push({ id, name, now: a, after: b, better: (b - a) * (score || 1) > 0 ? 1 : -1 });
   };
   const atkScore = attr('atk')?.score ?? 1;
   push('patk', '物攻', physAtk(now), physAtk(after), atkScore);
   push('matk', '魔攻', magicAtk(now), magicAtk(after), atkScore);
   for (const a of G().common.attributes)
     if (a.id !== 'atk' && a.id !== 'patk' && a.id !== 'matk') push(a.id, a.name, now[a.id] ?? 0, after[a.id] ?? 0, a.score);
-  return { slot, worn, wearing: wornUid === e.uid, score: equipScore(e), wornScore: worn ? equipScore(worn) : 0, rows };
+  const active = (pieces: EquipInstance[]) => [
+    ...setAffixProgress(pieces).flatMap(w => [2, 4, 6].filter(n => w.count >= n).map(n => w.set.name + ' ' + n + '件')),
+    ...setProgress(pieces.map(x => x.base)).flatMap(w => w.tiers.filter(t => t.on).map(t => w.set.name + ' ' + t.n + '件')),
+  ];
+  const before = active(wornPieces(save)), next = active(wornPieces(save, e, slot));
+  const lost = before.filter(x => !next.includes(x)), gained = next.filter(x => !before.includes(x));
+  return { slot, worn, lost, gained, wearing: wornUid === e.uid, score: equipScore(e), wornScore: worn ? equipScore(worn) : 0, rows };
 }
 /** per attribute, how much more (+) or less (−) `e` gives than the piece it would replace (GDD §7.1 对比): this piece's
     equipStats minus the worn one's. Empty when `e` is the one worn or the slot is empty. Attributes with score 0, and
@@ -271,8 +280,8 @@ export function setAffixEffects(sets: WornSet[]): Record<string, Record<string, 
   return out;
 }
 /** the pieces the hero wears (with `tryOn` in its slot, as heroStats does) */
-export function wornPieces(save: SaveData, tryOn?: EquipInstance): EquipInstance[] {
-  const trySlot = tryOn ? wornSlotFor(save, tryOn) : null, out: EquipInstance[] = [];
+export function wornPieces(save: SaveData, tryOn?: EquipInstance, target?: EquipSlot): EquipInstance[] {
+  const trySlot = tryOn ? target ?? wornSlotFor(save, tryOn) : null, out: EquipInstance[] = [];
   for (const slot of SLOTS) {
     const uid = save.inventory.equipped[slot];
     const e = slot === trySlot ? tryOn : uid && uid !== tryOn?.uid ? save.inventory.equipment.find(x => x.uid === uid) : undefined;
@@ -282,18 +291,18 @@ export function wornPieces(save: SaveData, tryOn?: EquipInstance): EquipInstance
 }
 
 /** the hero's total stats outside battle; `tryOn` = as if this piece were worn instead of what is in its slot */
-export function heroStats(save: SaveData, tryOn?: EquipInstance): Stats {
+export function heroStats(save: SaveData, tryOn?: EquipInstance, target?: EquipSlot): Stats {
   const s = levelStats(save.adventure.level);
   add(s, save.adventure.bonus);
   add(s, pointBonus(save.adventure.alloc));
-  const trySlot = tryOn ? wornSlotFor(save, tryOn) : null, bases: string[] = [];
+  const trySlot = tryOn ? target ?? wornSlotFor(save, tryOn) : null, bases: string[] = [];
   for (const slot of SLOTS) {
     const uid = save.inventory.equipped[slot];
     const e = slot === trySlot ? tryOn : uid && uid !== tryOn?.uid ? save.inventory.equipment.find(x => x.uid === uid) : undefined;
     if (e) { add(s, equipStats(e)); bases.push(e.base); if (slot === 'weapon') s.dmg_spread = G().common.equipment[e.base].spread ?? 0; }
   }
   add(s, setBonus(bases));
-  add(s, setAffixStats(setAffixProgress(wornPieces(save, tryOn)))); // 套装词条 2 / 4 pieces
+  add(s, setAffixStats(setAffixProgress(wornPieces(save, tryOn, target)))); // 套装词条 2 / 4 pieces
   add(s, pointStatsOf(s)); // 主属性 attribute points (攻击点, 体力点 …) count as allocated points
   // 物理攻击加成 (攻破 2 件): a share of the whole physical attack, added to 物理攻击
   if (s.patk_pct) s.patk = (s.patk ?? 0) + ((s.atk ?? 0) + (s.patk ?? 0)) * s.patk_pct;

@@ -17,8 +17,8 @@ import { sortEquip, sortItems } from '../core/progress/bag';
 import { statText } from './Npc';
 import { G, cfg } from '../core/data/content';
 import { S, commit, heroAvatar, heroLook, itemCount, type EquipInstance } from '../core/progress/save';
-import { heroStats, equipStats, SLOTS, fmt, ELEMENTS, petInstStats, attr, setProgress, wornBases, weaponType, physAtk, magicAtk, atkLine, setAffixProgress, wornPieces } from '../core/stats/stats';
-import { setTierLines } from '../ui/setaffix';
+import { wornSlotFor, heroStats, equipStats, SLOTS, fmt, ELEMENTS, petInstStats, attr, setProgress, wornBases, weaponType, physAtk, magicAtk, atkLine, setAffixProgress, wornPieces } from '../core/stats/stats';
+import { wornSet, setTitle, setTierLines } from '../ui/setaffix';
 import { expNeed, levelCap, rebirthCheck, eggFor } from '../core/progress/adventure';
 import { blessed, heroNow, petNow, petMaxMp, vitLine } from '../core/progress/vitals';
 import { equipCheck, sellPrice, itemSellPrice, hatchCheck, toggleLoadout, loadoutMax, skillUpCost, skillLevelCap } from '../core/progress/shop';
@@ -26,7 +26,7 @@ import { rankName, gateText } from '../core/learn/engine';
 import { allSchools, commonSkills, learnCheck, rebirthed, schoolGroup, schoolSkills, skillNeeds, usableClass } from '../core/progress/classes';
 import { petSkillIds } from '../core/progress/classes';
 import { equipCard } from '../ui/equipcard';
-import { equipmentName } from '../core/forge/forge';
+import { bulkEligible, stonesFor, pieceLevel, equipmentName } from '../core/forge/forge';
 import { showInfo, heroSkillText, skillSummary, itemText, equipText, skillLines, refMonster, monsterCombatant } from '../ui/info';
 import { expectedDamage } from '../core/battle/battle';
 import { storyPetRegion } from '../story/story';
@@ -37,7 +37,7 @@ import { gearFrame } from '../ui/gearframe';
 import { petDetail } from '../ui/petdetail';
 import type { EquipSlot, Element, PetDef, SkillDef } from '../core/data/types';
 
-const SLOT_NAME: Record<EquipSlot, string> = { weapon: '武器', head: '头', body: '身体', hands: '手', feet: '脚', acc1: '饰品', acc2: '饰品' };
+const SLOT_NAME: Record<EquipSlot, string> = { weapon: '武器', head: '头', body: '身体', hands: '手', feet: '脚', acc1: '饰品一', acc2: '饰品二' };
 export const equipName = (e: EquipInstance) => `${equipmentName(e)}${e.enhance ? ` +${e.enhance}` : ''}`;
 const EL = (id: string) => G().common.elements.find(e => e.id === id)!;
 
@@ -86,7 +86,8 @@ export class HeroScene extends Phaser.Scene {
     // base stats, then the physical set, then the spell set (GDD §5.3); more rows than fit, so they scroll in a fixed area
     // 攻击 shows as the two numbers a hit really uses: 物理攻击 (weapon) and 魔法攻击 (spells), each 攻击 + its point bonus
     const rows = ['hp', 'mp', 'patk', 'matk', 'def', 'spd', 'crit_rate', 'crit_dmg', 'combo_rate', 'combo_count', 'pierce_rate', 'pierce_depth',
-      'splash_rate', 'splash_dmg', 'spell_crit_rate', 'spell_crit_dmg', 'spell_combo_rate', 'spell_combo_count'];
+      'splash_rate', 'splash_dmg', 'spell_crit_rate', 'spell_crit_dmg', 'spell_combo_rate', 'spell_combo_count',
+      'counter_rate', 'res_all', 'debuff_res', 'ctrl_hit'];
     scrollList(this, rows, { x: 250 - 205, y: 440 + 24, w: 410, h: 140 }, (id, i, layer) => {
       const at = G().common.attributes.find(x => x.id === id)!;
       const v = id === 'patk' ? physAtk(st) : id === 'matk' ? magicAtk(st) : st[id];
@@ -268,28 +269,51 @@ export class BagScene extends Phaser.Scene {
   private detailScroll?: { destroy: () => void };
   private marks: (Phaser.GameObjects.Graphics | Phaser.GameObjects.Container)[] = [];
   private detailAt = { x: 1010, w: 470 };
-  create(d: { tab?: 'equip' | 'items'; sel?: string } = {}) {
+  create(d: { tab?: 'equip' | 'items'; sel?: string; page?: 'sets' | 'sell' | 'salvage'; filter?: number; order?: number } = {}) {
     enter(this);
     topBar(this, { label: '← 村子', to: 'Hub' });
+    this.detailScroll = undefined;
     this.marks = [];
+    if (d.page) {
+      new Button(this, 160, 128, { label: '← 返回背包', w: 210, h: 50, onClick: () => this.scene.restart({ tab: 'equip' }) });
+      if (d.page === 'sets') this.setBook();
+      else this.cleanup(d.page);
+      return;
+    }
     const s = S(), tab = d.tab ?? 'equip';
     const eq = tab === 'equip', cols = eq ? EQ_COLS : BAG_COLS;
     this.detailAt = eq ? { x: 1058, w: 384 } : { x: 1010, w: 470 };
-    const gx = (eq ? 412 : 70) + SLOT / 2, gy = 196 + SLOT / 2, gridCx = gx + ((cols - 1) * (SLOT + SLOT_GAP)) / 2;
+    const gx = (eq ? 412 : 70) + SLOT / 2, gy = (eq ? 280 : 196) + SLOT / 2, gridCx = gx + ((cols - 1) * (SLOT + SLOT_GAP)) / 2;
     new Button(this, gridCx - 110, 126, { label: `装备 ${s.inventory.equipment.length}`, emoji: '⚔️', kind: tab === 'equip' ? 'go' : 'alt', w: 200, h: 52, size: 22, onClick: () => this.scene.restart({ tab: 'equip' }) });
     new Button(this, gridCx + 110, 126, { label: `物品 ${Object.values(s.inventory.items).filter(n => n > 0).length}`, emoji: '🧪', kind: tab === 'items' ? 'go' : 'alt', w: 200, h: 52, size: 22, onClick: () => this.scene.restart({ tab: 'items' }) });
     const wornIds = Object.values(s.inventory.equipped);
+    const filters = ['全部', '收藏', '套装', '武器', '防具', '饰品'], orders = ['品质', '等级'];
+    const filter = d.filter ?? 0, order = d.order ?? 0;
+    if (eq) {
+      const controls: [string, object][] = [
+        [filters[filter] + ' ▸', { ...d, filter: (filter + 1) % filters.length }],
+        [orders[order] + ' ↓', { ...d, order: 1 - order }],
+        ['套装图鉴', { page: 'sets' }], ['批量卖', { page: 'sell' }], ['批量拆', { page: 'salvage' }],
+      ];
+      controls.forEach(([label, data], i) => new Button(this, gridCx + (i - 2) * 89, 207,
+        { label, kind: i === 0 && filter ? 'go' : 'alt', w: 86, h: 46, size: 16, onClick: () => this.scene.restart(data) }));
+    }
+    const gear = sortEquip(s.inventory.equipment.filter(e => {
+      const def = G().common.equipment[e.base];
+      return !wornIds.includes(e.uid) && [true, e.favorite, e.set || def.setId, def.slot === 'weapon', !['weapon', 'acc'].includes(def.slot), def.slot === 'acc'][filter];
+    }));
+    if (order) gear.sort((a, b) => pieceLevel(b) - pieceLevel(a));
     const entries: BagEntry[] = eq
-      ? sortEquip(s.inventory.equipment.filter(e => !wornIds.includes(e.uid))).map(e => ({ kind: 'equip' as const, e }))
+      ? gear.map(e => ({ kind: 'equip' as const, e }))
       : sortItems(Object.keys(s.inventory.items).filter(id => s.inventory.items[id] > 0 && G().common.items[id])).map(id => ({ kind: 'item' as const, id, n: s.inventory.items[id] }));
     const keyOf = (b: BagEntry) => (b.kind === 'equip' ? b.e.uid : b.id);
     // the grid scrolls; empty slots fill the visible rows and the last row so it reads as a bag
     const cells: (BagEntry | null)[] = [...entries];
-    while (cells.length < cols * BAG_ROWS || cells.length % cols) cells.push(null);
+    while (cells.length < cols * (eq ? BAG_ROWS - 1 : BAG_ROWS) || cells.length % cols) cells.push(null);
     const worn: BagEntry[] = eq ? s.inventory.equipment.filter(e => wornIds.includes(e.uid)).map(e => ({ kind: 'equip' as const, e })) : [];
     let sel = [...entries, ...worn].find(b => keyOf(b) === d.sel) ?? entries[0] ?? worn[0];
     if (eq) this.doll(sel && keyOf(sel), b => { sel = b; this.marks.forEach(m => m.active && m.setVisible(false)); this.showDetail(b, tab); });
-    scrollList(this, cells, { x: gx - SLOT / 2 - 6, y: gy - SLOT / 2 - 6, w: cols * (SLOT + SLOT_GAP) + 16, h: BAG_ROWS * (SLOT + SLOT_GAP) + 4 }, (b, i, layer) => {
+    scrollList(this, cells, { x: gx - SLOT / 2 - 6, y: gy - SLOT / 2 - 6, w: cols * (SLOT + SLOT_GAP) + 16, h: (eq ? BAG_ROWS - 1 : BAG_ROWS) * (SLOT + SLOT_GAP) + 4 }, (b, i, layer) => {
       const x = gx + (i % cols) * (SLOT + SLOT_GAP), y = gy + Math.floor(i / cols) * (SLOT + SLOT_GAP);
       const c = this.add.container(x, y, b?.kind === 'equip' ? [] : [this.slotShape(0, 0, false)]);
       if (!b) { c.setSize(SLOT, SLOT); layer.add(c); return; }
@@ -300,6 +324,7 @@ export class BagScene extends Phaser.Scene {
         // the piece's own spliced frame (gearframe.ts): its quality at a glance; the selection's gold shows round it
         c.add(gearFrame(this, b.e.quality, SLOT - 4, SLOT - 4, { k: 1 }));
         c.add(equipArt(this, 0, -2, b.e, 56));
+        if (b.e.favorite || b.e.pendingRoll) c.add(text(this, -29, 30, b.e.favorite ? '⭐' : '💠', 20));
         if (b.e.enhance) c.add(text(this, SLOT / 2 - 20, -SLOT / 2 + 18, `+${b.e.enhance}`, 16, { weight: 900, color: C.sunShade }).setStroke(halo('#ffffff'), 4));
         if (wornIds.includes(b.e.uid)) c.add(chip(this, -SLOT / 2 + 28, -SLOT / 2 + 18, '穿着', 'full').setScale(0.72));
       } else {
@@ -314,10 +339,66 @@ export class BagScene extends Phaser.Scene {
         this.showDetail(b, tab);
       });
       layer.add(c);
-    }, { key: tab });
-    if (!entries.length) text(this, gridCx, gy + 2 * (SLOT + SLOT_GAP), eq ? (worn.length ? '背包里没有别的装备了。\n打怪会掉落，铁匠那里也能买。' : '还没有装备。\n打怪会掉落，铁匠那里也能买。') : '背包是空的。', 20, { color: C.muted });
+    }, { key: tab + filter + order });
+    if (!entries.length) text(this, gridCx, gy + 2 * (SLOT + SLOT_GAP), eq ? filter ? '没有符合条件的背包装备' : (worn.length ? '背包里没有别的装备了。\n打怪会掉落，铁匠那里也能买。' : '还没有装备。\n打怪会掉落，铁匠那里也能买。') : '背包是空的。', 20, { color: C.muted });
     this.showDetail(sel, tab);
   }
+  private setBook() {
+    const s = S();
+    text(this, 724, 128, '套装图鉴   ·   绿装以上有机会出现套装词条，首领掉落概率更高', 21);
+    const sets = Object.values(G().common.setAffixes);
+    scrollList(this, sets, { x: 55, y: 180, w: 1170, h: 575 }, (set, i, layer) => {
+      const y = 190 + i * 214, ws = wornSet(s, set.id), tiers = setTierLines(set, ws.count, ws.mul);
+      const next = tiers.find(t => !t.on);
+      const owned = s.inventory.equipment.filter(e => e.set?.id === set.id);
+      const slots = new Set(owned.map(e => G().common.equipment[e.base].slot));
+      const missing = SLOTS.filter(k => k === 'acc2' ? owned.filter(e => G().common.equipment[e.base].slot === 'acc').length < 2 : !slots.has(k === 'acc1' ? 'acc' : k));
+      const lines = set.lines.map(id => G().common.dirLines[id].name).join('、');
+      layer.add(cardShape(this, 1120, 202, 22, C.surface, C.line).setPosition(630, y + 101));
+      layer.add(text(this, 98, y + 30, setTitle(ws) + '   ·   持有 ' + owned.length + ' 件   ·   ' + (next ? '再穿 ' + (next.n - ws.count) + ' 件激活下一档' : '全部激活'), 22, { weight: 800 }).setOrigin(0, .5));
+      layer.add(text(this, 98, y + 66, '寻找方向线  ' + lines + '    |    未收集部位  ' + (missing.map(k => SLOT_NAME[k]).join('、') || '已集齐'), 16, { color: C.muted }).setOrigin(0, .5));
+      tiers.forEach((t, j) => layer.add(text(this, 98, y + 101 + j * 34, (t.on ? '✓ ' : '○ ') + t.n + ' 件   ' + t.text, 18, { color: t.on ? C.leaf : C.ink }).setOrigin(0, .5)));
+    }, { key: 'setBook' });
+  }
+
+  private cleanup(mode: 'sell' | 'salvage') {
+    const s = S(), sell = mode === 'sell', verb = sell ? '出售' : '分解', unit = sell ? '金币' : '洗练石';
+    const list = sortEquip(s.inventory.equipment.filter(e => bulkEligible(s, e) && (sell || stonesFor(e) > 0)));
+    const value = (e: EquipInstance) => sell ? sellPrice(s, e.uid) : stonesFor(e);
+    const chosen = new Set<string>(), marks: Phaser.GameObjects.Text[] = [];
+    const summary = text(this, 620, 714, '', 22, { weight: 800 });
+    const selected = () => list.filter(e => chosen.has(e.uid));
+    const update = () => {
+      marks.forEach((t, i) => t.setText(chosen.has(list[i].uid) ? '✓' : '○'));
+      summary.setText('已选 ' + chosen.size + ' 件    可得 ' + selected().reduce((n, e) => n + value(e), 0) + ' ' + unit);
+    };
+    text(this, 740, 128, '批量' + verb + '   ·   仅列出未受保护的白、绿、蓝装，点选后可取消', 21);
+    if (!list.length) text(this, 640, 398, '没有可以批量' + verb + '的装备', 24);
+    scrollList(this, list, { x: 100, y: 182, w: 1080, h: 458 }, (e, i, layer) => {
+      const y = 218 + i * 72;
+      const mark = text(this, 160, y, '', 26, { color: C.leaf });
+      marks.push(mark);
+      layer.add([cardShape(this, 1010, 64, 18, C.surface, C.line).setPosition(632, y), mark, equipArt(this, 224, y, e, 48),
+        text(this, 280, y, qualityName(e.quality) + '  Lv.' + pieceLevel(e) + '   ' + equipName(e), 20).setOrigin(0, .5),
+        text(this, 1040, y, value(e) + ' ' + unit, 18),
+        this.add.rectangle(632, y, 1010, 64, 0, 0).setInteractive().on('pointerup', () => {
+          if (chosen.has(e.uid)) chosen.delete(e.uid); else chosen.add(e.uid);
+          update();
+        })]);
+    }, { key: mode });
+    update();
+    new Button(this, 220, 714, { label: '全选 / 清空', w: 200, h: 56, onClick: () => {
+      if (chosen.size === list.length) chosen.clear(); else list.forEach(e => chosen.add(e.uid));
+      update();
+    } });
+    new Button(this, 1040, 714, { label: '确认' + verb, w: 200, h: 56, onClick: async () => {
+      if (!chosen.size) return;
+      const uids = [...chosen];
+      if (await dialog(this, summary.text + '。' + verb + '后无法恢复。', ['取消', '确认' + verb]) !== 1) return;
+      if (await tryAct(this, 'equip.bulk', { mode, uids })) this.scene.restart({ tab: 'equip' });
+    } });
+  }
+
   /** the hero card: the hero in the middle, the seven worn slots around, the main numbers underneath */
   private doll(selKey: string | undefined, pick: (b: BagEntry) => void) {
     const s = S(), st = heroStats(s), av = G().common.avatars.find(x => x.id === heroAvatar(s));
@@ -372,7 +453,7 @@ export class BagScene extends Phaser.Scene {
     return g;
   }
   /** the panel on the right: big picture, name, what it does, and its buttons */
-  private showDetail(b: BagEntry | undefined, tab: 'equip' | 'items') {
+  private showDetail(b: BagEntry | undefined, tab: 'equip' | 'items', target?: EquipSlot) {
     this.detail?.destroy(); this.detailScroll?.destroy(); this.detailScroll = undefined;
     const s = S(), P = this.add.container(this.detailAt.x, 448), w = this.detailAt.w, h = 640;
     this.detail = P;
@@ -385,6 +466,12 @@ export class BagScene extends Phaser.Scene {
       emoji = def.emoji; title = equipName(e); color = e.quality === 'white' ? C.ink : qualityColor(e.quality); // white text would vanish on paper
       sub = `${qualityLabel(e.quality)} · ${SLOT_NAME[def.slot === 'acc' ? 'acc1' : def.slot]}${worn ? ' · 穿着' : ''}`;
       body = equipText(s, e);
+      target ??= wornSlotFor(s, e);
+      const pair = !worn && def.slot === 'acc';
+      P.add(new Button(this, pair ? -90 : 0, btnY - 62, { label: e.favorite ? '★ 取消收藏' : '☆ 收藏保护', kind: 'alt', w: 160, h: 44, size: 17, onClick: async () => {
+        if (await tryAct(this, 'equip.favorite', { uid: e.uid, favorite: !e.favorite })) this.scene.restart({ tab, sel: e.uid });
+      } }));
+      if (pair) P.add(new Button(this, 90, btnY - 62, { label: target === 'acc1' ? '改换饰品二' : '改换饰品一', kind: 'alt', w: 160, h: 44, size: 17, onClick: () => this.showDetail(b, tab, target === 'acc1' ? 'acc2' : 'acc1') }));
       if (worn) {
         const slot = Object.entries(s.inventory.equipped).find(([, u]) => u === e.uid)?.[0] as EquipSlot;
         P.add(new Button(this, 0, btnY, { label: '卸下', kind: 'alt', w: 180, h: 58, size: 22, onClick: async () => { if (await tryAct(this, 'equip.remove', { slot })) this.scene.restart({ tab, sel: e.uid }); } }));
@@ -392,9 +479,10 @@ export class BagScene extends Phaser.Scene {
         const chk = equipCheck(s, e.uid);
         P.add(new Button(this, -w / 4 - 5, btnY, { label: '穿上', kind: chk.ok ? 'go' : 'ghost', w: w / 2 - 40, h: 58, size: 22, onClick: async () => {
           if (!chk.ok) { toast(this, chk.why, 'bad'); return; }
-          if (await tryAct(this, 'equip.wear', { uid: e.uid })) { toast(this, `穿上了 ${equipName(e)}`, 'ok'); this.scene.restart({ tab, sel: e.uid }); }
+          if (await tryAct(this, 'equip.wear', { uid: e.uid, slot: target })) { toast(this, `穿上了 ${equipName(e)}`, 'ok'); this.scene.restart({ tab, sel: e.uid }); }
         } }));
-        P.add(new Button(this, w / 4 + 5, btnY, { label: `卖 🪙${sellPrice(s, e.uid)}`, kind: 'alt', w: w / 2 - 40, h: 58, size: 20, onClick: async () => {
+        P.add(new Button(this, w / 4 + 5, btnY, { label: e.favorite ? "已保护" : e.pendingRoll ? "待选洗练" : `卖 🪙${sellPrice(s, e.uid)}`, kind: 'alt', w: w / 2 - 40, h: 58, size: 20, onClick: async () => {
+          if (e.favorite || e.pendingRoll) { toast(this, '请先取消收藏或完成洗练选择', 'bad'); return; }
           if (e.enhance >= 3 || e.quality !== 'white') { const k = await dialog(this, `确定卖掉 ${equipName(e)} 吗？`, ['卖掉', '不卖']); if (k !== 0) return; }
           if (await tryAct(this, 'shop.sell', { uid: e.uid })) this.scene.restart({ tab });
         } }));
@@ -430,9 +518,9 @@ export class BagScene extends Phaser.Scene {
     }
     if (b.kind === 'equip') { // equipment: the sectioned card (威力, damage range, 主属性 / 附加 / 技能 / 传说)
       // full size in a fixed view between the panel top and the buttons; a long card scrolls (drag or wheel)
-      const top = 448 - h / 2 + 22, room = btnY - 44 - (-h / 2 + 22);
+      const top = 448 - h / 2 + 22, room = btnY - 94 - (-h / 2 + 22);
       this.detailScroll = scrollList(this, [b.e], { x: this.detailAt.x - w / 2 + 14, y: top, w: w - 28, h: room }, (e, _i, layer) => {
-        const { box } = equipCard(this, s, e, w - 20);
+        const { box } = equipCard(this, s, e, w - 20, { slot: target });
         box.setPosition(this.detailAt.x, top); layer.add(box);
       }, { key: 'detail:' + b.e.uid, depth: 5 });
       void title; void sub; void body; void color;

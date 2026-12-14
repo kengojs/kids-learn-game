@@ -72,7 +72,7 @@ describe('stats', () => {
     s.adventure.bonus = { crit_rate: 5 };
     const h = heroStats(s);
     for (const a of G().common.attributes) expect(h[a.id]).toBeDefined();
-    expect(h.crit_rate).toBe(0.8);
+    expect(h.crit_rate).toBeCloseTo(levelStats(s.adventure.level).crit_rate + 5);
     expect(levelStats(10).hp).toBeGreaterThan(levelStats(1).hp);
   });
 });

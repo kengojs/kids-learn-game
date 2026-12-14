@@ -53,7 +53,7 @@ describe('100 级极限加点体检', () => {
         const raw = rawStats(pet(form, alloc));
         for (const [k, v] of Object.entries(raw)) {
           const a = G().common.attributes.find(x => x.id === k);
-          if (a && v > a.cap + 1e-9) over.push(`${r.name}(${name}) ${k}=${Math.round(v * 100) / 100} > cap ${a.cap}`);
+          if (a && a.cap !== 'none' && v > a.cap + 1e-9) over.push(`${r.name}(${name}) ${k}=${Math.round(v * 100) / 100} > cap ${a.cap}`);
         }
       }
     }

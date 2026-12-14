@@ -4,7 +4,7 @@ import { G, cfg } from '../data/content';
 import { WEAPON_TYPES, type Element, type WeaponType } from '../data/types';
 import { addItem, itemCount, cleanColors, type SaveData } from '../progress/save';
 import { buy, sell, sellItem, useItem, equip, unequip, hatchEgg, upgradeSkill, skillLevelCap, type Currency } from '../progress/shop';
-import { newEquip, enhance, reroll, salvage, setLock, socketGem, removeGem, mergeGems } from '../forge/forge';
+import { newEquip, bulkEligible, stonesFor, enhance, reroll, salvage, setLock, socketGem, removeGem, mergeGems } from '../forge/forge';
 import { evolve } from '../progress/evolve';
 import { renamePet, releasePet, rerollApt } from '../progress/pets';
 import { allocHero, allocPet, resetPoints } from '../progress/points';
@@ -42,6 +42,7 @@ export function shopBuy(s: SaveData, raw: unknown, ctx: ActCtx) {
 export function shopSell(s: SaveData, raw: unknown) {
   const e = equipOf(s, argsOf(raw).uid);
   need(!Object.values(s.inventory.equipped).includes(e.uid), 'equipped', '穿在身上的不能卖');
+  need(!e.favorite && !e.pendingRoll, 'protected', '请先取消收藏或完成洗练选择');
   return { gold: sell(s, e.uid) };
 }
 export function itemSell(s: SaveData, raw: unknown) {
@@ -55,7 +56,8 @@ export function itemUse(s: SaveData, raw: unknown, ctx: ActCtx) {
 
 /* ---- equipment, forge, gems ---- */
 export function equipWear(s: SaveData, raw: unknown) {
-  okOr(equip(s, equipOf(s, argsOf(raw).uid).uid));
+  const a = argsOf(raw);
+  okOr(equip(s, equipOf(s, a.uid).uid, a.slot === undefined ? undefined : oneOf(a.slot, 'slot', SLOTS)));
   return { equipped: s.inventory.equipped };
 }
 export function equipRemove(s: SaveData, raw: unknown) {
@@ -63,9 +65,38 @@ export function equipRemove(s: SaveData, raw: unknown) {
   return { equipped: s.inventory.equipped };
 }
 export function forgeEnhance(s: SaveData, raw: unknown, ctx: ActCtx) { return okOr(enhance(s, equipOf(s, argsOf(raw).uid).uid, ctx.rng)); }
+export function favoriteGear(s: SaveData, raw: unknown) {
+  const a = argsOf(raw), e = equipOf(s, a.uid);
+  e.favorite = bool(a.favorite, 'favorite');
+  return { favorite: e.favorite };
+}
+export function bulkGear(s: SaveData, raw: unknown) {
+  const a = argsOf(raw), mode = oneOf(a.mode, 'mode', ['sell', 'salvage'] as const);
+  const ids = a.uids;
+  need(Array.isArray(ids) && ids.length > 0 && ids.length <= s.inventory.equipment.length && new Set(ids).size === ids.length, 'bad_args', '请重新选择装备');
+  const pieces = ids.map(uid => equipOf(s, uid));
+  need(pieces.every(e => bulkEligible(s, e) && (mode === 'sell' || stonesFor(e) > 0)), 'protected', '含受保护或不能处理的装备');
+  let total = 0;
+  for (const e of pieces) total += mode === 'sell' ? sell(s, e.uid) : okOr(salvage(s, e.uid)).stones!;
+  return { total };
+}
+export function chooseRoll(s: SaveData, raw: unknown) {
+  const a = argsOf(raw), e = equipOf(s, a.uid);
+  need(e.pendingRoll, 'no_roll', '没有待选结果');
+  if (bool(a.accept, 'accept')) e.rerolls = e.pendingRoll;
+  delete e.pendingRoll;
+  return { rerolls: e.rerolls };
+}
 export function forgeReroll(s: SaveData, raw: unknown, ctx: ActCtx) {
   const e = equipOf(s, argsOf(raw).uid);
+  need(!e.pendingRoll, 'pending', '请先选择洗练结果');
+  const old = e.rerolls;
   okOr(reroll(s, e.uid, ctx.rng));
+  if (argsOf(raw).preview === true) {
+    e.pendingRoll = e.rerolls;
+    e.rerolls = old;
+    return { rerolls: e.pendingRoll };
+  }
   return { rerolls: e.rerolls };
 }
 export function forgeSalvage(s: SaveData, raw: unknown) { return okOr(salvage(s, equipOf(s, argsOf(raw).uid).uid)); }

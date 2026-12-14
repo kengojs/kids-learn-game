@@ -75,10 +75,33 @@ export function dropEquip(save: SaveData, base: string, quality: Quality, rng: R
 /** the element family of dmg_x / res_x / pen_x, so seven 元素伤害 count as one attribute */
 const familyOf = (attr: string) => (/^(dmg|res|pen)_[a-z]+$/.test(attr) ? attr.split('_')[0] : null);
 /** one row of the affix table for `attr` at `level`: the top cfg.affixTierWindow tiers the level reaches, by weight */
-function tierRow(attr: string, level: number, rng: Rng): AffixDef | null {
+function tierRows(attr: string, level: number) {
   const c = cfg(), reached = c.affixTierLevels.filter(L => L <= level).length || 1, low = reached - (c.affixTierWindow ?? 2) + 1;
   const rows = G().common.affixes.filter(a => a.attr === attr && Number(a.levelMin ?? 1) <= level && Number(a.tier ?? 1) >= low);
+  return rows;
+}
+function tierRow(attr: string, level: number, rng: Rng): AffixDef | null {
+  const rows = tierRows(attr, level);
   return rows.length ? rng.weighted(rows) : null;
+}
+
+function triggerValue(attr: string, quality: Quality, level: number, spread: number) {
+  const rr = cfg().rerollRate;
+  const slope = rr.perLevel * (rr.coef[quality] ?? 0) * (rr.half.includes(attr) ? 0.5 : 1) * spread;
+  const floor = rr.floor[quality] ?? rr.min;
+  return rateFloor(Math.round(Math.max(level * slope, floor + (level - 1) * slope * rr.earlyGrowth) * 1000) / 1000);
+}
+
+export function lineRange(e: EquipInstance, id: string) {
+  const level = pieceLevel(e), c = cfg();
+  if (isRateAttr(id)) return c.rerollRate.spread.map(x => triggerValue(id, e.quality, level, x));
+  const rows = tierRows(id, level);
+  if (!rows.length) return [];
+  const pct = G().common.attributes.find(a => a.id === id)?.kind === 'percent';
+  return [Math.min(...rows.map(r => r.min)), Math.max(...rows.map(r => r.max))].map(x => {
+    const v = x * (1 + c.affixQualityStep * qIndex(e.quality));
+    return pct ? Math.round(v * 1000) / 1000 : Math.max(1, Math.round(v));
+  });
 }
 /** a trigger-rate line is never below cfg.rerollRate.min (3 %, user 2026-12-14: low-level lines were 0.5 %) */
 export const rateFloor = (v: number) => Math.max(cfg().rerollRate.min, v);
@@ -92,9 +115,8 @@ export function rollLine(attr: string, quality: Quality, level: number, rng: Rng
   const c = cfg(), rr = c.rerollRate, names = G().common.affixNames?.[attr];
   const prefix = names?.prefixes.length ? rng.pick(names.prefixes) : '', suffix = names?.suffixes.length ? rng.pick(names.suffixes) : '';
   if (rr && (rr.attrs.includes(attr) || rr.half.includes(attr))) {
-    const [lo, hi] = rr.spread, half = rr.half.includes(attr) ? 0.5 : 1;
-    const v = level * rr.perLevel * (rr.coef[quality] ?? 0) * half * (lo + rng() * (hi - lo));
-    return { attr, value: rateFloor(Math.round(v * 1000) / 1000), prefix, suffix };
+    const [lo, hi] = rr.spread;
+    return { attr, value: triggerValue(attr, quality, level, lo + rng() * (hi - lo)), prefix, suffix };
   }
   const row = tierRow(attr, level, rng);
   if (!row) return null;
@@ -160,7 +182,7 @@ export const hasDirLine = (q: Quality) => q !== 'set' && qIndex(q) >= qIndex(cfg
 const loadoutSchools = (loadout: string[]) => loadout.map(id => G().common.skills[id]).filter(sk => !!sk && !!sk.school && sk.cls !== 'pet' && sk.cls !== '');
 /** which 方向线 a new piece gets (§4): with chance cfg.dirLine.loadout, one loadout school skill picked evenly (so each
  *  school counts by its share of the loadout) and then one of the lines that list that school — a magic skill also
- *  sets the line's element when the line has it; otherwise (or with no school skill in the loadout) one of the 12
+ *  sets the line's element when the line has it; otherwise (or with no school skill in the loadout) one of the 13
  *  evenly. */
 export function pickDirLine(loadout: string[], rng: Rng): { line: DirLineDef; element?: string } {
   const lines = Object.values(G().common.dirLines), own = loadoutSchools(loadout);
@@ -351,10 +373,18 @@ export function stonesFor(e: Pick<EquipInstance, 'base' | 'quality' | 'level'>) 
   const L = pieceLevel(e);
   return Math.max(1, Math.ceil((1 + s.perLevel * (L - 1)) * mul * s.base - 1e-9));
 }
+/** Bulk cleanup is restricted to disposable low-quality pieces, including on the server. */
+export function bulkEligible(s: SaveData, e: EquipInstance) {
+  const d = G().common.equipment[e.base];
+  return !!d && ['white', 'green', 'blue'].includes(e.quality) && !e.set && !d.setId && !d.effectId && !d.pvp
+    && !Object.keys(d.special ?? {}).length && !e.enhance && !e.favorite && !e.pendingRoll
+    && !e.sockets?.some(Boolean) && !e.rerolls?.some(a => a.locked) && !Object.values(s.inventory.equipped).includes(e.uid);
+}
 export function salvage(save: SaveData, uid: string) {
   const e = save.inventory.equipment.find(x => x.uid === uid);
   if (!e) return { ok: false as const, why: '找不到这件装备' };
   if (Object.values(save.inventory.equipped).includes(uid)) return { ok: false as const, why: '穿在身上的不能分解' };
+  if (e.favorite || e.pendingRoll) return { ok: false as const, why: '请先取消收藏或完成洗练选择' };
   const n = stonesFor(e);
   if (!n) return { ok: false as const, why: '白色装备不能分解，可以卖掉' };
   for (const gem of e.sockets ?? []) if (gem) addItem(gem, 1);
@@ -377,6 +407,7 @@ export function rerollCost(e: Pick<EquipInstance, 'base' | 'quality' | 'rerolls'
 /** lock or unlock reroll line `index`; at most lockCap(quality) locked */
 export function setLock(save: SaveData, uid: string, index: number, locked: boolean) {
   const e = save.inventory.equipment.find(x => x.uid === uid), line = e?.rerolls?.[index];
+  if (e?.pendingRoll) return { ok: false as const, why: '请先完成洗练选择' };
   if (!e || !line) return { ok: false as const, why: '没有这条洗练属性' };
   if (locked && !line.locked && e.rerolls!.filter(a => a.locked).length >= lockCap(e.quality)) {
     return { ok: false as const, why: lockCap(e.quality) ? `${qDef(e.quality).name}色装备最多锁 ${lockCap(e.quality)} 条` : `${qDef(e.quality).name}色装备不能锁` };

@@ -157,9 +157,9 @@ describe('resistance (§5)', () => {
     expect(at(1.5)).toBe(1);
     expect(at(0.9)).toBeLessThan(at(0.75));
   });
-  it('全抗 stops at 60%, a single element at 1000%', () => {
+  it('全抗 stops at 70%, a single element at 1000%', () => {
     const attrs = G().common.attributes;
-    expect(attrs.find(a => a.id === 'res_all')!.cap).toBe(0.6);
+    expect(attrs.find(a => a.id === 'res_all')!.cap).toBe(0.7);
     expect(attrs.find(a => a.id === 'res_fire')!.cap).toBe(10);
     expect(attrs.find(a => a.id === 'res_wood')).toBeTruthy();
   });

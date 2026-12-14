@@ -12,7 +12,7 @@ export type WeaponType = 'staff' | 'sword' | 'blade' | 'hammer' | 'bow';
 export const WEAPON_TYPES: WeaponType[] = ['staff', 'sword', 'blade', 'hammer', 'bow'];
 
 /** score = what one unit is worth in the equipment rating (威力); card = its section on the equipment card ('main' | 'bonus' | 'skill', '' = hidden) */
-export interface AttributeDef { id: string; name: string; kind: 'flat' | 'percent'; min: number; max: number; cap: number; group: string; score: number; card: string;
+export interface AttributeDef { id: string; name: string; kind: 'flat' | 'percent'; min: number; max: number; cap: number | "none"; group: string; score: number; card: string;
   /** 'phys': only the plain attack, counters and weapon skills use it; 'spell': only element skills; '' both (GDD §5.3) */
   use?: 'phys' | 'spell' | '' }
 export interface ElementDef { id: Element; name: string; emoji: string; beats: Element[] }
@@ -127,7 +127,7 @@ export interface Config {
       = one element of rerollElements), and the §5 scale of the reroll trigger rates (level × perLevel × coef × spread;
       `half` attributes at half of it, at least `min`) */
   affixPool: string[]; rerollPool: string[]; rerollElements?: string[];
-  rerollRate: { attrs: string[]; half: string[]; perLevel: number; spread: [number, number]; min: number; coef: Partial<Record<Quality, number>> };
+  rerollRate: { floor: Partial<Record<Quality, number>>; earlyGrowth: number; attrs: string[]; half: string[]; perLevel: number; spread: [number, number]; min: number; coef: Partial<Record<Quality, number>> };
   /** 方向线 (§4, §5): pieces of colour `from` and better carry one; a share `loadout` of them follow the hero's loadout
       schools, the rest are even; in a wash the line's own attributes weigh ×rerollWeight */
   dirLine: { from: Quality; loadout: number; rerollWeight: number };
@@ -137,7 +137,7 @@ export interface Config {
       shows: count[colour], + add for each [level, add] its level reaches, at most max */
   /** each slot's 5 主属性 in order; `weapon` is for 剑 / 刀 / 锤 / 弓, `weapon_staff` for 法杖 (2026-12-15) */
   mainTemplate: Record<string, string[]>;
-  mainRows: { count: Partial<Record<Quality, number>>; levelAdd: [number, number][]; max: number };
+  mainRows: { earlyBase: [number, number][]; count: Partial<Record<Quality, number>>; levelAdd: [number, number][]; max: number };
   /** 套装词条 (equipment 3.0 §6): the chance by colour (× bossMul from a boss, at most max), the +tierUp per tierSpan levels
       of the lowest-level piece worn, the most pieces that count, and the 4-piece effects' text */
   setAffix: { rate: Partial<Record<Quality, number>>; bossMul: number; max: number; tierUp: number; tierSpan: number; maxPieces: number; fourFxText: Record<string, string> };

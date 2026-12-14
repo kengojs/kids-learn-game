@@ -204,6 +204,9 @@ if (!(config.affixOffSlotWeight >= 0 && config.affixOffSlotWeight <= 1)) fail('c
   if (!Array.isArray(config.rerollPool) || config.rerollPool.some(a => !known(a)) || new Set(config.rerollPool).size !== config.rerollPool.length) fail('config: rerollPool must list different known attributes (dmg_* / pen_* need rerollElements)');
   const rr = config.rerollRate;
   if (!rr || !(rr.perLevel > 0) || !Array.isArray(rr.spread) || common.qualities.some(q => q.id !== 'white' && !(rr.coef?.[q.id] > 0))) fail('config: rerollRate needs perLevel, spread and a coef for every colour above white');
+  const floors = ['green', 'blue', 'purple', 'orange', 'red'].map(q => rr.floor?.[q]);
+  if (!(rr.earlyGrowth > 0 && rr.earlyGrowth < 1) || floors.some((v, i) => !Number.isFinite(v) || v < rr.min || (i && v <= floors[i - 1])))
+    fail('config: rerollRate needs rising quality floors and earlyGrowth between 0 and 1');
   for (const a of config.rerollPool) if (!rr.attrs.includes(a) && !rr.half.includes(a) && !a.endsWith('*') && !common.affixes.some(x => x.attr === a)) fail(`config: reroll attribute ${a} has neither a rate scale nor affix rows`);
   const ss = config.salvageStones;
   if (!ss || !(ss.base > 0) || !(ss.perLevel >= 0) || common.qualities.some(q => q.id !== 'white' && !(ss.quality?.[q.id] > 0))) fail('config: salvageStones needs base, perLevel and a multiplier for every colour above white');
@@ -212,7 +215,7 @@ if (!(config.affixOffSlotWeight >= 0 && config.affixOffSlotWeight <= 1)) fail('c
 // equipment 3.0 step 4 (§4, §5): 12 方向线, each row known; magic lines name their elements; the line config
 {
   const attrIds = new Set(common.attributes.map(a => a.id)), schools = new Set((config.skillSchools ?? []).map(x => x.id)), lines = Object.values(common.dirLines);
-  if (lines.length !== 12) fail(`dir_lines: expected 12 方向线, found ${lines.length}`);
+  if (lines.length !== 13) fail(`dir_lines: expected 13 方向线, found ${lines.length}`);
   for (const l of lines) {
     if (!l.name || !l.attrs.length) fail(`dir_lines ${l.id}: name and attrs required`);
     for (const a of l.attrs) {

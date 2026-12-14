@@ -33,6 +33,8 @@ export interface EquipAffix { attr: string; value: number; locked?: boolean; tie
 export interface EquipInstance { uid: string; base: string; quality: Quality; enhance: number; affixes: EquipAffix[];
   /** the 洗练 layer (forge.ts reroll); missing = none (older saves before migration 13, white pieces) */
   rerolls?: EquipAffix[];
+  favorite?: boolean;
+  pendingRoll?: EquipAffix[];
   /** 方向线 (§5): the line's id (common.dirLines) and its fixed rows; green and better ordinary pieces (migration 14) */
   dir?: { id: string; rows: EquipAffix[] };
   /** 套装词条 (§6): the set's id (common.setAffixes) and the row it adds; some green and better pieces (step 5) */
