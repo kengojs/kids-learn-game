@@ -48,18 +48,18 @@ describe('learning skills from 书爷爷', () => {
     expect(region('xinxin_meadow').npcs.chief.shop).not.toContain('skill:heal_song'); // 治愈之歌 is gone (2026-12-03)
   });
   it('learning costs study points and puts the skill on the hero, nothing in the bag', () => {
-    const s = freshSave(), need = G().common.skills.w_sword1.learnPoints;
+    const s = freshSave(), need = G().common.skills.w_heavy1.learnPoints;
     s.adventure.level = 10; s.skills.schools = ['sword', 'blade', 'hammer', 'bow'];
-    expect(priceOf('skill:w_sword1')).toEqual({ gold: 0, points: need });
+    expect(priceOf('skill:w_heavy1')).toEqual({ gold: 0, points: need });
     s.currencies.points = need;
-    expect(buy(s, 'skill:w_sword1', 'points', makeRng(1)).ok).toBe(true);
-    expect(s.skills.owned.w_sword1).toBe(1);
+    expect(buy(s, 'skill:w_heavy1', 'points', makeRng(1)).ok).toBe(true);
+    expect(s.skills.owned.w_heavy1).toBe(1);
     expect(s.currencies.points).toBe(0);
     expect(Object.keys(s.inventory.items).some(k => k.startsWith('book_') && s.inventory.items[k] > 0)).toBe(false);
   });
   it('a skill already learned is not charged again', () => {
-    const s = freshSave(); s.adventure.level = 10; s.skills.schools = ['sword', 'blade', 'hammer', 'bow']; s.skills.owned.w_sword1 = 1; s.currencies.points = 1000;
-    expect(buy(s, 'skill:w_sword1', 'points', makeRng(1)).ok).toBe(false);
+    const s = freshSave(); s.adventure.level = 10; s.skills.schools = ['sword', 'blade', 'hammer', 'bow']; s.skills.owned.w_heavy1 = 1; s.currencies.points = 1000;
+    expect(buy(s, 'skill:w_heavy1', 'points', makeRng(1)).ok).toBe(false);
     expect(s.currencies.points).toBe(1000);
   });
   it('a 通用 skill can be learned at any magic rank (ranks gate nothing; class skills: skill-classes.test.ts)', () => {

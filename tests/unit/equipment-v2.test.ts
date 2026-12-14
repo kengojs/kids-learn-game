@@ -70,8 +70,8 @@ describe('equipment v2 sockets and reset', () => {
 
   it('clears all pre-v6 saves and keeps the new save version', () => {
     const s = migrate({ version:5, adventure:{ level:87 }, currencies:{ gold:9999 }, inventory:{ equipment:[], items:{} } });
-    expect(SAVE_VERSION).toBe(12);
-    expect(s.version).toBe(12);
+    expect(SAVE_VERSION).toBe(13);
+    expect(s.version).toBe(13);
     expect(s.adventure.level).toBe(1);
     expect(s.currencies.gold).toBe(cfg().startGold);
   });

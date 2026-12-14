@@ -80,14 +80,14 @@ A small rabbit hops out of the grass. ｜ 一只小兔子从草丛里跳了出�
 # emote: pipi ♥
 @lulu Pipi, come with us to Grandma's house! ｜ 皮皮，跟我们一起去外婆家吧！
 @chief Here is a fire word for you. ｜ 我再教你一句火之古语。
-# skill: fireball
-@chief Fire beats wind. ｜ 火克风。
-@chief Each kind of magic beats another kind. ｜ 每种属性都能克制另一种：风克土，土克雷，雷克水，水克火，光和暗互相克制。
+# skill: m_fire1
+@chief Fire beats wood. ｜ 火克木。
+@chief Each kind of magic beats two other kinds. ｜ 火、水、风、雷都能克制两种属性：火克木和暗，水克火和土，风克雷和光，雷克水和风。
 # enter: dizzy_sheep 1750 right
 # emote: dizzy_sheep ?
 # emote: lulu !
 @lulu Oh no! A dizzy sheep is on the path! ｜ 糟糕！一只迷糊羊挡在路上！
-@chief It is a wind sheep. Use your fireball! ｜ 它是风属性的，用火球术！
+@chief It is a wood sheep. Use your fire blast! ｜ 它是木属性的，用炎爆弹！
 # battle: b_tut2
 -> DONE
 
@@ -134,10 +134,10 @@ The wolf runs away very fast. ｜ 大灰狼一溜烟跑掉了。
 @smith Are you OK? I am the hunter. ｜ 你们没事吧？我是猎人。
 @smith The wolf made the bull angry. ｜ 是大灰狼把雷角牛惹生气的。
 @chief When the bull uses its skill, it hits very hard. ｜ 雷角牛放技能「蓄力猛击」的时候，会狠狠撞过来。
-@chief Here is an earth word: Stone Wall. ｜ 这是土之古语——岩石护盾。
-# skill: stone_wall
+@chief Here is an earth word: Rock Armor. ｜ 这是土之古语——岩甲术。
+# skill: s_earth1
 @chief Look at the icon over its head. ｜ 看敌人头上的图标。
-@chief Is it aiming at you? Put up your shield! ｜ 看到它要用技能打你，就举起护盾！
+@chief Is it aiming at you? Put on your rock armor! ｜ 看到它要用技能打你，就用岩甲术挡一挡！
 # battle: b_tut3 # explore: crossroads
 -> DONE
 
@@ -183,9 +183,9 @@ Someone is in Grandma's bed, with a big nightcap on. ｜ 外婆的床上躺着�
 # walk: wolf 1500
 # face: wolf left
 # emote: wolf 💢
-@chief The wolf is dark. Light beats dark. ｜ 大灰狼是暗属性的，光克暗。
-@chief Take this light word! ｜ 接住这句光之古语！
-# skill: light_beam
+@chief The wolf is dark. Fire beats dark. ｜ 大灰狼是暗属性的，火克暗，用炎爆弹！
+@chief Take this word! It breaks his armor. ｜ 接住这句破甲古语！它能让敌人的防御变低。
+# skill: s_break1
 @chief When he howls, a very big hit comes next. ｜ 他嚎叫以后，下一回合会是很重的一击。
 @chief He may call little wolves, too. ｜ 他还会叫小狼来帮忙。
 @chief If he is too strong, go back and practice first. ｜ 要是打不过，就先回去多练练。

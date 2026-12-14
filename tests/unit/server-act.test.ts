@@ -254,7 +254,7 @@ describe('PUT /api/save whitelist', () => {
 });
 
 describe('mergeClientSave', () => {
-  const server = () => { const s = freshSave(); s.skills.owned = { strike: 1, fireball: 1 }; s.skills.loadout = ['strike']; return s; };
+  const server = () => { const s = freshSave(); s.skills.owned = { strike: 1, m_fire1: 1 }; s.skills.loadout = ['strike']; return s; };
   it('takes only the whitelisted fields', () => {
     const s = server(), c = structuredClone(s) as any;
     c.currencies.gold = 1e9; c.pets.push({ uid: 'x', base: 'ember_kit', level: 50, exp: 0 }); c.stats.answered = 9999;
@@ -269,10 +269,10 @@ describe('mergeClientSave', () => {
   });
   it('the loadout keeps owned skills only, no more than the slots', () => {
     const s = server(), c = structuredClone(s);
-    c.skills.loadout = ['fireball', 'heal_song', 'strike', 'strike'];
+    c.skills.loadout = ['m_fire1', 'heal_song', 'strike', 'strike'];
     c.skills.owned.heal_song = 9;
     const out = mergeClientSave(s, c);
-    expect(out.skills.loadout).toEqual(['fireball', 'strike'].slice(0, Math.min(cfg().loadoutMax, s.skills.slots)));
+    expect(out.skills.loadout).toEqual(['m_fire1', 'strike'].slice(0, Math.min(cfg().loadoutMax, s.skills.slots)));
     expect(out.skills.owned.heal_song).toBeUndefined();
   });
   it('currentRegion only to an open region', () => {

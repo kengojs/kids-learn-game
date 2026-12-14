@@ -1,7 +1,7 @@
 /* Shapes of the built content JSON (public/content/*.json). tools/content/.mjs writes and validates
    these from the Excel workbooks; the rule layer only ever reads these types. */
 
-export type Element = 'fire' | 'water' | 'thunder' | 'wind' | 'earth' | 'light' | 'dark' | 'none';
+export type Element = 'fire' | 'water' | 'thunder' | 'wind' | 'earth' | 'wood' | 'light' | 'dark' | 'none';
 export type Kind = 'word' | 'sentence' | 'grammar';
 export type Quality = 'white' | 'green' | 'blue' | 'purple' | 'orange' | 'red' | 'set';
 export type Slot = 'weapon' | 'head' | 'body' | 'hands' | 'feet' | 'acc';
@@ -22,20 +22,21 @@ export interface RankDef { id: string; name: string; words: number; sentences: n
 /** cleanse: clears stun, burn and lowered attack from the teammate; atkUp: raises its attack by `value` for `turns` (a negative atkDown) */
 /** shield / heal with `stat` (pet skills): a fixed amount, flat + perLevel × caster level + ratio × the caster's `stat`
    ('hp' 体力, 'mp' 魔力, 'def', 'atk', 'matk' …) instead of `value` × max HP (battle/support.ts) */
-export interface SkillEffect { kind: 'shield' | 'stun' | 'pierce' | 'heal' | 'defUp' | 'atkDown' | 'burn' | 'mp' | 'combo' | 'multi' | 'crit' | 'cleanse' | 'atkUp' | 'spdUp' | 'resUp' | 'sleep' | 'confuse'; value: number; turns?: number; chance?: number;
+export interface SkillEffect { kind: 'shield' | 'stun' | 'pierce' | 'heal' | 'defUp' | 'atkDown' | 'burn' | 'mp' | 'combo' | 'multi' | 'crit' | 'cleanse' | 'atkUp' | 'spdUp' | 'resUp' | 'sleep' | 'confuse' | 'defDown' | 'resDown'; value: number; turns?: number; chance?: number;
   stat?: string; flat?: number; perLevel?: number; ratio?: number }
 /** the hero's class (GDD §5 职业), chosen at cfg.classLevel; '' = not chosen yet */
 export type HeroClass = '' | 'warrior' | 'mage';
 /** a school of class skills: four tiers (1 单体小, 2 全体小, 3 单体高, 4 全体高).
  *  2026-12-12: support schools (昏睡 / 迷惑 / 加攻 / 加速 / 加防 / 加抗性) have no weapon — any weapon may cast them. */
-export interface SkillSchool { id: string; cls: 'warrior' | 'mage' | 'support'; name: string; emoji: string; weapon: WeaponType | ''; element: Element; trait: string }
+export interface SkillSchool { id: string; cls: 'warrior' | 'mage' | 'support'; /** 物理 / 魔法 / 辅助 / 控制 (skills-equipment-v3 §2) */ group?: string; name: string; emoji: string; weapon: WeaponType | ''; element: Element; trait: string }
 export interface SkillDef {
   /** weapon type the hero must hold to use it ('' = any weapon; magic skills) */
   weapon: WeaponType | '';
   /** target: single = one enemy (or one for a control skill), two = the chosen enemy and one other picked at random
       (2026-12-12: warrior tiers 2 and 4, physical skills hit few targets hard), all = every enemy (or the whole team
       for a support skill), ally / self = a teammate or the caster */
-  id: string; name: string; emoji: string; element: Element; target: 'single' | 'two' | 'all' | 'self' | 'ally';
+  id: string; name: string; emoji: string; element: Element; /** three = the chosen enemy and two others (横扫 3 级); ally2 = the chosen teammate and one other (木 2 级) */
+  target: 'single' | 'two' | 'three' | 'all' | 'self' | 'ally' | 'ally2';
   power: number; mpCost: number; cooldown: number; effects: SkillEffect[];
   unlockRank: string; unlockLevel: number; desc: string; pointsPerLevel: number; fx: string;
   /** study points to learn it at 书爷爷 (shop entry `skill:<id>`); 0 = not taught in a shop */

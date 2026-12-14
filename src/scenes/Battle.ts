@@ -18,7 +18,7 @@ import { askQuestion } from '../ui/question';
 import { enter, go, toast, dialog, tryAct, WEAPON_ZH, gainsText } from './common';
 import {
   createBattle, expectedDamage, isSpell, streakMul, beginRound, runRound, canUse, weaponOk, petSkillReady, intentText, intentEmoji, intentAims, skillWords, unit, heroOf, petOf, partyOf, bench,
-  canSummon, summonsLeft, roundAsks, potionsLeft, living, livingAllies, hitsFoes, ME, nextEndlessWave,
+  canSummon, summonsLeft, roundAsks, potionsLeft, living, livingAllies, hitsFoes, debuffsFoes, picksAlly, ME, nextEndlessWave,
   type Battle, type BEvent, type Unit, type Command, type Commands,
 } from '../core/battle/battle';
 import { nextQuestion, noteAnswer } from '../core/learn/engine';
@@ -49,8 +49,8 @@ import { coach, guideSeen, guiding, spotOf, spotAround, type GuideStep } from '.
 
 const TUTORIAL: Record<string, string> = {
   answer: '新手教学：选一个技能，然后回答古语题。答对 = 咒语放出来；答错 = 这回合放不出来。',
-  element: '新手教学：属性克制！火克风。迷糊羊是风属性的，用 🔥 火球术，伤害 ×1.5。宠物也会一起战斗哦！',
-  intent: '新手教学：看敌人头上的图标和箭头。它要用 💥 技能打谁，谁就要小心——打你就用 🛡️ 岩石护盾，打宠物就让宠物防御！',
+  element: '新手教学：属性克制！火克木。迷糊羊是木属性的，用 🔥 炎爆弹，伤害 ×1.5。宠物也会一起战斗哦！',
+  intent: '新手教学：看敌人头上的图标和箭头。它要用 💥 技能打谁，谁就要小心——打你就用 🪨 岩甲术（加抗性），打宠物就让宠物防御！',
 };
 const EL = (id: string) => G().common.elements.find(e => e.id === id);
 /* the fight fills the top ~460 px; the command panel and the question sit low and short underneath.
@@ -701,8 +701,10 @@ export class BattleScene extends Phaser.Scene {
     if (guard) return ` · 防御 +${Math.round(guard.value * 100)}%`;
     const res = s.effects.find(f => f.kind === 'resUp');
     if (res) return ` · 抗性 +${Math.round(res.value * 100)}%`;
-    const ctl = s.effects.find(f => f.kind === 'sleep' || f.kind === 'confuse');
-    if (ctl) return ` · ${ctl.chance !== undefined && ctl.chance < 1 ? `${Math.round(ctl.chance * 100)}% ` : ''}${ctl.kind === 'sleep' ? '昏睡' : '迷惑'} ${ctl.turns ?? 1} 回合`;
+    const ctl = s.effects.find(f => f.kind === 'sleep' || f.kind === 'confuse' || f.kind === 'stun');
+    if (ctl) return ` · ${ctl.chance !== undefined && ctl.chance < 1 ? `${Math.round(ctl.chance * 100)}% ` : ''}${ctl.kind === 'sleep' ? '昏睡' : ctl.kind === 'stun' ? '眩晕' : '迷惑'} ${ctl.turns ?? 1} 回合`;
+    const weak = s.effects.find(f => f.kind === 'atkDown' || f.kind === 'defDown');
+    if (weak) return ` · ${weak.kind === 'atkDown' ? '攻击' : '防御'} -${Math.round(weak.value * 100)}%`;
     return '';
   }
 
@@ -714,12 +716,12 @@ export class BattleScene extends Phaser.Scene {
     const items = party.skills.map(s => {
       const el = EL(s.element);
       const hot = !!tgt && hitsFoes(s) && !!el && el.beats.includes(tgt.element);
-      // 昏睡 / 迷惑 have no power but go at the enemies
-      const foes = s.power > 0 || s.effects.some(f => f.kind === 'sleep' || f.kind === 'confuse');
-      const who = s.target === 'ally' ? ' · 选队友' : s.target === 'all' ? (foes ? ' · 全体' : ' · 全队') : s.target === 'two' ? ' · 打两个' : '';
+      // control and debuff skills have no power but go at the enemies
+      const foes = s.power > 0 || debuffsFoes(s);
+      const who = s.target === 'ally' ? ' · 选队友' : s.target === 'ally2' ? ' · 两个队友' : s.target === 'all' ? (foes ? ' · 全体' : ' · 全队') : s.target === 'two' ? ' · 打两个' : s.target === 'three' ? ' · 打三个' : '';
       return { label: s.name, pic: skillIconKey(this, s.id) || s.emoji, sub: `${s.mpCost ? '🔷' + s.mpCost : '不耗魔力'}${who}${this.numbers(h, s, tgt)}${hot ? ' · 克制！' : ''}`, ok: canUse(b, s, o), hot,
         ...(weaponOk(b, s, o) ? {} : { sub: `要拿${WEAPON_ZH[s.weapon as WeaponType]}才能用` }),
-        on: () => void this.pickHero(s.target === 'ally' ? 'ally' : 'enemy', t => ({ kind: 'skill', skill: s.id, target: t })) };
+        on: () => void this.pickHero(picksAlly(s) ? 'ally' : 'enemy', t => ({ kind: 'skill', skill: s.id, target: t })) };
     });
     // 防御 (GDD §5.1): no question, no magic; the hero's defence doubles from the start of the round
     items.push({ label: '防御', pic: '🛡️', sub: '不答题 · 这回合受到的伤害大减', ok: true, hot: false, on: () => void this.setCmd('hero', { kind: 'defend' }) });
@@ -1199,7 +1201,7 @@ export class BattleScene extends Phaser.Scene {
         case 'counter': { const p = posOf(e.who); floatText(this, p.x, p.y - 60, '↩️ 反击！', C.dust); ms = 200; break; }
         case 'status': {
           const p = posOf(e.to);
-          const label = { stun: '💫 眩晕', sleep: '😴 昏睡', confuse: '💫 迷惑', burn: '🔥 点燃', atkDown: '🌀 攻击降低', atkUp: '⚔️ 攻击提升', spdUp: '💨 速度提升', defUp: '🛡️ 防御提升', resUp: '🔮 抗性提升', defend: '🛡️ 防御', charge: '⏫ 蓄力！', howl: '📣 嚎叫！' }[e.what] ?? e.what;
+          const label = { stun: '💫 眩晕', sleep: '😴 昏睡', confuse: '💫 迷惑', burn: '🔥 点燃', atkDown: '🌀 攻击降低', atkUp: '⚔️ 攻击提升', spdUp: '💨 速度提升', defUp: '🛡️ 防御提升', resUp: '🔮 抗性提升', defDown: '💔 防御降低', resDown: '🔻 抗性降低', defend: '🛡️ 防御', charge: '⏫ 蓄力！', howl: '📣 嚎叫！' }[e.what] ?? e.what;
           floatText(this, p.x, p.y - 40, label, C.dust);
           if (e.what === 'charge' || e.what === 'howl') sfx.charge(); else if (e.what === 'defend') sfx.shield(); else sfx.debuff();
           break;

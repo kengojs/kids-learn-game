@@ -14,7 +14,7 @@ import {
 import {
   shopBuy, shopSell, itemSell, itemUse, equipWear, equipRemove, forgeEnhance, forgeReroll, forgeSalvage, forgeSynthesize,
   forgeLock, gemSocket, gemRemove, gemMerge, eggHatch, petEvolve, petRename, petRelease, petSetActive, pointsAlloc,
-  pointsReset, heroRebirth, skillLearn, schoolAdd, schoolForget, skillUpgrade, vitalsDrink, vitalsFillAll, profileCreate, profileEdit,
+  pointsReset, heroRebirth, skillLearn, skillUpgrade, vitalsDrink, vitalsFillAll, profileCreate, profileEdit,
   debugGrant, profileFace,
 } from './items';
 
@@ -61,8 +61,6 @@ export const ACTIONS: Record<string, Action> = {
   'points.reset': pointsReset,
   'hero.rebirth': heroRebirth,
   'skill.learn': skillLearn,
-  'school.add': schoolAdd,
-  'school.forget': schoolForget,
   'skill.upgrade': skillUpgrade,
   'vitals.drink': vitalsDrink,
   'vitals.fillAll': vitalsFillAll,

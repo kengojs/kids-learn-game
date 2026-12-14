@@ -6,7 +6,7 @@ import { WOOD, halo } from '../ui/kit';
 import { C, W, H, Button, Bar, art, text, cardShape, chip, pxFrame, pxBox, slotFrame } from '../ui/kit';
 import { sfx } from '../core/audio';
 import { PIXEL } from '../ui/pixel';
-import { enter, go, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName, pointsDialog, askText, tryAct, WEAPON_ZH } from './common';
+import { enter, go, topBar, toast, dialog, scrollList, qualityColor, qualityLabel, qualityName, pointsDialog, askText, tryAct } from './common';
 import { accountDialog } from '../ui/settings';
 import { aptRate, aptStat, growthRate, petGrade, petMainRoleTag, petName, petRoleTag } from '../core/progress/pets';
 import { heroPointsFree, petPointsFree, resetCostText, petPointGain, pointStatIds, heroPointText } from '../core/progress/points';
@@ -22,8 +22,7 @@ import { expNeed, levelCap, rebirthCheck, eggFor } from '../core/progress/advent
 import { blessed, heroNow, petNow, petMaxMp, vitLine } from '../core/progress/vitals';
 import { equipCheck, sellPrice, itemSellPrice, hatchCheck, toggleLoadout, loadoutMax, skillUpCost, skillLevelCap } from '../core/progress/shop';
 import { rankName, gateText } from '../core/learn/engine';
-import { chosenSchools, classDef, commonSkills, learnCheck, nextSlotLevel, rebirthed, schoolsDue, schoolsOf, schoolsOpen, schoolSkills, schoolSlots, skillNeeds, usableClass } from '../core/progress/classes';
-import { pickSchoolsDialog } from '../ui/schoolpick';
+import { allSchools, commonSkills, learnCheck, rebirthed, schoolGroup, schoolSkills, skillNeeds, usableClass } from '../core/progress/classes';
 import { petSkillIds } from '../core/progress/classes';
 import { equipCard } from '../ui/equipcard';
 import { equipmentName } from '../core/forge/forge';
@@ -164,12 +163,8 @@ export class SkillsScene extends Phaser.Scene {
     enter(this);
     topBar(this, { label: '← 村子', to: 'Hub' });
     this.guided = {};
-    const s = S(), reborn = rebirthed(s), chosen = chosenSchools(s), open = schoolsOpen(s), slots = schoolSlots(s), next = nextSlotLevel(s);
-    this.guided.line = text(this, 40, 122, `🎯 系 ${chosen.length}/${slots}${next ? `（${next} 级再开一个）` : ''}　·　技能最高 Lv${skillLevelCap(s)}${reborn ? `（转生 ${s.adventure.rebirth} 次）` : ''}　·　出战 ${s.skills.loadout.length} / ${loadoutMax(s)}　·　📖 ${s.currencies.points}`, 19, { weight: 800, align: 'left' }).setOrigin(0, 0.5);
-    // 2026-12-12: no classes; a school slot opens at level 10, 15 and 25; forgetting one costs points and gold
-    const due = schoolsDue(s);
-    new Button(this, W - 160, 124, { label: !open ? `🔒 ${next} 级选系` : due ? '🎯 选系' : '🎯 换系', kind: due ? 'go' : 'alt', w: 200, h: 44, size: 18, pulse: due,
-      onClick: async () => { if (!open) { toast(this, `${next} 级才能选系，先去冒险升级吧`, 'info'); return; } if (await pickSchoolsDialog(this)) this.scene.restart(); } });
+    const s = S(), reborn = rebirthed(s);
+    this.guided.line = text(this, 40, 122, `所有技能都能学，自由搭配　·　技能最高 Lv${skillLevelCap(s)}${reborn ? `（转生 ${s.adventure.rebirth} 次）` : ''}　·　出战 ${s.skills.loadout.length} / ${loadoutMax(s)}　·　📖 ${s.currencies.points}`, 19, { weight: 800, align: 'left' }).setOrigin(0, 0.5);
     // the page as rows: section heads and cards (four a row)
     type Row = { kind: 'head'; label: string; sub: string; y: number } | { kind: 'card'; k: SkillDef; x: number; y: number };
     const rows: Row[] = [];
@@ -180,13 +175,8 @@ export class SkillsScene extends Phaser.Scene {
       y += Math.ceil(skills.length / 4) * 168 + 4;
     };
     section('通用技能', '谁都能用，拿什么武器都行（在故事里学会）', commonSkills());
-    // the picked schools first, then the rest
-    const groups = (['warrior', 'mage', 'support'] as const).flatMap(c => schoolsOf(c).map(sc => ({ c, sc })));
-    groups.sort((p, q) => Number(chosen.includes(q.sc.id)) - Number(chosen.includes(p.sc.id)));
-    for (const { c, sc } of groups) {
-      const on = chosen.includes(sc.id), group = c === 'support' ? '辅助' : classDef(c)?.name ?? '';
-      section(`${sc.emoji} ${group} · ${sc.name}${on ? ' ✓' : ''}`, `${sc.weapon ? `要拿${WEAPON_ZH[sc.weapon]}` : '任意武器'} · ${sc.trait}${on ? '' : '（没选这个系）'}`, schoolSkills(sc.id));
-    }
+    // 2026-12-14: every school is open (skills-equipment-v3 §2): 物理, 魔法, 辅助, 控制 in table order
+    for (const sc of allSchools()) section(`${sc.emoji} ${schoolGroup(sc)} · ${sc.name}`, sc.trait, schoolSkills(sc.id));
     scrollList(this, rows, { x: 20, y: 148, w: 1250, h: 640 }, (r, _i, layer) => {
       if (r.kind === 'head') {
         const t = text(this, 40, r.y, r.label, 22, { display: true, align: 'left' }).setOrigin(0, 0.5);
@@ -205,7 +195,7 @@ export class SkillsScene extends Phaser.Scene {
     const inL = s.skills.loadout.includes(k.id), max = loadoutMax(s);
     await coach(this, [
       { spot: spotOf(card, 6), say: `这是新学会的${k.emoji}「${k.name}」。点一下技能卡，选「出战」就把它带进战斗，选「拿下」就换下来。${inL ? '它现在已经在出战了（卡片是金色的）。' : ''}` },
-      { spot: line ? spotOf(line, 8) : null, say: `战斗里只能用「出战」的技能，最多 ${max} 个（现在 ${s.skills.loadout.length} / ${max}）。满了就先「拿下」一个不常用的，再让新技能「出战」。打大灰狼（暗属性）记得带上光属性的「${k.name}」！` },
+      { spot: line ? spotOf(line, 8) : null, say: `战斗里只能用「出战」的技能，最多 ${max} 个（现在 ${s.skills.loadout.length} / ${max}）。满了就先「拿下」一个不常用的，再让新技能「出战」。「${k.name}」能降低敌人的防御，打大灰狼（暗属性）时先用它，再用炎爆弹（火克暗）！` },
     ], 'skills.swap');
     if (!up || !this.sys.isActive()) return;
     const lv = s.skills.owned[k.id] ?? 1;
@@ -218,7 +208,7 @@ export class SkillsScene extends Phaser.Scene {
     const chk = learnCheck(s, k.id), needs = skillNeeds(s, k);
     const c = this.add.container(x, y, [cardShape(this, 290, 156, 22, inL ? C.goldSoft : C.surface, inL ? C.sunShade : C.line, { strokeW: 3 }),
       art(this, -110, -42, skillIconKey(this, k.id) || k.emoji, 44), text(this, -80, -54, k.name + (own ? `  Lv${own}` : ''), 20, { weight: 800, align: 'left' }).setOrigin(0, 0.5),
-      text(this, -80, -28, `${k.tier ? `${k.tier} 级 · ` : ''}${EL(k.element).emoji}${EL(k.element).name} · ${k.target === 'all' ? '全体' : k.target === 'self' ? '自身' : k.target === 'ally' ? '队友' : '单体'} · 🔷${k.mpCost}`, 14, { color: C.muted, align: 'left' }).setOrigin(0, 0.5),
+      text(this, -80, -28, `${k.tier ? `${k.tier} 级 · ` : ''}${EL(k.element).emoji}${EL(k.element).name} · ${k.target === 'all' ? '全体' : k.target === 'two' ? '打两个' : k.target === 'three' ? '打三个' : k.target === 'self' ? '自身' : k.target === 'ally' ? '队友' : k.target === 'ally2' ? '两个队友' : '单体'} · 🔷${k.mpCost}`, 14, { color: C.muted, align: 'left' }).setOrigin(0, 0.5),
       text(this, 0, 8, skillSummary(s, k), 14, { wrap: 260, color: own ? C.ink : C.muted })]);
     // tap the card: the full numbers (and every gate); a learnt skill of this class goes in or out of the loadout
     c.setSize(290, 120).setInteractive({ useHandCursor: true }).on('pointerup', async (p: Phaser.Input.Pointer) => {

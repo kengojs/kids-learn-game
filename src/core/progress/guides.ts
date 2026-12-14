@@ -25,8 +25,8 @@ export function markGuide(id: string) {
 /* ---- 换技能 / 技能升级 guides (GDD §5): the first skill a chapter's story gives besides the starting one (圣光, from the
    village chief before the first boss) brings the child to the skills page, where a spotlight shows how to put a skill
    into battle or take it out (出战 / 拿下, the loadout's size) and how to level it up with 📖 学识积分. ---- */
-/** the skill whose arrival starts the skill guides: 圣光 (story.ink › ch4 `# skill: light_beam`) */
-export const SKILL_GUIDE_SKILL = 'light_beam';
+/** the skill whose arrival starts the skill guides: 破甲光 (story.ink › ch4 `# skill: s_break1`) */
+export const SKILL_GUIDE_SKILL = 's_break1';
 /** the village's card pointing at 技能 is due: the skill is learnt and that card was never shown
  *  @example if (skillGuideDue(S(), guideSeen)) void this.skillsGuide() */
 export const skillGuideDue = (save: SaveData, seen: (id: string) => boolean) =>

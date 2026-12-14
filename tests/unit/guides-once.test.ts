@@ -39,9 +39,9 @@ describe('guides are shown once', () => {
 
 describe('换技能 / 技能升级 guides (GDD §5)', () => {
   it('the guided skill is a real 通用 skill', () => {
-    expect(G().common.skills[SKILL_GUIDE_SKILL]?.name).toBe('圣光');
+    expect(G().common.skills[SKILL_GUIDE_SKILL]?.name).toBe('破甲光');
   });
-  it('wait until the story gives 圣光, then each shows once', () => {
+  it('wait until the story gives 破甲光, then each shows once', () => {
     const s = freshSave(), seen = new Set<string>(), has = (id: string) => seen.has(id);
     expect(skillGuideDue(s, has)).toBe(false);
     expect(skillPageGuideDue(s, has)).toBe(false);

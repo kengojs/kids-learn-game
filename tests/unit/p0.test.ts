@@ -1,3 +1,4 @@
+import type { Element } from '../../src/core/data/types';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { makeRng } from '../../src/core/rng';
 import { migrate, newSave, SAVE_VERSION } from '../../src/core/progress/save';
@@ -54,12 +55,17 @@ describe('mock api', () => {
 });
 
 describe('stats', () => {
-  it('counters follow the element ring', () => {
-    expect(counter('fire', 'wind')).toBe(1.5);
-    expect(counter('wind', 'fire')).toBe(0.75);
-    expect(counter('light', 'dark')).toBe(1.5);
-    expect(counter('dark', 'light')).toBe(1.5);
-    expect(counter('fire', 'thunder')).toBe(1);
+  // skills 3.0 (2026-12-14, design/skills-equipment-v3.md §2.1): only fire / water / wind / thunder beat anything, two each
+  it('counters follow the 3.0 table: the four attack elements beat two each, the support elements none', () => {
+    const beats: Record<string, string[]> = { fire: ['wood', 'dark'], water: ['fire', 'earth'], wind: ['thunder', 'light'], thunder: ['water', 'wind'] };
+    for (const [a, list] of Object.entries(beats)) for (const d of list) expect(counter(a as Element, d as Element), `${a} > ${d}`).toBe(1.5);
+    expect(counter('fire', 'water')).toBe(0.75); // water beats fire, so fire is resisted
+    expect(counter('wind', 'thunder')).toBe(1.5);
+    expect(counter('thunder', 'wind')).toBe(1.5); // the two beat each other
+    for (const a of ['earth', 'wood', 'light', 'dark'] as Element[]) for (const d of ['fire', 'water', 'wind', 'thunder', 'earth', 'wood', 'light', 'dark'] as Element[]) expect(counter(a, d), `${a} vs ${d}`).toBeLessThanOrEqual(1);
+    // every element is beaten exactly once
+    const all = Object.values(beats).flat();
+    for (const e of ['fire', 'water', 'wind', 'thunder', 'earth', 'wood', 'light', 'dark']) expect(all.filter(x => x === e).length, e).toBe(1);
   });
   it('every registered attribute has a value and respects caps', () => {
     const s = freshSave();

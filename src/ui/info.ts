@@ -29,9 +29,9 @@ export const monsterCombatant = (m: MonsterDef): Combatant => ({ stats: monsterS
 /** one line per fact: power, damage numbers, effects. `from` = the caster's stats, `vs` = who it is measured against */
 export function skillLines(s: SkillDef, level: number, from: Combatant & Caster, vs?: { c: Combatant; name: string; emoji: string; level?: number }): string[] {
   const el = EL(s.element), power = s.power * skillPowerMul(level);
-  // 昏睡 / 迷惑 have no power but still go at the enemies (battle.ts useSkill)
-  const control = s.effects.some(f => f.kind === 'sleep' || f.kind === 'confuse');
-  const lines = [`${el?.emoji ?? ''}${el?.name ?? ''}属性 · ${s.target === 'all' ? (s.power > 0 ? '打全体敌人' : control ? '对全体敌人' : '给全队每个人') : s.target === 'single' ? (s.power > 0 ? '打一个敌人' : '对一个敌人') : s.target === 'two' ? '打两个敌人（选中的和随机另一个）' : s.target === 'ally' ? '给一个队友' : '给自己'} · ${s.mpCost ? `耗 ${s.mpCost} 魔力` : '不耗魔力'}${s.cooldown ? ` · 冷却 ${s.cooldown} 回合` : ''}`];
+  // control and debuff skills have no power but still go at the enemies (battle.ts useSkill)
+  const control = s.power <= 0 && s.effects.some(f => ['sleep', 'confuse', 'stun', 'atkDown', 'defDown', 'burn'].includes(f.kind));
+  const lines = [`${el?.emoji ?? ''}${el?.name ?? ''}属性 · ${s.target === 'all' ? (s.power > 0 ? '打全体敌人' : control ? '对全体敌人' : '给全队每个人') : s.target === 'single' ? (s.power > 0 ? '打一个敌人' : '对一个敌人') : s.target === 'two' ? '打两个敌人（选中的和随机另一个）' : s.target === 'three' ? '打三个敌人（选中的和随机另两个）' : s.target === 'ally' ? '给一个队友' : s.target === 'ally2' ? '给两个队友（选中的和另一个）' : '给自己'} · ${s.mpCost ? `耗 ${s.mpCost} 魔力` : '不耗魔力'}${s.cooldown ? ` · 冷却 ${s.cooldown} 回合` : ''}`];
   const pierce = s.effects.find(f => f.kind === 'pierce')?.value ?? 0;
   if (s.power > 0 && hitsFoes(s)) {
     // a spell hits with 攻击 + 魔法攻击, everything else with 攻击 + 物理攻击 (the hero's points, GDD §6.1)
@@ -40,7 +40,7 @@ export function skillLines(s: SkillDef, level: number, from: Combatant & Caster,
     if (vs) {
       const d = expectedDamage(from, vs.c, power, s.element, pierce, spell);
       const tag = d.ctr > 1 ? '　克制！伤害 ×' + d.ctr : d.ctr < 1 ? '　被抵抗 ×' + d.ctr : '';
-      lines.push(`打 ${vs.emoji}${vs.name}${vs.level ? `（Lv${vs.level}，防御 ${Math.round(vs.c.stats.def ?? 0)}）` : ''}：约 ${d.lo}–${d.hi}${s.target === 'all' ? '（每个敌人）' : s.target === 'two' ? '（每个）' : ''}，暴击约 ${d.crit}${tag}`);
+      lines.push(`打 ${vs.emoji}${vs.name}${vs.level ? `（Lv${vs.level}，防御 ${Math.round(vs.c.stats.def ?? 0)}）` : ''}：约 ${d.lo}–${d.hi}${s.target === 'all' ? '（每个敌人）' : s.target === 'two' || s.target === 'three' ? '（每个）' : ''}，暴击约 ${d.crit}${tag}`);
     }
   }
   for (const f of s.effects) {
@@ -52,8 +52,10 @@ export function skillLines(s: SkillDef, level: number, from: Combatant & Caster,
     const how = supportFormula(f, k => attr(k)?.name ?? k);
     if (f.kind === 'shield') lines.push(f.stat ? `护盾 ${supportAmount(f, from, from.maxHp)} 点${how}，挡 ${f.turns ?? 2} 回合` : `护盾：最大体力的 ${pct(f.value)} ≈ ${supportAmount(f, from, from.maxHp)} 点，挡 ${f.turns ?? 2} 回合`);
     if (f.kind === 'heal') lines.push(f.stat ? `回复 ${supportAmount(f, from, from.maxHp)} 点体力${how}` : `回复最大体力的 ${pct(f.value)} ≈ ${supportAmount(f, from, from.maxHp)} 点`);
+    if (f.kind === 'resDown') lines.push(`${chance}降低敌人元素抗性 ${pct(f.value)}，${f.turns ?? 2} 回合（魔法打它更痛）`);
+    if (f.kind === 'defDown') lines.push(`${chance}降低敌人防御 ${pct(f.value)}，${f.turns ?? 2} 回合`);
     if (f.kind === 'atkDown') lines.push(`${chance}降低敌人攻击 ${pct(f.value)}，${f.turns ?? 2} 回合`);
-    if (f.kind === 'cleanse') lines.push('解除眩晕、昏睡、迷惑、点燃和攻击降低');
+    if (f.kind === 'cleanse') lines.push('解除眩晕、昏睡、迷惑、点燃、攻击降低和防御降低');
     if (f.kind === 'atkUp') lines.push(`攻击提高 ${pct(f.value)}，${f.turns ?? 2} 回合`);
     if (f.kind === 'spdUp') lines.push(`速度提高 ${pct(f.value)}，${f.turns ?? 2} 回合（更快出手）`);
     if (f.kind === 'defUp') lines.push(`防御提高 ${pct(f.value)}，${f.turns ?? 2} 回合（受到的物理和法术伤害都会变少）`);
@@ -61,9 +63,9 @@ export function skillLines(s: SkillDef, level: number, from: Combatant & Caster,
     if (f.kind === 'sleep') lines.push(`${chance}昏睡 ${f.turns ?? 1} 回合（每个目标单独判）：睡着不能行动，被攻击会醒`);
     if (f.kind === 'confuse') lines.push(`${chance}迷惑 ${f.turns ?? 1} 回合（每个目标单独判）：分不清敌友，每回合随机攻击场上的任何人`);
     if (f.kind === 'mp') lines.push(`回复 ${f.value} 魔力`);
-    if (f.kind === 'combo') lines.push(`连击：多砍一刀的几率 +${pct(f.value)}`);
+    if (f.kind === 'combo') lines.push(`这一招的连击率 +${pct(f.value)}（更容易多打一下）`);
     if (f.kind === 'multi') lines.push(`多段：分 ${f.value} 下打，每下都能暴击（总伤害不变）`);
-    if (f.kind === 'crit') lines.push(`暴击率 +${pct(f.value)}`);
+    if (f.kind === 'crit') lines.push(`这一招的暴击率 +${pct(f.value)}`);
   }
   if (s.desc) lines.push(s.desc);
   return lines;
@@ -139,7 +141,7 @@ export function skillSummary(save: SaveData, s: SkillDef) {
   const bits: string[] = [];
   if (s.power > 0 && hitsFoes(s) && m) {
     const d = expectedDamage({ stats: st, element: 'none' }, monsterCombatant(m), power, s.element, s.effects.find(f => f.kind === 'pierce')?.value ?? 0, isSpell(s));
-    bits.push(`打${m.name}约 ${d.lo}–${d.hi}${s.target === 'all' ? '（全体）' : s.target === 'two' ? '（两个）' : ''}`);
+    bits.push(`打${m.name}约 ${d.lo}–${d.hi}${s.target === 'all' ? '（全体）' : s.target === 'two' ? '（两个）' : s.target === 'three' ? '（三个）' : ''}`);
   }
   for (const f of s.effects) {
     if (f.kind === 'shield') bits.push(`护盾约 ${supportAmount(f, { level: save.adventure.level, maxHp: st.hp, maxMp: st.mp, stats: st }, st.hp)}`);
@@ -147,6 +149,8 @@ export function skillSummary(save: SaveData, s: SkillDef) {
     if (f.kind === 'stun') bits.push(`${f.chance !== undefined && f.chance < 1 ? Math.round(f.chance * 100) + '% ' : ''}晕 ${f.turns ?? 1} 回合`);
     if (f.kind === 'burn') bits.push(`点燃 ${f.turns ?? 2} 回合`);
     if (f.kind === 'pierce') bits.push(`无视 ${pct(f.value)} 防御`);
+    if (f.kind === 'defDown') bits.push('减防');
+    if (f.kind === 'resDown') bits.push('减抗');
     if (f.kind === 'atkDown') bits.push(`${f.chance !== undefined && f.chance < 1 ? Math.round(f.chance * 100) + '% ' : ''}降攻`);
     if (f.kind === 'combo') bits.push(`连击 +${pct(f.value)}`);
     if (f.kind === 'multi') bits.push(`${f.value} 段`);

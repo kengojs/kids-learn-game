@@ -33,7 +33,7 @@ describe('HP and MP between battles', () => {
     runRound(b, { [h.key]: { kind: 'defend' }, [pet.key]: { kind: 'petSkill', target: living(b)[0].key } }, { me: true }, rng);
     expect(pet.mp).toBe(0);
     // a hero skill with enough MP can be cast again at once
-    const fire = { ...G().common.skills.fireball };
+    const fire = { ...G().common.skills.m_fire1 };
     h.mp = fire.mpCost * 2;
     expect(canUse(b, fire)).toBe(true);
   });

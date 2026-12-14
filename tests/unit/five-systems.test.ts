@@ -102,9 +102,9 @@ describe('weapon types (§5.5, §7.1)', () => {
   });
   it('skills no longer need a matching weapon (2026-12-12); the worn weapon type is still read', () => {
     const s = freshSave(); s.adventure.level = 12; s.skills.schools = ['sword', 'blade', 'hammer', 'bow'];
-    s.skills.owned.w_sword1 = 1; s.skills.owned.fireball = 1; s.skills.loadout = ['w_sword1', 'fireball'];
+    s.skills.owned.w_heavy1 = 1; s.skills.owned.m_fire1 = 1; s.skills.loadout = ['w_heavy1', 'm_fire1'];
     let b = createBattle(s, 'f_grass', makeRng(1));
-    const slash = G().common.skills.w_sword1, fire = G().common.skills.fireball;
+    const slash = G().common.skills.w_heavy1, fire = G().common.skills.m_fire1;
     expect(weaponOk(b, slash)).toBe(true); expect(canUse(b, slash)).toBe(true); expect(canUse(b, fire)).toBe(true);
     wear(s, 'wood_sword');
     b = createBattle(s, 'f_grass', makeRng(1));

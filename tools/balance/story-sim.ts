@@ -14,11 +14,13 @@ import { makeRng } from '../../src/core/rng';
 import { G } from '../../src/core/data/content';
 import { givePet, newEquip } from '../../src/core/progress/adventure';
 import { allocHero, heroPointsFree, allocPet, petPointsFree } from '../../src/core/progress/points';
-import { newSave, setSave, type SaveData } from '../../src/core/progress/save';
+import { newSave, setSave, skillV3Id, type SaveData } from '../../src/core/progress/save';
 import type { BattleDef, Quality } from '../../src/core/data/types';
 import { existsSync, readFileSync } from 'node:fs';
 
-/** the nine schools: warrior (weapon) and mage (element) */
+/** the nine gear-set schools (the sets are still per old school until equipment 3.0); the hero learns the skills 3.0
+    school each grew into (skillV3Id): sword / hammer → 重击, blade → 连击, bow → 横扫, the four damage elements stay;
+    earth magic became the 土 抗性 support school, so an earth-set hero casts 雷 spells */
 export const SCHOOLS = ['sword', 'blade', 'hammer', 'bow', 'fire', 'water', 'wind', 'earth', 'thunder'] as const;
 export type School = typeof SCHOOLS[number];
 export const isWarrior = (s: School) => ['sword', 'blade', 'hammer', 'bow'].includes(s);
@@ -49,8 +51,7 @@ export function simHero(level: number, school: School, regionOrder: number): Sav
   const rng = makeRng(level * 31 + school.length);
   s.adventure.level = level;
   const cls = isWarrior(school) ? 'w' : 'm';
-  s.skills.schools = [school];
-  const skills = [1, 2, 3, 4].filter(t => level >= t * 10).map(t => `${cls}_${school}${t}`);
+  const skills = [1, 2, 3, 4].filter(t => level >= t * 10).map(t => skillV3Id(school === 'earth' ? `m_thunder${t}` : `${cls}_${school}${t}`));
   for (const k of skills) s.skills.owned[k] = SIM.skillLevel;
   s.skills.owned.strike = 1;
   s.skills.loadout = [...skills, 'strike'];

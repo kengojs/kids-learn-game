@@ -18,12 +18,12 @@ const NO_SPELL = { spell_crit_rate: 0, spell_crit_dmg: 1.5, spell_combo_rate: 0,
 function hero(): SaveData {
   const s = freshSave();
   s.adventure.level = 6;
-  for (const k of ['strike', 'fireball']) s.skills.owned[k] = 1;
-  s.skills.loadout = ['strike', 'fireball'];
+  for (const k of ['strike', 'm_fire1']) s.skills.owned[k] = 1;
+  s.skills.loadout = ['strike', 'm_fire1'];
   return s;
 }
 /** one round in a battle with at least two enemies, the hero's stats set by `stats`; the hero's own hits */
-function round(cmd: 'attack' | 'fireball', stats: Record<string, number>, seed: number) {
+function round(cmd: 'attack' | 'm_fire1', stats: Record<string, number>, seed: number) {
   const rng = makeRng(seed), b = createBattle(hero(), 'f_hill', rng);
   beginRound(b, rng);
   const h = heroOf(b), t = living(b)[0];
@@ -31,7 +31,7 @@ function round(cmd: 'attack' | 'fireball', stats: Record<string, number>, seed: 
   h.mp = h.maxMp = 999;
   for (const e of living(b)) { e.stats.counter_rate = 0; e.hp = e.maxHp = 99999; }
   const others = living(b).length - 1;
-  const c = cmd === 'attack' ? { kind: 'attack' as const, target: t.key } : { kind: 'skill' as const, skill: 'fireball', target: t.key };
+  const c = cmd === 'attack' ? { kind: 'attack' as const, target: t.key } : { kind: 'skill' as const, skill: 'm_fire1', target: t.key };
   const ev = runRound(b, { [h.key]: c }, { me: true }, rng);
   const mine = ev.filter((e): e is Extract<BEvent, { k: 'hit' }> => e.k === 'hit' && e.from === h.key);
   return { mine, others };
@@ -40,7 +40,7 @@ function round(cmd: 'attack' | 'fireball', stats: Record<string, number>, seed: 
 describe('physical and spell stats', () => {
   it('tells spells from physical skills by their element', () => {
     const sk = G().common.skills;
-    expect(isSpell(sk.fireball)).toBe(true);
+    expect(isSpell(sk.m_fire1)).toBe(true);
     expect(isSpell(sk.strike)).toBe(false);
   });
   it('lets the plain attack crit, combo, pierce and splash with the physical stats', () => {
@@ -53,13 +53,13 @@ describe('physical and spell stats', () => {
   });
   it('gives a spell none of the physical crit, combo, pierce or splash', () => {
     for (let seed = 1; seed <= 10; seed++) {
-      const { mine } = round('fireball', { ...PHYS, ...NO_SPELL }, seed);
+      const { mine } = round('m_fire1', { ...PHYS, ...NO_SPELL }, seed);
       expect(mine.length).toBe(1);
       expect(mine[0].crit || mine[0].pierce).toBe(false);
     }
   });
   it('lets a spell crit and combo with the spell stats', () => {
-    const { mine } = round('fireball', { crit_rate: 0, combo_rate: 0, splash_rate: 0, spell_crit_rate: 1, spell_crit_dmg: 2, spell_combo_rate: 1, spell_combo_count: 2 }, 3);
+    const { mine } = round('m_fire1', { crit_rate: 0, combo_rate: 0, splash_rate: 0, spell_crit_rate: 1, spell_crit_dmg: 2, spell_combo_rate: 1, spell_combo_count: 2 }, 3);
     expect(mine.length).toBe(3);
     expect(mine.every(e => e.crit && !e.pierce)).toBe(true);
     expect(mine.some(e => e.skill === 'splash_hit')).toBe(false);
@@ -128,7 +128,7 @@ describe('physical and spell stats', () => {
       { uid: 'e2', base: ring.id, quality: 'blue', enhance: 0, affixes: [{ attr: 'crit_rate', value: 0.05, locked: false }] },
     ];
     const m = migrate(JSON.parse(JSON.stringify(s)));
-    expect(m.version).toBe(12);
+    expect(m.version).toBe(13);
     expect(m.inventory.equipment[0].affixes.map(a => a.attr)).toEqual(['spell_crit_rate', 'matk']); // 攻击 → 魔法攻击 (migration 8)
     expect(m.inventory.equipment[1].affixes[0].attr).toBe('crit_rate');
   });

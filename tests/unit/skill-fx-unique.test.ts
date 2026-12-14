@@ -45,7 +45,8 @@ describe('one effect per skill', () => {
     // the field-wide cases exist in numbers: the 全体 skills of all four kinds
     const all = skills.filter(s => s.target === 'all');
     expect(all.filter(s => spec(s.id).s).length).toBe(all.length);
-    expect(all.length).toBeGreaterThan(50);
+    // (2026-12-14: tier-2 hero skills hit two, not everyone, so there are fewer of them)
+    expect(all.length).toBeGreaterThan(40);
   });
 
   it('every motif and scene named by a skill is one of the lists', () => {

@@ -48,6 +48,8 @@ export interface Unit {
    *  `defUp` is the defence raise in use (a 防御 command's 1, or the buff); `defBuff` / `defUpTurns` keep the skill's
    *  longer buff apart, so a 防御 command (or a monster's defend) ending puts the buff back instead of wiping it */
   defUpTurns: number; defBuff: number; resUp: number; resUpTurns: number;
+  /** 减防 (光 攻破 skills, skills-equipment-v3 §2): a share taken off the defence for a few rounds */
+  defDown: number; defDownTurns: number;
   charged: number; intent: Intent | null; aim: string; monster?: MonsterDef; phase: number; alive: boolean;
   /** a pet's skills: one per form on its evolution path (GDD §8.1); `skill` = the first, kept for old callers */
   skill?: SkillDef; skills?: SkillDef[]; cd: number; uid?: string;
@@ -84,7 +86,7 @@ export type BEvent =
   | { k: 'fizzle'; who: string; skill: string; item?: string } | { k: 'shield'; to: string; amount: number } | { k: 'heal'; to: string; amount: number; why?: 'lifesteal' }
   | { k: 'mp'; to: string; amount: number }
   | { k: 'cure'; to: string } | { k: 'revive'; to: string; amount: number }
-  | { k: 'status'; to: string; what: 'stun' | 'burn' | 'atkDown' | 'atkUp' | 'spdUp' | 'defUp' | 'resUp' | 'sleep' | 'confuse' | 'defend' | 'charge' | 'howl'; turns?: number }
+  | { k: 'status'; to: string; what: 'stun' | 'burn' | 'atkDown' | 'atkUp' | 'spdUp' | 'defUp' | 'resUp' | 'defDown' | 'resDown' | 'sleep' | 'confuse' | 'defend' | 'charge' | 'howl'; turns?: number }
   | { k: 'stunned'; who: string } | { k: 'asleep'; who: string } | { k: 'confused'; who: string }
   | { k: 'burn'; to: string; amount: number } | { k: 'counter'; who: string }
   | { k: 'die'; who: string } | { k: 'summon'; who: string; by: string } | { k: 'phase'; who: string } | { k: 'wave'; n: number }
@@ -123,7 +125,7 @@ export type Commands = Record<string, Command>;
 export const ME = 'me';
 const SK = (id: string) => G().common.skills[id];
 const C = cfg;
-const blank = () => ({ shield: 0, shieldTurns: 0, stun: 0, defUp: 0, defUpTurns: 0, defBuff: 0, guard: false, atkDown: 0, atkDownTurns: 0, burn: 0, burnTurns: 0, spdUp: 0, spdUpTurns: 0, resUp: 0, resUpTurns: 0, sleep: 0, confuse: 0, charged: 0, intent: null, aim: '', phase: 1, alive: true, cd: 0 });
+const blank = () => ({ shield: 0, shieldTurns: 0, stun: 0, defUp: 0, defUpTurns: 0, defBuff: 0, guard: false, atkDown: 0, atkDownTurns: 0, burn: 0, burnTurns: 0, spdUp: 0, spdUpTurns: 0, resUp: 0, resUpTurns: 0, defDown: 0, defDownTurns: 0, sleep: 0, confuse: 0, charged: 0, intent: null, aim: '', phase: 1, alive: true, cd: 0 });
 
 /** 小怪 tuning (config battleHelpers), with defaults for older tables */
 export const helperCfg = () => ({ midFight: false, start: 1, soloMax: 5, partyMul: 0.8, partyMax: 10, supportChance: 0.3, healPower: 0.12, rallyChance: 0.15, rallyValue: 0.2, ...(C().battleHelpers ?? {}) });
@@ -236,9 +238,17 @@ function addStartHelpers(b: Battle, players: number, rng: Rng) {
 export const living = (b: Battle) => b.enemies.filter(e => e.alive);
 export const livingAllies = (b: Battle) => b.allies.filter(a => a.alive);
 /** does this skill hit enemies (one, two or all of them)? */
-export const hitsFoes = (s: { target: string }) => s.target === 'single' || s.target === 'two' || s.target === 'all';
+export const hitsFoes = (s: { target: string }) => s.target === 'single' || s.target === 'two' || s.target === 'three' || s.target === 'all';
+/** a skill that is cast on a teammate the player picks (队友 / 两个队友) */
+export const picksAlly = (s: { target: string }) => s.target === 'ally' || s.target === 'ally2';
 /** a 打两个 skill's targets: the chosen one, then one other of `pool` at random (just the one when it stands alone) */
-const andOne = <T extends { key: string }>(first: T, pool: T[], rng: Rng) => { const rest = pool.filter(u => u.key !== first.key); return rest.length ? [first, rng.pick(rest)] : [first]; };
+const andOne = <T extends { key: string }>(first: T, pool: T[], rng: Rng) => andMore(first, pool, 1, rng);
+/** the chosen one, then up to `n` others of `pool` at random (横扫 3 级 hits three) */
+const andMore = <T extends { key: string }>(first: T, pool: T[], n: number, rng: Rng) => {
+  const rest = pool.filter(u => u.key !== first.key), out = [first];
+  while (out.length <= n && rest.length) out.push(rest.splice(Math.floor(rng() * rest.length), 1)[0]);
+  return out;
+};
 export const unit = (b: Battle, key: string) => b.allies.find(u => u.key === key) ?? b.enemies.find(u => u.key === key);
 export const fighter = unit;
 export const partyOf = (b: Battle, owner = ME) => b.parties.find(p => p.owner === owner)!;
@@ -333,14 +343,14 @@ function aimOf(b: Battle, e: Unit, rng: Rng) {
 
 /* ---- damage ---- */
 /** anything that can hit or be hit: a battle unit, or plain stats for the menus' estimates */
-export interface Combatant { stats: Stats; element: Element; atkDown?: number; defUp?: number; resUp?: number }
+export interface Combatant { stats: Stats; element: Element; atkDown?: number; defUp?: number; resUp?: number; defDown?: number }
 /** damage before crit, combo and the ±5% wobble. `depth` = how much defence is ignored (0 = no pierce);
  *  `pen` = how much of the target's resistance to this element is ignored (a spell's 穿透; resistance below 0 is kept) */
 function damageCore(from: Combatant, to: Combatant, power: number, element: Element, depth: number, pen = 0, spell = false) {
   const s = from.stats, d = to.stats;
   // the hero's points (GDD §6.1): 物理攻击 adds to physical hits, 魔法攻击 to spells; everyone else has neither
   const atk = (s.atk + ((spell ? s.matk : s.patk) ?? 0)) * (1 - (from.atkDown ?? 0));
-  const def = (d.def ?? 0) * (1 + (to.defUp ?? 0));
+  const def = (d.def ?? 0) * (1 + (to.defUp ?? 0)) * (1 - Math.min(0.9, to.defDown ?? 0));
   const base = power * atk * atk / (atk + def * (1 - depth));
   const ctr = counter(element, to.element);
   // 加抗性 (resUp, a support pet's order) adds to the target's resistance, capped like every resistance
@@ -547,6 +557,7 @@ export function beginRound(b: Battle, rng: Rng): BEvent[] {
       if (a.spdUpTurns > 0 && --a.spdUpTurns === 0) a.spdUp = 0;
       if (a.defUpTurns > 0 && --a.defUpTurns === 0) { a.defBuff = 0; if (!a.guard) a.defUp = 0; } // 加防 ends; a 防御 keeps its own
       if (a.resUpTurns > 0 && --a.resUpTurns === 0) a.resUp = 0;
+      if (a.defDownTurns > 0 && --a.defDownTurns === 0) a.defDown = 0;
     }
     for (const e of b.enemies) {
       if (e.atkDownTurns > 0 && --e.atkDownTurns === 0) e.atkDown = 0; // 潮汐 skills' 降攻
@@ -554,6 +565,7 @@ export function beginRound(b: Battle, rng: Rng): BEvent[] {
       if (e.spdUpTurns > 0 && --e.spdUpTurns === 0) e.spdUp = 0; // 加速 from a PK copy's pet
       if (e.defUpTurns > 0 && --e.defUpTurns === 0) { e.defBuff = 0; if (!e.guard) e.defUp = 0; } // 加防 from a PK copy's pet
       if (e.resUpTurns > 0 && --e.resUpTurns === 0) e.resUp = 0;
+      if (e.defDownTurns > 0 && --e.defDownTurns === 0) e.defDown = 0; // 光 攻破's 减防
     }
     for (const u of [...living(b), ...livingAllies(b)]) if (u.burnTurns > 0) {
       const amount = Math.max(1, Math.round(u.maxHp * u.burn));
@@ -701,7 +713,7 @@ function allyAct(b: Battle, u: Unit, cmd: Command | undefined, correct: boolean,
       p.items[cmd.item]--;
       ev.push({ k: 'item', item: cmd.item, to: t.key });
       if (v.cure) {
-        t.stun = 0; t.sleep = 0; t.confuse = 0; t.burn = 0; t.burnTurns = 0; if (t.atkDown > 0) { t.atkDown = 0; t.atkDownTurns = 0; }
+        t.stun = 0; t.sleep = 0; t.confuse = 0; t.burn = 0; t.burnTurns = 0; t.defDown = 0; t.defDownTurns = 0; if (t.atkDown > 0) { t.atkDown = 0; t.atkDownTurns = 0; }
         ev.push({ k: 'cure', to: t.key });
       }
       if (v.heal) { const amt = Math.min(t.maxHp - t.hp, Math.round(t.maxHp * v.heal)); t.hp += amt; ev.push({ k: 'heal', to: t.key, amount: amt }); }
@@ -735,18 +747,23 @@ function summon(b: Battle, p: Party, uid: string, by: string, rng: Rng): BEvent[
   return ev;
 }
 
+/** the effects that land on the enemies a skill picks (the rest land on the caster's side) */
+const FOE_EFFECTS = new Set(['sleep', 'confuse', 'stun', 'atkDown', 'defDown', 'resDown', 'burn']);
+/** a skill with no power that still goes at the enemies: 暗 控制, 土 减攻, 光 减防 (skills-equipment-v3 §2) */
+export const debuffsFoes = (s: { power: number; effects: { kind: string }[] }) => s.power <= 0 && s.effects.some(e => FOE_EFFECTS.has(e.kind));
+
 function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined, rng: Rng, party?: Party): BEvent[] {
   const ev: BEvent[] = [];
   const eff = (k: string) => s.effects.find(e => e.kind === k)?.value ?? 0;
   const pierce = eff('pierce');
-  // 昏睡 / 迷惑（2026-12-12）: a control skill has power 0 but still picks enemies, so its sleep / confuse lands
-  const control = s.effects.some(e => e.kind === 'sleep' || e.kind === 'confuse');
+  // a control or debuff skill (暗 睡 / 乱 / 晕, 土 减攻, 光 减防) has power 0 but still picks enemies, so its effect lands
+  const control = debuffsFoes(s);
   const attacks = hitsFoes(s) && (s.power > 0 || control);
   const one = enemyTarget(b, target);
-  const targets = !attacks ? [] : s.target === 'all' ? living(b) : !one ? [] : s.target === 'two' ? andOne(one, living(b), rng) : [one];
-  const friend = s.target === 'ally' ? allyTarget(b, from, target) : from;
+  const targets = !attacks ? [] : s.target === 'all' ? living(b) : !one ? [] : s.target === 'two' ? andOne(one, living(b), rng) : s.target === 'three' ? andMore(one, living(b), 2, rng) : [one];
+  const friend = picksAlly(s) ? allyTarget(b, from, target) : from;
   // an 'all' skill with no power is a team support (白羽守护): its shield and heal land on every living teammate
-  const friends = s.target === 'all' && !attacks ? livingAllies(b) : [friend];
+  const friends = s.target === 'all' && !attacks ? livingAllies(b) : s.target === 'ally2' ? andOne(friend, livingAllies(b), rng) : [friend];
   ev.push({ k: 'cast', who: from.key, fx: s.fx || 'slash', element: s.element, targets: (attacks ? targets : friends).map(t => t.key), tier: s.tier || undefined, skill: s.id });
   if (attacks) {
     for (const t of targets) {
@@ -771,6 +788,9 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
         if (chance !== undefined && !rng.chance(chance)) continue;
         if (fx.kind === 'stun') { t.stun = fx.turns ?? 1; ev.push({ k: 'status', to: t.key, what: 'stun', turns: t.stun }); }
         if (fx.kind === 'burn') { t.burn = fx.value * (bc ? bc.burnMul : 1); t.burnTurns = fx.turns ?? 2; ev.push({ k: 'status', to: t.key, what: 'burn', turns: t.burnTurns }); }
+        // 减抗 (破甲): kept as a negative resUp, so it ticks with it and lowers the element resistance
+        if (fx.kind === 'resDown') { t.resUp = Math.min(t.resUp, -fx.value * (bc ? bc.atkDownMul : 1)); t.resUpTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: t.key, what: 'resDown', turns: fx.turns ?? 2 }); }
+        if (fx.kind === 'defDown') { t.defDown = Math.max(t.defDown, fx.value * (bc ? bc.atkDownMul : 1)); t.defDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: t.key, what: 'defDown', turns: fx.turns ?? 2 }); }
         if (fx.kind === 'atkDown') { t.atkDown = fx.value * (bc ? bc.atkDownMul : 1); t.atkDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: t.key, what: 'atkDown', turns: fx.turns ?? 2 }); }
         // 昏睡: the target sleeps a few of its turns (a hit wakes it early); 迷惑: for a few turns it attacks anyone on the field
         if (fx.kind === 'sleep') { t.sleep = Math.max(t.sleep, fx.turns ?? 1); ev.push({ k: 'status', to: t.key, what: 'sleep', turns: t.sleep }); }
@@ -788,7 +808,7 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
     if (fx.kind === 'shield') { friend.shield = Math.max(friend.shield, supportAmount(fx, from, friend.maxHp)); friend.shieldTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'shield', to: friend.key, amount: friend.shield }); }
     if (fx.kind === 'heal') { const amt = Math.min(friend.maxHp - friend.hp, supportAmount(fx, from, friend.maxHp)); friend.hp += amt; ev.push({ k: 'heal', to: friend.key, amount: amt }); }
     // 良心提醒: clear the bad states (as a cure tea does), then a raised attack, kept as a negative atkDown so it ticks the same way
-    if (fx.kind === 'cleanse') { friend.stun = 0; friend.sleep = 0; friend.confuse = 0; friend.burn = 0; friend.burnTurns = 0; if (friend.atkDown > 0) { friend.atkDown = 0; friend.atkDownTurns = 0; } ev.push({ k: 'cure', to: friend.key }); }
+    if (fx.kind === 'cleanse') { friend.stun = 0; friend.sleep = 0; friend.confuse = 0; friend.burn = 0; friend.burnTurns = 0; friend.defDown = 0; friend.defDownTurns = 0; if (friend.atkDown > 0) { friend.atkDown = 0; friend.atkDownTurns = 0; } ev.push({ k: 'cure', to: friend.key }); }
     if (fx.kind === 'atkUp') { friend.atkDown = -fx.value; friend.atkDownTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: friend.key, what: 'atkUp', turns: fx.turns ?? 2 }); }
     // 加速 (GDD §8): a share added to the speed the teammate acts with, for a few rounds (the bigger one stays)
     if (fx.kind === 'spdUp') { friend.spdUp = Math.max(friend.spdUp, fx.value); friend.spdUpTurns = (fx.turns ?? 2) + 1; ev.push({ k: 'status', to: friend.key, what: 'spdUp', turns: fx.turns ?? 2 }); }
@@ -834,7 +854,7 @@ function streakLegends(b: Battle, p: Party): BEvent[] {
 function weaponElementFor(b: Battle, owner: string): Element {
   const hero = b.allies.find(u => u.owner === owner && u.role === 'hero');
   if (!hero) return 'none';
-  const best = (['fire', 'water', 'thunder', 'wind', 'earth'] as Element[]).sort((a, c) => (hero.stats[`dmg_${c}`] ?? 0) - (hero.stats[`dmg_${a}`] ?? 0))[0];
+  const best = (['fire', 'water', 'thunder', 'wind', 'earth', 'wood'] as Element[]).sort((a, c) => (hero.stats[`dmg_${c}`] ?? 0) - (hero.stats[`dmg_${a}`] ?? 0))[0];
   return (hero.stats[`dmg_${best}`] ?? 0) > 0 ? best : 'none';
 }
 

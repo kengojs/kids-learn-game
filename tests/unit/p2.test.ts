@@ -129,15 +129,15 @@ describe('team battle rules', () => {
   });
   it('the damage shown before a hit is the damage dealt (no crit, no combo)', () => {
     for (let seed = 1; seed <= 30; seed++) {
-      const s = hero(4, ['strike', 'fireball'], { pet: 3 }), rng = makeRng(seed);
+      const s = hero(4, ['strike', 'm_fire1'], { pet: 3 }), rng = makeRng(seed);
       const b = createBattle(s, 'f_hill', rng);
       beginRound(b, rng);
       const h = heroOf(b), t = living(b)[0];
       Object.assign(h.stats, { crit_rate: 0, combo_rate: 0, pierce_rate: 0, lifesteal: 0, spell_crit_rate: 0, spell_combo_rate: 0 });
       for (const e of living(b)) e.stats.counter_rate = 0;
-      const fb = partyOf(b).skills.find(k => k.id === 'fireball')!;
+      const fb = partyOf(b).skills.find(k => k.id === 'm_fire1')!;
       const want = expectedDamage(h, t, fb.power, fb.element);
-      const ev = runRound(b, { [h.key]: { kind: 'skill', skill: 'fireball', target: t.key } }, { me: true }, rng);
+      const ev = runRound(b, { [h.key]: { kind: 'skill', skill: 'm_fire1', target: t.key } }, { me: true }, rng);
       const got = ev.find(e => e.k === 'hit' && e.from === h.key) as { amount: number; absorbed: number } | undefined;
       if (got) expect(got.amount + got.absorbed).toBeGreaterThanOrEqual(want.lo - 1);
       if (got) expect(got.amount + got.absorbed).toBeLessThanOrEqual(want.hi + 1);
@@ -228,12 +228,12 @@ describe('teaching battles and boss', () => {
     const r = rate(() => hero(1, ['strike']), 'b_tut1', smart);
     console.log('tut1', r); expect(r.win).toBeGreaterThan(0.95);
   });
-  it('tutorial 2 (element counters) at level 2 with fireball', () => {
-    const r = rate(() => hero(2, ['strike', 'fireball'], { pet: 1, potions: 2 }), 'b_tut2', smart);
+  it('tutorial 2 (element counters) at level 2 with m_fire1', () => {
+    const r = rate(() => hero(2, ['strike', 'm_fire1'], { pet: 1, potions: 2 }), 'b_tut2', smart);
     console.log('tut2', r); expect(r.win).toBeGreaterThan(0.9);
   });
   it('tutorial 3 (intents and shield) at level 3', () => {
-    const mk = () => hero(3, ['strike', 'fireball', 'stone_wall'], { pet: 2, potions: 2, gear: ['wood_wand'] });
+    const mk = () => hero(3, ['strike', 'm_fire1', 's_earth1'], { pet: 2, potions: 2, gear: ['wood_wand'] });
     const smartR = rate(mk, 'b_tut3', smart);
     console.log('tut3', smartR); expect(smartR.win).toBeGreaterThan(0.85);
   });
@@ -241,7 +241,7 @@ describe('teaching battles and boss', () => {
   // but still clearly less often and slower
   it('boss at its recommended level: thoughtful play wins, mashing wins clearly less', () => {
     const lv = G().regions[0].battles.b_boss.recLevel;
-    const mk = () => hero(lv, ['strike', 'stone_wall', 'light_beam'], { pet: Math.max(1, lv - 1), potions: 4, gear: STARTER_GEAR, points: 'mp' });
+    const mk = () => hero(lv, ['strike', 'm_fire1', 's_earth1', 's_break1'], { pet: Math.max(1, lv - 1), potions: 4, gear: STARTER_GEAR, points: 'mp' });
     const s = rate(mk, 'b_boss', smart), m = rate(mk, 'b_boss', mash);
     console.log('boss smart', s, 'mash', m);
     expect(s.win).toBeGreaterThan(0.9);
@@ -251,7 +251,7 @@ describe('teaching battles and boss', () => {
   it('field battles are winnable at their recommended level', () => {
     for (const b of Object.values(G().regions[0].battles).filter(x => x.field)) {
       const lv = b.recLevel;
-      const skills = ['strike', 'fireball', 'stone_wall', ...(lv >= 3 ? ['spark'] : [])];
+      const skills = ['strike', 'm_fire1', 's_earth1', ...(lv >= 3 ? ['spark'] : [])];
       const r = rate(() => hero(lv, skills, { pet: Math.max(1, lv - 1), potions: 2, gear: ['wood_wand'] }), b.id, smart, 100);
       console.log(b.id, lv, r);
       expect(r.win).toBeGreaterThan(0.8);

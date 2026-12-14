@@ -10,7 +10,7 @@ import { loadTestContent, freshSave } from './helpers';
 import { G } from '../../src/core/data/content';
 import { givePet } from '../../src/core/progress/adventure';
 import { dungeonBattle } from '../../src/core/progress/dungeon';
-import { createBattle, beginRound, runRound, heroOf, petOf, partyOf, living, type Commands } from '../../src/core/battle/battle';
+import { createBattle, beginRound, runRound, heroOf, petOf, living, type Commands } from '../../src/core/battle/battle';
 import { makeRng } from '../../src/core/rng';
 
 beforeAll(loadTestContent);
@@ -61,13 +61,6 @@ describe('battle status fixes (2026-12-12)', () => {
     expect(after).toEqual([]);
   });
 
-  it('gives 昏睡 70/60/90/80% and 迷惑 50/45/75/70% by tier', () => {
-    const want = { sleep: [0.7, 0.6, 0.9, 0.8], confuse: [0.5, 0.45, 0.75, 0.7] };
-    for (const school of ['sleep', 'confuse'] as const) for (let t = 1; t <= 4; t++) {
-      const fx = G().common.skills[`${school}${t}`].effects.find(e => e.kind === school)!;
-      expect(fx.chance, `${school}${t}`).toBe(want[school][t - 1]);
-    }
-  });
 
   it('keeps a sleeper asleep for its turns, then it wakes by itself', () => {
     const { b, rng } = withPet('guard_goose');
@@ -100,12 +93,6 @@ describe('battle status fixes (2026-12-12)', () => {
     expect(foe.sleep).toBe(0);
   });
 
-  it('gives 昏睡 and 迷惑 2 / 2 / 3 / 3 turns by tier', () => {
-    for (const school of ['sleep', 'confuse'] as const) for (let t = 1; t <= 4; t++) {
-      const fx = G().common.skills[`${school}${t}`].effects.find(e => e.kind === school)!;
-      expect(fx.turns, `${school}${t}`).toBe([2, 2, 3, 3][t - 1]);
-    }
-  });
 
   it('follows the tier rules: physical pets single and harder each tier, magic pets go wide, buffs 1 one / 2 all / 3 one; hero schools 1 single, 2 all, 3 single, 4 all', () => {
     const sk = G().common.skills;
@@ -136,9 +123,11 @@ describe('battle status fixes (2026-12-12)', () => {
       const s = sk[id], tier = Number(id.slice(-1));
       if (tier === 2) expect(s.target, id).toBe('all'); else expect(one(s.target), `${id} ${s.target}`).toBe(true);
     }
-    for (const sc of G().common.config.skillSchools.filter(x => x.cls === 'support')) for (let t = 1; t <= 4; t++) {
-      const s = Object.values(sk).find(k => k.school === sc.id && k.tier === t)!;
-      if (t % 2 === 0) expect(s.target, s.id).toBe('all'); else expect(one(s.target), s.id).toBe(true);
+    // skills 3.0 support and control schools (土 / 木 / 光 / 暗): tier 1 works on one, tier 4 on the whole side
+    for (const sc of G().common.config.skillSchools.filter(x => x.cls === 'support')) {
+      const tier = (t: number) => Object.values(sk).find(k => k.school === sc.id && k.cls !== 'pet' && k.tier === t)!;
+      expect(one(tier(1).target), tier(1).id).toBe(true);
+      expect(tier(4).target, tier(4).id).toBe('all');
     }
   });
 
@@ -177,27 +166,4 @@ describe('battle status fixes (2026-12-12)', () => {
     expect(targets.size).toBeGreaterThan(1);
   });
 
-  it('a warrior 打两个 skill hits the chosen enemy and one other, and just the one when it stands alone', () => {
-    const cast = (keep: number) => {
-      const s = freshSave();
-      s.adventure.level = 30; s.skills.schools = ['sword', 'blade', 'hammer', 'bow']; s.skills.owned.w_sword2 = 1; s.skills.loadout = ['w_sword2']; s.pets = []; s.activePet = null;
-      const rng = makeRng(3), def = dungeonBattle({ mode: 'endless', floor: 1, wins: 0 }, rng);
-      const b = createBattle(s, def.id, rng, [], { def, floor: 1 }), hero = heroOf(b);
-      partyOf(b).weapon = 'sword'; hero.mp = 999;
-      beginRound(b, rng);
-      for (const e of living(b)) { e.hp = e.maxHp = 1e6; e.stun = 9; }
-      living(b).slice(keep).forEach(e => { e.alive = false; e.hp = 0; });
-      const chosen = living(b)[0], foes = living(b).length;
-      const ev = runRound(b, { [hero.key]: { kind: 'skill', skill: 'w_sword2', target: chosen.key } } as Commands, { me: true }, rng);
-      const c = ev.find(e => e.k === 'cast' && (e as { who: string }).who === hero.key) as { targets: string[] } | undefined;
-      return { chosen: chosen.key, targets: c?.targets ?? [], foes };
-    };
-    const many = cast(9);
-    expect(many.foes).toBeGreaterThanOrEqual(3);
-    expect(many.targets).toHaveLength(2);
-    expect(many.targets[0]).toBe(many.chosen);
-    expect(many.targets[1]).not.toBe(many.chosen);
-    const alone = cast(1);
-    expect(alone.targets).toEqual([alone.chosen]);
-  });
 });

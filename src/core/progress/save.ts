@@ -7,7 +7,7 @@ import type { PvpRecord } from '../battle/pvp';
 import { cfg, G } from '../data/content';
 import { newPlayerId } from './names';
 
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 /** 迷雾森林 (misty_forest) was retired in save version 3; its gear moved to three_pigs, so owned pieces stay valid */
 const RETIRED_REGION = 'misty_forest', RETIRED_COMMISSIONS = ['c_shroom', 'c_bat', 'c_turtle'];
@@ -301,7 +301,51 @@ const migrations: Record<number, (d: Record<string, unknown>) => void> = {
     for (const id of ids) { const sc = schoolOfId(id); if (sc && !picked.includes(sc) && picked.length < slots) picked.push(sc); }
     sk.schools = picked;
   },
+  // 12 → 13, 2026-12-14 (design/skills-equipment-v3.md §9): skills 3.0. Each old school skill becomes the same tier of
+  // its new school, and the story's 火球术 / 岩石护盾 / 圣光 become 火焰 / 大地 / 破甲 tier 1 (the higher level wins
+  // when two meet); 加速 is gone and its study points come back; the school slots are gone, so `schools` is dropped.
+  // Learning data is not touched.
+  12: d => {
+    const sk = d.skills as { owned?: Record<string, number>; loadout?: string[]; schools?: string[] } | undefined;
+    if (!sk) return;
+    const owned: Record<string, number> = {};
+    let refund = 0;
+    for (const [id, lv] of Object.entries(sk.owned ?? {})) {
+      if (!lv) continue;
+      const to = skillV3Id(id);
+      if (to === '') { refund += speedRefund(id, lv); continue; }
+      owned[to] = Math.max(owned[to] ?? 0, lv);
+    }
+    sk.owned = owned;
+    sk.loadout = [...new Set((sk.loadout ?? []).map(skillV3Id).filter(id => id && owned[id]))];
+    if (!sk.loadout.length) sk.loadout = ['strike'];
+    delete sk.schools;
+    const cur = d.currencies as { points?: number } | undefined;
+    if (cur && refund) cur.points = (cur.points ?? 0) + refund;
+  },
 };
+/** skills 3.0 (save migration 12): an old school skill id → the new one ('' = 加速, gone); other ids stay */
+export function skillV3Id(id: string): string {
+  if (id in STORY_V3) return STORY_V3[id];
+  const m = /^(w_sword|w_blade|w_hammer|w_bow|m_earth|sleep|confuse|atk_buff|spd_buff|def_buff|res_buff)([1-4])$/.exec(id);
+  if (!m) return id;
+  const to = SKILL_V3[m[1]];
+  return to ? to + m[2] : '';
+}
+const SKILL_V3: Record<string, string> = {
+  w_sword: 'w_heavy', w_hammer: 'w_heavy', w_blade: 'w_combo', w_bow: 'w_sweep', m_earth: 's_earth',
+  sleep: 's_sleep', confuse: 's_confuse', atk_buff: 's_earth', def_buff: 's_earth', res_buff: 's_earth', spd_buff: '',
+};
+/** the three story skills that skills 3.0 replaced with school tier 1 (the story now gives these) */
+const STORY_V3: Record<string, string> = { fireball: 'm_fire1', stone_wall: 's_earth1', light_beam: 's_break1' };
+/** what a 加速 skill cost: its learnPoints and its level-ups (pointsPerLevel × level), refunded by save migration 12 */
+export const SPEED_COST = { learn: [100, 200, 400, 700], perLevel: [80, 100, 120, 150] };
+function speedRefund(id: string, lv: number) {
+  const t = Number(id.slice(-1)) - 1;
+  let n = SPEED_COST.learn[t] ?? 0;
+  for (let l = 1; l < lv; l++) n += (SPEED_COST.perLevel[t] ?? 0) * l;
+  return n;
+}
 /** a school skill id → its school (w_sword2 → sword, m_fire1 → fire, atk_buff3 → atk_buff); '' for other skills */
 export function schoolOfId(id: string) {
   const m = /^(?:[wm]_)?([a-z_]+?)([1-4])$/.exec(id);

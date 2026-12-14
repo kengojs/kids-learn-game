@@ -68,10 +68,10 @@ describe('economy and quests', () => {
     const s = freshSave(), rng = makeRng(2);
     // a class skill taught through the shop entry form (no NPC teaches one now, but the entry still works)
     s.adventure.level = 10; s.skills.schools = ['sword', 'blade', 'hammer', 'bow'];
-    s.currencies.gold = 400; s.currencies.points = G().common.skills.w_sword1.learnPoints;
-    expect(buy(s, 'skill:w_sword1', 'points', rng).ok).toBe(true);
+    s.currencies.gold = 400; s.currencies.points = G().common.skills.w_heavy1.learnPoints;
+    expect(buy(s, 'skill:w_heavy1', 'points', rng).ok).toBe(true);
     expect(s.currencies.points).toBe(0);
-    expect(buy(s, 'skill:w_sword1', 'points', rng).ok).toBe(false);
+    expect(buy(s, 'skill:w_heavy1', 'points', rng).ok).toBe(false);
     expect(buy(s, 'potion_s', 'gold', rng).ok).toBe(true);
     expect(s.inventory.items.potion_s).toBe(1);
     expect(buy(s, 'skill:w_blade1', 'gold', rng).ok).toBe(false); // skills are points only
@@ -189,13 +189,13 @@ describe('story chapters', () => {
     expect(storyBattleWon(rid, 'f_grass')).toBe(false);
     expect(storyBattleWon(rid, 'b_tut1')).toBe(true);
     expect(regionState(rid).chapter).toBe(1);
-    // ch2 gives the pet and fireball through tags
+    // ch2 gives the pet and m_fire1 through tags
     const run = new StoryRun(rid, 'ch2', '小明');
     let lines = 0;
     for (let b = run.next(); b; b = run.next()) { lines++; applyTags(s, rid, b.tags, rng); if (b.kind === 'choice') run.choose(0); }
     expect(lines).toBeGreaterThan(5);
     expect(s.pets[0]?.base).toBe('sprout_bunny');
-    expect(s.skills.owned.fireball).toBe(1);
+    expect(s.skills.owned.m_fire1).toBe(1);
     const again = new StoryRun(rid, 'ch2', '小明');
     for (let b = again.next(); b; b = again.next()) applyTags(s, rid, b.tags, rng);
     expect(s.pets.length).toBe(1);

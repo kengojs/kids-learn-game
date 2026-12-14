@@ -9,7 +9,7 @@ import { evolve } from '../progress/evolve';
 import { renamePet, releasePet } from '../progress/pets';
 import { allocHero, allocPet, resetPoints } from '../progress/points';
 import { rebirth, givePet, gainExp, expNeed, levelCap } from '../progress/adventure';
-import { addSchool, forgetSchool, learnSkill } from '../progress/classes';
+import { learnSkill } from '../progress/classes';
 import { battleOnly, blessed, drinkOutside, fillAll } from '../progress/vitals';
 import { cleanName, nameKey, nameProblem, profileChangeCost } from '../progress/names';
 import { regionOpen } from '../progress/quests';
@@ -136,10 +136,6 @@ export function heroRebirth(s: SaveData, raw: unknown) {
   return { rebirth: s.adventure.rebirth };
 }
 export function skillLearn(s: SaveData, raw: unknown) { return okOr(learnSkill(s, str(argsOf(raw).id, 'id'))); }
-/** take a school into a free slot (10 / 15 / 25 级 each open one; free) */
-export function schoolAdd(s: SaveData, raw: unknown) { return okOr(addSchool(s, str(argsOf(raw).school, 'school', 20))); }
-/** forget a school: study points + gold, its skills and their levels are gone */
-export function schoolForget(s: SaveData, raw: unknown) { return okOr(forgetSchool(s, str(argsOf(raw).school, 'school', 20))); }
 export function skillUpgrade(s: SaveData, raw: unknown) {
   const id = str(argsOf(raw).id, 'id');
   need(G().common.skills[id], 'bad_args', 'id');
