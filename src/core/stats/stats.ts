@@ -176,6 +176,33 @@ export function compareRows(e: EquipInstance, worn?: EquipInstance): CompareRow[
   return out;
 }
 
+/** Keep every source visible. Only the final occurrence carries the whole-piece comparison. */
+export function equipmentDetailRows(e: EquipInstance, worn?: EquipInstance) {
+  type Source = 'base' | 'dir' | 'set' | 'affix' | 'reroll' | 'gem' | 'special';
+  const parts: { source: Source; line: import('../progress/save').EquipAffix }[] = [];
+  const stats = (source: Source, values: Stats, mul = 1) => {
+    for (const [attr, value] of Object.entries(values)) parts.push({ source, line: { attr, value: value * mul } });
+  };
+  const common = G().common;
+  stats('base', pieceBase(e), common.qualities.find(q => q.id === e.quality)!.statMul * enhanceMul(e.enhance));
+  for (const line of e.dir?.rows ?? []) parts.push({ source: 'dir', line });
+  if (e.set) parts.push({ source: 'set', line: e.set.row });
+  for (const line of e.affixes) parts.push({ source: 'affix', line });
+  for (const line of e.rerolls ?? []) parts.push({ source: 'reroll', line });
+  for (const gem of e.sockets ?? []) if (gem) stats('gem', common.gems[gem]?.stats ?? {});
+  stats('special', common.equipment[e.base].special ?? {});
+
+  const totals = new Map((worn ? compareRows(e, worn) : []).map(r => [r.id, r]));
+  const last = new Map(parts.map(({ line }, i) => [line.attr, i]));
+  const seen = new Set<string>();
+  return parts.map(({ source, line }, i) => {
+    const diff = last.get(line.attr) === i ? totals.get(line.attr) : undefined;
+    const change = diff?.change ? (seen.has(line.attr) ? '合计 ' : '') + diff.change : '';
+    seen.add(line.attr);
+    return { source, line, change, better: diff?.better ?? 0 };
+  });
+}
+
 export const SLOTS: EquipSlot[] = ['weapon', 'head', 'body', 'hands', 'feet', 'acc1', 'acc2'];
 export const baseSlot = (s: EquipSlot) => (s === 'acc1' || s === 'acc2' ? 'acc' : s);
 

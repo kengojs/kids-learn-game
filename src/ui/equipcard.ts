@@ -3,14 +3,14 @@
    - 对比: inline differences for attributes on this piece only;
      no 战力 number (§10);
    - weapons: the damage range of a plain hit on a monster of this area (the weapon's spread widens the hit's swing);
-   - One row per attribute, with source colours and a lock for locked washes;
+   - One row per contribution, with source colours and a lock for locked washes;
      宝石孔, 传说特效 (a legendary's fixed effect and its story), 套装 (the set it belongs to and its tiers);
    - footer: enhance level, the sell price.
    Used in the bag panel and as a pop-up (shop rows, rewards). */
 import Phaser from 'phaser';
 import { G } from '../core/data/content';
 import type { SaveData, EquipInstance } from '../core/progress/save';
-import { heroStats, compareRows, wornSlotFor, pieceBase, fmt, attr, setOf, setProgress, wornBases } from '../core/stats/stats';
+import { heroStats, equipmentDetailRows, wornSlotFor, fmt, attr, setOf, setProgress, wornBases } from '../core/stats/stats';
 import { expectedDamage } from '../core/battle/battle';
 import { C, W, H, Button, text } from './kit';
 import { refMonster, monsterCombatant } from './info';
@@ -66,41 +66,22 @@ export function equipCard(scene: Phaser.Scene, save: SaveData, e: EquipInstance,
   }
   rule();
 
-  // A stat has one displayed total and one delta, regardless of how many layers grant it.
-  const colors = new Map<string, Set<number>>();
-  const mark = (id: string, color: number) => {
-    if (!colors.has(id)) colors.set(id, new Set());
-    colors.get(id)!.add(color);
+  const colors = {
+    base: C.ink, dir: C.leaf, set: C.sunShade, affix: qualityColor('blue'),
+    reroll: qualityColor('purple'), gem: C.leaf, special: qualityColor('orange'),
   };
-  for (const id of Object.keys(pieceBase(e))) mark(id, C.ink);
-  for (const a of e.dir?.rows ?? []) mark(a.attr, C.leaf);
-  if (e.set) mark(e.set.row.attr, C.sunShade);
-  for (const a of e.affixes) mark(a.attr, qualityColor('blue'));
-  for (const a of e.rerolls ?? []) mark(a.attr, qualityColor('purple'));
-  for (const gem of e.sockets ?? []) if (gem) {
-    for (const id of Object.keys(G().common.gems[gem]?.stats ?? {})) mark(id, C.leaf);
-  }
-  for (const id of Object.keys(def.special ?? {})) mark(id, qualityColor('orange'));
-
-  const rows = new Map(compareRows(e, worn).map(row => [row.id, row]));
-  for (const [id, sources] of colors) {
-    const row = rows.get(id);
-    if (!row) continue;
-    const palette = [...sources];
-    const locked = e.rerolls?.some(a => a.attr === id && a.locked);
-    const parts = [...e.affixes, ...(e.rerolls ?? [])].filter(a => a.attr === id);
-    const tier = parts.length === 1 && sources.size === 1 ? parts[0].tier : undefined;
-    const stars = tier ? '★'.repeat(Math.min(6, tier)) + ' ' : '';
-    const label = stars + row.name + '  ' + sign(id, row.after) + (locked ? ' 🔒' : '');
-    const x = L + 12 + 9 * (palette.length - 1);
+  for (const { source, line, change, better } of equipmentDetailRows(e, worn)) {
+    const color = colors[source];
+    const stars = line.tier ? '★'.repeat(Math.min(6, line.tier)) + ' ' : '';
+    const label = stars + (attr(line.attr)?.name ?? line.attr) + '  ' + sign(line.attr, line.value) + (line.locked ? ' 🔒' : '');
     let right = R;
-    if (worn && row.better) {
-      const change = text(scene, R, y + 11, row.change, 15,
-        { color: row.better > 0 ? C.leaf : C.coral, weight: 800 }).setOrigin(1, .5);
-      box.add(change); right -= change.width + 8;
+    if (change) {
+      const delta = text(scene, R, y + 11, change, 15,
+        { color: better > 0 ? C.leaf : C.coral, weight: 800 }).setOrigin(1, .5);
+      box.add(delta); right -= delta.width + 8;
     }
-    palette.forEach((color, i) => box.add(scene.add.rectangle(L + 3 + 9 * i, y + 11, 6, 6, color)));
-    const t = text(scene, x, y, label, 16, { color: palette[0], align: 'left', wrap: right - x }).setOrigin(0);
+    box.add(scene.add.rectangle(L + 3, y + 11, 6, 6, color));
+    const t = text(scene, L + 12, y, label, 16, { color, align: 'left', wrap: right - L - 12 }).setOrigin(0);
     box.add(t); y += Math.max(24, t.height + 6);
   }
   y += 6;

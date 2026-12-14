@@ -7,7 +7,7 @@ import { cfg, G } from '../../src/core/data/content';
 import { newEquip, equipmentName, pickDirLine, rollReroll, dropLevel, pieceLevel, stonesFor, rerollCost, hasDirLine, reroll } from '../../src/core/forge/forge';
 import { createBattle, beginRound, runRound, heroOf, living, type Commands } from '../../src/core/battle/battle';
 import { dungeonBattle } from '../../src/core/progress/dungeon';
-import { equipStats, clampStats, compareRows } from '../../src/core/stats/stats';
+import { equipStats, clampStats, compareRows, equipmentDetailRows } from '../../src/core/stats/stats';
 import { migrate, SAVE_VERSION, type EquipInstance } from '../../src/core/progress/save';
 import { equipCheck } from '../../src/core/progress/shop';
 import { makeRng } from '../../src/core/rng';
@@ -256,6 +256,16 @@ it('combines repeated lines on both pieces before rounding and showing a single 
   expect(crit).toHaveLength(1);
   expect(crit[0].after).toBeCloseTo(.082);
   expect(crit[0].change).toBe('↓0.8%');
+  const details = equipmentDetailRows(next, old);
+  expect(details.filter(r => r.line.attr === 'crit_rate')).toMatchObject([
+    { source: 'dir', line: { value: .037 }, change: '' },
+    { source: 'reroll', line: { value: .045, locked: true }, change: '合计 ↓0.8%' },
+  ]);
+  expect(details.filter(r => r.line.attr === 'hp')).toMatchObject([
+    { source: 'affix', line: { value: 7 }, change: '' },
+    { source: 'affix', line: { value: 5 }, change: '合计 ↑2' },
+  ]);
+  expect(equipmentDetailRows(next).every(r => !r.change)).toBe(true);
   expect(compareRows(next).every(r => !r.change)).toBe(true);
   old.affixes = [{ attr: 'hp', value: 12 }];
   expect(compareRows(next, old).find(r => r.id === 'hp')?.change).toBe('');
