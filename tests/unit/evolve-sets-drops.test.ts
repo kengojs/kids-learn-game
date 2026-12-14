@@ -71,7 +71,7 @@ describe('主属性 of plain bases (equipment 3.0, user 2026-12-14)', () => {
     let checked = 0;
     for (const e of Object.values(G().common.equipment)) {
       if (e.quality !== 'white' || e.effectId || e.pvp || Object.keys(e.special).length) continue;
-      expect(Object.keys(e.stats), e.id).toEqual(cfg().mainTemplate[e.slot]);
+      expect(Object.keys(e.stats), e.id).toEqual(cfg().mainTemplate[e.slot === 'weapon' && e.wtype === 'staff' ? 'weapon_staff' : e.slot]);
       checked++;
     }
     expect(checked).toBeGreaterThan(80);

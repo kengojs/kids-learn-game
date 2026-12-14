@@ -32,8 +32,8 @@ describe('equipment detail', () => {
     const wand = newEquip(s, 'grass_wand', 'white', makeRng(3)); s.inventory.equipment.push(wand);
     const st = heroStats(s, wand);
     expect(st.dmg_spread).toBeCloseTo(0.15);
-    expect(st.matk).toBeGreaterThan(heroStats(s).matk ?? 0);   // a staff gives 魔法攻击 (and a little 物理攻击)
-    expect(st.patk).toBeGreaterThan(heroStats(s).patk ?? 0);
+    expect(st.matk).toBeGreaterThan(heroStats(s).matk ?? 0);   // a staff gives 魔法攻击 (its 魔力点), no 物理攻击 (2026-12-15)
+    expect(st.patk).toBe(heroStats(s).patk);
     const armed = expectedDamage({ stats: st, element: 'none' }, vs, 1, 'none');
     expect((armed.hi - armed.lo) / armed.hi).toBeGreaterThan((bare.hi - bare.lo) / bare.hi);
   });

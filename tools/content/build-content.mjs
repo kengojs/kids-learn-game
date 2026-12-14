@@ -228,7 +228,7 @@ if (!(config.affixOffSlotWeight >= 0 && config.affixOffSlotWeight <= 1)) fail('c
   // 主属性 (user 2026-12-14): attribute points and flat 体力 / 魔力, 5 rows per slot, shown by colour and level
   const mr = config.mainRows, mt = config.mainTemplate ?? {};
   if (!mr || common.qualities.some(q => !(mr.count?.[q.id] >= 1 && mr.count[q.id] <= mr.max)) || !(mr.max >= 1)) fail('config: mainRows needs a count (1 … max) for every colour and a max');
-  for (const slot of ['weapon', 'head', 'body', 'hands', 'feet', 'acc']) if (!Array.isArray(mt[slot]) || mt[slot].length < mr.max || mt[slot].some(a => !attrIds.has(a))) fail(`config: mainTemplate.${slot} needs ${mr.max} known attributes`);
+  for (const slot of ['weapon', 'weapon_staff', 'head', 'body', 'hands', 'feet', 'acc']) if (!Array.isArray(mt[slot]) || mt[slot].length < mr.max || mt[slot].some(a => !attrIds.has(a))) fail(`config: mainTemplate.${slot} needs ${mr.max} known attributes`);
   for (const k of ['dropQuality', 'bossDropQuality']) if (Object.keys(config[k] ?? {}).some(q => !common.qualities.some(x => x.id === q))) fail(`config: ${k} names an unknown quality`);
 }
 // equipment 3.0 step 5 (§6, §7): 11 set affixes, each on known 方向线 with known attributes; 10 legendaries, one per tier

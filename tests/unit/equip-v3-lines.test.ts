@@ -223,7 +223,7 @@ describe('trigger rates are at least 3 % (user 2026-12-14)', () => {
 describe('the card\'s 对比 table (§10)', () => {
   it('lists each attribute of either piece once, totals per piece, with the better side', () => {
     const s = freshSave();
-    const worn = newEquip(s, 'wood_wand', 'white', makeRng(1)), loot = newEquip(s, 'wood_wand', 'blue', makeRng(2));
+    const worn = newEquip(s, 'wood_sword', 'white', makeRng(1)), loot = newEquip(s, 'wood_sword', 'blue', makeRng(2));
     const rows = compareRows(loot, worn), ids = rows.map(r => r.id);
     expect(new Set(ids).size).toBe(ids.length);
     const atk = rows.find(r => r.id === 'pt_atk')!; // 主属性 are attribute points now (user 2026-12-14)

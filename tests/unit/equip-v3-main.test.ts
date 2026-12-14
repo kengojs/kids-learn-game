@@ -50,13 +50,21 @@ describe('attribute points on gear count as allocated points', () => {
     expect(got.mp).toBeCloseTo(2 * heroPointGain('mp').mp);
     expect(got.hp).toBeCloseTo(heroPointGain('hp').hp);
   });
-  it('a worn weapon raises both attacks through its 攻击点 and 魔力点', () => {
-    const s = freshSave(), before = heroStats(s);
-    const e = newEquip(s, 'wood_wand', 'blue', makeRng(3), { plain: true });
-    s.inventory.equipment.push(e); s.inventory.equipped.weapon = e.uid;
-    const after = heroStats(s), st = equipStats(e);
-    expect(physAtk(after) - physAtk(before)).toBeCloseTo(Math.round(st.pt_atk * heroPointGain('atk').patk), -1);
-    expect(magicAtk(after)).toBeGreaterThan(magicAtk(before));
+  it('a sword leads with 攻击点 and a staff with 魔力点; neither gives the other path\'s point (A plan, 2026-12-15)', () => {
+    const sword = freshSave(), b1 = heroStats(sword);
+    const e = newEquip(sword, 'wood_sword', 'blue', makeRng(3), { plain: true });
+    sword.inventory.equipment.push(e); sword.inventory.equipped.weapon = e.uid;
+    const a1 = heroStats(sword), st = equipStats(e);
+    expect(Object.keys(pieceBase(e))[0]).toBe('pt_atk');
+    expect(st.pt_mp ?? 0).toBe(0);
+    expect(physAtk(a1) - physAtk(b1)).toBeCloseTo(Math.round(st.pt_atk * heroPointGain('atk').patk), -1);
+    expect(a1.hp).toBeGreaterThan(b1.hp); // its second row is 体力点
+    const staff = freshSave(), b2 = heroStats(staff);
+    const w = newEquip(staff, 'wood_wand', 'blue', makeRng(3), { plain: true });
+    staff.inventory.equipment.push(w); staff.inventory.equipped.weapon = w.uid;
+    expect(Object.keys(pieceBase(w))[0]).toBe('pt_mp');
+    expect(equipStats(w).pt_atk ?? 0).toBe(0);
+    expect(magicAtk(heroStats(staff))).toBeGreaterThan(magicAtk(b2));
   });
 });
 

@@ -135,6 +135,7 @@ export interface Config {
   dropLevelSpread: number;
   /** 主属性 (user 2026-12-14): each slot's 5 rows in order (attribute points pt_* and flat hp / mp), and how many a piece
       shows: count[colour], + add for each [level, add] its level reaches, at most max */
+  /** each slot's 5 主属性 in order; `weapon` is for 剑 / 刀 / 锤 / 弓, `weapon_staff` for 法杖 (2026-12-15) */
   mainTemplate: Record<string, string[]>;
   mainRows: { count: Partial<Record<Quality, number>>; levelAdd: [number, number][]; max: number };
   /** 套装词条 (equipment 3.0 §6): the chance by colour (× bossMul from a boss, at most max), the +tierUp per tierSpan levels
