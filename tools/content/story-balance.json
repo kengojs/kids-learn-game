@@ -2,46 +2,46 @@
  "factors": {
   "jack_beanstalk": {
    "mob": 1,
-   "boss": 1.3,
-   "bossAtk": 1.3,
+   "boss": 1.4,
+   "bossAtk": 1.4,
    "keepRes": true
   },
   "billy_goats": {
    "mob": 1,
-   "boss": 2.35,
-   "bossAtk": 2.35,
+   "boss": 2.65,
+   "bossAtk": 2.65,
    "keepRes": true
   },
   "bremen_band": {
    "mob": 1,
-   "boss": 2.2,
-   "bossAtk": 2.2,
+   "boss": 2.55,
+   "bossAtk": 2.55,
    "keepRes": true
   },
   "ali_baba": {
-   "mob": 4.95,
-   "boss": 1.7,
-   "bossAtk": 4.95
+   "mob": 5.7,
+   "boss": 1.65,
+   "bossAtk": 5.7
   },
   "ugly_duckling": {
-   "mob": 5.8,
-   "boss": 1.65,
-   "bossAtk": 5.8
+   "mob": 6.85,
+   "boss": 1.6,
+   "bossAtk": 6.85
   },
   "houyi_suns": {
-   "mob": 5.8,
-   "boss": 1.8,
-   "bossAtk": 5.8
+   "mob": 6.6,
+   "boss": 2.15,
+   "bossAtk": 6.6
   },
   "pinocchio": {
-   "mob": 6.25,
-   "boss": 1.15,
-   "bossAtk": 6.25
+   "mob": 7.35,
+   "boss": 2.05,
+   "bossAtk": 7.35
   },
   "wizard_oz": {
-   "mob": 6.25,
-   "boss": 3.45,
-   "bossAtk": 6.25
+   "mob": 7.45,
+   "boss": 4.45,
+   "bossAtk": 7.45
   }
  },
  "bossNoRes": true,

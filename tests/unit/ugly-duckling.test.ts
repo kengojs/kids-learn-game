@@ -82,6 +82,7 @@ describe('the region', () => {
     s.pets[s.pets.length - 1].level = 20;
     const b = createBattle(s, 'd_b1', rng);
     beginRound(b, rng);
+    for (const e of living(b)) e.stats.atk = 1; // the shield is the point here, not the frogs (book 7 hits a gearless hero hard)
     const h = heroOf(b), pet = petOf(b)!;
     const ev = runRound(b, { [h.key]: { kind: 'attack', target: living(b)[0].key }, [pet.key]: { kind: 'petSkill', skill: 'white_feather' } }, { me: true }, rng);
     const shielded = ev.filter(e => e.k === 'shield').map(e => (e as { to: string }).to).sort();

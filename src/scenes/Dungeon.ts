@@ -135,7 +135,7 @@ export class DungeonScene extends Phaser.Scene {
     // this floor's monsters (always the same kinds on a floor); a boss floor shows its boss
     const roster = floorRoster(floor);
     const show = [...roster.monsters.map(id => ({ id, boss: false })), ...(roster.boss ? [{ id: roster.boss, boss: true }] : [])];
-    text(this, W / 2, 336, roster.boss ? `本层怪物 · 👑 首领层：每 ${dc.winsPerFloor} 场的最后一场是首领` : '本层怪物', 18, { weight: 800 });
+    text(this, W / 2, 336, !roster.boss ? '本层怪物' : dc.winsPerFloor <= 1 ? '本层怪物 · 👑 首领和小怪一起出场' : `本层怪物 · 👑 首领层：每 ${dc.winsPerFloor} 场的最后一场是首领`, 18, { weight: 800 });
     // each card: the picture, name and level, and its own skill attack (what it does, in a few words)
     show.forEach((x, i) => {
       const m = floorMonster(x.id, floor), cx = W / 2 + (i - (show.length - 1) / 2) * 250;
@@ -161,7 +161,7 @@ export class DungeonScene extends Phaser.Scene {
     const prize = floorReward(floor), itemName = (id: string) => G().common.items[id]?.name ?? id;
     const prizeText = !prize ? '' : floor <= rec.cleared ? `${prize.tier.emoji} 这一层的通关奖励已经领过了`
       : `${prize.tier.emoji} 首次通关奖励：🪙${prize.gold} ` + Object.entries(prize.items).map(([id, n]) => `${itemName(id)}×${n}`).join(' ') + (prize.equip ? ` ${qualityLabel(prize.equip)}装备` : '');
-    mode(W / 2 - 270, 'climb', '⚔️ 闯关模式', `连续赢 ${dc.winsPerFloor} 场就通过这一层，打开下一层。\n中途输了或撤退，要从第 1 场重新来。`, '开始闯关', prizeText);
+    mode(W / 2 - 270, 'climb', '⚔️ 闯关模式', dc.winsPerFloor <= 1 ? '打赢这一场（首领和小怪一起上）就通过这一层，\n打开下一层。输了可以马上再来。' : `连续赢 ${dc.winsPerFloor} 场就通过这一层，打开下一层。\n中途输了或撤退，要从第 1 场重新来。`, '开始闯关', prizeText);
     mode(W / 2 + 270, 'endless', '♾️ 无尽模式', '一场打到底：一波打完下一波马上来，\n怪物越来越强、越来越多。撤退或全倒下才结束。', '开始无尽');
     text(this, W / 2, H - 42, '地宫的战斗和野外一样：经验、金币、掉落照拿，体力和魔力会带到下一场，记得带药。', 15, { color: C.muted });
   }

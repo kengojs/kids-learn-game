@@ -6,7 +6,7 @@ import { addItem, itemCount, cleanColors, type SaveData } from '../progress/save
 import { buy, sell, sellItem, useItem, equip, unequip, hatchEgg, upgradeSkill, skillLevelCap, type Currency } from '../progress/shop';
 import { newEquip, enhance, reroll, salvage, setLock, socketGem, removeGem, mergeGems } from '../forge/forge';
 import { evolve } from '../progress/evolve';
-import { renamePet, releasePet } from '../progress/pets';
+import { renamePet, releasePet, rerollApt } from '../progress/pets';
 import { allocHero, allocPet, resetPoints } from '../progress/points';
 import { rebirth, givePet, gainExp, expNeed, levelCap } from '../progress/adventure';
 import { learnSkill } from '../progress/classes';
@@ -105,6 +105,15 @@ export function petRename(s: SaveData, raw: unknown) {
   need(len <= cfg().petNameMax, 'bad_name', `名字最多 ${cfg().petNameMax} 个字`);
   okOr(renamePet(s, p.uid, name));
   return { name: p.name ?? null };
+}
+/** 星泉露 on a pet (2026-12-15): a new aptitude, same level and points; uses one 星泉露 */
+export function petReroll(s: SaveData, raw: unknown, ctx: ActCtx) {
+  const p = petOf(s, argsOf(raw).uid);
+  need((s.inventory.items.star_dew ?? 0) >= 1, 'no_item', '没有星泉露');
+  const r = okOr(rerollApt(s, p.uid, ctx.rng));
+  s.inventory.items.star_dew -= 1;
+  if (s.inventory.items.star_dew <= 0) delete s.inventory.items.star_dew;
+  return { apt: r.apt };
 }
 export function petRelease(s: SaveData, raw: unknown) { return okOr(releasePet(s, petOf(s, argsOf(raw).uid).uid)); }
 export function petSetActive(s: SaveData, raw: unknown) {
@@ -241,10 +250,15 @@ export function debugGrant(s: SaveData, raw: unknown, ctx: ActCtx) {
     return { base, quality: oneOf(o.quality ?? 'white', 'equip.quality', G().common.qualities.map(q => q.id)), level: o.level == null ? undefined : int(o.level, 'equip.level', 1, 200) };
   });
   s.currencies.gold += gold; s.currencies.points += points;
-  const given = pets.filter(id => givePet(s, id));
+  // hatched: the pets come with their own aptitude, as from an egg (to try 星泉露)
+  const hatched = bool(a.hatched ?? false, 'hatched');
+  const given = pets.filter(id => (hatched ? givePet(s, id, undefined, ctx.rng) : givePet(s, id)));
   let exp = -s.adventure.exp;
   for (let l = s.adventure.level, cap = levelCap(s.adventure); l < Math.min(cap, s.adventure.level + levels); l++) exp += expNeed(l, s.adventure.rebirth);
   const up = levels > 0 && exp > 0 ? gainExp(s, exp) : null;
   for (const g of gear) s.inventory.equipment.push(newEquip(s, g.base, g.quality as never, ctx.rng, { level: g.level }));
+  // items to try (2026-12-15): { id: count }
+  const items = a.items && typeof a.items === 'object' ? Object.entries(a.items as Record<string, unknown>) : [];
+  for (const [id, n] of items) { need(G().common.items[id], 'bad_item', '没有这个物品'); s.inventory.items[id] = (s.inventory.items[id] ?? 0) + int(n, 'items', 1, 999); }
   return { gold, points, pets: given, level: s.adventure.level, levelUp: up, equip: gear.length };
 }

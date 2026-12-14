@@ -1,7 +1,7 @@
 /* 找系数（tools/balance/story-sim.ts）：只在 SIM_TUNE=1 时跑。对每本书的小怪 / 首领分别二分搜索一个 k（小怪血量和攻击都 ×k；
    首领攻击 ×max(k, 小怪 k)、血量 ×k；防御不变），让满装满加点、答对率 SIM_ACC 的 9 个体系平均通过率接近目标，结果写到 SIM_OUT（JSON）。
-   2026-12-15（用户，试玩后）：勇者按孩子真实的装备（蓝紫装，SIM.gear）、技能 2 级、答对 80%；第 6–10 本书小怪约 92%、首领约 70%，且最弱的体系也不低于 40%（SIM_FLOOR）；
-   第 3–5 本书（7–15 级）只调首领，约 85%，小怪不动（SIM_EARLY_BOSS）。
+   2026-12-15（用户，试玩后）：勇者按孩子真实的装备（蓝紫装，SIM.gear）、技能 2 级、答对 80%；第 6–10 本书小怪约 92%、首领约 70%；第 3–5 本书只调首领，约 85%。
+   2026-12-15 第二次（用户）：只看 9 个体系的平均，不为单一体系压难度（SIM_FLOOR 默认 0）；小怪 90%，首领 75%（第 3–5 本书也 75%）。
    运行：$env:SIM_TUNE=1; npx vitest run tests/unit/story-balance.tune.test.ts */
 import { it, beforeAll } from 'vitest';
 import { writeFileSync } from 'node:fs';
@@ -12,7 +12,7 @@ import { G } from '../../src/core/data/content';
 beforeAll(loadTestContent);
 
 it.runIf(process.env.SIM_TUNE === '1')('finds the story monster multipliers', () => {
-  const acc = Number(process.env.SIM_ACC ?? 0.8), target = { mob: Number(process.env.SIM_MOB ?? 0.92), boss: Number(process.env.SIM_BOSS ?? 0.7), earlyBoss: Number(process.env.SIM_EARLY_BOSS ?? 0.85) };
+  const acc = Number(process.env.SIM_ACC ?? 0.8), target = { mob: Number(process.env.SIM_MOB ?? 0.9), boss: Number(process.env.SIM_BOSS ?? 0.75), earlyBoss: Number(process.env.SIM_EARLY_BOSS ?? 0.75) };
   const lateFrom = 16;
   const regions = G().regions.filter(r => r.recLevel[0] >= Number(process.env.SIM_MIN ?? 7)).map(r => r.id);
   const out: Record<string, { mob: number; boss: number; bossAtk: number; mobWin: number; bossWin: number; keepRes?: boolean }> = {};
@@ -35,7 +35,7 @@ it.runIf(process.env.SIM_TUNE === '1')('finds the story monster multipliers', ()
       // a boss also has a floor (item 5 of the 2026-12-15 playtest: lower the HP of the bosses some schools cannot beat):
       // while the weakest school wins less than SIM_FLOOR, its HP (and attack) come down in 5 % steps
       if (boss) {
-        const floor = Number(process.env.SIM_FLOOR ?? 0.4);
+        const floor = Number(process.env.SIM_FLOOR ?? 0); // 2026-12-15 user: balance the average only, never for one school
         for (let guard = 0; guard < 40 && best > 0.3; guard++) {
           scaleGroup(id, boss, { hp: best, atk: atkOf(best), def: 1 });
           const g = groupRate(id, boss, n, acc);

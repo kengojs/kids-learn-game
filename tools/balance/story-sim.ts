@@ -57,7 +57,9 @@ export function simHero(level: number, school: School, regionOrder: number): Sav
     const e = newEquip(s, id, quality, rng, { level: lv }); s.inventory.equipment.push(e); s.inventory.equipped[slot as 'weapon'] = e.uid;
   };
   const colours = SIM.gear[level >= SIM.lateFrom ? 'late' : 'early'];
-  for (const sl of ['weapon', 'head', 'body', 'hands', 'feet'] as const) wear(plainBaseFor(sl, level)!, sl, colours[sl], level);
+  // the weapon is of the hero's own type (a 法杖 for the magic schools): since 2026-12-15 a weapon's 主属性 follow its type
+  wear(weaponBaseFor(school, level), 'weapon', colours.weapon, level);
+  for (const sl of ['head', 'body', 'hands', 'feet'] as const) wear(plainBaseFor(sl, level)!, sl, colours[sl], level);
   for (const sl of ['acc1', 'acc2'] as const) wear(plainBaseFor('acc', level)!, sl, colours[sl], level);
   allocHero(s, isWarrior(school) ? 'atk' : 'mp', heroPointsFree(s));
   s.pets = []; s.activePet = null;
@@ -67,6 +69,13 @@ export function simHero(level: number, school: School, regionOrder: number): Sav
   return s;
 }
 
+/** the highest plain weapon base not above `level` of the school's weapon type (warriors their own, mages a 法杖) */
+export function weaponBaseFor(school: School, level: number): string {
+  const wt = isWarrior(school) ? school : 'staff';
+  const all = Object.values(G().common.equipment).filter(d => d.slot === 'weapon' && d.wtype === wt && d.quality === 'white' && !d.effectId && !d.pvp && !d.setId && !Object.keys(d.special ?? {}).length)
+    .sort((a, b) => b.level - a.level || (a.id < b.id ? -1 : 1));
+  return (all.find(d => d.level <= level) ?? all[all.length - 1]).id;
+}
 /** a careful child's orders for this round */
 export function policy(b: Battle): Commands {
   const h = heroOf(b), pet = petOf(b), party = partyOf(b), foes = living(b), out: Commands = {};

@@ -151,6 +151,8 @@ export interface Config {
   weaponStarterSkill?: Partial<Record<string, string>>;
   /** the 转生 button shows only this many levels before the cap (or after a rebirth) (2026-12-15) */
   rebirthShowBefore?: number;
+  /** a pet's 体力 × k and 防御 × (1 + k) / 2, k from these [level, k] points, straight-line between them (2026-12-15) */
+  petBulk?: [number, number][];
   /** quality weights of a plain piece a boss drops (better than dropQuality) */
   bossDropQuality: Partial<Record<Quality, number>>;
   /** 首领挑战 (GDD §10.1.1): difficulties, helper tricks, enemy caps (battle/challenge.ts) */
@@ -536,10 +538,16 @@ export interface DungeonConfig {
   rounds: { prefix: string; tint: number }[]; roundPower: number;
   /** the first 闯关 clear of a floor: the first tier whose `every` divides the floor number (big / medium / small) */
   floorRewards: { every: number; name: string; emoji: string; goldBase: number; goldPerFloor: number; items: Record<string, number>; equip?: string }[];
-  /** every bossEvery floors the last fight of each set is a boss */
+  /** every bossEvery floors the last fight of each set is a boss (2026-12-15: 1 = every floor, its one fight has the boss) */
   bossEvery: number;
+  /** how hard each floor is (2026-12-15): [floor, k] points, k straight-line between them (the last k past the end); every
+      地宫 monster's and borrowed boss's HP and attack × k. Tuned with the balance sim so a same-level child wins a floor's
+      one fight (boss and monsters together) about 70% of the time */
+  hardness?: [number, number][];
   /** 无尽 gets harder: +levelStep monster levels per levelEvery wins, +1 monster per moreEvery wins (at most enemiesMax) */
   endless?: { levelEvery: number; levelStep: number; moreEvery: number; enemiesMax: number;
+    /** on a boss floor, every bossEvery-th 无尽 wave has the boss (missing: winsPerFloor) */
+    bossEvery?: number;
     /** per wave cleared in one 无尽 fight: monster HP / attack / defence × (1 + statStep·n), skill power × (1 + skillStep·n) */
     statStep?: number; skillStep?: number };
   /** 组队地宫: count = roll(enemiesMin..enemiesMax) × max(mulMin, partySize) capped at enemiesMax;

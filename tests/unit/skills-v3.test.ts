@@ -21,7 +21,7 @@ function battleWith(skills: string[], seed = 1) {
   const s = freshSave(), rng = makeRng(seed);
   s.adventure.level = 40;
   for (const id of skills) { s.skills.owned[id] = 1; if (!s.skills.loadout.includes(id)) s.skills.loadout.push(id); }
-  const def = dungeonBattle({ mode: 'climb', floor: 5, wins: 0 }, rng);
+  const def = dungeonBattle({ mode: 'endless', floor: 5, wins: 0 }, rng) // plain monsters: a 闯关 fight has the floor's boss since 2026-12-15;
   const b = createBattle(s, def.id, rng, [], { def, floor: 5 });
   const hero = heroOf(b);
   hero.mp = 999;

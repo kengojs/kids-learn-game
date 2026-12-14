@@ -96,3 +96,41 @@ describe('debug.grant gear (development server only)', () => {
     expect(() => debugGrant(freshSave(), { equip: [{ base: 'wood_sword' }] }, { ...(ctx as object), dev: false } as never)).toThrow();
   });
 });
+
+describe('pets are tougher, and 星泉露 rolls a pet\'s aptitude again (2026-12-15)', () => {
+  it('a pet\'s 体力 follows cfg.petBulk (× k) and 防御 × (1 + k) / 2', async () => {
+    const { petInstStats, curveAt } = await import('../../src/core/stats/stats');
+    const { cfg } = await import('../../src/core/data/content');
+    const { givePet } = await import('../../src/core/progress/adventure');
+    const s = freshSave(), p = givePet(s, 'blaze_fox', 30)!;
+    p.level = 30;
+    const keep = cfg().petBulk, k = curveAt(keep, 30);
+    expect(k).toBeGreaterThan(2);
+    const tough = petInstStats(p).stats;
+    cfg().petBulk = undefined;
+    try {
+      const plain = petInstStats(p).stats;
+      expect(tough.hp / plain.hp).toBeCloseTo(k, 1);
+      expect(tough.def / plain.def).toBeCloseTo((1 + k) / 2, 1);
+      expect(tough.patk ?? tough.atk).toBe(plain.patk ?? plain.atk);
+    } finally { cfg().petBulk = keep; }
+  });
+  it('星泉露 gives a new aptitude, keeps level and points, and uses one bottle; a full-aptitude pet refuses it', async () => {
+    const { petReroll } = await import('../../src/core/actions/items');
+    const { givePet } = await import('../../src/core/progress/adventure');
+    const { rollApt } = await import('../../src/core/progress/pets');
+    const s = freshSave(), p = givePet(s, 'blaze_fox', 20)!;
+    p.apt = rollApt(makeRng(1)); p.level = 20; p.alloc = { atk: 30 };
+    s.inventory.items.star_dew = 2;
+    const before = JSON.stringify(p.apt), ctx = { rng: makeRng(99), now: 0, day: '2026-12-15', dev: false, nameOwner: () => undefined } as never;
+    petReroll(s, { uid: p.uid }, ctx);
+    expect(JSON.stringify(p.apt)).not.toBe(before);
+    expect(p.level).toBe(20); expect(p.alloc).toEqual({ atk: 30 });
+    expect(s.inventory.items.star_dew).toBe(1);
+    const tale = givePet(s, 'little_swan', 5)!; delete tale.apt;
+    expect(() => petReroll(s, { uid: tale.uid }, ctx)).toThrow();
+    expect(s.inventory.items.star_dew).toBe(1);
+    s.inventory.items = {};
+    expect(() => petReroll(s, { uid: p.uid }, ctx)).toThrow();
+  });
+});

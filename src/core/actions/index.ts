@@ -13,7 +13,7 @@ import {
 } from './story';
 import {
   shopBuy, shopSell, itemSell, itemUse, equipWear, equipRemove, forgeEnhance, forgeReroll, forgeSalvage,
-  forgeLock, gemSocket, gemRemove, gemMerge, eggHatch, petEvolve, petRename, petRelease, petSetActive, pointsAlloc,
+  forgeLock, gemSocket, gemRemove, gemMerge, eggHatch, petEvolve, petRename, petRelease, petReroll, petSetActive, pointsAlloc,
   pointsReset, heroRebirth, skillLearn, skillUpgrade, vitalsDrink, vitalsFillAll, profileCreate, profileEdit,
   debugGrant, profileFace,
 } from './items';
@@ -55,6 +55,7 @@ export const ACTIONS: Record<string, Action> = {
   'pet.evolve': petEvolve,
   'pet.rename': petRename,
   'pet.release': petRelease,
+  'pet.reroll': petReroll,
   'pet.setActive': petSetActive,
   'points.alloc': pointsAlloc,
   'points.reset': pointsReset,

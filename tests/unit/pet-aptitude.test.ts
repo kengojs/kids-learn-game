@@ -8,7 +8,7 @@ import { loadTestContent, freshSave } from './helpers';
 import { givePet, rollEgg } from '../../src/core/progress/adventure';
 import { hatchCheck, hatchEgg } from '../../src/core/progress/shop';
 import { petPointGain } from '../../src/core/progress/points';
-import { petInstStats } from '../../src/core/stats/stats';
+import { petInstStats, curveAt } from '../../src/core/stats/stats';
 import { growthRate, aptStat, petName, renamePet, releasePet, petGrade } from '../../src/core/progress/pets';
 import { cfg, G } from '../../src/core/data/content';
 import { makeRng, type Rng } from '../../src/core/rng';
@@ -42,9 +42,10 @@ describe('starting stats roll 50%–100% of the table', () => {
     const p: PetInstance = { uid: 'p1', base: 'ember_kit', level: 1, exp: 0, apt: { stats: { hp: 0.5, atk: 1, def: 0.8, spd: 0.6 }, rate: 0.8 } };
     expect(petInstStats(p).stats.atk).toBe(Math.round(d.stats.atk + (d.passive.atk ?? 0)));
     const at1 = petInstStats(p).stats.hp;
-    expect(at1).toBe(Math.round(d.stats.hp * 0.5));
+    // 体力 × cfg.petBulk at the pet's level (2026-12-15)
+    expect(at1).toBe(Math.round(d.stats.hp * 0.5 * curveAt(cfg().petBulk, 1)));
     const p11 = { ...p, level: 11 }, rate = growthRate(p);
-    expect(petInstStats(p11).stats.hp).toBe(Math.round(d.stats.hp * 0.5 + d.growth.hp * rate * 10));
+    expect(petInstStats(p11).stats.hp).toBe(Math.round((d.stats.hp * 0.5 + d.growth.hp * rate * 10) * curveAt(cfg().petBulk, 11)));
   });
   it('story friends and the starter keep full aptitude: their aptitude is 1, the species rate still applies', () => {
     const s = freshSave(), p = givePet(s, 'red_hood', 5)!;

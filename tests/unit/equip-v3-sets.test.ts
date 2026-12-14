@@ -96,7 +96,7 @@ function fight(level = 30): { s: SaveData; b: Battle; h: Unit; rng: ReturnType<t
   const s = freshSave(), rng = makeRng(5);
   s.adventure.level = level;
   for (const id of ['w_heavy1', 'w_combo1', 'm_fire1', 's_break1', 's_sleep1', 's_wood1']) { s.skills.owned[id] = 1; s.skills.loadout.push(id); }
-  const def = dungeonBattle({ mode: 'climb', floor: 3, wins: 0 }, rng);
+  const def = dungeonBattle({ mode: 'endless', floor: 3, wins: 0 }, rng) // plain monsters: a 闯关 fight has the floor's boss since 2026-12-15;
   const b = createBattle(s, def.id, rng, [], { def, floor: 3 });
   const h = heroOf(b); h.mp = h.maxMp = 9999;
   for (const e of b.enemies) { e.hp = e.maxHp = 1e6; e.intent = { kind: 'attack', power: 0.01, weight: 1 }; }

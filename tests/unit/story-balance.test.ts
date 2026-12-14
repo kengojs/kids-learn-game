@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { loadTestContent } from './helpers';
 import { G } from '../../src/core/data/content';
 import { groupRate } from '../../tools/balance/story-sim';
-import { floorMonster, scaleMonster } from '../../src/core/progress/dungeon';
+import { floorMonster, scaleMonster, floorHardness } from '../../src/core/progress/dungeon';
 
 beforeAll(loadTestContent);
 const { factors, base }: { factors: Record<string, { mob: number; boss: number; bossAtk: number }>; base: Record<string, Record<string, number>> } =
@@ -38,7 +38,11 @@ describe('the story monster tables', () => {
     const m = G().regions.find(x => x.id === 'ali_baba')!.monsters.jackal_chief, o = base['ali_baba/jackal_chief'];
     expect(m.storyMul).toEqual({ hp: factors.ali_baba.boss, atk: factors.ali_baba.bossAtk });
     const old = scaleMonster({ ...m, stats: { ...m.stats, hp: o.hp, atk: o.atk }, storyMul: undefined }, 40);
-    expect(floorMonster('jackal_chief', 35, 40).stats).toEqual(old.stats);
+    // then the floor's own hardness (2026-12-15, config dungeon.hardness) on HP and attack
+    const k = floorHardness(35), got = floorMonster('jackal_chief', 35, 40).stats;
+    expect(got.hp).toBe(Math.max(1, Math.round(old.stats.hp * k)));
+    expect(got.atk).toBe(Math.max(1, Math.round(old.stats.atk * k)));
+    expect(got.def).toBe(old.stats.def);
   });
   it('books 1–2 are left alone; books 3–5 only have a harder boss (2026-12-15)', () => {
     for (const r of G().regions.filter(x => x.recLevel[0] < 7)) expect(factors[r.id]).toBeUndefined();
@@ -49,7 +53,7 @@ describe('the story monster tables', () => {
   });
 });
 
-describe('pass rates with a child\'s blue / purple gear, 80% right answers (targets 92% / 70%, 2026-12-15)', () => {
+describe('pass rates with a child\'s blue / purple gear, 80% right answers (targets 90% / 75%, 2026-12-15)', () => {
   it('阿里巴巴: plain fights are nearly always won, the boss most of the time', () => {
     const mob = groupRate('ali_baba', false, 6, 0.8).win, boss = groupRate('ali_baba', true, 10, 0.8).win;
     expect(mob).toBeGreaterThan(0.85); expect(mob).toBeLessThan(0.99);
@@ -57,6 +61,6 @@ describe('pass rates with a child\'s blue / purple gear, 80% right answers (targ
   }, 120_000);
   it('the 杰克 boss (book 3) is no longer a sure win but most children beat it', () => {
     const boss = groupRate('jack_beanstalk', true, 10, 0.8).win;
-    expect(boss).toBeGreaterThan(0.8); expect(boss).toBeLessThan(0.99);
+    expect(boss).toBeGreaterThan(0.6); expect(boss).toBeLessThan(0.92);
   }, 120_000);
 });

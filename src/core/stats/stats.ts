@@ -167,6 +167,14 @@ export const SLOTS: EquipSlot[] = ['weapon', 'head', 'body', 'hands', 'feet', 'a
 export const baseSlot = (s: EquipSlot) => (s === 'acc1' || s === 'acc2' ? 'acc' : s);
 
 /** one pet's battle stats */
+/** a value from [x, y] points, straight-line between them, the end values outside (1 with no points)
+ *  @example curveAt([[1, 1.3], [10, 1.55]], 4) // 1.383 */
+export function curveAt(pts: [number, number][] | undefined, x: number): number {
+  if (!pts?.length) return 1;
+  if (x <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); }
+  return pts[pts.length - 1][1];
+}
 export function petInstStats(p: PetInstance) {
   const def = G().common.pets[p.base];
   const rate = growthRate(p), s: Stats = {};
@@ -174,6 +182,9 @@ export function petInstStats(p: PetInstance) {
   for (const [k, v] of Object.entries(def.growth)) s[k] = (s[k] ?? 0) + v * rate * (p.level - 1);
   add(s, petPointBonus(p));
   add(s, def.passive);
+  // pets are tougher, more so in the middle levels (cfg.petBulk, 2026-12-15): 体力 × k, 防御 × (1 + k) / 2
+  const bulk = curveAt(cfg().petBulk, p.level);
+  if (bulk !== 1) { s.hp = (s.hp ?? 1) * bulk; s.def = (s.def ?? 0) * (1 + bulk) / 2; }
   s.hp = Math.round(s.hp ?? 1); s.atk = Math.round(s.atk ?? 1); s.def = Math.round(s.def ?? 0); s.spd = Math.round(s.spd ?? 1);
   if (s.mp) s.mp = Math.round(s.mp);
   if (s.patk) s.patk = Math.round(s.patk);

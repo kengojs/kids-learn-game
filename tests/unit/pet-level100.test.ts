@@ -119,7 +119,8 @@ describe('100 级极限加点体检', () => {
         const mine = expectedDamage(me, mon, 1, d.element), theirs = expectedDamage(mon, me, 1, m.element);
         expect(mine.lo, `${id} ${name} 打怪`).toBeLessThan(mon.stats.hp * 3);
         expect(theirs.lo, `${id} ${name} 挨打`).toBeGreaterThan(0);
-        expect(s.hp / theirs.hi, `${id} ${name} 能挨几刀`).toBeGreaterThan(2);
+        // the 地宫 got harder on 2026-12-15 (dungeon.hardness ≈ 5 from floor 15): a lone pet still takes more than one hit
+        expect(s.hp / theirs.hi, `${id} ${name} 能挨几刀`).toBeGreaterThan(1);
       }
     }
   });

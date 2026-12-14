@@ -96,5 +96,14 @@ export function releasePet(save: SaveData, uid: string) {
   save.pets = save.pets.filter(x => x.uid !== uid);
   return { ok: true, why: `${petName(p)} 回到大自然去了` };
 }
+/** 星泉露 (2026-12-15): roll a pet's aptitude again (starting-stat shares and growth rate), keeping its level and points.
+ *  A fairy-tale friend or the starter has no aptitude (it is already full) and cannot take one. */
+export function rerollApt(save: SaveData, uid: string, rng: Rng) {
+  const p = save.pets.find(x => x.uid === uid);
+  if (!p) return { ok: false, why: '没有这只宠物', apt: null };
+  if (!p.apt) return { ok: false, why: '这只宠物的资质已经是满的，不用星泉露', apt: null };
+  p.apt = rollApt(rng);
+  return { ok: true, why: '', apt: p.apt };
+}
 /** room for one more pet (cfg.petMax) */
 export const petsFull = (save: SaveData) => save.pets.length >= cfg().petMax;

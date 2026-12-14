@@ -37,6 +37,18 @@ export function endlessFloors(save: SaveData): Record<string, number> {
   if (!d.endlessFloors) d.endlessFloors = d.endlessBest > 0 && d.endlessFloor > 0 ? { [d.endlessFloor]: d.endlessBest } : {};
   return d.endlessFloors;
 }
+/** floor N's hardness k (cfg.dungeon.hardness, straight-line between its points; 1 without it)
+    @example hardness [[5, 2], [15, 4]] → floor 10: 3, floor 1: 2, floor 40: 4 */
+export function floorHardness(floor: number): number {
+  const pts = D().hardness ?? [];
+  if (!pts.length) return 1;
+  if (floor <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    const [f0, k0] = pts[i - 1], [f1, k1] = pts[i];
+    if (floor <= f1) return k0 + (k1 - k0) * (floor - f0) / (f1 - f0);
+  }
+  return pts[pts.length - 1][1];
+}
 /** floor N's monster level */
 export const floorLevel = (floor: number) => Math.max(1, Math.round(D().levelStart + (floor - 1) * D().levelPerFloor));
 export const bossFloor = (floor: number) => D().bossEvery > 0 && floor % D().bossEvery === 0;
@@ -99,6 +111,8 @@ export function dungeonExp(level: number): number {
     (when expFights is set), so a boss fight pays more than a plain one */
 export function floorMonster(id: string, floor: number, level = floorLevel(floor), boost = 0): MonsterDef {
   let m = G().common.dungeonMonsters[id] ? dungeonMonster(id, floor, level) : scaleMonster(unStory(findMonster(id)), Math.max(1, Math.round(level)));
+  const k = floorHardness(floor);
+  if (k !== 1) m = { ...m, stats: { ...m.stats, hp: Math.max(1, Math.round(m.stats.hp * k)), atk: Math.max(1, Math.round(m.stats.atk * k)) } };
   if (!G().common.dungeonMonsters[id] && D().expFights! > 0) m = { ...m, exp: Math.max(1, Math.round(dungeonExp(m.level) * (m.boss ? D().bossExpMul ?? 1 : 1))) };
   return boostMonster(m, boost);
 }
@@ -192,7 +206,9 @@ export function dungeonBattle(run: DungeonRun, rng: Rng): BattleDef {
   const { floor } = run, n = run.wins + 1, per = D().winsPerFloor, roster = floorRoster(floor);
   const [lo, hi] = enemiesRange(), boost = run.mode === 'endless' ? endlessBoost(n) : { levels: 0, extra: 0 };
   const count = Math.min(Math.max(hi, D().endless?.enemiesMax ?? hi), rng.int(lo, hi) + boost.extra);
-  const isBoss = !!roster.boss && n % per === 0;
+  // 闯关: the last fight of a floor's set has the boss (one fight a floor since 2026-12-15, so every fight); 无尽: every
+  // endless.bossEvery-th wave
+  const isBoss = !!roster.boss && n % (run.mode === 'endless' ? D().endless?.bossEvery ?? per : per) === 0;
   const mates = rng.shuffle(roster.monsters);
   const wave = isBoss ? [roster.boss!, ...mates.slice(0, count - 1)] : Array.from({ length: count }, (_, i) => mates[i % mates.length]);
   const level = floorLevel(floor) + boost.levels;

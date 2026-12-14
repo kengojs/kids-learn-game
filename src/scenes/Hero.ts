@@ -487,6 +487,20 @@ export class PetsScene extends Phaser.Scene {
         const r = await tryAct<{ why: string }>(this, 'pet.release', { uid: p.uid });
         if (r) { toast(this, r.why, 'ok'); this.scene.restart(); }
       } }));
+      // 星泉露 (2026-12-15): roll the aptitude again, same level and points; only pets with an aptitude of their own
+      if (p.apt) {
+        const dew = s.inventory.items.star_dew ?? 0;
+        c.add(new Button(this, 214, 30, { label: `⛲ 星泉露 ${dew}`, kind: dew > 0 ? 'alt' : 'ghost', w: 140, h: 28, size: 14, onClick: async () => {
+          if (dew <= 0) { toast(this, '没有星泉露：地宫的怪偶尔掉，每 10 层的大奖励也给', 'bad'); return; }
+          const old = petGrade({ stats: p.apt!.stats, rate: aptRate(p) });
+          if ((await dialog(this, `用 1 瓶星泉露，重新随机 ${petName(p)} 的资质（初始属性和成长率）？\n现在是「${old}」，新的可能更好也可能更差；等级和加点不变。`, ['用星泉露', '不了'], { title: '⛲ 星泉露' })) !== 0) return;
+          if (await tryAct(this, 'pet.reroll', { uid: p.uid })) {
+            const np = S().pets.find(x => x.uid === p.uid)!;
+            toast(this, `资质：${old} → ${petGrade({ stats: np.apt!.stats, rate: aptRate(np) })}（成长率 ${growthRate(np).toFixed(2)}）`, 'ok');
+            this.scene.restart();
+          }
+        } }));
+      }
       if (tale) { // fairy-tale friends wear a ribbon on the card
         const rib = PIXEL ? pxFrame(this.add.graphics(), -300, -118, 168, 32, 12, C.coral, 0x9e3526) : this.add.graphics().fillStyle(C.coral, 1).fillRoundedRect(-300, -118, 168, 30, 12);
         c.add([rib, text(this, -216, -103, `📖 童话伙伴`, 15, { weight: 900, color: 0xffffff })]);

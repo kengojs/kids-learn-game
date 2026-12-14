@@ -62,14 +62,15 @@ describe('dungeon floors', () => {
     expect(floorRoster(top + 1).monsters).toEqual(floorRoster(1).monsters);
     expect(floorRoster(999).monsters.length).toBe(3);
   });
-  it('puts 2-3 monsters in every fight, with a fresh roll each fight', () => {
+  it('puts 2-3 monsters in every fight, with a fresh roll each fight; a 闯关 fight is the floor\'s boss and its monsters', () => {
     const [lo, hi] = enemiesRange(), rng = makeRng(5), sizes = new Set<number>();
     expect([lo, hi]).toEqual([2, 3]);
     for (let n = 0; n < 60; n++) {
-      const f = 1 + (n * 17) % 999, w = dungeonBattle({ mode: 'climb', floor: f, wins: n % 2 }, rng).waves[0];
+      const f = 1 + (n * 17) % 999, w = dungeonBattle({ mode: 'climb', floor: f, wins: 0 }, rng).waves[0];
       expect(w.length).toBeGreaterThanOrEqual(lo); expect(w.length).toBeLessThanOrEqual(hi);
       expect(new Set(w).size).toBe(w.length);
-      w.forEach(id => expect(floorRoster(f).monsters).toContain(id));
+      expect(w[0]).toBe(floorRoster(f).boss); // every floor has a boss since 2026-12-15
+      w.slice(1).forEach(id => expect(floorRoster(f).monsters).toContain(id));
       sizes.add(w.length);
     }
     expect(sizes).toEqual(new Set([2, 3]));
@@ -135,7 +136,7 @@ describe('地宫 monsters', () => {
 });
 
 describe('climb and endless runs', () => {
-  it('climb: winsPerFloor wins clear the floor once; the last fight of a boss floor is its boss', () => {
+  it('climb: one win clears a floor once, and that fight has the floor\'s boss (2026-12-15); 无尽 meets it every 3 waves', () => {
     const s = freshSave(), per = cfg().dungeon.winsPerFloor, bf = cfg().dungeon.bossEvery;
     let run: DungeonRun = { mode: "climb", floor: 1, wins: 0 };
     for (let i = 1; i < per; i++) { const r = dungeonWin(s, run); expect(r.cleared).toBe(false); run = r.run; }
@@ -148,8 +149,12 @@ describe('climb and endless runs', () => {
     expect(bossFight.waves[0][0]).toBe(floorRoster(bf).boss);
     expect(bossFight.waves[0].length).toBeGreaterThanOrEqual(2);
     bossFight.waves[0].slice(1).forEach(id => expect(floorRoster(bf).monsters).toContain(id));
-    const first = dungeonBattle({ mode: 'climb', floor: bf, wins: 0 }, rng);
-    first.waves[0].forEach(id => expect(floorRoster(bf).monsters).toContain(id));
+    expect(per).toBe(1); expect(bf).toBe(1);
+    const every = cfg().dungeon.endless!.bossEvery!;
+    for (let w = 0; w < 6; w++) {
+      const e = dungeonBattle({ mode: 'endless', floor: 7, wins: w }, rng).waves[0];
+      expect(e.includes(floorRoster(7).boss!), `wave ${w + 1}`).toBe((w + 1) % every === 0);
+    }
   });
   it('endless: keeps counting wins and records the best run', () => {
     const s = freshSave();
@@ -209,5 +214,18 @@ describe('skill attacks', () => {
     const hitTo = new Set(ev.filter(x => x.k === 'hit' && x.from === e.key).map(x => (x as { to: string }).to));
     expect(hitTo.size).toBe(livingAllies(b).length || hitTo.size);
     expect(e.hp).toBeGreaterThan(before);
+  });
+});
+
+describe('floor hardness (2026-12-15)', () => {
+  it('runs straight between the configured floors and keeps the last value past the end', async () => {
+    const { floorHardness } = await import('../../src/core/progress/dungeon');
+    const dc = cfg().dungeon, keep = dc.hardness;
+    dc.hardness = [[5, 2], [15, 4]];
+    try {
+      expect(floorHardness(1)).toBe(2);
+      expect(floorHardness(10)).toBe(3);
+      expect(floorHardness(40)).toBe(4);
+    } finally { dc.hardness = keep; }
   });
 });

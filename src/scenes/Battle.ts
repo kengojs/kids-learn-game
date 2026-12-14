@@ -1243,7 +1243,7 @@ export class BattleScene extends Phaser.Scene {
 
   private async flee() {
     if (this.b.result) return;
-    const i = await dialog(this, (this.run?.mode === 'climb' ? `撤退的话，这一层的连胜（${this.run.wins}/${cfg().dungeon.winsPerFloor}）要从头来。
+    const i = await dialog(this, (this.run?.mode === 'climb' && cfg().dungeon.winsPerFloor > 1 ? `撤退的话，这一层的连胜（${this.run.wins}/${cfg().dungeon.winsPerFloor}）要从头来。
 ` : '') + (this.pk ? '撤退算输一场（PK 输了不扣分，今天的次数已经用掉了）。' : '撤退不会损失金币和物品（体力和魔力保持现在的样子）。可以先去野外练练，或者复习一下古语再来。'), ['撤退', '继续战斗']);
     if (i === 0) { this.b.result = 'lose'; void this.end(); }
   }
