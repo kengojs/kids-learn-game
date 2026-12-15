@@ -1397,6 +1397,16 @@
 
 **保底装备与地狱奖励（2026-12-13，用户要求）**：打赢一场首领挑战**至少拿到 `equipMin` 件装备**（普通 1、困难 1、噩梦 2、地狱 3）；掉落不够时补足，补的是首领自己掉落表里的普通装备（没有就选不高于首领等级的普通装备），颜色按该难度的 `quality` 抽。**地狱奖励提高**：经验和金币 ×5（原 3.2）、掉落 ×3（原 2.2）、传说装备 ×5（原 3），装备颜色 蓝 35 / 紫 50 / 橙 15，首次通过 💰12000 + 强化石 25 + 洗练石 12 + 进化石 4 + 紫色碎片 6。难度说明里写「保底 N 件装备」。规则 `battleRewards`（`src/core/progress/adventure.ts`），表 `common.xlsx › config › bossChallenge`（`tools/content/patch-boss-challenge.mjs`），测试 `tests/unit/fixes-1213.test.ts`。
 
+**装备颜色爆率（2026-12-15，用户：橙色太多）**：每件白底装备掉下来时按下表抽颜色（权重即百分比；传说装备固定是自己）。原来首领表橙 10 / 红 3，而困难、噩梦没有橙，普通难度反而比困难出橙多；现在首领类统一橙 5%、红至少 1%（用户同日追加：剧情首领、挑战·普通、地宫每 10 层也给红 1%）。表 `common.xlsx › config › dropQuality / bossDropQuality / bossChallenge.tiers[].quality`（`tools/content/patch-1215-drop-quality.mjs`）。
+
+| 来源 | 白 | 绿 | 蓝 | 紫 | 橙 | 红 |
+|---|---|---|---|---|---|---|
+| 普通怪（`dropQuality`） | 55 | 28 | 12 | 4 | 1 | 0 |
+| 剧情首领、首领挑战·普通、地宫每 10 层（`bossDropQuality`） | 0 | 37 | 35 | 22 | 5 | 1 |
+| 首领挑战·困难 | 0 | 34 | 44 | 16 | 5 | 1 |
+| 首领挑战·噩梦 | 0 | 20 | 49 | 25 | 5 | 1 |
+| 首领挑战·地狱 | 0 | 0 | 20 | 35 | 30 | 15 |
+
 **灼烧结束（2026-12-13 修复）**：组队战斗里，回合开始的灼烧把最后一个敌人烧倒时，服务器现在立刻结算（这个回合开始的事件和上一回合的事件一起发出），不再多等一回合指令。`server/party.ts` `resolveRound`，测试 `tests/unit/server-party-boss.test.ts`。
 
 代码：规则 `src/core/battle/challenge.ts`，战斗 `battle.ts`（`challenge` / 帮手 `mechs` / `challengeRound` / `callHelpers`），奖励 `adventure.ts › battleRewards`，动作 `actions/battle.ts`，组队 `server/party.ts`，界面 `BossChallenge.ts` / `Battle.ts` / `BattleEnd.ts` / `Social.ts`。测试 `tests/unit/boss-challenge.test.ts`、`tests/unit/server-party-boss.test.ts`。

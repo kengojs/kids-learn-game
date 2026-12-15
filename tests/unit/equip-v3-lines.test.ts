@@ -146,8 +146,13 @@ describe('a dropped piece\'s level and colours (§4)', () => {
   });
   it('uses the spec\'s colour weights', () => {
     expect(cfg().dropQuality).toEqual({ white: 55, green: 28, blue: 12, purple: 4, orange: 1, red: 0 });
-    expect(cfg().bossDropQuality).toEqual({ white: 0, green: 30, blue: 35, purple: 22, orange: 10, red: 3 });
+    // user 2026-12-15: boss orange 10 → 5, red 1; 困难 / 噩梦 orange 5 and red at least 1
+    expect(cfg().bossDropQuality).toEqual({ white: 0, green: 37, blue: 35, purple: 22, orange: 5, red: 1 });
     const tiers = cfg().bossChallenge.tiers;
+    for (const t of tiers.filter(t => t.id === 'hard' || t.id === 'nightmare')) {
+      expect(t.quality!.orange).toBe(5);
+      expect(t.quality!.red).toBeGreaterThanOrEqual(1);
+    }
     expect(tiers[tiers.length - 1].quality).toEqual({ white: 0, green: 0, blue: 20, purple: 35, orange: 30, red: 15 });
   });
   it('新手草原 and the 地宫 drop 洗练石 too', () => {
