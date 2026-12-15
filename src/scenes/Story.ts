@@ -18,7 +18,7 @@
 import Phaser from 'phaser';
 import { C, W, H, Button, text, roundRect, cardShape, halo, UI } from '../ui/kit';
 import { enter, go, toast, gainsText, paintedBackdrop, tryAct } from './common';
-import { StoryRun, speakerInfo, voiceOf, currentChapter, failOf, firstViewing, prepPhase, chapterOfKnot, type Beat, type Tag } from '../story/story';
+import { StoryRun, speakerInfo, voiceOf, currentChapter, failOf, prepPhase, chapterOfKnot, type Beat, type Tag } from '../story/story';
 import { knotMoments } from '../core/actions/ink';
 import { coinFountain } from '../ui/fx';
 import { S, regionState } from '../core/progress/save';
@@ -61,8 +61,6 @@ export class StoryScene extends Phaser.Scene {
   private stage!: Stage;
   private titleText?: Phaser.GameObjects.Text;
   private knot = '';
-  /** first time this story is seen (GDD §10.8): no 跳过 button, and a line goes on only once its voice has finished */
-  private firstView = false;
   /** the voice of the line on screen has played to the end (or there is none) */
   private heard = true;
   /** counts the line's voice plays, so a stale one (🔊 pressed again, the next line) does not open the tap */
@@ -97,7 +95,6 @@ export class StoryScene extends Phaser.Scene {
     if (!knot) { go(this, 'Hub'); return; }
     this.knot = knot;
     this.momentCap = chapterOfKnot(this.regionId, knot) ? knotMoments(this.regionId, knot) ?? 0 : 0;
-    this.firstView = firstViewing(this.regionId, knot, this.isChapter);
     // the chapter's painted scene (hdart.ts): this knot's picture, else the picture of the chapter it belongs to
     const chapters = region(this.regionId).chapters ?? [];
     const own = chapters.find(c => c.knot === knot) ?? chapters.find(c => knot.startsWith(c.knot + '_'));
@@ -212,7 +209,8 @@ export class StoryScene extends Phaser.Scene {
       }
       if (voice) {
         box.add(new Button(this, -500, both ? -30 : 0, { emoji: '🔊', kind: 'alt', w: 72, h: 72, onClick: () => this.voice(voice) }));
-        if (speak && !this.fast) { if (this.firstView) this.heard = false; this.voice(voice); }
+        // a tap goes on at once, even mid-voice (step() stops the voice); 2026-12-15, GDD §10.8
+        if (speak && !this.fast) this.voice(voice);
       }
     } else box.add(text(this, 0, 0, zh, 28, { wrap: 1060, color }));
     if (gap && !this.solved) { // # word: the child fills the blank first; the tap to go on comes after
