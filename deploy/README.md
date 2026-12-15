@@ -64,7 +64,8 @@ scp release\yuling-0.1.0-20261205-1750.tar.gz release\install.sh root@你的服�
 5. **配置 Nginx**：把 `/opt/yuling/current/deploy/nginx-game.conf` 里的几个 `location` 块，放进你域名
    已有的那个 `server { listen 443 ssl; ... }` 里面（或者存成 `/etc/nginx/conf.d/yuling-game.locations`，
    在那个 server 块里加一行 `include conf.d/yuling-game.locations;`）。子路径不是 `/game/` 的话，把文件里的
-   `/game/` 全部换掉。然后：
+   `/game/` 全部换掉。这个文件也开了 gzip（脚本和内容表小约 70%），带哈希的脚本缓存一年、内容表每次校验、图片和语音缓存一天；
+   **以前已经配过的，也要把新的 `location /game/` 块整个换上**。然后：
 
    ```bash
    sudo nginx -t && sudo systemctl reload nginx

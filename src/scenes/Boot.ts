@@ -16,7 +16,7 @@ import { AuthError, ClientTooOldError, OfflineError } from '../core/api/api';
 const WARM_ITEMS = 30;
 import { S, commit } from '../core/progress/save';
 import { setActor } from '../core/progress/act';
-import { usePixelEmoji, installEmojiText, pixelizeEffects, loadCharArt, borrowArt } from '../ui/pixel';
+import { usePixelEmoji, installEmojiText, pixelizeEffects, loadCharArt, charArtProgress, queueEquipArt, borrowArt } from '../ui/pixel';
 import { G } from '../core/data/content';
 import { loadPackArt } from '../ui/packart';
 import { loadHdArt } from '../ui/hdart';
@@ -25,6 +25,32 @@ import { dialog, toast, go, setBattleGate } from './common';
 import { mountOnlineUi, type OnlineUiHandle } from '../ui/online';
 import { partyBattleGate } from '../ui/partyplay';
 import type { OnlineSession } from '../core/progress/online';
+
+/** the HTML loading screen (index.html #boot): its label and bar (0..1); false once the game has removed it */
+function bootNote(label: string, frac: number): boolean {
+  const el = document.getElementById('boot');
+  if (!el) return false;
+  const l = document.getElementById('boot-label'), f = document.getElementById('boot-fill');
+  if (l) l.textContent = label;
+  if (f) f.style.width = Math.round(Math.max(0, Math.min(1, frac)) * 100) + '%';
+  return true;
+}
+
+/** wait for the character pictures (they load behind the login page), showing how far they are */
+async function waitCharArt(scene: Phaser.Scene): Promise<void> {
+  const ready = loadCharArt();
+  if (charArtProgress() >= 1) { await ready; return; }
+  const label = () => `正在准备角色… ${Math.round(charArtProgress() * 100)}%`;
+  let note = null as Phaser.GameObjects.Text | null;
+  const paint = () => {
+    if (bootNote(label(), charArtProgress())) return;
+    note ??= text(scene, W / 2, H / 2 + 50, '', 22, { color: C.muted }).setDepth(51);
+    if (note.active) note.setText(label());
+  };
+  paint();
+  const timer = setInterval(paint, 150);
+  try { await ready; } finally { clearInterval(timer); note?.destroy(); }
+}
 
 let liveSession: OnlineSession | null = null;
 let onlineUi: OnlineUiHandle | null = null;
@@ -122,6 +148,7 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
   } catch { initAudio(scene.game, {}, ''); }
   await refreshSubscription(api);
   if (s.profile?.playerId) api.claimName(s.profile.playerId, s.profile.heroName).catch(() => {});
+  await waitCharArt(scene);
   document.getElementById('boot')?.remove();
   if (locked()) { scene.scene.start('Paywall'); return; }
   if (!s.profile) { scene.scene.start('CreateHero'); return; }
@@ -167,9 +194,22 @@ export class Boot extends Phaser.Scene {
     this.start().catch(e => { console.error(e); msg.setText('加载失败：' + (e?.message ?? e)); });
   }
   private async start() {
+    bootNote('正在加载…', 0.05);
     await loadContent();
     borrowArt(Object.fromEntries(Object.values(G().common.pets).filter(p => p.art).map(p => [p.id, p.art!])));
-    if (PIXEL) { await loadPackArt(this); await loadCharArt(this); await loadHdArt(this); }
+    if (PIXEL) {
+      // the big character pictures load on behind the login page (waitCharArt before the game opens); the icons,
+      // effects and equipment pictures the first screens need come first
+      void loadCharArt();
+      let [from, span] = [0.1, 0.2]; // the pack's icons and effects, then the icons, backgrounds and equipment
+      const onProgress = (v: number) => bootNote(`正在加载… ${Math.round((from + v * span) * 100)}%`, from + v * span);
+      this.load.on('progress', onProgress);
+      await loadPackArt(this);
+      [from, span] = [0.3, 0.65];
+      queueEquipArt(this);
+      await loadHdArt(this);
+      this.load.off('progress', onProgress);
+    }
     await initFsrs();
 
     const token = getToken();

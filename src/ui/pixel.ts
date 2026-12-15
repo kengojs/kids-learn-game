@@ -9,7 +9,7 @@ import { EMO } from './kit';
 import { MEADOW, FOX_TAIL } from './pixel-meadow';
 import { packCanvas, packIconTextures } from './packart';
 import { px48Canvas, PX48 } from './px48';
-import { CHARS_HD } from './chars-hd';
+import { CHARS_HD, valleyLooks } from './chars-hd';
 import { CHARS_ANIM } from './chars-anim';
 import { DMON_HD, DMON_REL } from './dmon-hd';
 import { EQUIP_HD } from './equip-hd';
@@ -192,45 +192,69 @@ function tinted(look: string, code: string): string {
   }
   return id;
 }
-export function loadCharArt(scene: Phaser.Scene): Promise<void> {
-  if (!PIXEL) return Promise.resolve();
-  for (const [id, [file]] of Object.entries(CHARS_HD)) scene.load.image('hdsrc:' + id, 'assets/chars/' + file);
-  for (const id of Object.keys(CHARS_ANIM)) scene.load.image('animsrc:' + id, 'assets/chars/anim/' + artFile(id) + '.png');
-  for (const id of EQUIP_HD) scene.load.image('eqhd:' + id, 'assets/equip/' + id + '.png');
-  for (const [id, m] of Object.entries(HERO_MASKS)) {
-    scene.load.image('mask:' + id, 'assets/chars/mask/' + artFile(id) + '.png');
-    if (m.anim) scene.load.image('maskanim:' + id, 'assets/chars/mask/anim/' + artFile(id) + '.png');
+/** the 96 px equipment pictures: small, so they stay Phaser textures (actor.ts draws them as images). Queue them on the
+   boot scene's loader before it starts. */
+export function queueEquipArt(scene: Phaser.Scene) {
+  if (!PIXEL) return;
+  for (const id of EQUIP_HD) {
+    const key = 'eqhd:' + id;
+    scene.load.image(key, 'assets/equip/' + id + '.png');
+    scene.load.once('filecomplete-image-' + key, () => scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR)); // 96 x 96, shown smaller
   }
-  return new Promise<void>(res => {
-    scene.load.once('complete', () => {
-      const pixels = (k: string) => {
-        const img = scene.textures.get(k).getSourceImage() as HTMLImageElement, c = canvas(img.width, img.height);
-        c.getContext('2d')!.drawImage(img, 0, 0);
-        return c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
-      };
-      for (const id of Object.keys(HERO_MASKS)) {
-        if (scene.textures.exists('mask:' + id)) maskPixels.set(id, pixels('mask:' + id));
-        if (scene.textures.exists('maskanim:' + id)) maskPixels.set(id + ':anim', pixels('maskanim:' + id));
-      }
-      for (const id of Object.keys(CHARS_ANIM)) {
-        if (!scene.textures.exists('animsrc:' + id)) continue;
-        const img = scene.textures.get('animsrc:' + id).getSourceImage() as HTMLImageElement, c = canvas(img.width, img.height);
-        c.getContext('2d')!.drawImage(img, 0, 0);
-        animCanvases.set(id, c);
-      }
-      for (const id of EQUIP_HD) if (scene.textures.exists('eqhd:' + id)) scene.textures.get('eqhd:' + id).setFilter(Phaser.Textures.FilterMode.LINEAR); // 96 x 96, shown smaller
-      for (const id of Object.keys(CHARS_HD)) {
-        const k = 'hdsrc:' + id;
-        if (!scene.textures.exists(k)) continue;
-        const img = scene.textures.get(k).getSourceImage() as HTMLImageElement, c = canvas(img.width, img.height);
-        c.getContext('2d')!.drawImage(img, 0, 0);
-        hdCanvases.set(id, c);
-      }
-      res();
-    });
-    scene.load.start();
-  });
 }
+
+/** fetch and decode one picture straight into a canvas (no Phaser texture, so nothing goes to the GPU and the decoded
+   image is freed once drawn); null when it is missing */
+async function pictureCanvas(url: string): Promise<HTMLCanvasElement | null> {
+  const img = new Image();
+  img.src = url;
+  try { await img.decode(); } catch { return null; }
+  const c = canvas(img.naturalWidth, img.naturalHeight);
+  c.getContext('2d')!.drawImage(img, 0, 0);
+  img.src = '';
+  return c;
+}
+
+let charArt: Promise<void> | null = null;
+let charDone = 0, charTotal = 0;
+/** how far the character pictures have loaded, 0..1 (1 when they are ready or not used) */
+export const charArtProgress = () => (charTotal ? charDone / charTotal : 1);
+
+/** load every character's still, frame sheet and colour masks into canvases, several at a time, independent of any
+   scene (it starts at boot and runs on behind the login page). Calling it again returns the same promise. */
+export function loadCharArt(): Promise<void> {
+  if (!PIXEL) return Promise.resolve();
+  if (charArt) return charArt;
+  const jobs: [url: string, put: (c: HTMLCanvasElement) => void][] = [];
+  const pixels = (c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+  for (const [id, m] of Object.entries(HERO_MASKS)) {
+    jobs.push(['assets/chars/mask/' + artFile(id) + '.png', c => maskPixels.set(id, pixels(c))]);
+    if (m.anim) jobs.push(['assets/chars/mask/anim/' + artFile(id) + '.png', c => maskPixels.set(id + ':anim', pixels(c))]);
+  }
+  for (const [id, [file]] of Object.entries(CHARS_HD)) jobs.push(['assets/chars/' + file, c => hdCanvases.set(id, c)]);
+  for (const id of Object.keys(CHARS_ANIM)) jobs.push(['assets/chars/anim/' + artFile(id) + '.png', c => animCanvases.set(id, c)]);
+  charTotal = jobs.length; charDone = 0;
+  let next = 0;
+  const worker = async () => {
+    while (next < jobs.length) {
+      const [url, put] = jobs[next++];
+      const c = await pictureCanvas(url);
+      if (c) put(c);
+      charDone++;
+    }
+  };
+  charArt = Promise.all(Array.from({ length: CHAR_ART_PARALLEL }, worker)).then(() => {
+    // Share loaded canvases instead of fetching and decoding a second copy of each sheet.
+    for (const [id, base] of Object.entries(valleyLooks)) {
+      const still = hdCanvases.get(base), sheet = animCanvases.get(base);
+      if (still) { hdCanvases.set(id, still); CHARS_HD[id] = CHARS_HD[base]; }
+      if (sheet) { animCanvases.set(id, sheet); CHARS_ANIM[id] = CHARS_ANIM[base]; }
+    }
+  });
+  return charArt;
+}
+/** how many character pictures are fetched and decoded at once */
+const CHAR_ART_PARALLEL = 8;
 /** the 地宫 monsters' pictures (art-gen/export_dmon.py) are loaded only when a floor shows them. In a scene's preload():
     queueDmonArt(this, ids) queues those not loaded yet; at the start of create(): adoptDmonArt(this) turns them into
     high-detail pictures like CHARS_HD's (so actorBody draws them) */
