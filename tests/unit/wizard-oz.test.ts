@@ -61,7 +61,7 @@ describe('the region', () => {
     expect(Object.values(r.quests).length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeGreaterThanOrEqual(3);
     expect(r.commissions.length).toBeLessThanOrEqual(5);
-    expect(Object.values(G().common.sets).filter(s => !s.id.startsWith('pvp_set_'))).toHaveLength(1); // only 草原新手套: the 90 series sets are gone (equipment 3.0, 2026-12-14; the 荣誉商店's PvP sets aside)
+    expect(Object.keys(G().common.sets).filter(id => !id.startsWith('pvp_set_')).sort()).toEqual(['meadow_set', 'rv_set']); // two story sets, no retired series
     expect(G().common.equipment.silver_shoes.name).toBe('银鞋子');
   });
   it('opens each field battle with the chapter it names', () => {

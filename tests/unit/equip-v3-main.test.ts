@@ -76,9 +76,9 @@ describe('bases (§5)', () => {
       expect(own.some(e => e.slot === 'acc'), r.id).toBe(true);
     }
   });
-  it('the old series sets are gone; 草原新手套 and the PvP sets stay', () => {
+  it('the old series sets are gone; 草原新手套, 虹光套装 and the PvP sets stay', () => {
     expect(Object.values(G().common.equipment).some(e => e.quality === 'set')).toBe(false);
-    expect(Object.keys(G().common.sets).sort()).toEqual(['meadow_set', 'pvp_set_1', 'pvp_set_2', 'pvp_set_3', 'pvp_set_4']);
+    expect(Object.keys(G().common.sets).sort()).toEqual(['meadow_set', 'pvp_set_1', 'pvp_set_2', 'pvp_set_3', 'pvp_set_4', 'rv_set']);
     expect(Object.keys(G().common.legacySetPieces)).toHaveLength(450);
   });
 });

@@ -523,3 +523,11 @@ export const CHARS_HD: Record<string, [file: string, rel: number, left?: boolean
   'gate_guard@walk1': ['gate_guard@walk1.png', 0.85],
   'gate_guard@walk2': ['gate_guard@walk2.png', 0.85],
 };
+
+// Rainbow Valley uses the project's existing character art, including its facing metadata.
+export const valleyLooks: Record<string, string> = {
+  rv_lulu: 'bloom_bunny', rv_ash: 'frost_fox', rv_blue: 'bird', rv_otto: 'night_owl',
+  rv_voice: 'shadow_cub', rv_fox: 'frost_fox', rv_fox_2: 'frost_fox_2', rv_fox_3: 'frost_fox_3',
+  rv_dust: 'tornado_imp', rv_apple: 'gem_beetle', rv_sun: 'poppy_sprite', rv_lake: 'river_sprite',
+  rv_thorn: 'fighting_tree', rv_lava: 'cinder_sprite', rv_moth: 'lantern_moth', rv_violet: 'field_crow', rv_hollow: 'kalidah',
+};

@@ -641,6 +641,7 @@ export class BattleScene extends Phaser.Scene {
           const h = tight ? TT.bubbleH : sk ? 52 : (compact ? 32 : 38);
           const dx = Math.min(0, W - 8 - (v.c.x + w / 2)); // the rightmost monster's bubble stays on the screen
           const bub = this.add.container(dx, 0, [roundRect(this, w, h, tight ? 13 : 19, C.surface, danger ? C.coral : C.line, 2).setPosition(0, by), t, ...(sub ? [sub] : [])]);
+          if (u.shadows) v.c.add(text(this, 0, (v.top ?? -52) - 88, '🌑 × ' + u.shadows + '  答对驱散', 15, { color: C.blue, weight: 800 }).setStroke(halo('#ffffff'), 4).setName('intent'));
           v.c.add(bub.setName('intent'));
         }
       }
@@ -1229,7 +1230,7 @@ export class BattleScene extends Phaser.Scene {
         case 'retreat': { const v = this.views[e.who]; if (v) this.tweens.add({ targets: v.c, x: v.c.x - 300, alpha: 0, duration: 300 }); await wait(300); break; }
         case 'enter': { delete this.shown[e.who]; this.drawAllies(); const u = unit(this.b, e.who)!; const v = this.views[e.who]; if (v) { v.c.setScale(0.3); this.tweens.add({ targets: v.c, scale: 1, duration: 350, ease: 'Back.out' }); } toast(this, `${u.emoji} ${u.name} 上场！`, 'ok'); sfx.whoosh(); break; }
         case 'summon': case 'wave': this.shown = Object.fromEntries(Object.entries(this.shown).filter(([k]) => unit(this.b, k)?.side === 'ally')); await wait(250); this.drawEnemies(); if (e.k === 'wave') { if (this.run?.mode !== 'endless') toast(this, `第 ${e.n} 波敌人来了！`); } else toast(this, '敌人召唤了帮手！'); break;
-        case 'phase': flash(this); sfx.charge(); toast(this, '它被激怒了！进入第二阶段', 'bad'); break;
+        case 'phase': flash(this); sfx.charge(); toast(this, this.b.def.fox?.shadows ? '七道影子挡住了攻击！答对一道题，灰灰就能驱散它们。' : '它被激怒了！进入第二阶段', 'bad'); break;
         case 'end': break;
       }
       this.refresh();

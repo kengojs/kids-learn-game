@@ -70,10 +70,11 @@ describe('equipment v2 sockets and reset', () => {
     expect(s.currencies.gold).toBe(cfg().startGold);
   });
 
-  it('has 10 data-driven legendaries; every story boss drops the one of its tier (equipment 3.0 §7)', () => {
+  it('has 10 tier legendaries and one story relic; every story boss drops the one of its tier (equipment 3.0 §7)', () => {
     const effectIds = new Set(Object.values(G().common.equipEffects).map(x => x.id));
     const legendary = Object.values(G().common.equipment).filter(x => x.effectId);
-    expect(legendary).toHaveLength(10);
+    expect(legendary.map(e => e.id).sort()).toEqual([...cfg().legendTiers, 'rv_bell'].sort());
+    expect(cfg().legendTiers).toHaveLength(10);
     for (const e of legendary) expect(effectIds.has(e.effectId!)).toBe(true);
     for (const r of G().regions) for (const m of Object.values(r.monsters)) for (const d of m.drops) if (d.item.startsWith('equip:legend'))
       expect(d.item, `${r.id}/${m.id}`).toBe('equip:' + cfg().legendTiers[Math.ceil(m.level / 10) - 1]);

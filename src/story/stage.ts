@@ -156,3 +156,20 @@ export function speakVerdict(target: string, heard: string[], tryNo: number, t: 
   if (heardShare(target, heard) >= t.speakPass) return 'ok';
   return tryNo >= t.speakTries ? 'pass' : 'retry';
 }
+
+// Existing paintings shared by the valley. Both the content validator and loader resolve these names.
+export const valleyPaintings: Record<string, string> = {
+  stage_rainbow_valley_village: 'stage_xinxin_meadow_village_green',
+  stage_rainbow_valley_forest: 'stage_xinxin_meadow_forest',
+  stage_rainbow_valley_flowers: 'stage_wizard_oz_poppy_field',
+  stage_rainbow_valley_lake: 'stage_ugly_duckling_spring_lake',
+  stage_rainbow_valley_cottage: 'stage_xinxin_meadow_cottage_room',
+  stage_rainbow_valley_maze: 'stage_bremen_band_dark_forest',
+  stage_rainbow_valley_summit: 'stage_houyi_suns_mountain_top',
+  stage_rainbow_valley_temple: 'stage_jack_beanstalk_harp_room',
+  stage_rainbow_valley_hill: 'stage_billy_goats_green_meadow',
+  rainbow_valley_village: 'billy_goats_village',
+  rainbow_valley_battle: 'billy_goats_battle',
+  rainbow_valley_scenery: 'billy_goats_scenery',
+  clear_rainbow_valley: 'clear_billy_goats',
+};
