@@ -50,7 +50,7 @@
 - 手机号：中国大陆 11 位，`^1[3-9]\d{9}$`。
 - 验证码 6 位数字，5 分钟有效，**库里只存哈希**；同一手机号 60 秒内不能重发、每天最多 10 条；同一 IP 每小时最多 30 条。
 - 一个验证码最多试 5 次，错满作废；用过即作废。
-- 短信经 `SmsSender` 接口发送。现在只有 `DevSms`：把验证码打印在服务器日志里，并在 `SMS_PROVIDER=dev` 时放进返回的 `devCode`（方便本机测试）。
+- 短信经 `SmsSender` 接口发送。`DevSms`（默认）把验证码打印在服务器日志里，并在 `SMS_PROVIDER=dev` 时放进返回的 `devCode`（方便本机测试）；`SMS_PROVIDER=tencent` 用 `TencentSms`（`server/sms/tencent.ts`，腾讯云短信 API 2021-01-11，TC3 签名，无 SDK 依赖，与 en-admin 同一账号与签名，验证码模板 2802922）。腾讯拒发时抛 502，验证码不入库。
   **真实短信服务商以后接，需要用户开账号，不在本期做。**
 - 第一次用某手机号登录即自动注册账号。
 
@@ -131,6 +131,7 @@
 | `MOCK_PURCHASE` | 关（`DEV_CHEATS=1` 时开） | 开 = `POST /api/purchase` 不付钱就给会员；关 = 403 `purchase_disabled`，付费界面提示「支付还没开通」。接真实支付前正式服务器必须关 |
 | `ALLOW_LEGACY_IMPORT` | 关 | `1` = 账号的第一份存档整份采用客户端的（只给旧本地存档迁移用）；关 = 只取白名单字段 |
 | `SMS_PROVIDER=dev` | — | 验证码放进返回值（只限测试）；没开 `DEV_CHEATS` 时启动会打印警告 |
+| `SMS_PROVIDER=tencent` | — | 真实短信；需要 `TENCENT_SMS_SECRET_ID/SECRET_KEY/APP_ID/SIGN/TEMPLATE`，可选 `TENCENT_SMS_PARAMS`（逗号分隔，`{code}` 换成验证码）、`TENCENT_SMS_REGION`（ap-guangzhou）；缺项启动即退出 |
 
 客户端：网页版接口地址是页面旁边的 `api`（开发时 `/api`，放在 `https://域名/game/` 下时就是 `/game/api`）；安卓包没有代理，打包时用 `VITE_API_BASE=https://域名/game npm run cap:sync` 写入完整地址（`src/app.ts` 的 `apiBase`，会补上 `/api`）。
 健康检查 `GET /api/health`（不要登录、不要客户端版本）给部署脚本和监控用。服务器打包成只依赖 Node 的单个目录（SSR 构建把 ts-fsrs 打进去）。

@@ -140,16 +140,28 @@ systemctl restart yuling-server
 | Nginx 日志里 `Permission denied` / 502 | SELinux：`sudo setsebool -P httpd_can_network_connect 1`，`sudo restorecon -R /opt/yuling` |
 | 好友、组队不及时 | `/game/api/events` 那段的 `proxy_buffering off` 是否生效 |
 
-## 6. 现在的登录（真实短信还没接）
+## 6. 登录短信（腾讯云短信）
 
-服务器现在只有开发短信通道：**验证码不会发到手机，只打印在服务器日志里**。正式服务器上这样反而是安全的，
-外人收不到验证码就登录不了。家庭测试期这样用：
+验证码走腾讯云短信，和 en-admin 用同一个账号（SmsSdkAppId 1400881003）和签名「北京星辰永伴科技有限公司」，
+验证码模板 ID **2802922**。在 `/etc/yuling/server.env` 里填：
 
-1. 孩子在登录页「验证码登录」输手机号，点「获取验证码」；
-2. 你在服务器上查验证码：`journalctl -u yuling-server -n 20 | grep DevSms`，告诉孩子；
-3. 登录后在勇者页「👤 账号」里**设置密码**，以后用「密码登录」，不再需要验证码。
+```bash
+SMS_PROVIDER=tencent
+TENCENT_SMS_SECRET_ID=...        # 和 en-admin config 里 sms.secret-id 相同
+TENCENT_SMS_SECRET_KEY=...       # sms.secret-key
+TENCENT_SMS_APP_ID=1400881003
+TENCENT_SMS_SIGN=北京星辰永伴科技有限公司
+TENCENT_SMS_TEMPLATE=2802922
+TENCENT_SMS_PARAMS={code}        # 模板若还有「分钟」变量，写 {code},5
+```
 
-接真实短信服务商要你先开账号，到时候再接（`server/sms/`）。
+`sudo chmod 600 /etc/yuling/server.env`，然后 `systemctl restart yuling-server`。缺任何一项，服务启动时会报出缺哪几个并退出。
+
+验证码规则不变：6 位数字、5 分钟有效、同一号码 60 秒一次、一天 10 次、同一 IP 一小时 30 次、输错 5 次作废。
+腾讯拒发时（模板未审核、余额不足、号码频控等）接口返回 502，验证码不入库，日志里有原因：
+`journalctl -u yuling-server -n 50 | grep TencentSms`。
+
+不填 `SMS_PROVIDER` 时仍是开发通道：验证码只打印在日志里（`grep DevSms`），不会发到手机。
 
 ## 7. 安卓安装包连这台服务器
 
@@ -162,5 +174,5 @@ $env:VITE_API_BASE = "https://你的域名/game"; npm run cap:sync; Remove-Item 
 
 ## 8. 还没做的
 
-真实短信、真实支付、PostgreSQL、异地备份、监控告警（可以先用外部服务定时访问 `/game/api/health`），以及
+真实支付、PostgreSQL、异地备份、监控告警（可以先用外部服务定时访问 `/game/api/health`），以及
 未成年人相关的合规事项（实名、防沉迷、隐私政策、ICP 备案等，见 `docs/architecture/online-server-plan.md` §5）。
