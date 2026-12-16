@@ -1,0 +1,19 @@
+{
+  "_note": "rv_lava 进化形态草图（tela-workflow.md §5），2026-12-16 写；二阶以一阶静止图改图。",
+  "base": "rv_lava",
+  "form2": "rv_lava_2",
+  "form3": "rv_lava_3",
+  "keep2": "Keep the same original glowing lava-fruit monster from <Picture 1>: same face, round glowing orange fruit body with yellow lava cracks, the green leaves on top, the little flames on its sides and feet, big eyes, the same colours, pixel size and thick dark coffee brown outline; now a fiery friendly partner with a bold grin.",
+  "keep3": "Keep the same glowing lava-fruit monster and the same outfit from <Picture 1>: same face, round glowing orange fruit body with yellow lava cracks, the green leaves on top, the little flames on its sides and feet, big eyes, the same colours, pixel size, thick dark coffee brown outline and every piece of clothing it already wears, now upgraded.",
+  "style": "Dynamic exciting pose full of energy, body facing to the right, centred full body that fills about 92 percent of the picture height, cute heroic storybook look for kids, nothing scary, warm colours, light from top-left, soft shading with a few clear highlight pixels, every pixel a crisp square block, plain flat pure white background, no ground shadow, no text, no letters, no numbers.",
+  "stage2": {
+    "fire_dancer": "Edit <Picture 1>: the same little glowing lava-fruit monster has grown into a fire dancer, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It leaps on one foot with little flames trailing in a spiral. It wears a red silk sash, a flame-pattern scarf, gold armbands and bell anklets. {style}",
+    "forge_apprentice": "Edit <Picture 1>: the same little glowing lava-fruit monster has grown into a forge apprentice, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It stomps forward on its feet, sparks flying. It wears a soot-grey cap with brass goggles, a thick leather apron, big heat-proof gloves and a tool belt. {style}",
+    "fire_scout": "Edit <Picture 1>: the same little glowing lava-fruit monster has grown into a fire scout, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It crouches low on its feet, ready to dash. It wears a small bronze helmet with flame fins, a heat-proof red scarf, leather wrist guards and a satchel. {style}"
+  },
+  "stage3": {
+    "forge_apprentice": "Edit <Picture 1>: the same young lava-fruit creature has grown into its final evolved form, far bigger, taller and more majestic than before. {keep3} It is now the Molten-Gold Fruit Beast, a master smith: the soot cap with goggles has become a polished brass master smith helmet with big glowing goggles, the leather apron has become a thick dragon-scale leather smith coat with golden rivets, the heat-proof gloves have become huge golden armoured forge gauntlets, and the tool belt has become a wide golden belt full of shining tools. Its lava cracks now glow molten gold and its little side flames have grown into a crown of big golden flames. It stomps forward with one gauntlet raised, sparks flying, a fierce happy grin. {style}"
+  },
+  "chosen2": "forge_apprentice@202（2026-12-16 用户：按推荐）",
+  "chosen3": "forge_apprentice@204（2026-12-16 用户：按推荐）"
+}

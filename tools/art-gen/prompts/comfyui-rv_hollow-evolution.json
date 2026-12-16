@@ -1,0 +1,19 @@
+{
+  "_note": "rv_hollow 进化形态草图（tela-workflow.md §5），2026-12-16 写；二阶以一阶静止图改图。",
+  "base": "rv_hollow",
+  "form2": "rv_hollow_2",
+  "form3": "rv_hollow_3",
+  "keep2": "Keep the same original grumpy dark grey storm-cloud monster from <Picture 1>: same face, big puffy dark grey storm-cloud body, crossed arms, sleepy grumpy eyes and the little rainbow colours by its mouth, the same colours, pixel size and thick dark coffee brown outline; now a friendly partner that gathers light, with a shy small smile.",
+  "keep3": "Keep the same cloud creature and the same outfit from <Picture 1>: the same puffy cloud body shape, the same face shape and eyes, pixel size, thick dark coffee brown outline and every piece of gear it already wears, now upgraded; its expression is now openly happy.",
+  "style": "Dynamic exciting pose full of energy, body facing to the right, centred full body that fills about 92 percent of the picture height, cute heroic storybook look for kids, nothing scary, warm colours, light from top-left, soft shading with a few clear highlight pixels, every pixel a crisp square block, plain flat pure white background, no ground shadow, no text, no letters, no numbers.",
+  "stage2": {
+    "light_gatherer": "Edit <Picture 1>: the same little grumpy dark grey storm-cloud monster has grown into a light gatherer, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It floats forward with arms open wide, little bright light motes drifting into its cloud body. It wears a small brass lantern hanging from its arm, a satchel of glowing light jars, a soft rainbow-striped scarf and a few golden star pins in its cloud. {style}",
+    "sky_weaver": "Edit <Picture 1>: the same little grumpy dark grey storm-cloud monster has grown into a young sky weaver, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It drifts forward with both arms out, a thin rainbow thread trailing from its hands. It wears a weaver's sash with spools of rainbow thread, a wooden hand loom on its back, a soft scarf and thimble rings on its fingers. {style}",
+    "cloud_guardian": "Edit <Picture 1>: the same little grumpy dark grey storm-cloud monster has grown into a cloud guardian, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It stands big and steady with arms crossed proudly. It wears silver cloud-shaped shoulder plates, a wide blue sash with a star buckle, silver bracers and a small round sky-blue cape. {style}"
+  },
+  "stage3": {
+    "light_gatherer": "Edit <Picture 1>: the same young storm-cloud creature has grown into its final evolved form, far bigger, taller and more majestic than before. {keep3} It is now the Rainbow-Weaving Giant: the small brass lantern has become a big golden lantern glowing with rainbow light, the satchel of light jars has become a large bandolier of shining crystal jars in seven colours, the rainbow-striped scarf has become a long flowing rainbow cape, and the golden star pins have become a crown of golden stars floating above its head. Its dark grey cloud body has become a huge soft silver-white cloud with rainbow light glowing inside it. It floats forward with arms open wide, a big warm happy smile. {style}"
+  },
+  "chosen2": "light_gatherer@202（2026-12-16 用户：按推荐）",
+  "chosen3": "light_gatherer@204（2026-12-16 用户：按推荐）"
+}

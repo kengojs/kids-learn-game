@@ -1,0 +1,19 @@
+{
+  "_note": "rv_lake 进化形态草图（tela-workflow.md §5），2026-12-16 写；二阶以一阶静止图改图。",
+  "base": "rv_lake",
+  "form2": "rv_lake_2",
+  "form3": "rv_lake_3",
+  "keep2": "Keep the same original blue water-drop spirit from <Picture 1>: same face, glossy round blue water-drop body, the curl of water on its head, the crest of blue leaves, big eyes, short arms and little feet, the same colours, pixel size and thick dark coffee brown outline; now a gentle brave partner with a calm smile.",
+  "keep3": "Keep the same blue water-drop spirit and the same outfit from <Picture 1>: same face, glossy round blue water-drop body, the curl of water on its head, the crest of blue leaves, big eyes, short arms and little feet, the same colours, pixel size, thick dark coffee brown outline and every piece of clothing it already wears, now upgraded.",
+  "style": "Dynamic exciting pose full of energy, body facing to the right, centred full body that fills about 92 percent of the picture height, cute heroic storybook look for kids, nothing scary, warm colours, light from top-left, soft shading with a few clear highlight pixels, every pixel a crisp square block, plain flat pure white background, no ground shadow, no text, no letters, no numbers.",
+  "stage2": {
+    "lake_singer": "Edit <Picture 1>: the same little blue water-drop spirit has grown into a lake singer, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It sways forward on its little feet, mouth open in a happy song with tiny water notes around it. It wears a pearl necklace, a pink shell hairpin, a flowing shawl of shimmering water silk and shell bracelets. {style}",
+    "tide_guard": "Edit <Picture 1>: the same little blue water-drop spirit has grown into a tide guard, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It stands in a firm wide stance on its little feet. It wears a white shell helmet, coral shoulder guards, a pearl belt and blue shell bracers. {style}",
+    "healer": "Edit <Picture 1>: the same little blue water-drop spirit has grown into a water healer, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It walks forward on its little feet holding its arms out kindly. It wears a short white-and-blue robe, a pearl circlet, bracelets with water gems and a small satchel of healing bottles. {style}"
+  },
+  "stage3": {
+    "lake_singer": "Edit <Picture 1>: the same young water spirit has grown into its final evolved form, far bigger, taller and more majestic than before. {keep3} It is now the Deep-Lake Singer, a famous water diva: the pearl necklace has become three long strands of shining pearls, the pink shell hairpin has become a tiara of pink and white shells, the water-silk shawl has become a long flowing gown of shimmering water silk with a train of little waves, and the shell bracelets have become wide pearl-and-shell armlets. Its curl of water has grown into a tall elegant wave crest and floating water music notes circle around it. It sways forward gracefully with arms open, singing happily. {style}"
+  },
+  "chosen2": "lake_singer@202（2026-12-16 用户：按推荐）",
+  "chosen3": "lake_singer@204（2026-12-16 用户：按推荐）"
+}

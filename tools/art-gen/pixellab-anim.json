@@ -4630,5 +4630,545 @@
       ]
     },
     "src": "tools/art-gen/out/comfyui/monsters/rv_violet"
+  },
+  "rv_dust_2": {
+    "rel": 0.75,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_dust_2"
+  },
+  "rv_dust_3": {
+    "rel": 1.1,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_dust_3"
+  },
+  "rv_apple_2": {
+    "rel": 0.8,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_apple_2"
+  },
+  "rv_apple_3": {
+    "rel": 1.15,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_apple_3"
+  },
+  "rv_sun_2": {
+    "rel": 0.85,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_sun_2"
+  },
+  "rv_sun_3": {
+    "rel": 1.2,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_sun_3"
+  },
+  "rv_lake_2": {
+    "rel": 0.75,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_lake_2"
+  },
+  "rv_lake_3": {
+    "rel": 1.1,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_lake_3"
+  },
+  "rv_thorn_2": {
+    "rel": 1.15,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_thorn_2"
+  },
+  "rv_thorn_3": {
+    "rel": 1.4,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_thorn_3"
+  },
+  "rv_lava_2": {
+    "rel": 0.75,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_lava_2"
+  },
+  "rv_lava_3": {
+    "rel": 1.1,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_lava_3"
+  },
+  "rv_moth_2": {
+    "rel": 0.75,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_moth_2"
+  },
+  "rv_moth_3": {
+    "rel": 1.1,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_moth_3"
+  },
+  "rv_violet_2": {
+    "rel": 0.8,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_violet_2"
+  },
+  "rv_violet_3": {
+    "rel": 1.2,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_violet_3"
+  },
+  "rv_hollow_2": {
+    "rel": 1.2,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_hollow_2"
+  },
+  "rv_hollow_3": {
+    "rel": 1.4,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_hollow_3"
   }
 }

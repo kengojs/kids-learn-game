@@ -1,0 +1,25 @@
+{
+  "_note": "rv_apple 进化形态草图（tela-workflow.md §5），2026-12-16 写；二阶以一阶静止图改图。",
+  "base": "rv_apple",
+  "form2": "rv_apple_2",
+  "form3": "rv_apple_3",
+  "keep2": "Keep the same original red apple monster from <Picture 1>: same face, shiny round red apple body, green leaf on its stem, its small gold crown, bushy eyebrows, strong little arms and short legs, the same colours, pixel size and thick dark coffee brown outline; now a proud loyal partner with a bold grin.",
+  "keep3": "Keep the same red apple monster and the same outfit from <Picture 1>: same face, shiny round red apple body, green leaf on its stem, its small gold crown, bushy eyebrows, strong little arms and short legs, the same colours, pixel size, thick dark coffee brown outline and every piece of clothing it already wears, now upgraded.",
+  "style": "Dynamic exciting pose full of energy, body facing to the right, centred full body that fills about 92 percent of the picture height, cute heroic storybook look for kids, nothing scary, warm colours, light from top-left, soft shading with a few clear highlight pixels, every pixel a crisp square block, plain flat pure white background, no ground shadow, no text, no letters, no numbers.",
+  "stage2": {
+    "royal_guard": "Edit <Picture 1>: the same little red apple monster has grown into a royal apple guard, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It stands in a wide strong stance, one fist raised proudly. It wears its gold crown set on a small red guard helmet with a green plume, a shiny red-and-gold breastplate, round shoulder pads, gold gauntlets and a belt with an apple badge. {style}",
+    "squire": "Edit <Picture 1>: the same little red apple monster has grown into a young apple knight squire, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It strides forward with a big confident step, fists ready. It wears a red tabard with a golden apple emblem, a short green cape, leather bracers, a belt pouch and its crown tied on with a red ribbon. {style}",
+    "orchard_ranger": "Edit <Picture 1>: the same little red apple monster has grown into a orchard ranger, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It crouches low, ready to spring forward. It wears a leafy green hood over its crown, a leather vest, a vine belt, wrist guards and a satchel full of apple seeds. {style}"
+  },
+  "stage3": {
+    "royal_guard": "Edit <Picture 1>: the same young red apple warrior has grown into its final evolved form, far bigger, taller and more majestic than before. {keep3} It is now the mighty Red-Fruit Lord, captain of the royal guard: the small red guard helmet has become a tall polished red-and-gold helm with a big green plume and its crown set on top, the breastplate has become a full shining red-and-gold armour with an engraved golden apple, the round shoulder pads have become large golden pauldrons with leaf patterns, the gold gauntlets have become engraved golden gauntlets, and the apple-badge belt has become a wide royal belt with a red gem. A long green royal cape flows behind it and its leaf has grown into a crown of three big green leaves. It stands in a wide heroic stance, one golden fist raised high, a bold proud grin. It is clearly far bigger and broader than in <Picture 1>, a hulking proud lord; the three big green leaves stand tall on top like a leafy crown above the helm, and the long green cape billows dramatically behind it. {style}"
+  },
+  "chosen2": "royal_guard@202（2026-12-16 用户：按推荐）",
+  "history": [
+    {
+      "stage3@204": "Edit <Picture 1>: the same young red apple warrior has grown into its final evolved form, far bigger, taller and more majestic than before. {keep3} It is now the mighty Red-Fruit Lord, captain of the royal guard: the small red guard helmet has become a tall polished red-and-gold helm with a big green plume and its crown set on top, the breastplate has become a full shining red-and-gold armour with an engraved golden apple, the round shoulder pads have become large golden pauldrons with leaf patterns, the gold gauntlets have become engraved golden gauntlets, and the apple-badge belt has become a wide royal belt with a red gem. A long green royal cape flows behind it and its leaf has grown into a crown of three big green leaves. It stands in a wide heroic stance, one golden fist raised high, a bold proud grin. {style}",
+      "why": "2026-12-16 用户：和二阶差别太小，重出（加重体型和招牌特征，种子 205）"
+    }
+  ],
+  "chosen3": "royal_guard@205（2026-12-16 用户：按推荐）"
+}

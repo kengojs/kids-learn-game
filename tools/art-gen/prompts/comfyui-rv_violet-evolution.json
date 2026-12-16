@@ -1,0 +1,25 @@
+{
+  "_note": "rv_violet 进化形态草图（tela-workflow.md §5），2026-12-16 写；二阶以一阶静止图改图。",
+  "base": "rv_violet",
+  "form2": "rv_violet_2",
+  "form3": "rv_violet_3",
+  "keep2": "Keep the same original purple violet flower princess from <Picture 1>: same face, big purple petal head, the small gold crown, the dress of layered purple petals, rosy face and the drifting purple petals, the same colours, pixel size and thick dark coffee brown outline; now a graceful brave partner with a confident smile.",
+  "keep3": "Keep the same purple violet flower princess and the same outfit from <Picture 1>: same face, big purple petal head, the small gold crown, the dress of layered purple petals, rosy face and the drifting purple petals, the same colours, pixel size, thick dark coffee brown outline and every piece of clothing it already wears, now upgraded.",
+  "style": "Dynamic exciting pose full of energy, body facing to the right, centred full body that fills about 92 percent of the picture height, cute heroic storybook look for kids, nothing scary, warm colours, light from top-left, soft shading with a few clear highlight pixels, every pixel a crisp square block, plain flat pure white background, no ground shadow, no text, no letters, no numbers.",
+  "stage2": {
+    "flower_spirit": "Edit <Picture 1>: the same little purple violet flower princess has grown into a flower spirit, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} She steps forward lightly with petals swirling around her. It wears a long cape of violet petals, a vine circlet under her crown, a glowing crystal pendant and petal-shaped gauntlets. {style}",
+    "mist_dancer": "Edit <Picture 1>: the same little purple violet flower princess has grown into a mist dancer, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} She twirls on one foot with ribbons flowing. It wears a soft lilac veil, long ribbon sashes, silver bracelets and flower anklets, with a little purple mist around her feet. {style}",
+    "petal_knight": "Edit <Picture 1>: the same little purple violet flower princess has grown into a petal knight princess, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} She strides forward in a proud stance. It wears a silver tiara over her crown, a skirt of petal-shaped armour plates, small silver shoulder guards and long purple gloves. {style}"
+  },
+  "stage3": {
+    "mist_dancer": "Edit <Picture 1>: the same young violet flower princess has grown into its final evolved form, far bigger, taller and more majestic than before. {keep3} She is now the Violet-Mist Flower Queen: the lilac veil has become a long royal veil of shimmering violet mist, the ribbon sashes have become long flowing silk ribbons of purple and silver, the silver bracelets have become wide engraved silver armlets with violet gems, and the flower anklets have become anklets of blooming crystal violets. Her small crown has grown into a tall silver-and-gold queen's crown and her petal dress into a grand gown of layered violet petals, with a big swirl of purple mist and petals around her. She twirls gracefully on one foot, arms raised, a gentle confident smile. She looks clearly grown up, much taller and more elegant than in <Picture 1>, with a long graceful neck and a regal face; her gown spreads out wide and long like a royal ball gown, and a huge billowing cloud of violet mist and petals fills the space around her like a queen's train. {style}"
+  },
+  "chosen2": "mist_dancer@202（2026-12-16 用户：按推荐）",
+  "history": [
+    {
+      "stage3@204": "Edit <Picture 1>: the same young violet flower princess has grown into its final evolved form, far bigger, taller and more majestic than before. {keep3} She is now the Violet-Mist Flower Queen: the lilac veil has become a long royal veil of shimmering violet mist, the ribbon sashes have become long flowing silk ribbons of purple and silver, the silver bracelets have become wide engraved silver armlets with violet gems, and the flower anklets have become anklets of blooming crystal violets. Her small crown has grown into a tall silver-and-gold queen's crown and her petal dress into a grand gown of layered violet petals, with a big swirl of purple mist and petals around her. She twirls gracefully on one foot, arms raised, a gentle confident smile. {style}",
+      "why": "2026-12-16 用户：和二阶差别太小，重出（加重体型和招牌特征，种子 205）"
+    }
+  ],
+  "chosen3": "mist_dancer@205（2026-12-16 用户：按推荐）"
+}

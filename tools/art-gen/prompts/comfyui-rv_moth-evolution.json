@@ -1,0 +1,19 @@
+{
+  "_note": "rv_moth 进化形态草图（tela-workflow.md §5），2026-12-16 写；二阶以一阶静止图改图。",
+  "base": "rv_moth",
+  "form2": "rv_moth_2",
+  "form3": "rv_moth_3",
+  "keep2": "Keep the same original fluffy navy moth from <Picture 1>: same face, fluffy navy body with a pale blue fluffy collar, the starry blue wings with moons and stars, curly antennae, sleepy eyes and the small glowing lantern, the same colours, pixel size and thick dark coffee brown outline; now a calm brave partner with a soft smile.",
+  "keep3": "Keep the same fluffy navy moth and the same outfit from <Picture 1>: same face, fluffy navy body with a pale blue fluffy collar, the starry blue wings with moons and stars, curly antennae, sleepy eyes and the small glowing lantern, the same colours, pixel size, thick dark coffee brown outline and every piece of clothing it already wears, now upgraded.",
+  "style": "Dynamic exciting pose full of energy, body facing to the right, centred full body that fills about 92 percent of the picture height, cute heroic storybook look for kids, nothing scary, warm colours, light from top-left, soft shading with a few clear highlight pixels, every pixel a crisp square block, plain flat pure white background, no ground shadow, no text, no letters, no numbers.",
+  "stage2": {
+    "night_courier": "Edit <Picture 1>: the same little fluffy navy moth has grown into a night courier, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It flies forward low with wings spread wide, lantern held out. It wears a navy aviator cap with silver goggles, a long silver scarf, a small mail satchel and its lantern on a strap. {style}",
+    "star_apprentice": "Edit <Picture 1>: the same little fluffy navy moth has grown into a star mage apprentice, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It hovers forward with wings raised, little stars around it. It wears a pointed starry hat, a short night-blue cape with silver stars, a moon brooch and its lantern hanging from a ribbon. {style}",
+    "lamp_keeper": "Edit <Picture 1>: the same little fluffy navy moth has grown into a lamp keeper, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It glides forward with wings half open, holding its lantern high. It wears a hooded navy cloak, a ring of brass keys at its belt, silver wristbands and a bigger brass lantern. {style}"
+  },
+  "stage3": {
+    "star_apprentice": "Edit <Picture 1>: the same young night moth has grown into its final evolved form, far bigger, taller and more majestic than before. {keep3} It is now the Night-Veil Butterfly Queen, a grand star mage: the pointed starry hat has become a tall silver-starred queen's hat with a crescent moon on top, the short starry cape has become a long night-sky robe full of twinkling stars, the moon brooch has become a big glowing crescent-moon pendant, and the small lantern has become a tall ornate silver star lantern. Its wings have grown into four huge starry butterfly wings with glowing moons and stars. It flies forward proudly with wings spread wide, a calm confident smile. {style}"
+  },
+  "chosen2": "star_apprentice@202（2026-12-16 用户：按推荐）",
+  "chosen3": "star_apprentice@204（2026-12-16 用户：按推荐）"
+}

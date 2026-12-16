@@ -1,0 +1,19 @@
+{
+  "_note": "rv_thorn 进化形态草图（tela-workflow.md §5），2026-12-16 写；二阶以一阶静止图改图。",
+  "base": "rv_thorn",
+  "form2": "rv_thorn_2",
+  "form3": "rv_thorn_3",
+  "keep2": "Keep the same original old tree monster from <Picture 1>: same face, thick mossy trunk body, the round green canopy dotted with pink roses, the mossy green moustache, curly thorny vine arms and root feet, the same colours, pixel size and thick dark coffee brown outline; now a kind strong partner with a wise smile under its moustache.",
+  "keep3": "Keep the same old tree monster and the same outfit from <Picture 1>: same face, thick mossy trunk body, the round green canopy dotted with pink roses, the mossy green moustache, curly thorny vine arms and root feet, the same colours, pixel size, thick dark coffee brown outline and every piece of clothing it already wears, now upgraded.",
+  "style": "Dynamic exciting pose full of energy, body facing to the right, centred full body that fills about 92 percent of the picture height, cute heroic storybook look for kids, nothing scary, warm colours, light from top-left, soft shading with a few clear highlight pixels, every pixel a crisp square block, plain flat pure white background, no ground shadow, no text, no letters, no numbers.",
+  "stage2": {
+    "tree_guard": "Edit <Picture 1>: the same little old tree monster has grown into a tree guard, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It stands in a wide powerful stance on its roots, vine arms raised. It wears bark armour plates on its chest, mossy shoulder guards, a vine belt with a rose buckle and wooden bracers on its vine arms. {style}",
+    "druid": "Edit <Picture 1>: the same little old tree monster has grown into a forest druid, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It strides forward on its roots, canopy swaying. It wears a long mossy leaf mantle, an acorn necklace, a woven vine circlet in its canopy and a little lantern of fireflies hanging from one branch. {style}",
+    "gardener": "Edit <Picture 1>: the same little old tree monster has grown into a rose gardener, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It leans forward happily on its roots, vine arms busy. It wears a wide straw hat on its canopy, a green apron with many pockets, ribbon ties on its vine arms and a small watering can hanging at its side. {style}"
+  },
+  "stage3": {
+    "tree_guard": "Edit <Picture 1>: the same young ancient tree has grown into its final evolved form, far bigger, taller and more majestic than before. {keep3} It is now the Emerald-Crown Tree King: the bark chest plates have become a full suit of carved golden-brown bark armour, the mossy shoulder guards have become huge mossy pauldrons with blooming pink roses, the rose-buckle vine belt has become a royal belt of woven golden vines with a big rose crystal buckle, and the wooden bracers have become carved wooden gauntlets wrapped in flowering vines. Its canopy has grown into a huge emerald crown of leaves full of big pink roses, with a ring of golden leaves on top. It stands huge and steady on spread roots, vine arms wide, a kind proud smile under its moustache. {style}"
+  },
+  "chosen2": "tree_guard@202（2026-12-16 用户：按推荐）",
+  "chosen3": "tree_guard@204（2026-12-16 用户：按推荐）"
+}

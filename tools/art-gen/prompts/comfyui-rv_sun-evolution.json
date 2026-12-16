@@ -1,0 +1,19 @@
+{
+  "_note": "rv_sun 进化形态草图（tela-workflow.md §5），2026-12-16 写；二阶以一阶静止图改图。",
+  "base": "rv_sun",
+  "form2": "rv_sun_2",
+  "form3": "rv_sun_3",
+  "keep2": "Keep the same original sunflower monster from <Picture 1>: same face, bright yellow petal ring around a brown face, green leaf arms, brown root feet and the little sparkle above its head, the same colours, pixel size and thick dark coffee brown outline; now a cheerful brave partner with a warm determined smile.",
+  "keep3": "Keep the same sunflower monster and the same outfit from <Picture 1>: same face, bright yellow petal ring around a brown face, green leaf arms, brown root feet and the little sparkle above its head, the same colours, pixel size, thick dark coffee brown outline and every piece of clothing it already wears, now upgraded.",
+  "style": "Dynamic exciting pose full of energy, body facing to the right, centred full body that fills about 92 percent of the picture height, cute heroic storybook look for kids, nothing scary, warm colours, light from top-left, soft shading with a few clear highlight pixels, every pixel a crisp square block, plain flat pure white background, no ground shadow, no text, no letters, no numbers.",
+  "stage2": {
+    "sun_monk": "Edit <Picture 1>: the same little sunflower monster has grown into a sun-disc monk, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It stands tall on its root feet, leaf arms spread wide. It wears a golden sun-disc halo ring behind its petals, an orange sash, golden bracelets on its leaf arms and a small bell anklet. {style}",
+    "sun_dancer": "Edit <Picture 1>: the same little sunflower monster has grown into a sun dancer, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It spins on one root foot with both leaf arms swinging. It wears a flowing golden ribbon sash, a skirt of orange petals, golden armlets and flower anklets. {style}",
+    "garden_scout": "Edit <Picture 1>: the same little sunflower monster has grown into a garden scout, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It strides forward on its root feet, one leaf arm shading its eyes. It wears a green bandana, brass goggles on its petals, a leaf-pattern vest and a small satchel of seeds. {style}"
+  },
+  "stage3": {
+    "sun_monk": "Edit <Picture 1>: the same young sunflower spirit has grown into its final evolved form, far bigger, taller and more majestic than before. {keep3} It is now the radiant Sun-Blaze Flower Spirit, a high sun priest: the golden sun-disc halo has become a huge blazing golden sun wheel with rays behind its petals, the orange sash has become flowing orange-and-gold robes, the golden bracelets have become wide engraved golden arm cuffs, and the small bell anklet has become a ring of golden bells. Its petals have grown into a double ring of long bright golden petals and its little sparkle has become a crown of small floating suns. It stands tall with both leaf arms raised to the sky, a warm joyful smile. {style}"
+  },
+  "chosen2": "sun_monk@202（2026-12-16 用户：按推荐）",
+  "chosen3": "sun_monk@204（2026-12-16 用户：按推荐）"
+}

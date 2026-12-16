@@ -1,0 +1,25 @@
+{
+  "_note": "rv_dust 进化形态草图（tela-workflow.md §5），2026-12-16 写；二阶以一阶静止图改图。",
+  "base": "rv_dust",
+  "form2": "rv_dust_2",
+  "form3": "rv_dust_3",
+  "keep2": "Keep the same original fluffy grey dust-ball monster from <Picture 1>: same face, round fluffy grey puff body, the little grey dust balls floating around it, half-closed sleepy eyes, pink cheeks and short stubby feet, the same colours, pixel size and thick dark coffee brown outline; now a confident friendly partner with a brave little smile.",
+  "keep3": "Keep the same fluffy grey dust-ball monster and the same outfit from <Picture 1>: same face, round fluffy grey puff body, the little grey dust balls floating around it, half-closed sleepy eyes, pink cheeks and short stubby feet, the same colours, pixel size, thick dark coffee brown outline and every piece of clothing it already wears, now upgraded.",
+  "style": "Dynamic exciting pose full of energy, body facing to the right, centred full body that fills about 92 percent of the picture height, cute heroic storybook look for kids, nothing scary, warm colours, light from top-left, soft shading with a few clear highlight pixels, every pixel a crisp square block, plain flat pure white background, no ground shadow, no text, no letters, no numbers.",
+  "stage2": {
+    "wind_courier": "Edit <Picture 1>: the same little fluffy grey dust-ball monster has grown into a wind courier, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It leans forward into a gust on its stubby feet, fluff streaming back. It wears a brown aviator cap with brass goggles, a long sky-blue scarf flying in the wind, a small leather mail satchel and leather wrist straps. {style}",
+    "cloud_shepherd": "Edit <Picture 1>: the same little fluffy grey dust-ball monster has grown into a cloud shepherd, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It bounces forward on its stubby feet with small white cloud puffs drifting around it. It wears a wide straw hat with a blue ribbon, a short woven cape, a brass bell on a cord around its neck and a shepherd's pouch. {style}",
+    "wind_apprentice": "Edit <Picture 1>: the same little fluffy grey dust-ball monster has grown into a wind mage apprentice, its evolved second form, clearly bigger and taller with a stronger, more grown-up body. {keep2} It hops forward on its stubby feet, little swirls of wind spinning around it. It wears a pointed sky-blue hat with a white feather, a short cape with swirl patterns, wind-rune wristbands and a pouch of rolled scrolls. {style}"
+  },
+  "stage3": {
+    "wind_apprentice": "Edit <Picture 1>: the same young fluffy grey wind creature has grown into its final evolved form, far bigger, taller and more majestic than before. {keep3} It is now the great Cloud-Fluff King, a grand wind mage: the pointed sky-blue hat has become a tall wizard hat of deep sky blue with silver swirl embroidery and a long white plume, the short swirl cape has become a long flowing sky-blue robe with silver wind swirls, the wind-rune wristbands have become glowing silver rune bracers, and the pouch of scrolls has become a big leather spellbook hanging from a silver chain. Its few floating dust balls have grown into a ring of soft white cloud puffs circling around it and its fluff is now a huge cloud-like mane. It strides forward with one paw raised, a happy confident smile, wind swirling around it. It is clearly far bigger and grander than in <Picture 1>; its fluff has become a huge billowing white cloud mane twice the size of its body, with many soft cloud puffs and wind swirls circling it in a wide ring. {style}"
+  },
+  "chosen2": "wind_apprentice@202（2026-12-16 用户：按推荐）",
+  "history": [
+    {
+      "stage3@204": "Edit <Picture 1>: the same young fluffy grey wind creature has grown into its final evolved form, far bigger, taller and more majestic than before. {keep3} It is now the great Cloud-Fluff King, a grand wind mage: the pointed sky-blue hat has become a tall wizard hat of deep sky blue with silver swirl embroidery and a long white plume, the short swirl cape has become a long flowing sky-blue robe with silver wind swirls, the wind-rune wristbands have become glowing silver rune bracers, and the pouch of scrolls has become a big leather spellbook hanging from a silver chain. Its few floating dust balls have grown into a ring of soft white cloud puffs circling around it and its fluff is now a huge cloud-like mane. It strides forward with one paw raised, a happy confident smile, wind swirling around it. {style}",
+      "why": "2026-12-16 用户：和二阶差别太小，重出（加重体型和招牌特征，种子 205）"
+    }
+  ],
+  "chosen3": "wind_apprentice@205（2026-12-16 用户：按推荐）"
+}
