@@ -6,6 +6,7 @@
 import Phaser from 'phaser';
 import { W, H, C, art, text, cardShape, groundShadow, Button } from './kit';
 import { charArt, setPose, act } from './actor';
+import { paintValley, rainbowArc } from './rainbow';
 import { hdBg, bgScale } from './hdart';
 import { PIXEL } from './pixel';
 import { sfx, say, stopVoice } from '../core/audio';
@@ -112,7 +113,14 @@ export class Stage {
     this.ground = ground ?? GROUND_Y;
     this.root.removeAll(true); this.actors.clear(); this.props.clear();
     const name = `stage_${this.regionId}_${name0}`, key = PIXEL ? hdBg(s, name) : '';
-    if (key) this.root.add(s.add.image(0, 0, key).setOrigin(0, 0).setScale(bgScale(name)));
+    if (key) {
+      const bg = s.add.image(0, 0, key).setOrigin(0, 0).setScale(bgScale(name));
+      this.root.add(bg);
+      if (this.regionId === 'rainbow_valley') {
+        paintValley(bg, this.save().regions[this.regionId]);
+        if (name0 === 'hill') this.root.add(rainbowArc(s.add.graphics(), 910, 510));
+      }
+    }
     else { // no picture: a plain sky and meadow, so the stage still works
       const g = s.add.graphics();
       g.fillGradientStyle(C.skyTop, C.skyTop, 0xcdeccf, 0xcdeccf, 1).fillRect(0, 0, STAGE_W, H);

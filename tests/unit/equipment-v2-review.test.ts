@@ -51,7 +51,8 @@ describe('set pieces and relics', () => {
   it('wear each relic in its own 10-level tier, each with a play effect of its own', () => {
     const relics = Object.values(G().common.equipment).filter(e => e.effectId);
     expect(new Set(relics.map(e => e.effectId)).size).toBe(relics.length);
-    relics.forEach(e => expect(cfg().legendTiers.indexOf(e.id), e.id).toBe(Math.ceil(e.level / 10) - 1));
+    expect(relics.filter(e => !cfg().legendTiers.includes(e.id)).map(e => e.id)).toEqual(['rv_bell']);
+    relics.filter(e => e.id !== 'rv_bell').forEach(e => expect(cfg().legendTiers.indexOf(e.id), e.id).toBe(Math.ceil(e.level / 10) - 1));
   });
   it('make gems from known attributes only', () => {
     const known = new Set(G().common.attributes.map(a => a.id));

@@ -9,7 +9,7 @@ import { EMO } from './kit';
 import { MEADOW, FOX_TAIL } from './pixel-meadow';
 import { packCanvas, packIconTextures } from './packart';
 import { px48Canvas, PX48 } from './px48';
-import { CHARS_HD } from './chars-hd';
+import { CHARS_HD, valleyLooks } from './chars-hd';
 import { CHARS_ANIM } from './chars-anim';
 import { DMON_HD, DMON_REL } from './dmon-hd';
 import { EQUIP_HD } from './equip-hd';
@@ -243,7 +243,14 @@ export function loadCharArt(): Promise<void> {
       charDone++;
     }
   };
-  charArt = Promise.all(Array.from({ length: CHAR_ART_PARALLEL }, worker)).then(() => undefined);
+  charArt = Promise.all(Array.from({ length: CHAR_ART_PARALLEL }, worker)).then(() => {
+    // Share loaded canvases instead of fetching and decoding a second copy of each sheet.
+    for (const [id, base] of Object.entries(valleyLooks)) {
+      const still = hdCanvases.get(base), sheet = animCanvases.get(base);
+      if (still) { hdCanvases.set(id, still); CHARS_HD[id] = CHARS_HD[base]; }
+      if (sheet) { animCanvases.set(id, sheet); CHARS_ANIM[id] = CHARS_ANIM[base]; }
+    }
+  });
   return charArt;
 }
 /** how many character pictures are fetched and decoded at once */
@@ -270,15 +277,22 @@ export function adoptDmonArt(scene: Phaser.Scene) {
 }
 /** how much to scale sprite `id` (an `h` px tall canvas) to show it about `size` big: whole numbers for the drawn
    sprites; for the high-detail pictures the size relative to the hero counts too (softened, so pets stay readable) */
-export function spriteScale(id: string, size: number, h: number) {
+export function spriteScale(id: string, size: number, h: number, exact = false) {
   const hd = hdCanvases.has(id) ? CHARS_HD[id] : null;
   if (!hd) return Math.max(1, Math.round(size / (h >= 48 ? h * 1.1 : h)));
-  const k = (size * 1.07 * (0.5 + 0.5 * Math.min(hd[1], 1))) / HD_TALL;
+  // exact: `size` is the hero's size and the picture keeps its true height beside the hero (battle pets)
+  const k = (size * 1.07 * (exact ? hd[1] : 0.5 + 0.5 * Math.min(hd[1], 1))) / HD_TALL;
   return k >= 1.5 ? Math.round(k) : k;
 }
 /** below 1x a sprite is drawn from a smoothed copy of its texture, so shrinking does not drop rows of pixels */
 export const smoothAt = (k: number) => k < 1;
 /** the picture for `id` looks toward the left of the screen (the drawn sprites all face right) */
+/** a character's height relative to the hero when it has a high-detail picture, else null (drawn sprites, emoji)
+ *  @example heightRel('rv_fox_3') // 1.1 */
+export function heightRel(id: string): number | null {
+  const px = pixelIdFor(id);
+  return px && hdCanvases.has(px) ? CHARS_HD[px][1] : null;
+}
 export const facesLeft = (id: string) => hdCanvases.has(id) && !!CHARS_HD[id]?.[2];
 /** the old 32 × 32 grid sprite, made once */
 export function spriteCanvas32(id: string): HTMLCanvasElement | null {

@@ -556,7 +556,9 @@ export interface DungeonConfig {
     /** a 地宫 fight's kills pay at most expCap × an average solo fight's exp (adventure.dungeonExpCut) */
     expCap?: number };
 }
-export interface BattleDef { id: string; name: string; waves: string[][]; recLevel: number; recRank: string; tutorial: string; firstReward: Reward; reward: Reward; repeatable: boolean; field: boolean;
+export interface BattleDef {
+  fox?: { shield: number; turns: number; fire: number; reduction: number; shadows: number };
+  id: string; name: string; waves: string[][]; recLevel: number; recRank: string; tutorial: string; firstReward: Reward; reward: Reward; repeatable: boolean; field: boolean;
   /** a field battle: the chapter whose battle (or reading) opens it; empty = the first chapter at or above its level */
   opensAt?: string;
   /** 无尽 (地宫): the waves already cleared in this fight; each makes the monsters stronger (dungeon.endless statStep / skillStep) */
@@ -592,6 +594,7 @@ export interface RegionDef {
   themeTags: string[]; bg: [number, number]; finalBattle: string;
   /** the fairy tale's own pet, given once the region's story is finished ('' = none) */
   storyPet: string;
+  titleReward?: { id: string; name: string; level: number };
   /** no longer used: every monster drops its own egg (GDD §8); kept empty */
   eggs: string[];
   chapters: ChapterDef[]; monsters: Record<string, MonsterDef>; battles: Record<string, BattleDef>;

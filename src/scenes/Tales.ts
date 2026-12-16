@@ -7,6 +7,7 @@ import { enter, go, topBar, toast, gainsText, scrollList, tryAct, dialog } from 
 import { S, commit, heroLook } from '../core/progress/save';
 import { bandName, cfg, knowledgeItem } from '../core/data/content';
 import type { TaleDef, TaleEndingType, TalePage, WordDef } from '../core/data/types';
+import { regionTitles } from '../core/progress/titles';
 import { tales, tale, taleLock, endingsRead, quizFor, titleBonusOf, talesOf, nextPageId, previewWords, type TaleResult } from '../core/progress/tales';
 import { say, stopVoice, sfx } from '../core/audio';
 import { listen, stopListening } from '../ui/speech';
@@ -98,7 +99,7 @@ export class TalesScene extends Phaser.Scene {
   private titles() {
     const s = S(), ts = talesOf(s);
     text(this, W / 2, 228, '每本书读完一遍（读到任意结局）就得到它的称谓，一本书一个。只有戴着的称谓生效，书越难加成越高。', 17, { color: C.muted, weight: 800 });
-    scrollList(this, tales(), { x: 140, y: 252, w: 1000, h: 534 }, (t, i, layer) => {
+    scrollList(this, [...regionTitles(), ...tales()], { x: 140, y: 252, w: 1000, h: 534 }, (t, i, layer) => {
       const id = t.titleReward.id, got = ts.titles.includes(id), worn = ts.title === id;
       const c = this.add.container(W / 2, 252 + 50 + i * 104);
       c.add(cardShape(this, 980, 92, 20, worn ? C.goldSoft : got ? C.surface : C.bg, worn ? C.sunShade : C.line, { strokeW: 3 }));
@@ -109,7 +110,7 @@ export class TalesScene extends Phaser.Scene {
         const r = await tryAct(this, 'title.wear', { id: worn ? null : id });
         if (r) { toast(this, worn ? '称谓已摘下' : `戴上了「${t.titleReward.name}」！`, 'ok'); this.scene.restart({ tab: 'titles' }); }
       } }));
-      else c.add(text(this, 380, 0, `集齐 ${t.endings.length} 个结局`, 16, { weight: 800, color: C.muted }));
+      else c.add(text(this, 380, 0, 'regionId' in t ? '通关故事' : '读到任意结局', 16, { weight: 800, color: C.muted }));
       layer.add(c);
     });
   }

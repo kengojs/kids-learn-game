@@ -1,0 +1,19 @@
+{
+  "_note": "宠物进化提示词模板（tela-workflow.md §5）。复制成 prompts/comfyui-<一阶id>-evolution.json，把 <> 换成这只宠物的内容；英文写，只写想要的东西。",
+  "base": "<first-form id, its still is public/assets/chars/<id>.png>",
+  "form2": "<second-form id>",
+  "form3": "<third-form id>",
+  "keep2": "Keep the same original <animal> from <Picture 1>: same face shape, kind eyes, <ears / horns / markings>, <fur colours>, pixel size, thick dark coffee brown outline, and its <signature feature, e.g. seven-colour rainbow tail>.",
+  "keep3": "Keep the same <animal> and the same outfit from <Picture 1>: same face, kind eyes, <ears / markings>, <fur colours>, pixel size, thick dark coffee brown outline, its <signature feature> and every piece of clothing it already wears, now upgraded.",
+  "style": "Dynamic exciting pose full of energy, body facing to the right, centred full body that fills about 92 percent of the picture height, cute heroic storybook look for kids, nothing scary, warm colours, light from top-left, soft shading with a few clear highlight pixels, every pixel a crisp square block, plain flat pure white background, no ground shadow, no text, no letters, no numbers.",
+  "stage2": {
+    "<role_a>": "Edit <Picture 1>: the same little <animal> has grown into a <lean teenage <animal> <role>>, its evolved second form, much bigger with long legs and a longer muzzle. {keep2} <A grounded dynamic pose: crouching / striding / one paw raised, all paws on the ground.> It wears <4-5 pieces of light gear: headwear, neck piece, vest or coat, limb pieces, a bag or pack — no weapons>. {style}",
+    "<role_b>": "...",
+    "<role_c>": "..."
+  },
+  "stage3": {
+    "<role_a>": "Edit <Picture 1>: the same young <animal> has grown into a huge majestic adult <animal>, its final evolved form, far taller and broader with a deep chest, thick neck ruff and long powerful legs. {keep3} It is now a <famous / legendary title for the same role>: the <stage-2 piece 1> has become <bigger, finer, richer version>, the <piece 2> has become <...>, the <piece 3> has become <...>, and the <piece 4> has become <...>. <Its signature feature grows grand, e.g. its single tail has grown into seven huge tails.> <Same pose family as stage 2, prouder.> {style}",
+    "<role_b>": "...",
+    "<role_c>": "..."
+  }
+}

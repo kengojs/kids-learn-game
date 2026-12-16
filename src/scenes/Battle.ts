@@ -35,7 +35,7 @@ import type { Gains } from '../core/progress/adventure';
 import { api, day, now, rng } from '../app';
 import { music, sfx } from '../core/audio';
 import { weakTo, atkLine } from '../core/stats/stats';
-import { PIXEL, queueDmonArt, adoptDmonArt, dmonMissing } from '../ui/pixel';
+import { PIXEL, queueDmonArt, adoptDmonArt, dmonMissing, heightRel } from '../ui/pixel';
 import { lookOf } from '../ui/scenery';
 import { region } from '../core/data/content';
 import { tileFieldTexture, battleKind, TILE_K } from '../ui/tilemap';
@@ -480,10 +480,12 @@ export class BattleScene extends Phaser.Scene {
 
       const pet = party.pet ? this.b.allies.find(u => u.key === party.pet) : undefined;
       if (pet && pet.alive) {
-        const psize = solo ? 84 : compact ? FORMATION.compactPet : 72, ptop = -psize / 2;
+        // a pet with a picture stands at its true height beside its hero (capped), so evolved forms visibly grow
+        const rel = heightRel(pet.id), shown = rel ? Math.max(FORMATION.petMinRel, Math.min(rel, solo ? FORMATION.petMaxRel : FORMATION.petMaxRelParty)) : 0;
+        const psize = shown ? Math.round(size * shown) : solo ? 84 : compact ? FORMATION.compactPet : 72, ptop = -psize / 2;
         const pBarW = compact ? FORMATION.compactPetBarW : 110;
         const pc = this.add.container(ps.x, ps.y), pring = this.add.graphics();
-        const pbody = actorBody(this, pet.id, pet.emoji, psize);
+        const pbody = shown ? actorBody(this, pet.id, pet.emoji, size * shown / rel!, { exact: true }) : actorBody(this, pet.id, pet.emoji, psize);
         const bob = this.add.container(0, 0, [pbody]);
         const el = EL(pet.element);
         pc.add([groundShadow(this, 0, psize * 0.5 + 4, psize * 1.1, psize * 0.24), pring, bob,
@@ -641,6 +643,7 @@ export class BattleScene extends Phaser.Scene {
           const h = tight ? TT.bubbleH : sk ? 52 : (compact ? 32 : 38);
           const dx = Math.min(0, W - 8 - (v.c.x + w / 2)); // the rightmost monster's bubble stays on the screen
           const bub = this.add.container(dx, 0, [roundRect(this, w, h, tight ? 13 : 19, C.surface, danger ? C.coral : C.line, 2).setPosition(0, by), t, ...(sub ? [sub] : [])]);
+          if (u.shadows) v.c.add(text(this, 0, (v.top ?? -52) - 88, '🌑 × ' + u.shadows + '  答对驱散', 15, { color: C.blue, weight: 800 }).setStroke(halo('#ffffff'), 4).setName('intent'));
           v.c.add(bub.setName('intent'));
         }
       }
@@ -1150,7 +1153,10 @@ export class BattleScene extends Phaser.Scene {
           if (melee && e.targets[0] && e.targets[0] !== e.who) await runTo(e.who, posOf(e.targets[0]));
           const from = posOf(e.who), to = e.targets.map(posOf);
           // drawn frames (PixelLab): the blow lands / the spell leaves on the pose's impact frame
-          const lag = act(this, bodyOf(e.who), melee ? 'attack' : 'cast', (to[0]?.x ?? from.x) >= from.x ? 1 : -1);
+          // 灰灰's fox fire (彩虹谷): Ash is not on the field, so the hero does not pose; a fox bubble names who cast it
+          const fox = e.skill === 'fox_fire';
+          if (fox) floatText(this, from.x - 60, from.y - 110, '🦊 灰灰：狐火！', C.coral);
+          const lag = fox ? 0 : act(this, bodyOf(e.who), melee ? 'attack' : 'cast', (to[0]?.x ?? from.x) >= from.x ? 1 : -1);
           if (melee) { sfx.swing(); await wait(lag || 110); } // the lunge reaches the target
           else { sfx.cast(e.element); if (lag) await wait(lag); }
           // tier: higher skill levels get bigger effects; hostile: it goes at the other side (so it may shake the screen)
@@ -1163,7 +1169,7 @@ export class BattleScene extends Phaser.Scene {
           if (e.to in this.shown) this.shown[e.to] -= e.amount;
           const p = posOf(e.to), toAlly = unit(this.b, e.to)?.side === 'ally';
           ms = 260;
-          const tag = (e.skill === 'counter' ? '反击 ' : e.skill === 'splash_hit' ? '溅射 ' : '') + (e.crit ? '暴击 ' : '') + (e.counter > 1 ? '克制 ' : e.counter < 1 ? '被克 ' : '') + (e.pierce ? '破防 ' : '') + (e.combo ? '连击 ' : '');
+          const tag = (e.skill === 'fox_fire' ? '灰灰·狐火 ' : e.skill === 'rainbow_chime' ? '七彩铃铛 ' : e.skill === 'counter' ? '反击 ' : e.skill === 'splash_hit' ? '溅射 ' : '') + (e.crit ? '暴击 ' : '') + (e.counter > 1 ? '克制 ' : e.counter < 1 ? '被克 ' : '') + (e.pierce ? '破防 ' : '') + (e.combo ? '连击 ' : '');
           const strong = !!e.crit || e.counter > 1;
           const dir = toAlly ? -1 : 1, tv = this.views[e.to];
           if (strong) sfx.crit(); else if (toAlly) sfx.hurt(); else sfx.hit(); // three layers: low thump, mid crunch, high whoosh
@@ -1229,7 +1235,7 @@ export class BattleScene extends Phaser.Scene {
         case 'retreat': { const v = this.views[e.who]; if (v) this.tweens.add({ targets: v.c, x: v.c.x - 300, alpha: 0, duration: 300 }); await wait(300); break; }
         case 'enter': { delete this.shown[e.who]; this.drawAllies(); const u = unit(this.b, e.who)!; const v = this.views[e.who]; if (v) { v.c.setScale(0.3); this.tweens.add({ targets: v.c, scale: 1, duration: 350, ease: 'Back.out' }); } toast(this, `${u.emoji} ${u.name} 上场！`, 'ok'); sfx.whoosh(); break; }
         case 'summon': case 'wave': this.shown = Object.fromEntries(Object.entries(this.shown).filter(([k]) => unit(this.b, k)?.side === 'ally')); await wait(250); this.drawEnemies(); if (e.k === 'wave') { if (this.run?.mode !== 'endless') toast(this, `第 ${e.n} 波敌人来了！`); } else toast(this, '敌人召唤了帮手！'); break;
-        case 'phase': flash(this); sfx.charge(); toast(this, '它被激怒了！进入第二阶段', 'bad'); break;
+        case 'phase': flash(this); sfx.charge(); toast(this, this.b.def.fox?.shadows ? '七道影子挡住了攻击！答对一道题，灰灰就能驱散它们。' : '它被激怒了！进入第二阶段', 'bad'); break;
         case 'end': break;
       }
       this.refresh();

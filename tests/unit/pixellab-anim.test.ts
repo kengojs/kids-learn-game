@@ -4,6 +4,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { loadTestContent, freshSave } from './helpers';
+import { valleyLooks } from '../../src/ui/chars-hd';
 import { CHARS_ANIM } from '../../src/ui/chars-anim';
 import { PIXELLAB_FX } from '../../src/ui/fx-pixellab';
 import { G } from '../../src/core/data/content';
@@ -59,7 +60,7 @@ describe('PixelLab animated characters', () => {
     for (const r of later)
       for (const m of Object.values(r.monsters)) {
         // act
-        const a = CHARS_ANIM[m.id];
+        const a = CHARS_ANIM[valleyLooks[m.id] ?? m.id];
         // assert
         expect(Object.keys(a?.poses ?? {}), `${r.id} ${m.id}`).toEqual(expect.arrayContaining(['idle', 'attack', 'hit', 'die']));
         expect(a.poses.attack?.[3], `${m.id} attack impact frame`).toBeDefined();

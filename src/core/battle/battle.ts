@@ -50,7 +50,7 @@ export interface Unit {
   defUpTurns: number; defBuff: number; resUp: number; resUpTurns: number;
   /** 减防 (光 攻破 skills, skills-equipment-v3 §2): a share taken off the defence for a few rounds */
   defDown: number; defDownTurns: number;
-  charged: number; intent: Intent | null; aim: string; monster?: MonsterDef; phase: number; alive: boolean;
+  charged: number; intent: Intent | null; aim: string; monster?: MonsterDef; phase: number; shadows?: number; alive: boolean;
   /** a pet's skills: one per form on its evolution path (GDD §8.1); `skill` = the first, kept for old callers */
   skill?: SkillDef; skills?: SkillDef[]; cd: number; uid?: string;
   /** hero look id from the owner's save (`profile.avatar`); used to draw teammates in co-op */
@@ -82,6 +82,7 @@ export interface Party {
   lastStand?: boolean;
   /** 七彩法珠 (weak_chain): the element that last hit a weak spot; the next skill of another element hits harder */
   weakNext?: Element;
+  chime?: Element[];
 }
 export type BEvent =
   /** combo: 0 = the attack itself (every 多段 hit too), 1, 2 … = which combo attack this blow is */
@@ -448,6 +449,11 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
     if (dr > 0) amount = Math.max(1, Math.round(amount * (1 - dr)));
     // 首领挑战 护主: while a guarding helper stands, the boss takes less
     if (to.monster?.boss && b.challenge && b.enemies.some(e => e.alive && e.mechs?.includes('guard'))) amount = Math.max(1, Math.round(amount * (1 - bossCfg().mech.guard)));
+    // Each shadow catches part of one hit. A correct answer disperses the whole veil.
+    if (to.shadows && b.def.fox) {
+      to.shadows--;
+      amount = Math.max(1, Math.round(amount * (1 - b.def.fox.reduction)));
+    }
     let absorbed = 0;
     if (to.shield > 0) { absorbed = Math.min(to.shield, amount); to.shield -= absorbed; amount -= absorbed; }
     to.hp = Math.max(0, to.hp - amount); dealt += amount;
@@ -492,6 +498,7 @@ function hit(b: Battle, from: Unit, to: Unit, power: number, element: Element, s
     }
     else if (!from.alive) break; // 反震 brought the attacker down: no more combo attacks from it
     else if (to.monster?.boss && to.phase === 1 && to.monster.phase2At && to.hp <= to.maxHp * to.monster.phase2At) {
+      if (b.def.fox?.shadows) to.shadows = b.def.fox.shadows;
       to.phase = 2; out.push({ k: 'phase', who: to.key });
       if (helperCfg().midFight) out.push(...callHelpers(b, to, rng)); // a hurt boss called a helper straight away (off since 2026-12-12)
       // 首领挑战 狂暴: past half HP the boss hits harder at the top tiers
@@ -696,6 +703,19 @@ export function runRound(b: Battle, cmds: Commands, correct: Record<string, bool
     b.answered++;
     if (correct[p.owner] ?? true) {
       b.correct++; p.streak++;
+      const fox = b.def.fox, hero = fox && heroOf(b, p.owner);
+      if (fox && hero?.alive) {
+        const friend = livingAllies(b).filter(a => a.owner === p.owner).sort((a, z) => a.hp / a.maxHp - z.hp / z.maxHp)[0];
+        friend.shield = Math.max(friend.shield, Math.round(friend.maxHp * fox.shield));
+        friend.shieldTurns = Math.max(friend.shieldTurns, fox.turns);
+        ev.push({ k: 'shield', to: friend.key, amount: friend.shield });
+        const foe = living(b).find(e => e.monster?.boss) ?? living(b)[0];
+        if (foe) {
+          foe.shadows = 0;
+          ev.push({ k: 'cast', who: hero.key, fx: 'fireball', element: 'fire', targets: [foe.key], skill: 'fox_fire' },
+            ...hit(b, hero, foe, fox.fire, 'fire', 'fox_fire', rng, { spell: true, noChase: true }));
+        }
+      }
       continue;
     }
     p.streak = 0;
@@ -705,6 +725,7 @@ export function runRound(b: Battle, cmds: Commands, correct: Record<string, bool
     cmds[p.hero] = { kind: 'defend' };
     if (p.pet) cmds[p.pet] = { kind: 'defend' };
   }
+  if (b.def.fox && !living(b).length) return [...ev, ...checkEnd(b, rng)];
   // defend works from the start of the round (both sides of a PK fight; a 陪练勇者 when its script says defend)
   for (const a of [...livingAllies(b), ...sideB(b).filter(u => u.alive)]) if (cmds[a.key]?.kind === 'defend' && a.stun <= 0) {
     a.guard = true; a.defUp = Math.max(1, a.defBuff); ev.push({ k: 'status', to: a.key, what: 'defend' });
@@ -898,6 +919,22 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
     }
   }
   if (chain && weakHit) party!.weakNext = s.element;
+  const bell = party && from.role === 'hero' && attacks && s.power > 0 && s.element !== 'none' ? legend(party, 'rainbow_chime') : undefined;
+  if (party && bell && from.alive) {
+    const colors = party.chime ??= [];
+    if (!colors.includes(s.element)) colors.push(s.element);
+    if (colors.length >= bell.params.colors) {
+      party.chime = [];
+      const foes = living(b);
+      if (foes.length) ev.push({ k: 'cast', who: from.key, fx: 'beam', element: 'light', targets: foes.map(t => t.key) });
+      for (const foe of foes) if (foe.alive && from.alive)
+        ev.push(...hit(b, from, foe, bell.params.power, 'light', 'rainbow_chime', rng, { spell: true, noChase: true }));
+      for (const mate of livingAllies(b)) {
+        const amount = Math.min(mate.maxHp - mate.hp, Math.round(mate.maxHp * bell.params.heal));
+        if (amount > 0) { mate.hp += amount; ev.push({ k: 'heal', to: mate.key, amount }); }
+      }
+    }
+  }
   // 回声法杖 (echo_cast): a spell now and then goes off again at a share of its power on the targets still standing
   const echo = party && from.role === 'hero' && attacks && s.power > 0 && isSpell(s) ? legend(party, 'echo_cast') : undefined;
   if (echo && rng.chance(Number(echo.params.chance ?? 0.2))) {

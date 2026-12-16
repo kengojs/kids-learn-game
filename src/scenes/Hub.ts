@@ -36,6 +36,7 @@ import { DEBUG_TOOLS, day, now, shiftDays, api } from '../app';
 import { refreshSubscription, locked } from '../core/progress/subscription';
 import { charArt, setPose } from '../ui/actor';
 import { tileVillageTexture, TILE_K } from '../ui/tilemap';
+import { paintValley, valleyColors } from '../ui/rainbow';
 import { hdBg, bgScale } from '../ui/hdart';
 import { feedbackDialog } from '../ui/feedback';
 
@@ -69,7 +70,10 @@ export class HubScene extends Phaser.Scene {
       if (i === 0) go(this, 'Placement', { next: 'Hub' }); else { s.learn.placed = true; commit(); }
     });
     const look = lookOf(r.themeTags);
-    if (painted) this.add.image(W / 2, H / 2, painted).setScale(bgScale(S().currentRegion + '_village')).setDepth(-8);
+    if (painted) {
+      const bg = this.add.image(W / 2, H / 2, painted).setScale(bgScale(r.id + '_village')).setDepth(-8);
+      if (r.id === 'rainbow_valley') paintValley(bg, rs);
+    }
     else if (tiled) this.add.image(0, 0, tiled).setOrigin(0, 0).setScale(TILE_K).setDepth(-8);
     else this.add.image(0, 0, villageTexture(this, look)).setOrigin(0, 0).setDepth(-8);
 
@@ -79,6 +83,12 @@ export class HubScene extends Phaser.Scene {
     if (PIXEL) { pxFrame(ribbon, W / 2 - 185, 88, 370, 48, 14, C.coral, 0x9e3526); ribbon.fillStyle(0xffffff, 0.3).fillRect(W / 2 - 170, 96, 340, 4); }
     else ribbon.fillStyle(C.coral, 1).fillRoundedRect(W / 2 - 185, 88, 370, 46, 14).fillStyle(0xffffff, 0.25).fillRoundedRect(W / 2 - 175, 92, 350, 13, 6);
     text(this, W / 2, 110, `${r.emoji} ${r.name}`, 30, { display: true, color: 0xffffff }).setStroke('#9e3526', 6);
+
+    if (r.id === 'rainbow_valley') valleyColors(rs).forEach((color, i) => {
+      const x = W / 2 + (i - 3) * 28;
+      ribbon.fillStyle(0x40395b).fillCircle(x, 154, 11).fillStyle(color || 0xbcbac7).fillCircle(x, 154, 8);
+      if (color) ribbon.fillStyle(0xffffff).fillCircle(x - 3, 151, 2);
+    });
 
     // main story: a compact card in the corner
     const ch = currentChapter(r.id), step = chapterStep(r.id);

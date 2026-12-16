@@ -7,6 +7,7 @@
    - The first reading of a book that reaches any ending gives the book's one title (称谓; one per book, user 2026-12-04).
      Every ending of a book read: a big reward (no second title). The worn title adds titleBase +
      titlePerLevel × (book level − 1) to hero skill power, with no cap. */
+import { regionTitles } from './titles';
 import { G, cfg } from '../data/content';
 import type { TaleDef, TaleEndingType, TalePage, TaleQuiz } from '../data/types';
 import type { SaveData, TaleSave, EquipInstance } from './save';
@@ -26,6 +27,9 @@ export function talesOf(s: SaveData): TaleSave {
   for (const t of G().common.tales ?? []) {
     const id = t.titleReward.id;
     if (Object.keys(s.tales.books[t.id]?.endings ?? {}).length && !s.tales.titles.includes(id)) { s.tales.titles.push(id); s.tales.title ??= id; }
+  }
+  for (const { regionId, titleReward } of regionTitles()) {
+    if (s.regions[regionId]?.cleared && !s.tales.titles.includes(titleReward.id)) { s.tales.titles.push(titleReward.id); s.tales.title ??= titleReward.id; }
   }
   return s.tales;
 }

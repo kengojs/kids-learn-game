@@ -8,6 +8,7 @@ import { ICONS_HD, FRAMES_HD, BGS_HD } from './art-hd';
 import { queueDungeonArt } from './dungeonbg';
 import { DUNGEON_ART } from './dungeon-art';
 import { queueGearArt, gearArtKeys } from './gear-load';
+import { valleyPaintings } from '../story/stage';
 import { bgRegion } from './bg-region';
 import { G } from '../core/data/content';
 import { loadFaces } from './faces';
@@ -50,10 +51,11 @@ function texturesInUse(game: Phaser.Game): Set<string> {
 export function queueRegionBgs(scene: Phaser.Scene, regionId: string) {
   if (!ready || !regionId) return;
   const used = texturesInUse(scene.game);
+  const shared = new Set(regionId === 'rainbow_valley' ? Object.values(valleyPaintings) : []);
   for (const n of Object.keys(BGS_HD)) {
     const r = bgRegion(n), key = 'hdb:' + n;
     if (!r) continue;
-    if (r !== regionId) {
+    if (r !== regionId && !shared.has(n)) {
       if (scene.textures.exists(key) && !used.has(key)) scene.textures.remove(key);
       continue;
     }
@@ -118,10 +120,11 @@ export function skillIconKey(scene: Phaser.Scene, id: string): string {
 
 /** the key of a painted background ('' when it is not loaded); show it with setScale(bgScale(name)) */
 export function hdBg(scene: Phaser.Scene, name: string): string {
+  name = valleyPaintings[name] ?? name;
   return ready && scene.textures.exists('hdb:' + name) ? 'hdb:' + name : '';
 }
 /** the scale that makes a background cover the 1280 x 800 screen */
-export const bgScale = (name: string) => { const s = BGS_HD[name]; return s ? Math.max(1280 / s[0], 800 / s[1]) : 1; };
+export const bgScale = (name: string) => { const s = BGS_HD[valleyPaintings[name] ?? name]; return s ? Math.max(1280 / s[0], 800 / s[1]) : 1; };
 
 /** A frame as a nine-slice w × h game pixels, centred on (0, 0); `border` is about how thick its rim is drawn (game
    px). The scale is a whole number of canvas pixels per texture pixel, so the frame's pixels stay square and sharp.
