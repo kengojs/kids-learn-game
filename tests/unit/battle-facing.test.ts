@@ -19,13 +19,15 @@ const ANIM_LEFT = ['bean_sprout', 'ink_blot', 'big_sun', 'candy_coach', 'dust_de
   'dm_dark_scorpion', 'dm_thunder_raccoon', 'dm_light_squirrel', 'dm_fire_drake', 'dm_dark_kiwi', 'dm_water_golem',
   'dm_light_scorpion'];
 // frames drawn striking right although the still was flagged left
-const ANIM_RIGHT = ['dm_light_ghostcat', 'dm_dark_book', 'dm_earth_dino', 'dm_fire_octopus', 'dm_water_wolfpup'];
+// 大灰狼's evolutions were redrawn upright with tela 2026-12-16; their pictures and attacks now face right
+const ANIM_RIGHT = ['dm_light_ghostcat', 'dm_dark_book', 'dm_earth_dino', 'dm_fire_octopus', 'dm_water_wolfpup',
+  'faded_wolf_2', 'faded_wolf_3'];
 // 地宫 stills the head-position guess (export_dmon.py) got the wrong way round (a sample of the 55 in its FLIP)
 const DMON_LEFT = ['dm_fire_fox', 'dm_earth_turtle', 'dm_light_parrot', 'dm_water_seal', 'dm_water_armor', 'dm_fire_kiwi',
   'dm_earth_kiwi', 'dm_light_kiwi'];
 const DMON_RIGHT = ['dm_wind_snail', 'dm_dark_seal'];
 // evolved pet forms drawn looking left
-const PETS_LEFT = ['dizzy_sheep_2', 'faded_wolf_3', 'huff_pup_3', 'cloud_lamb_2', 'cloud_lamb_3', 'giant_hound_3',
+const PETS_LEFT = ['dizzy_sheep_2', 'huff_pup_3', 'cloud_lamb_2', 'cloud_lamb_3', 'giant_hound_3',
   'brass_horn_2', 'brass_horn_3', 'angry_camel_3', 'marsh_crane_2'];
 
 describe('battle facing (every enemy picture checked 2026-12-13)', () => {

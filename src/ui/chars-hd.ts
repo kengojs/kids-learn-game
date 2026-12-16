@@ -250,8 +250,8 @@ export const CHARS_HD: Record<string, [file: string, rel: number, left?: boolean
   'thunder_bull_3': ['thunder_bull_3.png', 1.32, true],
   'little_wolf_2': ['little_wolf_2.png', 0.82],
   'little_wolf_3': ['little_wolf_3.png', 0.9],
-  'faded_wolf_2': ['faded_wolf_2.png', 1.43, true],
-  'faded_wolf_3': ['faded_wolf_3.png', 1.5, true],
+  'faded_wolf_2': ['faded_wolf_2.png', 1.43], // tela 2026-12-16: 黑夜骑士, upright, faces right
+  'faded_wolf_3': ['faded_wolf_3.png', 1.5], // tela 2026-12-16: 星夜狼王, upright, faces right
   'tumble_weed_2': ['tumble_weed_2.png', 0.72],
   'tumble_weed_3': ['tumble_weed_3.png', 0.78],
   'stick_bug_2': ['stick_bug_2.png', 0.88, true],

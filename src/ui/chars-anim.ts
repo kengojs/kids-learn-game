@@ -174,4 +174,6 @@ export const CHARS_ANIM: Record<string, { rel: number; left: boolean; frame: num
   'rv_violet_3': { rel: 1.2, left: false, frame: 192, cols: 8, poses: { idle: [0, 8, 8], attack: [8, 14, 16, 6], hit: [22, 11, 16], die: [33, 9, 12] } },
   'rv_hollow_2': { rel: 1.2, left: false, frame: 192, cols: 8, poses: { idle: [0, 8, 8], attack: [8, 14, 16, 6], hit: [22, 11, 16], die: [33, 9, 12] } },
   'rv_hollow_3': { rel: 1.4, left: false, frame: 192, cols: 8, poses: { idle: [0, 8, 8], attack: [8, 14, 16, 6], hit: [22, 11, 16], die: [33, 9, 12] } },
+  'faded_wolf_2': { rel: 1.43, left: false, frame: 192, cols: 8, poses: { idle: [0, 8, 8], attack: [8, 14, 16, 6], hit: [22, 11, 16], die: [33, 9, 12] } },
+  'faded_wolf_3': { rel: 1.5, left: false, frame: 192, cols: 8, poses: { idle: [0, 8, 8], attack: [8, 14, 16, 6], hit: [22, 11, 16], die: [33, 9, 12] } },
 };

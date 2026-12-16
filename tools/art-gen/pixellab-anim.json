@@ -5170,5 +5170,65 @@
       ]
     },
     "src": "tools/art-gen/out/comfyui/monsters/rv_hollow_3"
+  },
+  "faded_wolf_2": {
+    "rel": 1.43,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/faded_wolf_2"
+  },
+  "faded_wolf_3": {
+    "rel": 1.5,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/faded_wolf_3"
   }
 }
