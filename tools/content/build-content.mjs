@@ -9,7 +9,7 @@ import ExcelJS from 'exceljs';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { Compiler } from 'inkjs/compiler/Compiler';
 import { Story } from 'inkjs';
-import { parseDirection, namesIn, valleyPaintings } from '../../src/story/stage.ts'; // cutscene stage directions (GDD §10.8)
+import { parseDirection, namesIn } from '../../src/story/stage.ts'; // cutscene stage directions (GDD §10.8)
 import { parseWord, wordProblems, fillBlank, BLANK } from '../../src/story/reading.ts'; // # word blanks (GDD §10.5)
 
 const errors = [];
@@ -653,7 +653,7 @@ for (const { region: r, knots, tagsOf } of regions) {
       for (const x of n.props) if (!props.has(x)) fail(`${w} ink ${k}: # ${t.tag} prop ${x} is never put down with # prop`);
       if (d.op === 'tap' && !isWho(d.target) && !props.has(d.target)) fail(`${w} ink ${k}: # tap ${d.target} is neither a character nor a prop`);
       if (d.op === 'drag' && !isWho(d.target)) fail(`${w} ink ${k}: # drag target ${d.target} is not a character`);
-      if (d.op === 'stage' && !existsSync(`public/assets/hd/bg/${valleyPaintings[`stage_${r.id}_${d.name}`] ?? `stage_${r.id}_${d.name}`}.png`)) fail(`${w} ink ${k}: # stage ${d.name} has no picture public/assets/hd/bg/stage_${r.id}_${d.name}.png`);
+      if (d.op === 'stage' && !existsSync(`public/assets/hd/bg/stage_${r.id}_${d.name}.png`)) fail(`${w} ink ${k}: # stage ${d.name} has no picture public/assets/hd/bg/stage_${r.id}_${d.name}.png`);
     }
   }
   // # word blanks (GDD §10.5, 2026-12-11): three words with ｜ 中文, a ___ in the line, the answer read somewhere in the chapter

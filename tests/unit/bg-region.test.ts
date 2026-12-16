@@ -16,6 +16,11 @@ describe('background regions', () => {
     expect(bgRegion('ex_jack_beanstalk_market', ['jack_beanstalk'])).toBe('jack_beanstalk');
     expect(bgRegion('clear_wizard_oz', ['wizard_oz'])).toBe('wizard_oz');
   });
+  it('never takes a stage or explore picture named *_village for a region of its own', () => {
+    for (const r of BG_REGIONS) expect(r).not.toMatch(/^(stage|ex|story|clear)_/);
+    expect(bgRegion('stage_rainbow_valley_village')).toBe('rainbow_valley');
+    expect(bgRegion('ex_houyi_suns_dry_village')).toBe('houyi_suns');
+  });
   it('picks the longest region id when one id is part of another', () => {
     expect(bgRegion('story_big_oz_h1', ['oz', 'big_oz'])).toBe('big_oz');
   });

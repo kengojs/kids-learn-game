@@ -1,0 +1,73 @@
+{
+  "_note": "彩虹谷背景和配角/怪物草图提示词（2026-12-16）。bg_size/stage_size 是出图尺寸；{BG} {STAGE} {ROOM} {CH} {CHEND} {MON} {NPC} 生成时替换。游戏里背景会按宝石进度变灰，所以画面要满色。",
+  "parts": {
+    "BG": "Original pixel art background for a cute kids English learning RPG, wide side-view landscape scene, high detail with small fine pixels, every pixel a crisp square block, no anti-aliasing, bright warm storybook colours, light from top-left, soft shading, Rainbow Valley: a gentle magical valley where every place has a strong colour theme. ",
+    "STAGE": "The bottom quarter of the picture is a wide flat open ground strip running across the whole width where characters will stand, kept simple with no objects on it; the scenery and details sit in the middle and back. No characters, no animals, no people, no text, no letters, no numbers.",
+    "ROOM": "The bottom third is an open flat floor or ground area where characters will stand and fight, left mostly empty; the scenery frames the edges and the back. No characters, no animals, no people, no text, no letters, no numbers.",
+    "CH": "Pixel art game sprite of one friendly character, high-detail 128x128 pixel sprite with small fine pixels, scaled up so every pixel is a crisp square block, no anti-aliasing, no blur. Original design for a kids English learning RPG set in Rainbow Valley. ",
+    "CHEND": " Centred full body that fills about 85 percent of the picture height, with a small empty margin around it. Chubby chibi proportions, warm storybook colours, thick dark coffee brown outline around the whole silhouette, light from top-left, soft shading with a few clear highlight pixels, clean readable silhouette, cute and gentle, nothing scary, plain flat pure white background, no ground shadow, no text, no letters, no numbers.",
+    "MON": " A cute naughty little monster, a bit grumpy but funny, not scary, three-quarter side view facing left: its body, face and eyes all point to the left side of the picture.",
+    "NPC": " Three-quarter side view facing left: its body, face and eyes all point to the left side of the picture.",
+    "PIX": "Original 16-bit retro pixel art game background, like a classic SNES-era JRPG map scene, for a cute kids English learning RPG. True pixel art: clearly visible square pixels, a limited colour palette with flat colour bands and a little dithering, crisp dark pixel outlines on trees, rocks and buildings, dense hand-placed pixel detail (individual pixel leaves, grass tufts, stones, planks), no smooth gradients, no soft blur, no glow haze, no painterly brushwork, no 3D render look. Natural rich colours, light from top-left. Rainbow Valley: a gentle magical valley where every place has a strong colour theme. ",
+    "EMPTY": "The scene is completely empty and uninhabited: nobody is there. Absolutely no characters, no people, no children, no figures, no animals, no birds, no creatures, no statues of people, no text, no letters, no numbers.",
+    "STAGE2": "The bottom quarter of the picture is a wide flat open dirt or grass ground strip running across the whole width, kept simple with no objects on it; the scenery and details sit in the middle and back. {EMPTY}",
+    "ROOM2": "The bottom third is an open flat floor or ground area, left empty; the scenery frames the edges and the back. {EMPTY}",
+    "DEPTH": "Grand sense of space and deep depth: a wide panoramic view that goes far into the distance, built from many clear layers (a detailed foreground framing the edges, a midground with the main place, a background, and far distant hills or sky layers), pixel-art atmospheric perspective where far layers get lighter, softer and bluer in flat colour bands. Beautiful dramatic lighting: warm sunlight with pixel light rays, long soft shadows, bright highlights and rich saturated colours, a gorgeous colourful sky. "
+  },
+  "stage_size": [
+    1536,
+    640
+  ],
+  "bg_size": [
+    1536,
+    960
+  ],
+  "stages": {
+    "stage_rainbow_valley_village": "{BG}A cosy little valley village of round cottages, each roof a different rainbow colour (red, orange, yellow, green, blue, indigo, purple), painted fences, a paint pot and brushes by a door, a small village well, flower boxes, a big empty white wooden easel, soft hills behind under a blue sky. {STAGE}",
+    "stage_rainbow_valley_forest": "{BG}A sunny apple orchard forest: rows of apple trees heavy with shiny red apples, red mushrooms, a basket of fallen apples at the side, little paw-print trail marks in the moss, dappled sunlight through the leaves. {STAGE}",
+    "stage_rainbow_valley_flowers": "{BG}A huge field of giant golden sunflowers and orange marigolds under a warm sun, tall yellow flowers taller than a house in the back, buzzing light sparkles, a winding path, warm golden light everywhere. {STAGE}",
+    "stage_rainbow_valley_lake": "{BG}A calm mirror lake of clear deep blue water reflecting the sky perfectly, blue water lilies, smooth round stones on the shore, a small wooden jetty, blue reeds and distant blue mountains, a few musical-note shaped ripples on the water. {STAGE}",
+    "stage_rainbow_valley_cottage": "{BG}Inside the cosy round cottage of an old owl keeper of colours: wooden shelves with jars of glowing coloured paint, rolled-up rainbow scrolls, a big round window, a warm fireplace, an old armchair, a workbench with a small wooden jewel box with seven empty slots. {ROOM}",
+    "stage_rainbow_valley_maze": "{BG}A green hedge maze overgrown with thick curling bramble thorns, big leafy green walls, a few pink wild roses, soft green light, a small path between the hedges, deep green colours everywhere. {STAGE}",
+    "stage_rainbow_valley_summit": "{BG}A windy mountain summit at sunset: orange rocky peaks, warm lava-orange glowing cracks far below, orange autumn trees, a narrow stone ledge path, an indigo evening sky with the first stars on one side. {STAGE}",
+    "stage_rainbow_valley_temple": "{BG}An ancient colour temple hall of pale stone with seven tall stained-glass windows in the seven rainbow colours, a round stone altar with seven empty gem holders in the middle back, purple velvet banners, soft purple and violet light. {ROOM}",
+    "stage_rainbow_valley_hill": "{BG}A wide green grassy hill at the top of the valley with a sweeping view of the whole colourful village below, wildflowers of every colour, a clear bright sky with soft clouds, open space in the upper sky for a rainbow. {STAGE}"
+  },
+  "regions": {
+    "rainbow_valley_village": "{BG}Top-down three-quarter view of the whole rainbow village square: round cottages with rainbow-coloured roofs around a central green with a stone fountain, a big painter's easel, paint pots, winding dirt paths, a little stream with a wooden bridge, flower beds, apple trees. {ROOM}",
+    "rainbow_valley_battle": "{BG}A wide grassy battle meadow in the valley with a rainbow-coloured flower border, a few colourful rocks at the edges, a distant waterfall and hills, bright and open. {ROOM}",
+    "rainbow_valley_scenery": "{BG}A beautiful wide view of Rainbow Valley: a winding river through meadows, seven hills each with trees of a different rainbow colour, the little village in the middle distance, a bright sky. Peaceful scenery, no characters.",
+    "clear_rainbow_valley": "{BG}Celebration scene: the whole Rainbow Valley in full bright colour under a huge shining rainbow, colourful bunting flags strung between cottages, confetti petals floating, a glowing open jewel box with seven bright gems on a stone in the foreground. Joyful, no characters, no text."
+  },
+  "chars": {
+    "rv_lulu": "{CH}A cheerful little painter rabbit girl standing on her hind legs.{NPC} Soft white fur with a pink nose, long floppy ears with a paint smudge on one tip, a light blue painter's smock covered in colourful paint splashes, a red beret, holding a paintbrush in one paw and a wooden palette with rainbow paint blobs in the other.{CHEND}",
+    "rv_blue": "{CH}A small round singing songbird with bright sky-blue feathers, a white belly and a little curl of feathers on its head, perched as if standing on the ground.{NPC} Its beak open in a happy song, two tiny blue music notes floating near its beak, a thin silver ring on one leg.{CHEND}",
+    "rv_otto": "{CH}A wise kind old grandpa owl standing upright, the keeper of the valley's colours.{NPC} Fluffy brown and cream feathers, big round spectacles, bushy white eyebrows, a long knitted rainbow-striped scarf, leaning on a short wooden walking stick, a small wooden jewel box tucked under one wing.{CHEND}",
+    "rv_dust": "{CH}A round fluffy grey dust bunny ball monster with tiny stubby feet.{MON} Puffy swirling grey fluff, little dust clouds puffing around it, two small sleepy grumpy eyes and a tiny pout, a smudge of grey on everything it touches.{CHEND}",
+    "rv_apple": "{CH}A plump red apple king monster with little stubby arms and legs.{MON} A shiny red apple body with a green leaf and stem on top like a tiny crown, a small golden crown sitting crooked next to the stem, puffed cheeks, a cheeky proud grin, a bite mark on one side.{CHEND}",
+    "rv_sun": "{CH}A bright sunflower king monster standing on root feet.{MON} A big round sunflower head with golden yellow petals like a sun mane, a warm smiling but stubborn face in the brown middle, two leaf arms on hips, a tiny sun sparkle above its head.{CHEND}",
+    "rv_lake": "{CH}A deep blue water spirit monster shaped like a wobbly drop of water.{MON} Clear deep blue jelly-like body with lighter blue highlights, a little wave curl on top like hair, tiny water drop hands, a shy pouting face, a small blue water lily floating on its head.{CHEND}",
+    "rv_thorn": "{CH}A big old grumpy bramble tree monster, the elite guard, much bigger and broader than the others.{MON} A thick knotted green trunk body with mossy bark, long curling thorny vine arms, a leafy green crown with a few pink wild roses, a frowning bark face with a big leafy moustache, root feet.{CHEND}",
+    "rv_lava": "{CH}A round chubby orange monster made of a giant glowing tangerine, warm like lava.{MON} Bright orange peel body with glowing warm cracks of yellow light, a green leaf on top, tiny orange flame tufts on its head and paws, a hot-tempered huffy face with steam puffing from its ears.{CHEND}",
+    "rv_moth": "{CH}A fluffy night moth monster with big wings.{MON} Soft indigo and deep blue fuzzy body, large indigo wings with little glowing star dots and moon patterns, feathery antennae, big sleepy round eyes, a tiny lantern glow on its tail.{CHEND}",
+    "rv_violet": "{CH}A graceful little violet flower queen monster.{MON} A purple violet flower body with a skirt of layered purple petals, a tiny crown of violet buds, leaf arms, a haughty but cute pouting face, a few purple petals drifting around her.{CHEND}"
+  },
+  "redo_302": {
+    "stage_rainbow_valley_flowers": "{PIX}A huge field of giant golden sunflowers and orange marigolds under a warm sun, tall yellow flowers taller than a house in the back, buzzing light sparkles, a winding path, warm golden light everywhere. {STAGE2}",
+    "stage_rainbow_valley_cottage": "{PIX}Inside an empty cosy round cottage where an old colour keeper lives (he is away): wooden shelves with jars of glowing coloured paint, rolled-up rainbow scrolls, a big round window, a warm fireplace, an old armchair, a workbench with a small wooden jewel box with seven empty slots. {ROOM2}",
+    "stage_rainbow_valley_summit": "{PIX}A windy mountain summit at sunset: orange rocky peaks, warm lava-orange glowing cracks far below, orange autumn trees, a narrow stone ledge path, an indigo evening sky with the first stars on one side. {STAGE2}",
+    "stage_rainbow_valley_temple": "{PIX}An ancient colour temple hall of pale stone with seven tall stained-glass windows in the seven rainbow colours, a round stone altar with seven empty gem holders in the middle back, purple velvet banners, soft purple and violet light. {ROOM2}",
+    "rainbow_valley_village": "{PIX}Top-down three-quarter view of the whole rainbow village square: round cottages with rainbow-coloured roofs around a central green with a stone fountain, a big painter's easel, paint pots, winding dirt paths, a little stream with a wooden bridge, flower beds, apple trees. {ROOM2}",
+    "rainbow_valley_battle": "{PIX}A wide grassy battle meadow in the valley with a rainbow-coloured flower border, a few colourful rocks at the edges, a distant waterfall and hills, bright and open. {ROOM2}"
+  },
+  "_note_redo": "2026-12-16 用户：flowers/cottage/summit/temple/区域村子/战斗场地 有人物且不够像素风 → redo_302 用 {PIX}{EMPTY} 重出；302 纯文生图，303 以游戏现用的借图（valleyPaintings）作 <Picture 1> 画风参考。",
+  "redo_304": {
+    "stage_rainbow_valley_flowers": "{PIX}{DEPTH}A huge field of giant golden sunflowers and orange marigolds under a warm sun, tall yellow flowers taller than a house in the back, buzzing light sparkles, a winding path, warm golden light everywhere. {STAGE2}",
+    "stage_rainbow_valley_cottage": "{PIX}{DEPTH}Inside an empty cosy round cottage where an old colour keeper lives (he is away): wooden shelves with jars of glowing coloured paint, rolled-up rainbow scrolls, a big round window, a warm fireplace, an old armchair, a workbench with a small wooden jewel box with seven empty slots. {ROOM2}",
+    "stage_rainbow_valley_summit": "{PIX}{DEPTH}A windy mountain summit at sunset: orange rocky peaks, warm lava-orange glowing cracks far below, orange autumn trees, a narrow stone ledge path, an indigo evening sky with the first stars on one side. {STAGE2}",
+    "stage_rainbow_valley_temple": "{PIX}{DEPTH}An ancient colour temple hall of pale stone with seven tall stained-glass windows in the seven rainbow colours, a round stone altar with seven empty gem holders in the middle back, purple velvet banners, soft purple and violet light. {ROOM2}",
+    "rainbow_valley_village": "{PIX}{DEPTH}Top-down three-quarter view of the whole rainbow village square: round cottages with rainbow-coloured roofs around a central green with a stone fountain, a big painter's easel, paint pots, winding dirt paths, a little stream with a wooden bridge, flower beds, apple trees. {ROOM2}",
+    "rainbow_valley_battle": "{PIX}{DEPTH}A wide grassy battle meadow in the valley with a rainbow-coloured flower border, a few colourful rocks at the edges, a distant waterfall and hills, bright and open. {ROOM2}"
+  },
+  "_note_redo304": "2026-12-16 用户：302 更好，但场景太小 → 加 {DEPTH}（景深大、层次多、光照色彩漂亮），文生图 304/305。"
+}

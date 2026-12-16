@@ -569,6 +569,23 @@ STAGES = {
     'stage_wizard_oz_witch_castle': 'inside a witch castle, from left to right: on the LEFT a heavy wooden door and a stone wall; in the MIDDLE an open stone floor with a bucket of water; on the RIGHT a big iron pot over a fire and a small high window.' + STAGE_NOTE,
 }
 BGS.update(STORY); BGS.update(EXPLORE); BGS.update(CLEAR); BGS.update(STAGES)
+# 彩虹谷 (tela, 2026-12-16): the raws are the chosen drafts (prompts/comfyui-rv_scenes.json), copied to out/hd/bg/<name>_raw.png;
+# made with comfyui_gen.py, never regenerate them with this script's prompts
+BGS.update({n: 'tela draft, see prompts/comfyui-rv_scenes.json' for n in (
+    'stage_rainbow_valley_village',
+    'stage_rainbow_valley_forest',
+    'stage_rainbow_valley_flowers',
+    'stage_rainbow_valley_lake',
+    'stage_rainbow_valley_cottage',
+    'stage_rainbow_valley_maze',
+    'stage_rainbow_valley_summit',
+    'stage_rainbow_valley_temple',
+    'stage_rainbow_valley_hill',
+    'rainbow_valley_village',
+    'rainbow_valley_battle',
+    'rainbow_valley_scenery',
+    'clear_rainbow_valley',
+)})
 
 JOBS = {}
 for e, (name, desc) in ICONS.items():

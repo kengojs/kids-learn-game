@@ -203,6 +203,18 @@ export const CHARS_HD: Record<string, [file: string, rel: number, left?: boolean
   // 灰尾狐's evolutions (tela, 2026-12-15): a teen adventurer, then a grown armoured guardian; sizes grow on purpose
   'rv_fox_2': ['rv_fox_2.png', 0.8],
   'rv_fox_3': ['rv_fox_3.png', 1.3],
+  // the valley's villagers and monsters (tela, 2026-12-16, seed 301; prompts in tools/art-gen/prompts/comfyui-rv_scenes.json)
+  'rv_lulu': ['rv_lulu.png', 0.6],
+  'rv_blue': ['rv_blue.png', 0.4],
+  'rv_otto': ['rv_otto.png', 0.6],
+  'rv_dust': ['rv_dust.png', 0.5, true],
+  'rv_apple': ['rv_apple.png', 0.55, true],
+  'rv_sun': ['rv_sun.png', 0.6, true],
+  'rv_lake': ['rv_lake.png', 0.5, true],
+  'rv_thorn': ['rv_thorn.png', 1.0, true],
+  'rv_lava': ['rv_lava.png', 0.5, true],
+  'rv_moth': ['rv_moth.png', 0.5, true],
+  'rv_violet': ['rv_violet.png', 0.55, true],
   'winged_monkey': ['winged_monkey.png', 0.8, true],
   'angry_bunny_2': ['angry_bunny_2.png', 0.66],
   'angry_bunny_3': ['angry_bunny_3.png', 0.72],
@@ -530,10 +542,7 @@ export const CHARS_HD: Record<string, [file: string, rel: number, left?: boolean
   'gate_guard@walk2': ['gate_guard@walk2.png', 0.85],
 };
 
-// Rainbow Valley: its own 灰灰 and 吞色巨兽 (rv_ash, rv_hollow above); the rest is borrowed from other books, facing included.
+// Rainbow Valley: every character has its own tela look (2026-12-16); two story ids reuse another one's picture.
 export const valleyLooks: Record<string, string> = {
-  rv_lulu: 'bloom_bunny', rv_blue: 'bird', rv_otto: 'night_owl',
   rv_voice: 'rv_hollow', rv_fox: 'rv_ash',
-  rv_dust: 'tornado_imp', rv_apple: 'gem_beetle', rv_sun: 'poppy_sprite', rv_lake: 'river_sprite',
-  rv_thorn: 'fighting_tree', rv_lava: 'cinder_sprite', rv_moth: 'lantern_moth', rv_violet: 'field_crow',
 };
