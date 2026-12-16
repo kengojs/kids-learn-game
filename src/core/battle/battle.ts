@@ -703,8 +703,8 @@ export function runRound(b: Battle, cmds: Commands, correct: Record<string, bool
     b.answered++;
     if (correct[p.owner] ?? true) {
       b.correct++; p.streak++;
-      const fox = b.def.fox, hero = heroOf(b, p.owner);
-      if (fox && hero.alive) {
+      const fox = b.def.fox, hero = fox && heroOf(b, p.owner);
+      if (fox && hero?.alive) {
         const friend = livingAllies(b).filter(a => a.owner === p.owner).sort((a, z) => a.hp / a.maxHp - z.hp / z.maxHp)[0];
         friend.shield = Math.max(friend.shield, Math.round(friend.maxHp * fox.shield));
         friend.shieldTurns = Math.max(friend.shieldTurns, fox.turns);
@@ -712,7 +712,7 @@ export function runRound(b: Battle, cmds: Commands, correct: Record<string, bool
         const foe = living(b).find(e => e.monster?.boss) ?? living(b)[0];
         if (foe) {
           foe.shadows = 0;
-          ev.push({ k: 'cast', who: hero.key, fx: 'fire', element: 'fire', targets: [foe.key] },
+          ev.push({ k: 'cast', who: hero.key, fx: 'fireball', element: 'fire', targets: [foe.key], skill: 'fox_fire' },
             ...hit(b, hero, foe, fox.fire, 'fire', 'fox_fire', rng, { spell: true, noChase: true }));
         }
       }
@@ -926,7 +926,7 @@ function useSkill(b: Battle, from: Unit, s: SkillDef, target: string | undefined
     if (colors.length >= bell.params.colors) {
       party.chime = [];
       const foes = living(b);
-      if (foes.length) ev.push({ k: 'cast', who: from.key, fx: 'light', element: 'light', targets: foes.map(t => t.key) });
+      if (foes.length) ev.push({ k: 'cast', who: from.key, fx: 'beam', element: 'light', targets: foes.map(t => t.key) });
       for (const foe of foes) if (foe.alive && from.alive)
         ev.push(...hit(b, from, foe, bell.params.power, 'light', 'rainbow_chime', rng, { spell: true, noChase: true }));
       for (const mate of livingAllies(b)) {

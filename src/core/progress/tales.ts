@@ -29,7 +29,7 @@ export function talesOf(s: SaveData): TaleSave {
     if (Object.keys(s.tales.books[t.id]?.endings ?? {}).length && !s.tales.titles.includes(id)) { s.tales.titles.push(id); s.tales.title ??= id; }
   }
   for (const { regionId, titleReward } of regionTitles()) {
-    if (s.regions[regionId]?.cleared && !s.tales.titles.includes(titleReward.id)) s.tales.titles.push(titleReward.id);
+    if (s.regions[regionId]?.cleared && !s.tales.titles.includes(titleReward.id)) { s.tales.titles.push(titleReward.id); s.tales.title ??= titleReward.id; }
   }
   return s.tales;
 }

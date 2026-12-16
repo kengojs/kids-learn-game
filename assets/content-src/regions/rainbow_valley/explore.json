@@ -50,7 +50,7 @@
       },
       {
         "kind": "spell",
-        "say": "What color is the smoke? ｜ 烟是什么颜色的？",
+        "say": "What color is the village now? ｜ 村子现在变成什么颜色了？",
         "hint": "灰色，四个字母，以 g 开头。",
         "word": "w:gray",
         "spell": "gray",
@@ -164,7 +164,7 @@
     "title": "藏在书里的线索",
     "look": "indoor",
     "intro": [
-      "A little book lies by the window. ｜ 窗边有一本小册子。"
+      "Ash is gone. You look around his little den. ｜ 灰灰不见了。你在他的小窝里找线索。"
     ],
     "objects": [
       {
@@ -217,7 +217,7 @@
       }
     ],
     "outro": [
-      "There is a string inside. ｜ 书里夹着一根绳子。"
+      "There is a string inside. Let us show Grandpa Otto. ｜ 书里夹着一根绳子。拿给彩虹爷爷看看吧。"
     ],
     "reward": {
       "gold": 330,
@@ -228,100 +228,82 @@
   },
   "rv_gate": {
     "id": "rv_gate",
-    "title": "靛蓝洞穴的水晶门",
+    "title": "山路上的水晶门",
     "look": "forest",
     "intro": [
-      "A voice comes from the rocks. ｜ 岩石中传来一个声音。"
+      "A crystal door blocks the mountain path. Four stones ring in the box. ｜ 一扇水晶门挡住了山路。盒里的四颗宝石叮当作响。"
     ],
     "objects": [
       {
-        "id": "purple",
-        "en": "purple",
-        "emoji": "🟣",
-        "zh": "紫色水晶",
+        "id": "green",
+        "en": "green",
+        "emoji": "🟢",
+        "zh": "绿色水晶",
         "size": 92,
         "x": 250,
         "y": 430,
-        "word": "w:purple"
+        "word": "w:green"
       },
       {
-        "id": "blue",
-        "en": "blue",
-        "emoji": "🔵",
-        "zh": "蓝色水晶",
+        "id": "red",
+        "en": "red",
+        "emoji": "🔴",
+        "zh": "红色水晶",
         "size": 92,
         "x": 625,
         "y": 505,
-        "word": "w:blue"
+        "word": "w:red"
       },
       {
-        "id": "orange",
-        "en": "orange",
-        "emoji": "🟠",
-        "zh": "橙色水晶",
+        "id": "yellow",
+        "en": "yellow",
+        "emoji": "🟡",
+        "zh": "黄色水晶",
         "size": 92,
         "x": 1000,
         "y": 425,
-        "word": "w:orange"
-      },
-      {
-        "id": "big",
-        "en": "big",
-        "emoji": "🌸",
-        "zh": "大花",
-        "size": 136,
-        "x": 435,
-        "y": 285
-      },
-      {
-        "id": "small",
-        "en": "small",
-        "emoji": "🌸",
-        "zh": "小花",
-        "size": 58,
-        "x": 850,
-        "y": 285
+        "word": "w:yellow"
       }
     ],
     "steps": [
       {
         "kind": "find",
-        "say": "Touch the blue crystal first. ｜ 先碰蓝色水晶。",
-        "hint": "中间那颗是 blue。",
-        "word": "w:blue",
+        "say": "Touch the red crystal first. ｜ 先碰红色水晶。",
+        "hint": "red 是红色，像苹果。",
+        "word": "w:red",
         "answer": [
-          "blue"
+          "red"
         ]
       },
       {
         "kind": "find",
-        "say": "Then touch the purple one. ｜ 再碰紫色那颗。",
-        "hint": "purple 是紫色。",
-        "word": "w:purple",
+        "say": "Then touch the yellow one. ｜ 再碰黄色那颗。",
+        "hint": "yellow 是黄色，像向日葵。",
+        "word": "w:yellow",
         "answer": [
-          "purple"
+          "yellow"
         ]
       },
       {
         "kind": "find",
-        "say": "Find the biggest flower. ｜ 找到最大的花。",
-        "hint": "比较两朵花的大小。",
-        "word": "w:flower",
+        "say": "Now the green one. ｜ 然后是绿色那颗。",
+        "hint": "green 是绿色，像树叶。",
+        "word": "w:green",
         "answer": [
-          "big"
+          "green"
         ]
       },
       {
         "kind": "spell",
-        "say": "What color is the last crystal? ｜ 最后一颗水晶是什么颜色？",
-        "hint": "橙色，也是橘子的英文。",
-        "word": "w:orange",
-        "spell": "orange",
+        "say": "One stone came from the lake. What color is it? ｜ 有一颗宝石来自镜湖，它是什么颜色？",
+        "hint": "蓝色，四个字母，以 b 开头。",
+        "word": "w:blue",
+        "spell": "blue",
         "extra": "st"
       }
     ],
     "outro": [
-      "A stone door slides open. ｜ 一扇石门滑开了。"
+      "The door slides open. The summit is near. ｜ 水晶门滑开了，山顶就在前面。"
     ],
     "reward": {
       "gold": 330,

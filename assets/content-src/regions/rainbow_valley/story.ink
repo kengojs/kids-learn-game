@@ -37,6 +37,10 @@ A ball of dust snaps its teeth. Click! Click! ｜ 一团灰尘张嘴咬了两下
 The paw prints smell like apple juice. ｜ 这串脚印闻起来有苹果汁的味道。
 @rv_lulu Which apples are ripe? I cannot see any red. ｜ 哪些苹果熟了？我一点红色都看不到。
 # enter: rv_ash 1200 right
+# emote: rv_lulu ?
+@rv_lulu A fox! Did you take our box? ｜ 狐狸！是你叼走了我们的盒子吗？
+# emote: rv_ash 💧
+@rv_ash I... I just want to help. ｜ 我……我只是想帮忙。
 @rv_ash Try the one by your foot. It smells sweet. ｜ 试试脚边那颗，闻起来很甜。
 # drag: fruit rv_lulu Give Lulu the apple. ｜ 把苹果交给露露。
 # emote: rv_lulu ♥
@@ -85,8 +89,8 @@ With yellow back, the sun is warm again. But the lake is quiet. ｜ 黄色回来
 @rv_blue My feathers are gray. Who would listen to me now? ｜ 我的羽毛灰扑扑的。现在谁还愿意听我唱歌呢？
 # prop: crumbs 🍞 640
 # drag: crumbs rv_blue Give Blue some bread. ｜ 给蓝羽鸟一些面包。
-@rv_ash I come here every night. I like your songs. ｜ 我每晚都来。我喜欢你的歌。
-@rv_blue Who left the bread on my rock? ｜ 是谁每天把面包放在我的石头上？
+@rv_blue Who leaves bread on my rock every night? ｜ 是谁每晚把面包放在我的石头上？
+@rv_ash It is me. I like your songs. ｜ 是我。我喜欢你的歌。
 # emote: rv_ash ♥
 @hero What shall we do? ｜ 我们能做些什么呢？
 * [Your song is beautiful. ｜ 你的歌声一直都很好听。]
@@ -112,7 +116,7 @@ With yellow back, the sun is warm again. But the lake is quiet. ｜ 黄色回来
 # place: rv_lulu 1280 left
 Blue sings all the way home. Ash is gone. ｜ 蓝羽鸟一路唱着歌回家了。灰灰却不见了。
 # prop: diary 📖 800
-@rv_otto Ash left his book for you. ｜ 灰灰给你们留了一本小册子。
+@rv_otto You found Ash's little book! ｜ 你们找到了灰灰的小册子！
 # tap: diary Open the little book. ｜ 打开小册子。
 There are seven gray lines on the page. Each line has a different knot. ｜ 纸上缝着七条灰线，每条线打了不同的结。
 @rv_otto Ash has never seen colors. He knows every knot by touch. ｜ 灰灰从小就看不见颜色。他用爪子一摸就知道是哪个结。
@@ -139,6 +143,8 @@ Ash stands between a wall of thorns and three baby rabbits. ｜ 灰灰挡在一�
 # drag: cloth rv_ash Help Ash with his paw. ｜ 帮灰灰包扎爪子。
 @rv_ash I am sorry. I took the stones. ｜ 对不起。是我拿了宝石。
 @rv_ash Can I still help? ｜ 我还能帮忙吗？
+@hero It's OK. You were brave. ｜ 没关系。你说出来了，很勇敢。 # speak
+# emote: rv_ash ♥
 * [Show me the way. ｜ 请你带路。]
   ~ trust = true
   @rv_ash Feel this string. One knot means turn left. ｜ 摸摸这根绳。一个结就往左转。
@@ -148,6 +154,7 @@ Ash stands between a wall of thorns and three baby rabbits. ｜ 灰灰挡在一�
   @hero Let's fix it together! ｜ 我们一起解决吧！ # speak
   # emote: rv_ash ♥
   @rv_ash I will guard you! ｜ 我来守护你！
+  @rv_ash Answer well, and my fire will keep you safe! ｜ 你们答对题，我的狐火就会保护你们！
 # battle: rv_b6
 -> DONE
 
@@ -231,7 +238,7 @@ Ash ties seven knots on a string and hangs a little bell on it. ｜ 灰灰在绳
 His tail glows in seven colors. The bell rings seven times. ｜ 他的尾巴亮起七彩的光。铃铛响了七次。
 @rv_ash This is for you, Rainbow Guardian. Can I come with you? ｜ 送给你，彩虹守护者。我能跟你一起去冒险吗？
 @hero Of course, Ash. ｜ 当然可以，灰灰。
-Everyone is special in their own way. ｜ 每个人都有属于自己的特别之处。
+We can share colors in many ways. ｜ 颜色可以用很多种方式分享。
 # equip: rv_bell # clear
 -> DONE
 

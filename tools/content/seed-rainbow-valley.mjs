@@ -37,7 +37,9 @@ const chapters = ['没有颜色的早晨','红色的苹果森林','不会发光�
   .map((title,i)=>({title,knot:'rv'+(i+1),recLevel:31+Math.floor(i/3)}));
 write('chapters', chapters);
 const gearNames = ['晨霞帽','雨滴法杖','虹光斗篷','光谱法杖','踏露靴','琥珀短刀','鸣泉锤','晴空剑','星砂坠','染霞手套','露珠戒'];
-const gear = rows(wb.getWorksheet('equipment')).map((e,i)=>({...e,id:'rv_gear'+i,name:gearNames[i],region:id,level:e.level+3,
+// emoji that fit the new names (the template's own ones are a high heel, an axe, a wheat stalk)
+const gearEmoji = {2:'🧥',3:'🪄',4:'🥾',5:'🔪',8:'📿'};
+const gear = rows(wb.getWorksheet('equipment')).map((e,i)=>({...e,id:'rv_gear'+i,name:gearNames[i],emoji:gearEmoji[i]??e.emoji,region:id,level:e.level+3,
   stats:Object.fromEntries(Object.entries(e.stats).map(([k,v])=>[k,Math.round(v*10.8)/10])), price:Math.round(e.price*1.08),lore:i===8?'镜湖的星光凝成一颗水珠。':''}));
 write('equipment',gear);
 upsert('sets',[{id:'rv_set',name:'虹光套装',emoji:'🌈',pieces:'rv_gear0|rv_gear2|rv_gear4|rv_gear9',level:31,
@@ -47,7 +49,7 @@ upsert('equipment',[{id:'rv_bell',name:'灰灰的七彩铃铛',emoji:'🔔',slot
   lore:'用三种不同元素的攻击技能点亮铃铛，释放彩虹冲击，并为在场伙伴恢复 5% 体力。'}]);
 const cast = [
   ['rv_ash','灰灰','🦊','听得出每颗宝石声音的小狐狸'],
-  ['rv_lulu','露露','🐰','画家兔','equip:rv_gear1|equip:rv_gear7|equip:rv_gear5|equip:rv_gear6'],
+  ['rv_lulu','露露','🐰','画家兔','equip:rv_gear1|equip:rv_gear7|equip:rv_gear5|equip:rv_gear6|equip:rv_gear10'],
   ['rv_blue','蓝羽鸟','🐦','镜湖的歌手'],
   ['rv_otto','彩虹爷爷','🦉','守护人','potion_l|ether|forge_stone|reroll_stone'],
   ['rv_voice','吞色巨兽','🌑','从宝石盒里逃出的黑雾']
@@ -71,15 +73,15 @@ const monsters = [];
 for (const [i,[key,name,emoji,model,level]] of specs.entries()) {
   const boss = key==='hollow', elite = key==='thorn';
   const m = templates.get(boss?'west_witch':elite?'kalidah':model==='west_witch'?'black_bee':model);
-  const drops = [{item:'forge_stone',rate:.5},{item:'equip:rv_gear'+i,rate:.12},{item:'evo_stone',rate:boss?.2:.03},{item:'forget_glass',rate:boss?.2:.02}];
+  const drops = [{item:'forge_stone',rate:.5},{item:'equip:rv_gear'+i,rate:.12},{item:'evo_stone',rate:boss ? .2 : .03},{item:'forget_glass',rate:boss ? .2 : .02}];
   if (boss) drops.push({item:'equip:legend_t4_wall',rate:.06});
   const phases = [{kind:'attack',power:1,weight:3},{kind:'skill',name:['扬灰','果核弹','日轮闪','回声浪','藤蔓缠绕','熔橘滚滚','夜幕扑击','落花雨','褪色之息'][i],power:1.15,weight:2}];
   if (key==='apple') phases.push({kind:'drain',power:.8,value:.5,weight:1});
   if (boss) phases.push({kind:'skill',name:'吞色',power:.85,weaken:.2,weight:2},
     {kind:'sweep',power:.65,weight:2,phase:2,summon:'rv_dust'},{kind:'drain',power:1.1,value:.4,weight:2,phase:2});
-  monsters.push({...m,id:'rv_'+key,name,emoji,element:templates.get(model).element,level,boss,phase2At:boss?.5:0,res:{},
+  monsters.push({...m,id:'rv_'+key,name,emoji,element:templates.get(model).element,level,boss,phase2At:boss ? .5 : 0,res:{},
     stats:{...m.stats,hp:Math.round(m.stats.hp*1.1),atk:Math.round(m.stats.atk*1.06)},intents:phases,drops,
-    exp:Math.round(6.04*level*level),gold:level*(boss?32:4),desc:boss?'半血后呼唤灰尘团子，还会吸收体力。':'黑雾藏进了彩虹谷。'});
+    exp:Math.round(6.04*level*level),gold:level*(boss?32:4),desc:boss?'半血后召出七道影子，还会叫来灰尘团子、吸收体力。答对问题可驱散影子。':'黑雾藏进了彩虹谷。'});
 }
 write('monsters',monsters);
 const battles = wb.getWorksheet('battles');
@@ -105,7 +107,7 @@ for (const [key,name,emoji,model,,second,third] of [...specs,['fox','灰尾狐',
   for (const [t,label] of [name,second,third].entries()) {
     const suffix = t?'_'+(t+1):'', template = pets.get(model+suffix);
     upsert('pets',[{...template,id:base+suffix,name:label,emoji,art:t?base:'',desc:key==='fox'?'彩尾狐灰灰，听得见彩虹的声音。':title+'的伙伴。',
-      ...(key==='fox'?{skill:['p_fire2','pet_shield_2','pet_shield_3'][t],role2:'support',style2:'shield'}:{})}]);
+      ...(key==='fox'?{element:'fire',skill:['ember','pet_shield_2','p_fire3'][t],role2:'support',style2:'shield'}:{})}]);
     if(t) {
       const from=t===1?base:base+'_2',to=base+suffix;
       upsert('pet_evolutions',[{id:from+'>'+to,from,to,level:t===1?10:30,rebirth:0,items:{evo_stone:t===1?1:3},gold:t===1?600:4000,points:t===1?80:300}]);
