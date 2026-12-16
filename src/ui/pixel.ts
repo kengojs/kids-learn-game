@@ -277,15 +277,22 @@ export function adoptDmonArt(scene: Phaser.Scene) {
 }
 /** how much to scale sprite `id` (an `h` px tall canvas) to show it about `size` big: whole numbers for the drawn
    sprites; for the high-detail pictures the size relative to the hero counts too (softened, so pets stay readable) */
-export function spriteScale(id: string, size: number, h: number) {
+export function spriteScale(id: string, size: number, h: number, exact = false) {
   const hd = hdCanvases.has(id) ? CHARS_HD[id] : null;
   if (!hd) return Math.max(1, Math.round(size / (h >= 48 ? h * 1.1 : h)));
-  const k = (size * 1.07 * (0.5 + 0.5 * Math.min(hd[1], 1))) / HD_TALL;
+  // exact: `size` is the hero's size and the picture keeps its true height beside the hero (battle pets)
+  const k = (size * 1.07 * (exact ? hd[1] : 0.5 + 0.5 * Math.min(hd[1], 1))) / HD_TALL;
   return k >= 1.5 ? Math.round(k) : k;
 }
 /** below 1x a sprite is drawn from a smoothed copy of its texture, so shrinking does not drop rows of pixels */
 export const smoothAt = (k: number) => k < 1;
 /** the picture for `id` looks toward the left of the screen (the drawn sprites all face right) */
+/** a character's height relative to the hero when it has a high-detail picture, else null (drawn sprites, emoji)
+ *  @example heightRel('rv_fox_3') // 1.1 */
+export function heightRel(id: string): number | null {
+  const px = pixelIdFor(id);
+  return px && hdCanvases.has(px) ? CHARS_HD[px][1] : null;
+}
 export const facesLeft = (id: string) => hdCanvases.has(id) && !!CHARS_HD[id]?.[2];
 /** the old 32 × 32 grid sprite, made once */
 export function spriteCanvas32(id: string): HTMLCanvasElement | null {

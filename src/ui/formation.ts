@@ -19,6 +19,10 @@ export const FORMATION = {
   rowYMin: 200, rowYMax: 470,
   /** unit sizes when compact (Battle scene); non-compact keeps the older larger sizes */
   compactHero: 76, compactPet: 60, compactEnemy: 72, compactBoss: 110,
+  /** a pet with a high-detail picture is drawn at its true height next to its hero (hero size × its rel, 2026-12-15,
+   *  user: evolved pets should visibly grow); kept between a floor (a tiny bee stays easy to see and tap) and a cap
+   *  (a giant does not cover the row): alone / in a party */
+  petMinRel: 0.5, petMaxRel: 1.4, petMaxRelParty: 1.1,
   /** name / bar widths shrink with the body in compact mode */
   compactNameSize: 13, compactBarW: 96, compactPetBarW: 80,
   /** tight monsters (more than 3 on the field): every bubble, bar and name stays clear of the neighbours and below the

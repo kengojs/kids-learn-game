@@ -141,4 +141,8 @@ export const CHARS_ANIM: Record<string, { rel: number; left: boolean; frame: num
   'dm_fire_rabbit': { rel: 0.7, left: true, frame: 192, cols: 8, poses: { idle: [0, 8, 8], attack: [8, 14, 16, 6], hit: [22, 11, 16], die: [33, 9, 12] } },
   'dm_water_crab': { rel: 0.7, left: false, frame: 192, cols: 8, poses: { idle: [0, 8, 8], attack: [8, 14, 16, 6], hit: [22, 11, 16], die: [33, 9, 12] } },
   'dm_light_scorpion': { rel: 0.7, left: true, frame: 192, cols: 8, poses: { idle: [0, 8, 8], attack: [8, 14, 16, 6], hit: [22, 11, 16], die: [33, 9, 12] } },
+  'rv_ash': { rel: 0.55, left: false, frame: 192, cols: 8, poses: { idle: [0, 8, 8], attack: [8, 14, 16, 6], hit: [22, 11, 16], die: [33, 9, 12] } },
+  'rv_hollow': { rel: 1.1, left: false, frame: 192, cols: 8, poses: { idle: [0, 8, 8], attack: [8, 14, 16, 6], hit: [22, 11, 16], die: [33, 9, 12] } },
+  'rv_fox_2': { rel: 0.8, left: false, frame: 192, cols: 8, poses: { idle: [0, 8, 8], attack: [8, 14, 16, 6], hit: [22, 11, 16], die: [33, 9, 12] } },
+  'rv_fox_3': { rel: 1.3, left: false, frame: 192, cols: 8, poses: { idle: [0, 8, 8], attack: [8, 14, 16, 6], hit: [22, 11, 16], die: [33, 9, 12] } },
 };

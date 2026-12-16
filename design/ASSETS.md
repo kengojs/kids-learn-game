@@ -135,6 +135,15 @@
 - **2026-12-14 装备 3.0 第 4 步修订（主属性、删旧套装）**：新增 18 件手 / 饰品底子（9 本书各 2 件），**没有新图**，图标先用 emoji（🧤📿🔔🥁🎵🌞🥚🦗🌾🪶🦢💍）。90 套旧系套装删除后，它们的套装外观条带（`set_NN_<系>`）不再被装备用到，文件先留着（第 6 步外观出图时再决定删留）。新表 `common.xlsx › legacy_set_pieces`、`main_worth`。
 - **2026-12-14 装备 3.0 第 4 步（方向线）**：没有新增图片或音频。方向线只是名字前缀（文字），「🛡️ 抵抗！」飘字用 emoji；新表 `common.xlsx › dir_lines`。
 
+## 彩虹谷 · 偷走颜色的小狐狸（2026-12-15）
+
+- 内容源在 assets/content-src/regions/rainbow_valley/，包含 region.xlsx、story.ink 和 explore.json。工具 tools/content/seed-rainbow-valley.mjs 从第十本表格模板生成区域表并更新公共表，剧情与探索手写维护。
+- 复用项目现有原创素材。src/story/stage.ts 的 valleyPaintings 映射九幅舞台画、村庄、战斗、风景和通关背景，src/ui/hdart.ts 随区域预载。src/ui/rainbow.ts 在 WebGL 下按宝石进度恢复背景饱和度，尾声绘制彩虹。Canvas 模式保留宝石进度和虹弧。
+- src/ui/chars-hd.ts 的 valleyLooks 由 src/ui/pixel.ts 共享角色画布和现有动画。未新增预录语音，英语台词进入内容生成的语音清单。
+- **灰灰、吞色巨兽专属形象（2026-12-15，tela，已进游戏）**：`public/assets/chars/rv_ash.png`、`rv_hollow.png`（128 静止图），`public/assets/chars/anim/rv_ash.png`、`rv_hollow.png`（42 帧动作图，`chars-anim.ts` 登记，`left: false`）。提示词 `tools/art-gen/prompts/comfyui-rv_ash.txt`、`comfyui-rv_hollow.txt`；草图种子 灰灰 102、巨兽 105（巨兽第一轮 101–103 太凶，改成生闷气表情重出）；动作帧每帧 2 个种子自动挑选。灰尾狐一阶 rv_fox 用灰灰的图，剧情里的吞色巨兽 rv_voice 用巨兽的图。审核图 `production/qa/evidence/comfyui/rainbow_valley_drafts*.png`、`rv_*_frames_review.png`。生成图能否商用以 MiniMax H3 模型许可为准。
+- **灰尾狐二、三阶（2026-12-16 定稿，tela，已进游戏）**：星彩狐 `rv_fox_2`（少年侦察兵：铜框护目镜、红领巾配金铃、锁子甲背心、蓝宝石银护腕、皮挎包）、七曜灵狐 `rv_fox_3`（成年探险队长：彩虹镜片队长护目镜、金边长围巾配大金铃、银鳞外套、雕花银护手、带望远镜筒和绳圈的大背包、多条彩虹大尾巴，攻击喷狐火）。二阶以灰灰静止图改图（种子 202），三阶以二阶草图改图、逐件升级衣着（种子 204），不带武器；做法记入 `tools/art-gen/tela-workflow.md` §5，以后宠物进化复用。动作帧每帧 2 个种子。文件 `public/assets/chars/rv_fox_2.png`、`rv_fox_3.png` 和 `anim/` 下同名 42 帧动作图；提示词 `tools/art-gen/prompts/comfyui-rv_fox_2.txt`、`_3.txt`，三种造型和被否的几轮见 `comfyui-rv_fox-variants.json`。显示比例逐阶递增：灰灰 0.55 → 星彩狐 0.8 → 七曜灵狐 1.3（主角 1.0）。审核图 `rv_fox_variants*.png`、`rv_fox_3_variants_3.png`、`rv_fox_3_from_2.png`、`rv_fox_2_scout_frames_review.png`、`rv_fox_3_captain_frames_review.png`；早先一版（围巾冒险家 / 胸甲守护者，种子 106）已被替换。
+- **待做**：村庄、九幅舞台画、战斗、通关图，露露等配角的专属形象，按 `tools/art-gen/tela-workflow.md` 用 tela 生成后替换 valleyPaintings / valleyLooks 里的借用项。
+
 ## 已下载的素材包
 
 ### Ninja Adventure（2026-11-17 下载，CC0）

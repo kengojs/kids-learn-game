@@ -12,12 +12,12 @@ import { lookOf } from '../core/forge/looks';
 export type Move = 'idle' | 'attack' | 'cast' | 'hit' | 'die';
 
 /** a container holding the body, sized to about `size` px and centred on (0, 0); `id` = monster / pet / avatar id */
-export function actorBody(scene: Phaser.Scene, id: string, emoji: string, size: number, opts: { flip?: boolean } = {}): Phaser.GameObjects.Container {
+export function actorBody(scene: Phaser.Scene, id: string, emoji: string, size: number, opts: { flip?: boolean; exact?: boolean } = {}): Phaser.GameObjects.Container {
   const box = scene.add.container(0, 0);
   // the pixel picture wins over the emoji
   const px = pixelIdFor(id);
   if (px) {
-    const sp = poseSprite(scene, px, size);
+    const sp = poseSprite(scene, px, size, opts.exact);
     if (!!opts.flip !== facesLeft(px)) sp.setScale(-sp.scaleY, sp.scaleY); // everyone ends up facing the way the old sprites did
     box.add(sp);
     box.setData({ pose: sp });
@@ -28,8 +28,8 @@ export function actorBody(scene: Phaser.Scene, id: string, emoji: string, size: 
 }
 
 /** a pixel character as a sprite playing its idle loop (from a random point, so a crowd does not breathe in step) */
-function poseSprite(scene: Phaser.Scene, px: string, size: number) {
-  const k = spriteScale(px, size, spriteCanvas(px)!.height); // drawn sprites: whole numbers keep every pixel the same size
+function poseSprite(scene: Phaser.Scene, px: string, size: number, exact = false) {
+  const k = spriteScale(px, size, spriteCanvas(px)!.height, exact); // drawn sprites: whole numbers keep every pixel the same size
   const sp = scene.add.sprite(0, 0, poseTexture(scene, px, smoothAt(k)), 0).setScale(k).setData('px', px);
   playPose(sp, 'idle');
   sp.anims.setProgress(Math.random());

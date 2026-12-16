@@ -4180,5 +4180,125 @@
       ]
     },
     "src": "tools/art-gen/out/comfyui/monsters/dm_light_scorpion"
+  },
+  "rv_ash": {
+    "rel": 0.55,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_ash"
+  },
+  "rv_hollow": {
+    "rel": 1.1,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_hollow"
+  },
+  "rv_fox_2": {
+    "rel": 0.8,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_fox_2"
+  },
+  "rv_fox_3": {
+    "rel": 1.3,
+    "left": false,
+    "frame": 192,
+    "cols": 8,
+    "poses": {
+      "idle": [
+        0,
+        8,
+        8
+      ],
+      "attack": [
+        8,
+        14,
+        16,
+        6
+      ],
+      "hit": [
+        22,
+        11,
+        16
+      ],
+      "die": [
+        33,
+        9,
+        12
+      ]
+    },
+    "src": "tools/art-gen/out/comfyui/monsters/rv_fox_3"
   }
 }
