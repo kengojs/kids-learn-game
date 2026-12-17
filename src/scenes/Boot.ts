@@ -19,37 +19,41 @@ import { setActor } from '../core/progress/act';
 import { usePixelEmoji, installEmojiText, pixelizeEffects, loadCharArt, charArtProgress, queueEquipArt, borrowArt } from '../ui/pixel';
 import { G } from '../core/data/content';
 import { loadPackArt } from '../ui/packart';
-import { loadHdArt } from '../ui/hdart';
+import { loadHdArt, queueRegionBgs } from '../ui/hdart';
+import { loadingNote, showLoading, hideLoading, pct, handLoadingTo } from '../ui/loading';
 import { PIXEL } from '../ui/pixel';
 import { dialog, toast, go, setBattleGate } from './common';
 import { mountOnlineUi, type OnlineUiHandle } from '../ui/online';
 import { partyBattleGate } from '../ui/partyplay';
 import type { OnlineSession } from '../core/progress/online';
 
-/** the HTML loading screen (index.html #boot): its label and bar (0..1); false once the game has removed it */
-function bootNote(label: string, frac: number): boolean {
-  const el = document.getElementById('boot');
-  if (!el) return false;
-  const l = document.getElementById('boot-label'), f = document.getElementById('boot-fill');
-  if (l) l.textContent = label;
-  if (f) f.style.width = Math.round(Math.max(0, Math.min(1, frac)) * 100) + '%';
-  return true;
-}
+const bootNote = (label: string, frac: number) => loadingNote(label, frac);
 
-/** wait for the character pictures (they load behind the login page), showing how far they are */
-async function waitCharArt(scene: Phaser.Scene): Promise<void> {
-  const ready = loadCharArt();
-  if (charArtProgress() >= 1) { await ready; return; }
-  const label = () => `正在准备角色… ${Math.round(charArtProgress() * 100)}%`;
-  let note = null as Phaser.GameObjects.Text | null;
+/** where on the loading bar the steps after the save sit: the character pictures, then the first screen's pictures */
+const BAR_ART_FROM = 0.3, BAR_ART_TO = 0.92;
+
+/** wait for the character pictures (they load behind the login page) and, at the same time, the painted backgrounds of
+   the region the child is in (the village needs them first), with one bar for both: the first screen then opens at once */
+async function waitStartArt(scene: Phaser.Scene, regionId: string): Promise<void> {
+  const chars = loadCharArt();
+  let bgFrac = 1;
+  const bgs = new Promise<void>(res => {
+    queueRegionBgs(scene, regionId);
+    if (!scene.load.list.size) { res(); return; }
+    bgFrac = 0;
+    const onProgress = (v: number) => { bgFrac = v; };
+    scene.load.on('progress', onProgress);
+    scene.load.once('complete', () => { scene.load.off('progress', onProgress); bgFrac = 1; res(); });
+    scene.load.start();
+  });
+  const frac = () => 0.75 * charArtProgress() + 0.25 * bgFrac;
   const paint = () => {
-    if (bootNote(label(), charArtProgress())) return;
-    note ??= text(scene, W / 2, H / 2 + 50, '', 22, { color: C.muted }).setDepth(51);
-    if (note.active) note.setText(label());
+    const f = frac();
+    loadingNote(pct(charArtProgress() < 1 ? '正在准备角色…' : '正在布置场景…', f), BAR_ART_FROM + (BAR_ART_TO - BAR_ART_FROM) * f);
   };
   paint();
   const timer = setInterval(paint, 150);
-  try { await ready; } finally { clearInterval(timer); note?.destroy(); }
+  try { await Promise.all([chars, bgs]); } finally { clearInterval(timer); paint(); }
 }
 
 let liveSession: OnlineSession | null = null;
@@ -73,12 +77,12 @@ export function logoutToLogin(game: Phaser.Game): void {
 
 /** after a successful login (or resume): load save, mount overlays, enter the game */
 export async function continueAfterLogin(scene: Phaser.Scene): Promise<void> {
-  const msg = text(scene, W / 2, H / 2, '正在打开冒险日记…', 26, { color: C.muted }).setDepth(50);
+  showLoading('正在打开冒险日记…', 0.03);
   try {
     await enterGame(scene);
   } catch (e) {
     console.error(e);
-    msg.setText('加载失败：' + ((e as Error)?.message ?? e));
+    loadingNote('加载失败：' + ((e as Error)?.message ?? e), 0, true);
   }
 }
 
@@ -89,6 +93,7 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
   setActor(null);
   onlineUi = null;
 
+  loadingNote('正在打开冒险日记…', 0.05, true);
   let userId = '';
   try { userId = (await api.resume()).userId; } catch { /* token already validated upstream */ }
 
@@ -128,6 +133,7 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
     return;
   }
 
+  loadingNote('正在打开冒险日记…', 0.15);
   liveSession = result.session;
   setActor(liveSession);
   if (liveSession) {
@@ -141,6 +147,7 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
   usePixelEmoji(scene);
   if (!G().regions.some(r => r.id === s.currentRegion)) { s.currentRegion = G().regions[0].id; commit(); }
   scene.sound.mute = s.settings.muted;
+  loadingNote('正在准备声音…', 0.2);
   try {
     const m = await fetch('audio/knowledge/manifest.json').then(r => (r.ok ? r.json() : {}));
     initAudio(scene.game, m, 'audio/knowledge/');
@@ -148,8 +155,10 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
   } catch { initAudio(scene.game, {}, ''); }
   await refreshSubscription(api);
   if (s.profile?.playerId) api.claimName(s.profile.playerId, s.profile.heroName).catch(() => {});
-  await waitCharArt(scene);
-  document.getElementById('boot')?.remove();
+  loadingNote('正在准备角色…', BAR_ART_FROM);
+  await waitStartArt(scene, s.currentRegion);
+  // the loading screen stays up until the first screen has drawn itself (main.ts handLoadingTo)
+  handLoadingTo(scene.game);
   if (locked()) { scene.scene.start('Paywall'); return; }
   if (!s.profile) { scene.scene.start('CreateHero'); return; }
   // mid-fight reconnect: jump straight into the party battle
@@ -163,11 +172,12 @@ async function enterGame(scene: Phaser.Scene): Promise<void> {
     }
     if (snap.party) liveSession?.handleServerEvent({ type: 'party', party: snap.party });
   } catch { /* no party / offline: fall through to Hub */ }
+  loadingNote('正在进入村庄…', 0.96);
   scene.scene.start('Hub');
 }
 
 function showSaveTooNew(scene: Phaser.Scene) {
-  document.getElementById('boot')?.remove();
+  hideLoading();
   scene.children.removeAll();
   scene.add.rectangle(W / 2, H / 2, W, H, C.bg);
   text(scene, W / 2, H / 2 - 30, '这个存档来自更新版本的游戏', 34, { display: true });
@@ -175,7 +185,7 @@ function showSaveTooNew(scene: Phaser.Scene) {
 }
 
 function showUpdate(scene: Phaser.Scene, _min?: number) {
-  document.getElementById('boot')?.remove();
+  hideLoading();
   scene.children.removeAll();
   scene.add.rectangle(W / 2, H / 2, W, H, C.bg);
   text(scene, W / 2, H / 2 - 30, '请更新游戏', 34, { display: true });
@@ -216,6 +226,7 @@ export class Boot extends Phaser.Scene {
     if (token) {
       try {
         await api.resume();
+        showLoading('正在打开冒险日记…', 0.03); // the bar starts again for the steps after the start-up pictures
         await enterGame(this);
         return;
       } catch (e) {
@@ -230,7 +241,7 @@ export class Boot extends Phaser.Scene {
         else setToken(null);
       }
     }
-    document.getElementById('boot')?.remove();
+    hideLoading();
     this.scene.start('Login', {});
   }
 
@@ -244,8 +255,8 @@ export class Boot extends Phaser.Scene {
         return;
       } catch (e) {
         if (e instanceof ClientTooOldError) { showUpdate(this, e.minVersion); return; }
-        if (e instanceof AuthError) { setToken(null); document.getElementById('boot')?.remove(); this.scene.start('Login', {}); return; }
-        if (!(e instanceof OfflineError)) { setToken(null); document.getElementById('boot')?.remove(); this.scene.start('Login', {}); return; }
+        if (e instanceof AuthError) { setToken(null); hideLoading(); this.scene.start('Login', {}); return; }
+        if (!(e instanceof OfflineError)) { setToken(null); hideLoading(); this.scene.start('Login', {}); return; }
       }
     }
   }

@@ -5,6 +5,7 @@ import '@fontsource/nunito/700.css';
 import '@fontsource/nunito/800.css';
 import { W, H, C } from './ui/kit';
 import { RES, queueRegionBgs } from './ui/hdart';
+import { loadingPreload } from './ui/loading';
 import { S } from './core/progress/save';
 import { act } from './core/progress/act';
 import { Boot } from './scenes/Boot';
@@ -39,7 +40,7 @@ for (const K of SCENES) {
   if (K === Boot) continue;
   const proto = K.prototype as unknown as { preload?: () => void };
   const own = proto.preload;
-  proto.preload = function (this: Phaser.Scene) { queueRegionBgs(this, regionNow()); own?.call(this); };
+  proto.preload = function (this: Phaser.Scene) { loadingPreload(this); queueRegionBgs(this, regionNow()); own?.call(this); };
 }
 
 const game = new Phaser.Game({
@@ -68,3 +69,10 @@ if (RES !== 1) game.events.once(Phaser.Core.Events.READY, () => {
 (window as unknown as { game: Phaser.Game }).game = game;
 // development only: run an action from the console, e.g. __act('debug.grant', { equip: [...] }) (the server still needs DEV_CHEATS=1)
 if (import.meta.env.DEV) (window as unknown as { __act: typeof act }).__act = act;
+
+// the web build keeps the art, voice and built scripts on the device (public/sw.js), so a second visit opens almost at
+// once; not in development (Vite serves files that change all the time) nor inside the Android app (files are local)
+const native = !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+if (import.meta.env.PROD && !native && 'serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(e => console.warn('sw', e)); });
+}
