@@ -137,6 +137,8 @@
 
 ## 彩虹谷 · 偷走颜色的小狐狸（2026-12-15）
 
+> **书已下线（2026-12-17）**：下面的图全部保留在仓库和游戏里，等以后的故事复用。宠物、配角、怪物的形象和动作仍在 `chars-hd.ts` / `chars-anim.ts`；13 张背景仍登记在 `art-hd.ts` 的 BGS_HD，但现在没有区域用到。`src/ui/rainbow.ts`（按宝石进度恢复饱和度、画虹弧）已删除，`valleyLooks` 只剩 rv_fox→rv_ash。
+
 - 内容源在 assets/content-src/regions/rainbow_valley/，包含 region.xlsx、story.ink 和 explore.json。工具 tools/content/seed-rainbow-valley.mjs 从第十本表格模板生成区域表并更新公共表，剧情与探索手写维护。
 - 背景（2026-12-16 起为专属 tela 图，见下）随区域预载。src/ui/rainbow.ts 在 WebGL 下按宝石进度恢复背景饱和度，尾声绘制彩虹。Canvas 模式保留宝石进度和虹弧。
 - src/ui/chars-hd.ts 的 valleyLooks 由 src/ui/pixel.ts 共享角色画布和现有动画。未新增预录语音，英语台词进入内容生成的语音清单。

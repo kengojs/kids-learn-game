@@ -562,7 +562,7 @@ export const CHARS_HD: Record<string, [file: string, rel: number, left?: boolean
   'gate_guard@walk2': ['gate_guard@walk2.png', 0.85],
 };
 
-// Rainbow Valley: every character has its own tela look (2026-12-16); two story ids reuse another one's picture.
+// 彩虹谷's book was retired 2026-12-17 (its pets and gear stay for a later story): the 灰尾狐 pet's first form uses 灰灰's picture.
 export const valleyLooks: Record<string, string> = {
-  rv_voice: 'rv_hollow', rv_fox: 'rv_ash',
+  rv_fox: 'rv_ash',
 };

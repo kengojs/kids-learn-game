@@ -4,7 +4,7 @@ import type { BattleDef, EquipSlot, HeroClass, Quality, Stats } from '../data/ty
 import type { DungeonMode, DungeonRun, DungeonSave } from './dungeon';
 import type { PkFighter, PkRecord } from '../battle/pk';
 import type { PvpRecord } from '../battle/pvp';
-import { cfg, G } from '../data/content';
+import { cfg, contentLoaded, G } from '../data/content';
 import { newPlayerId } from './names';
 import { addDirLine, reissueV3, isRateAttr, rateFloor, reissueLegacy, reissueLegend } from '../forge/forge';
 
@@ -458,7 +458,31 @@ export function migrate(raw: unknown): SaveData {
     d.version = v;
   }
   // fill fields added since the save was written, so old saves never miss a key
-  return deepFill(d, newSave() as unknown as Record<string, unknown>) as unknown as SaveData;
+  const s = deepFill(d, newSave() as unknown as Record<string, unknown>) as unknown as SaveData;
+  if (contentLoaded()) dropRetired(s);
+  return s;
+}
+
+/** a story book retired after the save was written (彩虹谷, 2026-12-17): its region progress, today's commissions from it,
+    the boss-challenge record of its boss, an open battle ticket in it and its worn title go; the hero goes back to the
+    first region. Its pets, eggs and gear stay (they live in the common tables). Read from the content, not a save
+    version, so the server and old clients agree without a version bump. */
+export function dropRetired(s: SaveData) {
+  const regions = G().regions, ids = new Set(regions.map(r => r.id));
+  for (const id of Object.keys(s.regions)) if (!ids.has(id)) delete s.regions[id];
+  if (!ids.has(s.currentRegion)) s.currentRegion = regions[0]?.id ?? s.currentRegion;
+  // the 故事屋 commission (tales.ts TALE_COMMISSION) is no region's: it always stays
+  const comm = new Set(['c_tale', ...regions.flatMap(r => r.commissions.map(c => c.id))]);
+  s.daily.commissions = s.daily.commissions.filter(c => comm.has(c.id));
+  const battles = new Set(regions.flatMap(r => Object.keys(r.battles)));
+  if (s.bossChallenge) for (const id of Object.keys(s.bossChallenge)) if (!battles.has(id)) delete s.bossChallenge[id];
+  const t = s.online?.ticket as { regionId?: string } | undefined;
+  if (t?.regionId && !ids.has(t.regionId)) delete s.online!.ticket;
+  const tales = s.tales;
+  if (tales?.title) {
+    const known = new Set([...(G().common.tales ?? []).map(b => b.titleReward.id), ...regions.flatMap(r => r.titleReward ? [r.titleReward.id] : [])]);
+    if (!known.has(tales.title)) tales.title = null;
+  }
 }
 function deepFill(target: Record<string, unknown>, defaults: Record<string, unknown>) {
   for (const [k, v] of Object.entries(defaults)) {

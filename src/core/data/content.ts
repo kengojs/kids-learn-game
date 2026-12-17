@@ -13,6 +13,8 @@ export function setContent(c: Content) {
   // region packs may bring their own equipment and items; they join the global tables
   for (const r of c.regions) { Object.assign(c.common.equipment, r.equipment ?? {}); Object.assign(c.common.items, r.items ?? {}); }
 }
+/** whether setContent has run (a save can be read before the content loads; see dropRetired in progress/save.ts) */
+export const contentLoaded = () => !!content;
 export function G(): Content {
   if (!content) throw new Error('content not loaded');
   return content;
