@@ -90,6 +90,42 @@ scp release\yuling-0.1.0-20261205-1750.tar.gz release\install.sh root@你的服�
 
 ## 2. 以后每次更新
 
+### 2.1 在服务器上从 git 部署（推荐，2026-12-17 起）
+
+服务器上有一份项目的 git 仓库：`/data/kids-learn-game-main`（GitHub `kengojs/kids-learn-game` 的 main 分支）。
+在本机把改动提交并推送到 GitHub，然后在服务器上运行一条命令：
+
+```bash
+cd /data/kids-learn-game-main && sudo bash deploy/update.sh
+```
+
+`deploy/update.sh` 会依次：
+
+1. `git pull --ff-only` 拉取最新的 main（项目目录里有改过的文件时会停下来，不会覆盖）；
+2. `package-lock.json` 变了（或还没有 `node_modules`）才运行 `npm ci`，走服务器的腾讯云 npm 镜像；
+3. `npm run deploy:pack` 构建：内容表、类型检查、网页、服务器，包放在 `release/`（只留最新两个）；
+4. `deploy/install.sh` 安装：切换 `current`、重启服务器、健康检查，新版本起不来会自动切回上一版。
+
+线上已经是最新提交时会直接退出（记录在 `/opt/yuling/current/DEPLOYED_COMMIT`）。其他用法：
+
+```bash
+sudo bash deploy/update.sh --no-install   # 只拉取和构建，不动线上（先试一下能不能构建）
+sudo bash deploy/update.sh --force        # 没有新提交也重新部署一次
+```
+
+一次大约 1 分钟（拉取几秒、`npm ci` 约 10 秒、构建约 45 秒），重启时游戏中断几秒。
+**只部署已经提交并推送的内容**：本机还没提交的改动不会上线；如果线上跑的是没提交的版本，用这个方法会把它退回去。
+
+服务器的 git 能连 GitHub（直接用 curl 打开 github.com 不通，但 git 可以）。连不上时用下面 2.2 的旧方法。
+
+第一次准备这份仓库（只做一次；现在这份是 2026-12-17 用上传的压缩包对接 GitHub 做的）：
+
+```bash
+git clone --depth 1 https://github.com/kengojs/kids-learn-game.git /data/kids-learn-game-main
+```
+
+### 2.2 本机打包上传（备用）
+
 ```powershell
 npm run deploy:pack
 scp release\yuling-<新版本>.tar.gz root@你的服务器:/root/
@@ -100,7 +136,7 @@ sudo bash /opt/yuling/current/deploy/install.sh /root/yuling-<新版本>.tar.gz
 ```
 
 脚本会：解包到新目录 → 切换 `current` → 重启服务器 → 健康检查。**新版本起不来会自动切回上一版**。
-保留最近 5 个版本。数据库不动，存档、账号都保留。
+保留最近 5 个版本。数据库不动，存档、账号都保留。整包约 340 MB，本机上传慢时可以只传变了的文件。
 
 ## 3. 回退
 
