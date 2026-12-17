@@ -1,7 +1,7 @@
 /* Party battles (online-server-spec §3.5). Ephemeral in-memory state; saves written on settle. */
 import { randomBytes } from 'node:crypto';
 import { G, cfg, region } from '../src/core/data/content';
-import { SAVE_VERSION, migrate, newSave, setSave, addItem, S, type SaveData } from '../src/core/progress/save';
+import { migrate, newSave, setSave, addItem, S, type SaveData } from '../src/core/progress/save';
 import { createBattle, beginRound, runRound, roundAsks, heroOf, partyOf, canUse, canSummon, potionsLeft, type Battle, type Command, type Commands } from '../src/core/battle/battle';
 import { afterBattle } from '../src/core/progress/vitals';
 import { battleRewards, answerRewardMul } from '../src/core/progress/adventure';
@@ -17,11 +17,11 @@ import {
 import { featureLockText } from '../src/core/progress/features';
 import { challengeBattle, challengeBoss, recordTierWin, tierCount, tierOf, tierOpen } from '../src/core/battle/challenge';
 import { grant } from '../src/core/progress/adventure';
-import type { ActResult, PartyBattle, PartyTarget, PartyView, ServerEvent, SaveEnvelope } from '../src/core/api/api';
+import type { ActResult, PartyBattle, PartyTarget, PartyView, ServerEvent } from '../src/core/api/api';
 import type { Store } from './store/types';
 import type { Hub } from './hub';
 import { playerCard } from './social/cards';
-import { updateRanksFromSave } from './social/rank';
+import { commitSave } from './commit';
 import { serverCtx, upkeep, type ActDeps } from './routes/act';
 
 /** run `fn` with `save` as the live S(); restore whatever was live before */
@@ -500,12 +500,8 @@ export class PartyService {
       try {
         withLiveSave(data, () => learnAnswer(data, answer, ctx));
         answerOk = !!answer.correct;
-        const updatedAt = Math.max(time, (env?.updatedAt ?? 0) + 1);
-        const next: SaveEnvelope = { version: SAVE_VERSION, rev: (env?.rev ?? 0) + 1, updatedAt, data };
-        if (env) this.deps.store.addSaveHistory(playerId, env, time);
-        this.deps.store.putSave(playerId, next);
-        updateRanksFromSave(this.deps.store, playerId, env?.data, data, time);
-        this.deps.hub.push(playerId, { type: 'save', rev: next.rev, updatedAt, save: data });
+        const next = commitSave(this.deps.actDeps, playerId, env, data, time, { source: 'party', name: 'learn.answer', args: { questionType: answer.questionType } });
+        this.deps.hub.push(playerId, { type: 'save', rev: next.rev, updatedAt: next.updatedAt, save: data });
       } catch (e) {
         if (e instanceof ActError) throw new PartyError(e.code, e.detail ?? e.code);
         throw e;
@@ -935,11 +931,12 @@ export class PartyService {
         }
         return { vit, gains, advanced, floor, floorReward, boss };
       });
-      const updatedAt = Math.max(time, (env.updatedAt ?? 0) + 1);
-      const nextEnv: SaveEnvelope = { version: SAVE_VERSION, rev: env.rev + 1, updatedAt, data };
-      this.deps.store.addSaveHistory(m.playerId, env, time);
-      this.deps.store.putSave(m.playerId, nextEnv);
-      updateRanksFromSave(this.deps.store, m.playerId, env.data, data, time);
+      const nextEnv = commitSave(this.deps.actDeps, m.playerId, env, data, time, {
+        source: 'party', name: 'battle.settle',
+        args: { kind: p.battle.kind, regionId: (p.battle as any).regionId, battleId: (p.battle as any).battleId, tier: (p.battle as any).tier, floor },
+        result: { won: result === 'win', first: !!gains?.first, advanced },
+      });
+      const updatedAt = nextEnv.updatedAt;
       const next = moreFights && !m.leftFight ? { fight: fight + 1, fights } : undefined;
       const mine: ActResult = {
         rev: nextEnv.rev, updatedAt, save: data,

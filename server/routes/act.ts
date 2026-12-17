@@ -1,18 +1,18 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { randomInt } from 'node:crypto';
-import { SAVE_VERSION, migrate, newSave, dayOf, SaveTooNewError, type SaveData } from '../../src/core/progress/save';
+import { migrate, newSave, dayOf, SaveTooNewError, type SaveData } from '../../src/core/progress/save';
 import { runAction, tidySave, ActError, type ActCtx } from '../../src/core/actions';
 import { makeRng } from '../../src/core/rng';
-import type { SaveEnvelope } from '../../src/core/api/api';
 import type { Store } from '../store/types';
 import type { AuthenticatedUser } from './auth';
 import { currentSubscription } from '../subscription';
 import { fail, json, readBody } from '../http';
-import { updateRanksFromSave } from '../social/rank';
 import type { Hub } from '../hub';
+import { commitSave } from '../commit';
+import { ANSWER_CONTEXTS, type Telemetry } from '../analytics/telemetry';
 
 const DAY = 86_400_000;
-export interface ActDeps { store: Store; bodyMax: number; clock: () => number; trialDays?: number; devCheats?: boolean; hub?: Hub }
+export interface ActDeps { store: Store; bodyMax: number; clock: () => number; trialDays?: number; devCheats?: boolean; hub?: Hub; telemetry?: Telemetry }
 
 /** the server's "now" for this save: its own clock (the save's debug clock only with DEV_CHEATS=1); `self` = the player
     acting, so a PK never finds the player themself as the opponent */
@@ -46,6 +46,12 @@ export function answerEvent(name: string, args: unknown, at: number) {
   return { itemId: a.itemId, questionType: a.questionType, correct: a.correct === true, ms: Math.max(0, Math.round(Number(a.ms) || 0)), at };
 }
 
+/** where a learn.answer came from (args.context, stage D clients); null when missing or unknown */
+export function answerContext(args: unknown): string | null {
+  const c = args && typeof args === 'object' ? (args as Record<string, unknown>).context : undefined;
+  return typeof c === 'string' && ANSWER_CONTEXTS.includes(c) ? c : null;
+}
+
 /** POST /api/act { name, args, baseRev }: run one action on the server's copy of the save (§2.1). */
 export async function handleAct(req: IncomingMessage, res: ServerResponse, path: string, user: AuthenticatedUser, deps: ActDeps): Promise<boolean> {
   if (path !== '/api/act' || req.method !== 'POST') return false;
@@ -66,17 +72,17 @@ export async function handleAct(req: IncomingMessage, res: ServerResponse, path:
   let out;
   try { out = runAction(data, body.name, body.args ?? {}, ctx); }
   catch (error) {
-    if (error instanceof ActError) { fail(res, 422, 'bad_action', error.detail ?? error.code, { code: error.code, detail: error.detail }); return true; }
+    if (error instanceof ActError) {
+      // a refused battle settle is still a fight that happened (reply-01 §1.4)
+      deps.telemetry?.rejected(user.userId, body.name, body.args, error.code, time);
+      fail(res, 422, 'bad_action', error.detail ?? error.code, { code: error.code, detail: error.detail }); return true;
+    }
     throw error;
   }
-  const updatedAt = Math.max(time, (current?.updatedAt ?? 0) + 1);
-  const next: SaveEnvelope = { version: SAVE_VERSION, rev: body.baseRev + 1, updatedAt, data: out.save };
-  if (current) deps.store.addSaveHistory(user.userId, current, time);
-  deps.store.putSave(user.userId, next);
-  updateRanksFromSave(deps.store, user.userId, current?.data, out.save, time);
+  const next = commitSave(deps, user.userId, current, out.save, time, { source: 'act', name: body.name, args: body.args, result: out.result, before: data });
   // the parent report's answer log rides along with learn.answer: one request per answer instead of two (2026-12-04)
   const ev = answerEvent(body.name, body.args, ctx.now);
-  if (ev) deps.store.addLearnEvents(user.userId, [ev]);
-  json(res, 200, { rev: next.rev, updatedAt, save: out.save, result: out.result });
+  if (ev) deps.store.addLearnEvents(user.userId, [ev], answerContext(body.args));
+  json(res, 200, { rev: next.rev, updatedAt: next.updatedAt, save: out.save, result: out.result });
   return true;
 }

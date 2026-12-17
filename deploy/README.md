@@ -60,6 +60,8 @@ scp release\yuling-0.1.0-20261205-1750.tar.gz release\install.sh root@你的服�
 
 4. **检查设置** `/etc/yuling/server.env`。默认就是正式服务器该用的值；**不要**打开
    `SMS_PROVIDER=dev`、`DEV_CHEATS`、`MOCK_PURCHASE`、`ALLOW_LEGACY_IMPORT`（原因写在文件里）。
+   **时区**：`yuling-server.service` 里固定了 `TZ=Asia/Shanghai`。“一天”（每日刷新、后台统计）都按服务器本机时区切，
+   不要去掉这一行。后台统计的原始数据保留天数是 `ANALYTICS_RETENTION_DAYS`（默认 90）。
 
 5. **配置 Nginx**：把 `/opt/yuling/current/deploy/nginx-game.conf` 里的几个 `location` 块，放进你域名
    已有的那个 `server { listen 443 ssl; ... }` 里面（或者存成 `/etc/nginx/conf.d/yuling-game.locations`，
@@ -173,7 +175,32 @@ $env:VITE_API_BASE = "https://你的域名/game"; npm run cap:sync; Remove-Item 
 然后在 Android Studio 里打包（或 `android\gradlew assembleDebug`）。App 会请求 `https://你的域名/game/api/...`；
 服务器总是允许 App 自己的来源（`https://localhost`），不用改 `CORS_ORIGINS`。服务器必须是 HTTPS。
 
-## 8. 还没做的
+## 8. 内测后台（监控）
+
+后台接口在游戏服务器里（`/api/admin`，走已有的 `/game/api/` 转发），页面是另一个项目 `../yuling-admin` 构建出的静态文件，
+放在 `/opt/yuling/admin-web/`（不在版本目录里，更新游戏不会动它）。
+
+1. 构建并上传页面（在 yuling-admin 目录）：
+
+   ```powershell
+   $env:ADMIN_API_BASE = "/game/api/admin"; node ..\kids-game-learn\node_modules\vite\bin\vite.js build; Remove-Item Env:ADMIN_API_BASE
+   scp -r dist\index.html dist\assets root@你的服务器:/opt/yuling/admin-web/
+   ```
+
+2. Nginx：把 `nginx-game.conf` 最后的 `/game-admin/` 两段放进同一个 server 块。
+3. `/etc/yuling/server.env`：后台接口默认只回应内网和 Tailscale。服务器在公网、要从外面用时加
+   `ADMIN_ALLOW_NETS=0.0.0.0/0,::/0`（靠密码、登录限流和审计保护），然后 `systemctl restart yuling-server`。
+4. 建管理员（密码至少 12 位，命令会提示输入）：
+
+   ```bash
+   cd /var/lib/yuling && sudo -u yuling env SERVER_DB=/var/lib/yuling/server.sqlite node /opt/yuling/current/server/admin-cli.js create <名字> admin
+   ```
+
+   只读账号把 `admin` 换成 `viewer`；还有 `passwd`、`disable`、`enable`、`role`、`list`。
+
+然后打开 `https://你的域名/game-admin/`。
+
+## 9. 还没做的
 
 真实支付、PostgreSQL、异地备份、监控告警（可以先用外部服务定时访问 `/game/api/health`），以及
 未成年人相关的合规事项（实名、防沉迷、隐私政策、ICP 备案等，见 `docs/architecture/online-server-plan.md` §5）。

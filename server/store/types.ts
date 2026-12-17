@@ -1,3 +1,5 @@
+import type { AnalyticsDb } from '../analytics/db';
+import type { AdminDb } from '../admin/db';
 import type { LearnEvent, PvpMode, RankKey, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
 
 export interface User { id: string; phone: string; createdAt: number }
@@ -42,7 +44,8 @@ export interface Store {
   initSubscription(userId: string, info: SubscriptionInfo): void;
   getSubscription(userId: string): SubscriptionInfo | undefined;
   putSubscription(userId: string, info: SubscriptionInfo): void;
-  addLearnEvents(userId: string, events: LearnEvent[]): void;
+  /** context: where the answers came from (battle, learn, tale …; reply-01 §2), null when unknown */
+  addLearnEvents(userId: string, events: LearnEvent[], context?: string | null): void;
   learnEvents(userId: string, since: number): LearnEvent[];
   claimName(key: string, playerId: string): boolean;
   namesFor(playerId: string): string[];
@@ -100,6 +103,13 @@ export interface Store {
   /** newest first (the export tool) */
   listFeedback(limit: number): FeedbackRow[];
   feedbackImages(id: string): FeedbackImageRow[];
+
+  /* ---- analytics (admin console stage A): the raw tables and the daily rollup ---- */
+  analytics(): AnalyticsDb;
+  /** admin console (stage B): admins, sessions, audit and the admin pages' reads */
+  admin(): AdminDb;
+  /** the database file (':memory:' in tests) */
+  readonly path?: string;
 
   close?(): void;
 }

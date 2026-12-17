@@ -2190,6 +2190,32 @@ pvp.resilCap = 40%
 - 荣誉每日上限、同一对手 3 场、段位分不低于 0、降段自动脱下（单测）；韧性、PK 伤害只在 PK 里生效（单测）。
 - 两个测试账号在独立端口实打一场，截图存 `production/qa/evidence/pvp/`。
 
+### 12.3.6 内测后台：服务端数据采集（2026-12-16，阶段 A；用户已批准设计）
+设计稿：共享目录 `files/sky-20261209rbn_yuling_admin_console_20261216.md`，评审回复 `files/desktop-9vuhgdc_yuling_admin_console_reply_01_20261216.md`（用户裁定按回复执行）。阶段 A 只动服务端，不需要发客户端版。
+
+- **统一提交**：`server/commit.ts` 的 `commitSave` 是服务端写存档的唯一入口（新 rev → 历史 → 存档 → 排行 → 打点）。`/api/act`、组队战斗（`party.ts`）、实时 PK（`pvp.ts`）都走它，所以活跃和动作统计覆盖三条路径。PK 原来不更新排行，现在仍然不更新。
+- **每日活跃 `user_daily`**：在内存里累计，每分钟批量写一次，关服时再写一次。心跳 `GET /api/session/ping` 不算请求；带 `?v=1` 的心跳（阶段 D 客户端）累计前台时长，两次间隔超过 30 秒不算。DAU = 当天有非心跳的已登录请求；在玩 = 当天至少一个成功动作。
+- **动作摘要 `analytics_events`**：成功的动作写一条，只留白名单里的短字段（关卡、书、数量等），不存名字和自由文本。答题已在 `learn_events`，战斗在下面的表，不重复写。组队、PK 的事件名带前缀 `party.` / `pvp.`。
+- **战斗 `battle_attempts`**：一张票一行，`UNIQUE(user_id, ticket_id)`。状态 `open / won / lost / fled / rejected / abandoned`：开新战斗时旧的未结束战斗记为放弃；被规则拒绝的结算（`too_few_answers`、`level_gap` 等）记 `rejected` 和原因码，玩家照样收到 422；超过 `ticketMaxMinutes` 没结束的由夜间任务记为放弃。`battle.finish` 新增可选参数 `fled`（撤退，阶段 D 客户端带上），只记录，不影响结算。行里还存英雄等级、推荐等级、技能栏、出战宠物种类、药水、奖励和按品质的掉落。
+- **答题场景**：`learn_events` 新增 `context` 列（旧行是 NULL）；`learn.answer` 的 `args.context` 在白名单内才记（battle、learn、tale、trial、review、party、pvp、explore、story、placement）。
+- **错误和服务健康**：请求里没接住的 5xx 写 `error_events`（指纹 = 路由 + 去掉数字的消息 + 栈顶三帧）。每个 `/api` 路由按天统计次数、402/409/422/426/429/5xx 等状态数和 p95 耗时（推送长连接不算）。
+- **在线**：每分钟记一次推送长连接数到 `online_samples`。
+- **客户端事件** `POST /api/telemetry/events`（阶段 D 客户端才会调用）：只收 `app_open / app_hide / app_show / app_close / scene_enter / error`，每批最多 20 条、16 KB，每人每分钟 120 条，多出的丢掉，不报错。
+- **夜间任务**（启动时跑一次，之后每 10 分钟检查一次）：先把超时战斗记为放弃、把内存计数写盘，再把还没汇总的每个完整日写进 `daily_stats(day, metric, key, value)`：注册、DAU、在玩、D1/3/7/14/30 留存、在线峰值和均值、各战斗的开始/胜/负/撤退/拒绝/放弃次数和时长、掉落品质、宠物和技能的出场与胜场、各动作次数、故事章节和书的到达人数、按题型和场景的答题数与正确率、错误、客户端版本和平台、数据库大小。刚结束的那一天还给当天玩过的人拍一张进度和余额快照（`progress_daily`：等级、通关区域、地宫层、金币、积分、各类物品数）。第一次运行补前 30 天能补的部分。汇总完再删超过 `ANALYTICS_RETENTION_DAYS`（默认 90 天）的原始行；`daily_stats` 和 `user_daily` 一直保留。
+- 打点出错只写日志，不影响玩家请求。部署固定 `TZ=Asia/Shanghai`（`deploy/yuling-server.service`）。
+- **阶段 B（2026-12-16，已做）后台后端 + 前端首批页面**：
+  - 后端 `server/admin/`：管理员表 `admins`、会话 `admin_sessions`（只存 token 的 hash，12 小时）、审计 `admin_audit`、登录失败计数。角色只有管理员和只读两种。没有注册接口，账号在服务器上用 `npm run server:admin -- create <名字> [admin|viewer]` 建（还有 passwd / disable / enable / role / list）。
+  - `/api/admin/*` 放在游戏 CORS、版本检查和玩家登录之前处理，有自己的 CORS 列表（`ADMIN_CORS_ORIGINS`）。只对 `ADMIN_ALLOW_NETS` 里的地址开放（默认本机、私有局域网、Tailscale 100.64.0.0/10），其他地址一律 404。玩家 token 用不了后台，后台 token 也玩不了游戏。
+  - 登录失败按账号（15 分钟 5 次）和地址（15 分钟 20 次）计数，超了返回 429。改密码后这个管理员的其他会话都失效。密码至少 12 位。
+  - 只读接口：总览、在线曲线、按天序列、留存、战斗、学习、进度分布、新玩家漏斗、错误（含样本）、用户搜索与详情、存档历史列表、反馈列表与详情（含图片）、审计、管理员列表。今天的数字在打开页面时现算（每分钟最多一次）。
+  - 手机号在列表里都打码；完整号码只有管理员角色能在用户详情里看，并记审计。登录、搜索、查看用户、查看反馈都记审计。
+  - 前端：独立项目 `../yuling-admin/`（与游戏仓库同级），纯 Vite + TypeScript，不用 UI 框架和图表库（用户 2026-12-16 定）。页面有总览、用户、进度与关卡、学习分析、错误、反馈、审计、我的账号。暂时借用游戏仓库的 vite 和 tsc 运行，见它的 README。
+  - 验收：`tests/unit/server-admin.test.ts`（9 项）；在临时库服务端（8790）上实际登录后台，截图在 `production/qa/evidence/admin/`。
+- **反馈查看（2026-12-16，已做）**：后台“反馈”页查看游戏里“意见反馈”窗口发来的内容。列表按状态分页签，可按问题/建议、时间段（24 小时 / 7 天 / 30 天）筛选，按文字搜索（% _ 按字面算）；每行显示类型、状态、内容摘要、截图张数、发送者当前的角色名和等级、场景（中文名）、游戏版本。筛选写在地址里，可以直接分享。详情页显示全文、截图（点开放大，Esc 关闭）、发送者（链到用户详情、他发过的全部反馈）和当时的场景、版本、设备；“较新一条 / 较早一条”（或键盘 ← →）在同一筛选结果里翻。左侧菜单“反馈”旁显示新反馈数，总览的“待处理反馈”可点进新反馈列表。只读，打开详情记审计；改处理状态留到阶段 C。
+- **上线（2026-12-17）**：阶段 A、B 和反馈查看部署到正式服务器（版本 yuling-0.1.0-20261217-0948）。后台页面 `https://www.xingchenyongban.com/moyugame-admin/`（静态文件在服务器 `/opt/yuling/admin-web/`，Nginx 段在游戏自己的 `moyugame.locations`），接口走游戏已有的 `/moyugame/api/` 转发。服务器在公网、没有 Tailscale，按用户选择对公网开放（`ADMIN_ALLOW_NETS=0.0.0.0/0,::/0`），靠密码、登录限流和审计保护。部署步骤见 `deploy/README.md` §8。
+- **待办**：阶段 C（封号、恢复存档、反馈状态）；阶段 D（客户端上报、撤退参数、公告、信箱补偿）。数据保留期等未成年人合规问题需要用户和专业人士确认。
+- **验收**：`tests/unit/server-analytics.test.ts`（17 项）；在独立端口的服务端上实际走一遍登录、签到、战斗撤退、心跳、客户端事件，表里都有数据。
+
 ### 12.4 内容数据格式（构建后 JSON）
 
 ```jsonc

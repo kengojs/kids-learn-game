@@ -11,9 +11,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run",
-    "server:build": "vite build --ssr server/main.ts --outDir dist-server --emptyOutDir --configLoader native && vite build --ssr server/restore.ts --outDir dist-server --emptyOutDir false --configLoader native",
+    "server:build": "vite build --ssr server/main.ts --outDir dist-server --emptyOutDir --configLoader native && vite build --ssr server/restore.ts --outDir dist-server --emptyOutDir false --configLoader native && vite build --ssr server/admin-cli.ts --outDir dist-server --emptyOutDir false --configLoader native",
     "server": "npm run server:build && node dist-server/main.js",
     "server:restore": "node dist-server/restore.js",
+    "server:admin": "node dist-server/admin-cli.js",
     "deploy:pack": "node tools/deploy/pack.mjs",
     "cap:sync": "npm run build && cap sync"
   },

@@ -5,7 +5,7 @@
    checked by tick(): the app calls it twice a second, tests call it with their own clock. */
 import { randomBytes } from 'node:crypto';
 import { cfg } from '../src/core/data/content';
-import { SAVE_VERSION, migrate, newSave, setSave, S, withClock, type SaveData } from '../src/core/progress/save';
+import { migrate, newSave, setSave, S, withClock, type SaveData } from '../src/core/progress/save';
 import { beginRound, runRound, roundAsks, partyOf, canUse, canSummon, unit, type Battle, type Command, type Commands } from '../src/core/battle/battle';
 import { botWaitSec, flipBattle, judgeByHp, makeBot, pvpBattle, pvpCfg, pvpOf, settlePvp, tierOf, type PvpBot, type PvpOutcome, type PvpSettle } from '../src/core/battle/pvp';
 import { nextQuestion } from '../src/core/learn/engine';
@@ -19,6 +19,7 @@ import type { Store } from './store/types';
 import type { Hub } from './hub';
 import { cardFromSave } from './social/cards';
 import { serverCtx, upkeep, type ActDeps } from './routes/act';
+import { commitSave } from './commit';
 
 /** a refusal: 422 { error: code, detail } like the other routes */
 export class PvpError extends Error {
@@ -435,13 +436,12 @@ export class PvpService {
     try {
       withLiveSave(data, () => withClock({ now: time, day: ctx.day }, () => learnAnswer(data, { itemId: q.itemId, source: q.source, questionType: q.type, correct, ms: Math.max(cfg().actMinAnswerMs, ms) }, ctx)));
     } catch { return; } // a refused credit (per-minute limit) leaves the save alone; the round goes on
-    this.writeSave(id, env, data, time);
+    this.writeSave(id, env, data, time, 'learn.answer', { questionType: q.type, correct });
   }
-  private writeSave(id: string, env: SaveEnvelope, data: SaveData, time: number): ActResult {
-    const updatedAt = Math.max(time, (env.updatedAt ?? 0) + 1);
-    const next: SaveEnvelope = { version: SAVE_VERSION, rev: env.rev + 1, updatedAt, data };
-    this.deps.store.addSaveHistory(id, env, time);
-    this.deps.store.putSave(id, next);
+  private writeSave(id: string, env: SaveEnvelope, data: SaveData, time: number, name: string, args?: unknown): ActResult {
+    // the shared commit (server/commit.ts); PvP never touched the leaderboards here, so it still does not
+    const next = commitSave(this.deps.actDeps, id, env, data, time, { source: 'pvp', name, args, ranks: false });
+    const updatedAt = next.updatedAt;
     this.deps.hub.push(id, { type: 'save', rev: next.rev, updatedAt, save: data });
     return { rev: next.rev, updatedAt, save: data, result: null };
   }
@@ -528,7 +528,7 @@ export class PvpService {
       upkeep(data, { userId: s.id, phone: '', token: '', time }, ctx, this.deps.actDeps);
       const st = withLiveSave(data, () => settlePvp(data, r, { id: other.id, rating: other.rating, level: other.level, bot: other.bot }, ctx.day));
       settled[s.id] = st;
-      mine[s.id] = this.writeSave(s.id, env, data, time);
+      mine[s.id] = this.writeSave(s.id, env, data, time, 'match.settle', { result: r, bot: !!other.bot });
     }
     for (const [i, s] of m.seats.entries()) {
       if (s.bot) continue;

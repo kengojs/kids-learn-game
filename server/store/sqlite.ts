@@ -2,15 +2,22 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { SAVE_VERSION } from '../../src/core/progress/save';
 import type { LearnEvent, PvpMode, RankKey, SaveEnvelope, SubscriptionInfo } from '../../src/core/api/api';
+import { AnalyticsDb } from '../analytics/db';
+import { AdminDb } from '../admin/db';
 import type { CodeRecord, FeedbackImageRow, FeedbackRow, PasswordRecord, FriendRequestRow, FriendRow, RankEntry, Store, User } from './types';
 
 export class SqliteStore implements Store {
   private db: DatabaseSync;
+  private analyticsDb: AnalyticsDb | undefined;
+  private adminDb: AdminDb | undefined;
+  /** the file this store opened (':memory:' in tests); the daily job reports its size */
+  readonly path: string;
   constructor(path = 'server/data/server.sqlite') {
     if (path !== ':memory:') {
       const { mkdirSync } = requireFs();
       mkdirSync(path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))), { recursive: true });
     }
+    this.path = path;
     this.db = new DatabaseSync(path);
     this.db.exec(`PRAGMA journal_mode=WAL;
       CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, phone TEXT UNIQUE NOT NULL, created_at INTEGER NOT NULL);
@@ -44,7 +51,11 @@ export class SqliteStore implements Store {
       CREATE INDEX IF NOT EXISTS pvp_reports_reporter ON pvp_reports(reporter,at);`);
     const historyColumns=this.db.prepare('PRAGMA table_info(save_history)').all() as {name:string}[];
     if(!historyColumns.some(c=>c.name==='version'))this.db.exec(`ALTER TABLE save_history ADD COLUMN version INTEGER NOT NULL DEFAULT ${SAVE_VERSION}`);
+    this.analyticsDb = new AnalyticsDb(this.db);
+    this.adminDb = new AdminDb(this.db);
   }
+  analytics() { return this.analyticsDb!; }
+  admin() { return this.adminDb!; }
   userByPhone(phone: string) { const r = this.db.prepare('SELECT * FROM users WHERE phone=?').get(phone) as any; return r && { id: r.id, phone: r.phone, createdAt: r.created_at } as User; }
   createUser(phone: string, now: number) { const id = `u_${randomUUID().replace(/-/g,'')}`; this.db.prepare('INSERT OR IGNORE INTO users VALUES(?,?,?)').run(id, phone, now); return this.userByPhone(phone)!; }
   getPassword(userId: string) { const r=this.db.prepare('SELECT * FROM passwords WHERE user_id=?').get(userId) as any; return r&&{hash:r.hash,fails:r.fails,lockedUntil:r.locked_until} as PasswordRecord; }
@@ -82,7 +93,7 @@ export class SqliteStore implements Store {
   initSubscription(userId:string,s:SubscriptionInfo) { this.db.prepare('INSERT OR IGNORE INTO subscriptions VALUES(?,?)').run(userId,JSON.stringify(s)); }
   getSubscription(userId:string) { const r=this.db.prepare('SELECT data FROM subscriptions WHERE user_id=?').get(userId) as any; return r&&JSON.parse(r.data) as SubscriptionInfo; }
   putSubscription(userId:string,s:SubscriptionInfo) { this.db.prepare('INSERT OR REPLACE INTO subscriptions VALUES(?,?)').run(userId,JSON.stringify(s)); }
-  addLearnEvents(userId:string,events:LearnEvent[]) { const ins=this.db.prepare('INSERT INTO learn_events VALUES(?,?,?,?,?,?)'); this.db.exec('BEGIN'); try { for(const e of events) ins.run(userId,e.itemId,e.questionType,e.correct?1:0,e.ms,e.at); this.db.prepare('DELETE FROM learn_events WHERE rowid IN (SELECT rowid FROM learn_events WHERE user_id=? ORDER BY at DESC LIMIT -1 OFFSET 5000)').run(userId); this.db.exec('COMMIT'); } catch(e) { this.db.exec('ROLLBACK'); throw e; } }
+  addLearnEvents(userId:string,events:LearnEvent[],context:string|null=null) { const ins=this.db.prepare('INSERT INTO learn_events(user_id,item_id,question_type,correct,ms,at,context) VALUES(?,?,?,?,?,?,?)'); this.db.exec('BEGIN'); try { for(const e of events) ins.run(userId,e.itemId,e.questionType,e.correct?1:0,e.ms,e.at,context); this.db.prepare('DELETE FROM learn_events WHERE rowid IN (SELECT rowid FROM learn_events WHERE user_id=? ORDER BY at DESC LIMIT -1 OFFSET 5000)').run(userId); this.db.exec('COMMIT'); } catch(e) { this.db.exec('ROLLBACK'); throw e; } }
   learnEvents(userId:string,since:number) { return (this.db.prepare('SELECT item_id,question_type,correct,ms,at FROM learn_events WHERE user_id=? AND at>=? ORDER BY at').all(userId,since) as any[]).map(r=>({itemId:r.item_id,questionType:r.question_type,correct:!!r.correct,ms:r.ms,at:r.at})); }
   claimName(key:string,playerId:string) { const q=this.db.prepare('SELECT player_id FROM names WHERE name_key=?').get(key) as any; if(q&&q.player_id!==playerId)return false; this.db.prepare('DELETE FROM names WHERE player_id=?').run(playerId); this.db.prepare('INSERT OR REPLACE INTO names VALUES(?,?)').run(key,playerId); return true; }
   namesFor(playerId:string) { return (this.db.prepare('SELECT name_key FROM names WHERE player_id=?').all(playerId) as any[]).map(r=>r.name_key); }
