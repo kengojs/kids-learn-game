@@ -14,6 +14,7 @@ import { CHARS_ANIM } from './chars-anim';
 import { DMON_HD, DMON_REL } from './dmon-hd';
 import { EQUIP_HD } from './equip-hd';
 import { HERO_MASKS } from './hero-masks';
+import { webpCopy } from './art-url';
 import { partStats, recolor } from './recolor';
 import { G } from '../core/data/content';
 
@@ -228,11 +229,11 @@ export function loadCharArt(): Promise<void> {
   const jobs: [url: string, put: (c: HTMLCanvasElement) => void][] = [];
   const pixels = (c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
   for (const [id, m] of Object.entries(HERO_MASKS)) {
-    jobs.push(['assets/chars/mask/' + artFile(id) + '.png', c => maskPixels.set(id, pixels(c))]);
-    if (m.anim) jobs.push(['assets/chars/mask/anim/' + artFile(id) + '.png', c => maskPixels.set(id + ':anim', pixels(c))]);
+    jobs.push([webpCopy('assets/chars/mask/' + artFile(id) + '.png'), c => maskPixels.set(id, pixels(c))]);
+    if (m.anim) jobs.push([webpCopy('assets/chars/mask/anim/' + artFile(id) + '.png'), c => maskPixels.set(id + ':anim', pixels(c))]);
   }
-  for (const [id, [file]] of Object.entries(CHARS_HD)) jobs.push(['assets/chars/' + file, c => hdCanvases.set(id, c)]);
-  for (const id of Object.keys(CHARS_ANIM)) jobs.push(['assets/chars/anim/' + artFile(id) + '.png', c => animCanvases.set(id, c)]);
+  for (const [id, [file]] of Object.entries(CHARS_HD)) jobs.push([webpCopy('assets/chars/' + file), c => hdCanvases.set(id, c)]);
+  for (const id of Object.keys(CHARS_ANIM)) jobs.push([webpCopy('assets/chars/anim/' + artFile(id) + '.png'), c => animCanvases.set(id, c)]);
   charTotal = jobs.length; charDone = 0;
   let next = 0;
   const worker = async () => {

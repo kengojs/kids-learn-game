@@ -8,6 +8,7 @@ import { G } from '../core/data/content';
 import { pixelIdFor, pixelTexture, poseTexture, playPose, drawnPose, spriteCanvas, spriteScale, smoothAt, facesLeft, PIXEL, type Pose } from './pixel';
 import { icon48Canvas } from './px48-icons';
 import { lookOf } from '../core/forge/looks';
+import { webpCopy } from './art-url';
 
 export type Move = 'idle' | 'attack' | 'cast' | 'hit' | 'die';
 
@@ -127,7 +128,7 @@ function lookArt(scene: Phaser.Scene, x: number, y: number, e: { uid: string; ba
   const list = waiting.get(look.strip);
   if (list) { list.push({ c, index: look.index, size, quality: e.quality }); return c; }
   waiting.set(look.strip, [{ c, index: look.index, size, quality: e.quality }]);
-  scene.load.spritesheet(key, 'assets/looks/' + look.strip + '.png', { frameWidth: 96, frameHeight: 96 });
+  scene.load.spritesheet(key, webpCopy('assets/looks/' + look.strip + '.png'), { frameWidth: 96, frameHeight: 96 });
   const done = () => {
     const got = scene.textures.exists(key);
     for (const w of waiting.get(look.strip) ?? []) if (got && w.c.active) showLook(scene, w.c, look.strip, w.index, w.size, w.quality);

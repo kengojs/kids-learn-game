@@ -209,6 +209,16 @@
 
 **还在用自己画或自动生成的**：新药品（2026-11-18，GDD §5.7）💖 大回复药、💧 魔力水、🍵 清心茶、🌈 彩虹药水，都是 emoji 自动转像素（没有新画图；🔔 复苏铃 2026-12-04 已从游戏删除）；🔹 碎片、⏳ 忘却沙漏、💎 进化石（2026-11-18 新增，emoji 自动转像素）、⛲ 星泉露（2026-12-15 新增，重随宠物资质，emoji 自动转像素）、🧺 篮子、🧁 蛋糕、🐇（手绘）；（💚💙💜🧡 保护宝石已在 2026-11-18 删除）🌸 花开爆裂、🌱 种子、🥚 蛋。装备图标现在用上表的 AI 出图（26 件，手绘 48×48 留作后备）；村子里的 4 栋小屋已改成自己画的 48×48 高清像素（角色现在用上表的 AI 出图，48×48 手绘作为后备）（`px48.ts`、`px48-icons.ts`，见 GDD「高清像素」），地图上的小屋不再用 TilesetHouse 的房子（货箱、篮子、栅栏仍用）。「花开爆裂」「泡泡」两个技能特效仍用原来的画法（已经像素化）。
 
+## 角色图和换装图的 WebP 副本（2026-12-17）
+
+- `public/assets/chars/`（静态图、`anim/` 动作帧、`mask/` 换色遮罩）和 `public/assets/looks/`（换装条）里每张 PNG 旁边
+  有一张**无损 WebP 副本**，像素完全一样（`exact`，透明像素的颜色也保留），927 张从 82.1 MB 降到 20.1 MB。
+- PNG 仍是美术源文件，所有 art-gen 脚本照旧读写 PNG；游戏只下载 WebP（`src/ui/art-url.ts › webpCopy`）。
+  网页构建时把有副本的 PNG 从 `dist/` 去掉（`vite.config.ts › dropPngWithWebp`），服务器和 Android 包里只有 WebP。
+- 导出新图后跑 `python tools/art-gen/to_webp.py`：只转换变过的 PNG（sha1 记在 `tools/art-gen/webp-manifest.json`），
+  删掉没有 PNG 的副本，转换后逐像素核对。`tests/unit/webp-copies.test.ts` 在副本缺失或过期时失败。
+- 区域背景（`hd/bg`，111.6 MB）还是 PNG：无损只省 12%，有损要等用户看过对比图再定。
+
 ## 原图不进 git，app 自带全部资源（2026-11-24）
 
 - `tools/art-gen/out/`（Codex 出图的 `*_raw.png` 原图和预览，约 1.3 GB）和 `tools/art-gen/logs/` 只留在本机，

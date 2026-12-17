@@ -33,6 +33,7 @@
 | 6 | 用户审核通过后导出进游戏（网格图 + `chars-anim.ts`） | `comfyui_gen.py export --ids <id,...>` |
 | 绘本 | 封面多抽几个种子，其余用 `--ref <封面>` 保持角色一致；1536×768 出图后裁成 1040×520 | `gen_tales_comfy.py <书 id> <书 id>_cover --seeds 1,2,3`；`gen_tales_comfy.py <书 id> --ref <书 id>_cover` |
 | 7 | 审核图放 `production/qa/evidence/comfyui/`，原图留 `tools/art-gen/out/`（不进 git）；登记 `design/ASSETS.md` | |
+| 8 | 角色图、换装图导出后做 WebP 副本（游戏下载的是它；漏了单元测试 `webp-copies` 会失败） | `python tools/art-gen/to_webp.py` |
 
 ## 3. 提示词经验
 
